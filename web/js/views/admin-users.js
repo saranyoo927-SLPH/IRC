@@ -1,0 +1,146 @@
+import { html } from '../html.js';
+import { api } from '../api.js';
+import { openModal } from '../ui/modal.js';
+import { toast } from '../ui/toast.js';
+import { ROLES, roleLabel, adminGate, skeletonRows } from '../auth-ui.js';
+import { validatePinInput } from './login.js';
+
+const USERNAME_RE = /^[a-z0-9._-]{3,32}$/;
+const USERNAME_MSG = 'ชื่อผู้ใช้ต้องเป็น a-z 0-9 . _ - ยาว 3–32 ตัว';
+const MISMATCH = 'PIN ทั้งสองช่องไม่ตรงกัน';
+
+function statusBadge(u) {
+  if (u.locked) return html`<span class="badge badge-warn">ล็อกชั่วคราว</span>`;
+  return u.active ? html`<span class="badge badge-ok">ใช้งาน</span>` : html`<span class="badge badge-muted">ปิดใช้งาน</span>`;
+}
+
+export function renderUsersTable(users) {
+  if (!users || !users.length) return html`<p class="muted">ยังไม่มีข้อมูล</p>`;
+  return html`<div class="table-wrap"><table>
+    <thead><tr><th>ชื่อผู้ใช้</th><th>ชื่อที่แสดง</th><th>บทบาท</th><th>สถานะ</th><th>จัดการ</th></tr></thead>
+    <tbody>${users.map((u) => html`<tr>
+      <td>${u.username}</td><td>${u.displayName}</td><td>${roleLabel(u.role)}</td><td>${statusBadge(u)}</td>
+      <td><button type="button" class="btn" data-act="edit" data-username="${u.username}">แก้ไข</button>
+        <button type="button" class="btn" data-act="reset" data-username="${u.username}">รีเซ็ต PIN</button></td>
+    </tr>`)}</tbody></table></div>`;
+}
+
+function userForm(u) {
+  const create = !u;
+  const v = u || { username: '', displayName: '', role: 'VIEWER', active: true };
+  return html`<form id="u-form" novalidate>
+    <div class="field"><label for="uf-user">ชื่อผู้ใช้</label>
+      <input id="uf-user" name="username" value="${v.username}" ${create ? '' : html`readonly`} autocapitalize="none"></div>
+    <div class="field"><label for="uf-name">ชื่อที่แสดง</label>
+      <input id="uf-name" name="displayName" maxlength="100" value="${v.displayName}"></div>
+    <div class="field"><label for="uf-role">บทบาท</label>
+      <select id="uf-role" name="role">${ROLES.map((r) => html`<option value="${r}" ${r === v.role ? html`selected` : ''}>${roleLabel(r)}</option>`)}</select></div>
+    <div class="field"><label><input type="checkbox" name="active" ${v.active ? html`checked` : ''}> ใช้งาน</label></div>
+    ${create ? html`<div class="field"><label for="uf-pin">PIN เริ่มต้น</label>
+      <input id="uf-pin" name="pin" type="password" inputmode="numeric" autocomplete="new-password" maxlength="12"></div>` : ''}
+    <p class="form-error" data-err role="alert" aria-live="polite"></p>
+    <div class="modal-actions"><button type="button" class="btn" data-cancel>ยกเลิก</button>
+      <button type="submit" class="btn btn-primary">บันทึก</button></div>
+  </form>`;
+}
+
+function resetForm(username) {
+  return html`<form id="r-form" novalidate>
+    <p>ผู้ใช้: <strong>${username}</strong></p>
+    <div class="field"><label for="rf-new">PIN ใหม่</label>
+      <input id="rf-new" type="password" inputmode="numeric" autocomplete="new-password" maxlength="12"></div>
+    <div class="field"><label for="rf-cf">ยืนยัน PIN ใหม่</label>
+      <input id="rf-cf" type="password" inputmode="numeric" autocomplete="new-password" maxlength="12"></div>
+    <p class="form-error" data-err role="alert" aria-live="polite"></p>
+    <div class="modal-actions"><button type="button" class="btn" data-cancel>ยกเลิก</button>
+      <button type="submit" class="btn btn-primary">รีเซ็ต PIN</button></div>
+  </form>`;
+}
+
+// Wires a modal form: runs `submit(form)` (returns error text or throws) with submit disabled while pending.
+function wire(box, close, submit, done) {
+  const form = box.querySelector('form');
+  const errEl = box.querySelector('[data-err]');
+  const btn = form.querySelector('[type=submit]');
+  box.querySelector('[data-cancel]').addEventListener('click', close);
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    errEl.textContent = '';
+    btn.disabled = true;
+    try {
+      const msg = await submit(form);
+      if (msg) { errEl.textContent = msg; return; }
+      close();
+      await done();
+    } catch (err) {
+      errEl.textContent = err.message || 'บันทึกไม่สำเร็จ';
+    } finally {
+      btn.disabled = false;
+    }
+  });
+}
+
+export async function mount(root) {
+  if (!adminGate(root)) return;
+  root.innerHTML = html`<div class="card"><h1>จัดการผู้ใช้</h1>
+    <p><button type="button" class="btn btn-primary" id="u-add">เพิ่มผู้ใช้</button></p>
+    <div id="u-list">${skeletonRows()}</div></div>`.toString();
+  const listEl = root.querySelector('#u-list');
+  let users = [];
+
+  async function load() {
+    try {
+      users = (await api('admin.users.list')).users || [];
+      listEl.innerHTML = renderUsersTable(users).toString();
+    } catch (err) {
+      listEl.innerHTML = html`<p class="form-error" role="alert">${err.message || 'โหลดข้อมูลไม่สำเร็จ'}</p>`.toString();
+    }
+  }
+
+  function openUserModal(u) {
+    const create = !u;
+    openModal({
+      title: create ? 'เพิ่มผู้ใช้' : 'แก้ไขผู้ใช้',
+      bodyHtml: userForm(u).toString(),
+      onMount: (box, close) => wire(box, close, async (form) => {
+        const username = create ? form.username.value.trim() : u.username;
+        const displayName = form.displayName.value.trim();
+        if (!USERNAME_RE.test(username)) return USERNAME_MSG;
+        if (!displayName) return 'กรุณากรอกชื่อที่แสดง';
+        const params = { username, displayName, role: form.role.value, active: form.active.checked };
+        if (create) {
+          const bad = validatePinInput(form.pin.value);
+          if (bad) return bad;
+          params.pin = form.pin.value;
+        }
+        await api('admin.users.save', params);
+        return null;
+      }, async () => { toast('บันทึกผู้ใช้เรียบร้อย'); await load(); }),
+    });
+  }
+
+  function openResetModal(username) {
+    openModal({
+      title: 'รีเซ็ต PIN',
+      bodyHtml: resetForm(username).toString(),
+      onMount: (box, close) => wire(box, close, async (form) => {
+        const [a, b] = form.querySelectorAll('input[type=password]');
+        const bad = validatePinInput(a.value);
+        if (bad) return bad;
+        if (a.value !== b.value) return MISMATCH;
+        await api('admin.users.resetPin', { username, newPin: a.value });
+        return null;
+      }, async () => { toast('รีเซ็ต PIN เรียบร้อย'); await load(); }),
+    });
+  }
+
+  root.querySelector('#u-add').addEventListener('click', () => openUserModal(null));
+  listEl.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-username]');
+    if (!b) return;
+    const username = b.dataset.username;
+    if (b.dataset.act === 'edit') openUserModal(users.find((x) => x.username === username) || null);
+    else openResetModal(username);
+  });
+  await load();
+}

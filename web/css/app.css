@@ -96,3 +96,12 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
   body { background: #fff; }
   .card { box-shadow: none; }
 }
+
+/* auth & admin views */
+.field { display: flex; flex-direction: column; gap: .25rem; margin-bottom: .75rem; }
+.field label { font-weight: 600; }
+.form-narrow { max-width: 26rem; }
+.filters { display: flex; flex-wrap: wrap; gap: .75rem; align-items: flex-end; margin-bottom: 1rem; }
+.filters .field { margin-bottom: 0; }
+.pager { display: flex; gap: .75rem; align-items: center; margin-top: .75rem; }
+.table-wrap { overflow-x: auto; }
