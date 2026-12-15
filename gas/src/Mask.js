@@ -36,7 +36,7 @@ function maskName_(v) {
 function maskCid_(v) {
   if (cleanVal_(v) === '-') return '-';
   const s = String(v).trim();
-  if (s.includes('*')) return s;
+  if (s.includes('*') && !/\d{5,}/.test(s)) return s;
   const d = s.replace(/\D/g, '');
   if (!d) return '-';
   if (d.length < 8) return '*'.repeat(d.length);
@@ -46,7 +46,6 @@ function maskCid_(v) {
 function maskHn_(v) {
   if (cleanVal_(v) === '-') return '-';
   const s = String(v).trim();
-  if (s.includes('*')) return s;
   if (s.length <= 4) return '*'.repeat(s.length);
   return s.slice(0, 2) + '*'.repeat(s.length - 4) + s.slice(-2);
 }
@@ -54,7 +53,6 @@ function maskHn_(v) {
 function maskId_(v) {
   if (cleanVal_(v) === '-') return '-';
   const s = String(v).trim();
-  if (s.includes('*')) return s;
   if (/^\d{13}$/.test(s)) return maskCid_(s);
   if (s.length <= 6) return '*'.repeat(s.length);
   return s.slice(0, 3) + '*'.repeat(s.length - 6) + s.slice(-3);

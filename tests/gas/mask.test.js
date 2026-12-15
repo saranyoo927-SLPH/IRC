@@ -31,3 +31,12 @@ test('maskPerson_ by role and unmask', () => {
   assert.deepEqual(plain(G.maskPerson_(rec, f, { role: 'CLAIM_STAFF', unmasked: true })), rec);
   assert.equal(rec.cid, '1103700012345');                                   // ไม่แก้ต้นฉบับ
 });
+test('no pass-through of raw values with a stray asterisk', () => {
+  assert.equal(G.maskHn_('00***45'), '00***45');
+  assert.equal(G.maskHn_('0012345*'), '00****5*');
+  const mid = G.maskId_('ANTIHIV-11069-5601-2010765');
+  assert.equal(G.maskId_(mid), mid);
+  assert.ok(!G.maskId_('ANTIHIV-1103700012345*').includes('1103700012345'));
+  assert.equal(G.maskCid_('110******2345'), '110******2345');
+  assert.equal(G.maskCid_('1103700012345*'), '110******2345');
+});
