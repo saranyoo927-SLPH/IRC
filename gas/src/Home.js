@@ -1,0 +1,29 @@
+// Home page card numbers. One provider per module; each runs isolated so one failing source never blanks the page.
+
+const HOME_CACHE_TTL_SEC = 600;
+
+function homeProviders_() {
+  return { TLM: tlmHomeCard_ };
+}
+
+function homeSummary_(params, ctx, svc) {
+  const fy = tlmParseFy_(params && params.fy);
+  const key = 'home:' + fy;
+  const hit = cacheGetJson_(svc, key);
+  if (hit) return hit;
+
+  const providers = homeProviders_();
+  const cards = {};
+  let hasError = false;
+  Object.keys(providers).forEach(function (code) {
+    try {
+      cards[code] = providers[code](svc, fy);
+    } catch (e) {
+      cards[code] = { state: 'error', message: isApiError_(e) ? e.apiMessage : ERROR_MESSAGES.INTERNAL };
+    }
+    if (cards[code] && cards[code].state === 'error') hasError = true;
+  });
+  const result = { fy: fy, cards: cards };
+  if (!hasError) cachePutJson_(svc, key, result, HOME_CACHE_TTL_SEC);
+  return result;
+}

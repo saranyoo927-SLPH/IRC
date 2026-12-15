@@ -13,6 +13,7 @@ function actionTable_() {
     'admin.users.resetPin': { fn: adminUsersResetPin_, cap: 'admin' },
     'admin.audit.list': { fn: adminAuditList_, cap: 'admin' },
     'audit.export': { fn: auditExport_, cap: 'view.individual' },
+    'home.summary': { fn: homeSummary_, cap: 'view.summary' },
     'tlm.summary': { fn: tlmSummary_, cap: 'view.summary' },
     'tlm.rows': { fn: tlmRows_, cap: 'view.individual' },
   };

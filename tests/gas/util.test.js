@@ -15,7 +15,12 @@ test('fyOptions_', () => assert.deepEqual(Array.from(G.fyOptions_(2570)), [2570,
 test('parseDateLoose_ formats', () => {
   assert.equal(G.parseDateLoose_('31/10/2026').ymd, '2026-10-31');
   assert.equal(G.parseDateLoose_('31/10/2569').ymd, '2026-10-31');        // พ.ศ. > 2500 ลบ 543
-  assert.equal(G.parseDateLoose_('2026-10-31T00:00:00.000Z').ymd, '2026-10-31');
+  assert.equal(G.parseDateLoose_('2026-10-31T00:00:00.000Z').ymd, '2026-10-31');   // 07:00 Bangkok, same day
+  assert.equal(G.parseDateLoose_('2026-09-30T17:00:00.000Z').ymd, '2026-10-01');   // Bangkok date rolls over
+  assert.equal(G.fyOfYmd_(G.parseDateLoose_('2026-09-30T17:00:00.000Z').ymd), 2570);
+  assert.equal(G.parseDateLoose_('2026-09-30T17:00:00+00:00').ymd, '2026-10-01');
+  assert.equal(G.parseDateLoose_('2026-10-01T00:30:00+07:00').ymd, '2026-10-01');
+  assert.equal(G.parseDateLoose_('2026-10-01T00:30:00').ymd, '2026-10-01');        // no zone: date part as is
   assert.equal(G.parseDateLoose_('2026/10/31').monthKey, '2026-10');
   assert.equal(G.parseDateLoose_(45940).ymd, '2025-10-10');              // Excel serial
   assert.equal(G.parseDateLoose_('32/01/2026'), null);

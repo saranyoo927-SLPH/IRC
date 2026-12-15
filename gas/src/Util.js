@@ -36,6 +36,15 @@ function parseDateLoose_(v) {
     }
   }
 
+  // A full timestamp carrying Z or a +-hh:mm offset is an instant: take its Bangkok (UTC+7) calendar date.
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw)) {
+    const t = Date.parse(raw);
+    if (Number.isFinite(t)) {
+      const b = new Date(t + 7 * 3600000);
+      return dateParts_(b.getUTCFullYear(), b.getUTCMonth() + 1, b.getUTCDate());
+    }
+  }
+
   const clean = raw.split('T')[0].replace(/\./g, '/').replace(/-/g, '/');
   const parts = clean.split('/').map(function (s) { return s.trim(); });
   if (parts.length !== 3) return null;
