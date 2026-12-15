@@ -62,6 +62,7 @@ function wire(box, close, submit, done) {
   const form = box.querySelector('form');
   const errEl = box.querySelector('[data-err]');
   const btn = form.querySelector('[type=submit]');
+  const clearPins = () => form.querySelectorAll('input[type=password]').forEach((i) => { i.value = ''; });
   box.querySelector('[data-cancel]').addEventListener('click', close);
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -69,10 +70,11 @@ function wire(box, close, submit, done) {
     btn.disabled = true;
     try {
       const msg = await submit(form);
-      if (msg) { errEl.textContent = msg; return; }
+      if (msg) { if (msg === MISMATCH) clearPins(); errEl.textContent = msg; return; }
       close();
       await done();
     } catch (err) {
+      clearPins();
       errEl.textContent = err.message || 'บันทึกไม่สำเร็จ';
     } finally {
       btn.disabled = false;

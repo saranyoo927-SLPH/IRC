@@ -32,7 +32,6 @@ test('renderUsersTable escapes and labels', () => {
   assert.ok(!out.includes('<script>'));
   assert.ok(out.includes('&lt;script&gt;'));
   assert.ok(out.includes('ผู้ดูแลระบบ'));
-  assert.ok(out.includes('ใช้งาน') && out.includes('ปิดใช้งาน') && out.includes('ล็อกชั่วคราว'));
   assert.ok(out.includes('data-username="u2"'));
 });
 
@@ -50,4 +49,34 @@ test('auditQueryFromForm drops empties, numeric page, auditAction not action', (
   assert.deepEqual(o2, { username: 'bob', auditAction: 'x.y', page: 1 });
   assert.ok(!('action' in o2));
   assert.equal(auditQueryFromForm({}).page, 1);
+});
+
+test('renderUsersTable status badge per row', () => {
+  const out = String(renderUsersTable([
+    { username: 'u1', displayName: 'A', role: 'VIEWER', active: true, locked: false },
+    { username: 'u2', displayName: 'B', role: 'VIEWER', active: false, locked: false },
+    { username: 'u3', displayName: 'C', role: 'VIEWER', active: true, locked: true },
+  ]));
+  const rows = out.split('<tr>').slice(2);
+  assert.equal(rows.length, 3);
+  assert.ok(rows[0].includes('badge-ok') && rows[0].includes('>ใช้งาน<'));
+  assert.ok(rows[1].includes('badge-muted') && rows[1].includes('>ปิดใช้งาน<'));
+  assert.ok(rows[2].includes('badge-warn') && rows[2].includes('>ล็อกชั่วคราว<'));
+});
+
+test('renderUsersTable escapes username in attribute and text', () => {
+  const out = String(renderUsersTable([
+    { username: 'a"<script>', displayName: 'x', role: 'VIEWER', active: true, locked: false },
+  ]));
+  assert.ok(out.includes('data-username="a&quot;&lt;script&gt;"'));
+  assert.ok(out.includes('<td>a&quot;&lt;script&gt;</td>'));
+  assert.ok(!out.includes('<script>'));
+});
+
+test('auditQueryFromForm maps FormData field named action to auditAction', () => {
+  const fd = new FormData();
+  fd.set('action', 'login.fail'); fd.set('page', '2');
+  const o = auditQueryFromForm(fd);
+  assert.deepEqual(o, { auditAction: 'login.fail', page: 2 });
+  assert.ok(!('action' in o));
 });

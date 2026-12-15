@@ -32,18 +32,20 @@ export async function mount(root) {
   const [oldEl, newEl, cfEl] = ['#ac-old', '#ac-new', '#ac-cf'].map((q) => root.querySelector(q));
   const errEl = root.querySelector('#ac-err');
   const btn = form.querySelector('button');
+  const clearPins = () => { oldEl.value = newEl.value = cfEl.value = ''; };
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const bad = validatePinInput(oldEl.value) || validatePinInput(newEl.value);
     if (bad) { errEl.textContent = bad; return; }
-    if (newEl.value !== cfEl.value) { errEl.textContent = 'PIN ทั้งสองช่องไม่ตรงกัน'; return; }
+    if (newEl.value !== cfEl.value) { errEl.textContent = 'PIN ทั้งสองช่องไม่ตรงกัน'; clearPins(); return; }
     errEl.textContent = '';
     btn.disabled = true;
     try {
       await api('auth.changePin', { oldPin: oldEl.value, newPin: newEl.value });
-      oldEl.value = newEl.value = cfEl.value = '';
+      clearPins();
       toast('เปลี่ยน PIN เรียบร้อย', 'info');
     } catch (err) {
+      clearPins();
       errEl.textContent = err.message || 'เปลี่ยน PIN ไม่สำเร็จ';
     } finally {
       btn.disabled = false;
