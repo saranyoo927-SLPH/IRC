@@ -159,7 +159,7 @@ test('auth.unmask reason uses maskIdsInText_', () => {
   - `DMIS_FUND_SEED` = `[code, name_th, description, icon, deadline_days, sort]`:
     `['DCKD','ไตวายเรื้อรัง','บริการผู้ป่วยไตวายเรื้อรัง','droplet','',10]`, `['DDSA','ฟื้นฟูสมรรถภาพ','บริการฟื้นฟูสมรรถภาพด้านการแพทย์','activity','',20]`, `['DTTM','แพทย์แผนไทย','บริการการแพทย์แผนไทย','leaf','',30]`, `['DMOR','หมอพร้อม','บริการผ่านระบบหมอพร้อม','smartphone','',40]`, `['DMTB','วัณโรค','บริการผู้ป่วยวัณโรค','microscope','360',50]`, `['DTDT','ธาลัสซีเมีย','บริการผู้ป่วยธาลัสซีเมีย','test-tube','',60]`, `['DKTP','Krungthai Digital Health','บริการผ่าน Krungthai Digital Health','monitor','',70]`, `['DNAP','เอชไอวี/เอดส์','บริการป้องกันและดูแลเอชไอวี/เอดส์','heart-pulse','',80]`
   - `DMIS_UNFIXABLE_DEFAULT` = 8 รหัสใน Global Constraints, `DMIS_MANUAL_STATES = ['TODO','IN_PROGRESS','RESUBMITTED','WONT_FIX']`
-- Produces (Store.js): `writeAll`, `ensureSheet`, `cellCount` ตามสัญญาข้างบน; `append` และ `writeAll` ตั้ง `setNumberFormat('@')` ให้ช่วงที่จะเขียนก่อน `setValues` (กัน Sheets แปลง `2026-10-31` เป็นวันที่หรือ `00114` เป็นตัวเลข); `writeAll` เขียนแถวใหม่ทับตั้งแต่แถว 2 แล้ว `clearContent` แถวที่เหลือ
+- Produces (Store.js): `rowsToValues_(head: string[], rows: Object[]): string[][]` (pure; ใช้ `sheetCell_`, ทั้ง append และ writeAll เรียกตัวนี้), `writeAll`, `ensureSheet`, `cellCount` ตามสัญญาข้างบน; `append` และ `writeAll` ตั้ง `setNumberFormat('@')` ให้ช่วงที่จะเขียนก่อน `setValues` (กัน Sheets แปลง `2026-10-31` เป็นวันที่หรือ `00114` เป็นตัวเลข); `writeAll` เขียนแถวใหม่ทับตั้งแต่แถว 2 แล้ว `clearContent` แถวที่เหลือ
 - Produces (Services.js): `svc.store('dmis')` เปิดสเปรดชีตจาก Script Property `DMIS_SPREADSHEET_ID`; ไม่มีค่า → `throw apiError_('INTERNAL', 'ยังไม่ได้ติดตั้งส่วน DMIS กรุณารัน setup อีกครั้ง')`; `lockedStore_` ครอบ `append`, `writeAll`, `ensureSheet` ด้วย lock (read/update/cellCount ผ่านตรง)
 - Produces (Setup.js): `dmisSeedRows_(): { FUNDS: Object[], DENY_CODES: Object[] }` (pure: FUNDS จาก `DMIS_FUND_SEED` active `'Y'` assignee `''`; DENY_CODES 8 รหัสแก้ไม่ได้ fixable `'N'` fund `''` description `''` updated_by `'setup'`); `setup()` สร้าง IRC-DMIS ถ้า `DMIS_SPREADSHEET_ID` ยังไม่มี, สร้างทุกชีตใน `SCHEMA.dmis` ที่ยังไม่มี (หัว + `'@'` + freeze แถว 1 แบบเดียวกับ core), ใส่ค่าตั้งต้นเฉพาะตอนชีต FUNDS/DENY_CODES เพิ่งถูกสร้าง, ลบชีตตั้งต้นของไฟล์ใหม่ **ด้วยการอ้างถึงชีตแรกที่ได้มาตอนสร้างไฟล์** (ไม่ใช่ด้วยชื่อ `Sheet1` เพราะบัญชีภาษาไทยตั้งชื่อต่างไป — ทำแบบเดียวกันกับ IRC-Core ด้วย)
 - Produces (fakes.js): `makeFakeSvc()` มี `sheets.dmis = {REPS:[],CASES:[],CASE_LOG:[],DENY_CODES:[],FUNDS:[],AGG:[],IMPORTS:[]}` และ store ทั้ง 2 db มี `writeAll` (แทนที่ทั้ง array ด้วยแถวที่แปลงเป็น string), `ensureSheet` (สร้าง array ถ้าไม่มี คืน true/false), `cellCount` (Σ จำนวนแถว+1 × จำนวนคอลัมน์ของหัว ใช้ `DMIS_ITEM_COLUMNS` สำหรับ ITEMS_*, คอลัมน์ของ SCHEMA สำหรับชีตอื่น) และ option `cellCountOverride` สำหรับเทสต์การเตือนความจุ; `writeAll`/`ensureSheet` ผ่าน `lockedStore_` จริงเหมือน `append` และบันทึกลง `appendLog` แบบเดียวกัน; `store(db)` ของ db ที่ไม่รู้จัก throw
@@ -186,8 +186,8 @@ test('fake dmis store: writeAll / ensureSheet / cellCount under the lock', () =>
   assert.equal(typeof st.cellCount(), 'number');
   assert.throws(() => f.svc.store('nope'));
 });
-test('Store helpers keep text: sheetCell_ escapes, writeAll rows map to header order', () => {
-  // ถ้า Store.js แยก helper pure สำหรับแปลง rows → 2D array ตามหัว (เช่น rowsToValues_(head, rows)) ให้ทดสอบ: คอลัมน์ที่ไม่มีใน row → '', ค่า '=1+1' → "'=1+1", ค่า 0 → '0'
+test('rowsToValues_ keeps text in header order', () => {
+  assert.deepEqual(plain(G.rowsToValues_(['a', 'b', 'c'], [{ b: '=1+1', a: 0 }, { c: 'x' }])), [['0', "'=1+1", ''], ['', '', 'x']]);
 });
 ```
 
@@ -439,7 +439,7 @@ test('manual RESUBMITTED: older REP keeps it, newer REP reverts to TODO', () => 
 });
 test('list: masking, DNAP gate, no case_key anywhere', () => {
   // EXECUTIVE list OVERVIEW → rows ไม่มี DNAP; JSON.stringify(res) ไม่มี '9000000000029', 'ทดสอบ สอง', '|' + '2026-08-05'
-  // EXECUTIVE list fund DNAP → FORBIDDEN; CLAIM_STAFF list fund DNAP → 1 แถว pid 'ANTIHIV-*****-****-*******011'
+  // EXECUTIVE list fund DNAP → FORBIDDEN; CLAIM_STAFF list fund DNAP → 1 แถว pid 'ANTIHIV-*****-****-****011'
   // CLAIM_STAFF ที่ unmask แล้ว → pid เต็ม, meta.masked false
   // q '9000000000029' (EXECUTIVE) → 1 แถว; q '9000000000' → 0 แถว; q = trans_id ของ b1 → 1 แถว
   // openCount/openAmount ของ DMTB = 1 / 100
@@ -479,7 +479,7 @@ test('history: reps and log, masked', () => {
 - Produces:
   - `dmisHcode_(svc): string` — แถว `dmis.hcode` ใน SETTINGS ของ core หรือ `CONFIG.DMIS_HCODE`
   - คำสั่ง:
-    - `dmis.precheck` (dmis.import) `{ repNos: string[] (1..100) }` → `{ results: { [repNo]: 'new'|'duplicate'|'stale' } }` (duplicate = active, stale = importing)
+    - `dmis.precheck` (dmis.import) `{ repNos: string[] (1..100) }` → `{ results: { [repNo]: 'new'|'duplicate'|'stale' }, hcode }` (duplicate = active, stale = importing; hcode = `dmisHcode_(svc)` ให้หน้านำเข้าใช้ตรวจไฟล์)
     - `dmis.importBegin` (dmis.import) `{ rep: RepParsed, denyCodes, fileName, rowCount }` → `{ importId }`
     - `dmis.importChunk` (dmis.import) `{ importId, seq, rows }` → `{ received, duplicate }`
     - `dmis.importCommit` (dmis.import) `{ importId }` → `{ repNo, fund, rowCount, cases: {total, opened, paid, changed}, capacityWarn: boolean }`
@@ -683,7 +683,10 @@ test('buildFundCards: filters, DNAP lock, no fake numbers', () => {
   // q 'วัณ' → การ์ด DMTB ใบเดียว
 });
 test('renderFundCards escapes admin-edited text', () => { /* name '<img src=x>' → '&lt;img' */ });
-test('dashboardTiles / codeResultRows', () => {});
+test('dashboardTiles / codeResultRows', () => {
+  // kpi {claim 420, pay 320, deny 100, pct 76.190476, openCount 1, openAmount 100, recovered 300} → labels ['เรียกเก็บ','ชดเชย','ไม่ชดเชย','% ชดเชย','ค้างแก้','ได้คืน']; pct null → แสดง '—'
+  // codeResultRows([{code:'TB305', warn:true, …}]) มี '⚠'; warn false ไม่มี
+});
 test('home metric with value2', () => { /* 'REP · รายการ' → '2 REP · 5 รายการ' */ });
 ```
 
@@ -763,8 +766,7 @@ test('caseRowsHtml escapes note/item and shows failed flag', () => {
   - `RETRYABLE = ['NETWORK', 'INTERNAL', 'CONFLICT', 'UPSTREAM_FAILED']`
   - `runImport(apiFn, parsed: ParseResult(ok), { fileName, onProgress = () => {}, retries = 3, sleep = (ms) => new Promise(r => setTimeout(r, ms)) }): Promise<CommitResult>` — begin → ทุกชุด (seq 0..) → commit; แต่ละคำขอลองใหม่สูงสุด `retries` ครั้งเมื่อ error code อยู่ใน RETRYABLE รอ 1, 2, 4 วินาที; code อื่นโยนทันที; `onProgress({ sent, total })` หลังแต่ละชุด
   - `checkRows(files: [{ name, size, result: ParseResult }], precheck: { [repNo]: status }): [{ name, fund, repNo, repDate, rows, claim, pay, deny, verdict: 'ใหม่'|'ซ้ำ'|'ผิดรูปแบบ'|'ค้างจากการนำเข้าที่ล้มเหลว', importable: boolean, message, warnings }]` — ไฟล์ > 25 MB → ผิดรูปแบบ "ไฟล์ใหญ่เกิน 25 MB"; parse ไม่ผ่าน → ผิดรูปแบบ + error; ไฟล์สองไฟล์ที่เป็น REP เดียวกัน → ไฟล์หลังเป็น "ซ้ำ"; `stale` → importable (จะล้างของค้างก่อน)
-  - `mount(root)` (route `dmis/import`, cap `dmis.import`): พื้นที่ลากไฟล์ + ปุ่มเลือกไฟล์ (`.xlsx` หลายไฟล์) → อ่านด้วย `XLSX.read(arrayBuffer)` (ถ้าไม่มี XLSX แสดงข้อความ) → `parseRep(model, { hcode })` (hcode จาก `dmis.settings.get` ไม่ได้ เพราะ CLAIM_STAFF ไม่ใช่ admin: **ใช้ค่าที่ `dmis.precheck` คืนมา** → precheck เพิ่มฟิลด์ `hcode` ในผล และหน้าเว็บ parse ใหม่ถ้า hcode ที่ใช้ต่างไป) → `dmis.precheck` → ตารางตรวจ (คำเตือนยอดไม่ตรงแสดงพร้อม checkbox ยืนยันนำเข้าต่อ) → ปุ่ม "นำเข้า n REP" → `runImport` ทีละ REP แสดงแถบความคืบหน้า → สรุปผล (งานติดตามใหม่/ได้ชดเชย) และคำเตือนความจุเมื่อ `capacityWarn` (แสดงเฉพาะ ADMIN); ล่างสุด: ประวัติการนำเข้า (`dmis.imports.list`) และ REP ค้าง; ADMIN มีปุ่มลบ REP ทุกแถวในประวัติ (modal ยืนยันโดยพิมพ์เลข REP) → `dmis.deleteRep`
-- **แก้หลังบ้านเล็กน้อยใน task นี้:** `dmis.precheck` คืน `{ results, hcode }` (เพิ่มเทสต์ใน `tests/gas/dmis-import.test.js`)
+  - `mount(root)` (route `dmis/import`, cap `dmis.import`): พื้นที่ลากไฟล์ + ปุ่มเลือกไฟล์ (`.xlsx` หลายไฟล์) → อ่านด้วย `XLSX.read(arrayBuffer)` (ถ้าไม่มี XLSX แสดงข้อความ) → `parseRep(model, { hcode })` (hcode ใช้ค่าที่ `dmis.precheck` คืนมา: parse ครั้งแรกด้วย '11069' แล้ว parse ใหม่ถ้า precheck บอก hcode อื่น) → `dmis.precheck` → ตารางตรวจ (คำเตือนยอดไม่ตรงแสดงพร้อม checkbox ยืนยันนำเข้าต่อ) → ปุ่ม "นำเข้า n REP" → `runImport` ทีละ REP แสดงแถบความคืบหน้า → สรุปผล (งานติดตามใหม่/ได้ชดเชย) และคำเตือนความจุเมื่อ `capacityWarn` (แสดงเฉพาะ ADMIN); ล่างสุด: ประวัติการนำเข้า (`dmis.imports.list`) และ REP ค้าง; ADMIN มีปุ่มลบ REP ทุกแถวในประวัติ (modal ยืนยันโดยพิมพ์เลข REP) → `dmis.deleteRep`
 
 - [ ] **Step 1: เขียนเทสต์ที่ล้มเหลว**
 
