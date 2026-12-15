@@ -104,7 +104,7 @@ function lockedClick(href) {
 function openUnmaskModal() {
   openModal({
     title: 'ขอเปิดข้อมูลชื่อและเลขบัตร',
-    bodyHtml: '<form id="unmask-form"><label for="unmask-reason">เหตุผลในการเปิดข้อมูล (จำเป็น)</label><textarea id="unmask-reason" required maxlength="200" rows="3"></textarea><p class="muted">ระบบจะเปิดข้อมูลเป็นเวลา 15 นาทีและบันทึกประวัติการใช้งาน</p><div class="modal-actions"><button type="button" class="btn btn-ghost" data-close>ยกเลิก</button><button type="submit" class="btn btn-primary">เปิดข้อมูล</button></div><p class="form-error" role="alert"></p></form>',
+    bodyHtml: '<form id="unmask-form"><label for="unmask-reason">เหตุผลในการเปิดข้อมูล (จำเป็น)</label><textarea id="unmask-reason" required maxlength="200" rows="3" aria-describedby="unmask-reason-hint"></textarea><p id="unmask-reason-hint" class="muted">ห้ามใส่ชื่อหรือเลขบัตรผู้ป่วยในเหตุผล</p><p class="muted">ระบบจะเปิดข้อมูลเป็นเวลา 15 นาทีและบันทึกประวัติการใช้งาน</p><div class="modal-actions"><button type="button" class="btn btn-ghost" data-close>ยกเลิก</button><button type="submit" class="btn btn-primary">เปิดข้อมูล</button></div><p class="form-error" role="alert"></p></form>',
     onMount(box, close) {
       box.querySelector('[data-close]').addEventListener('click', close);
       const form = box.querySelector('form');

@@ -184,3 +184,16 @@ test('I2 lost sessidx: a PIN reset is caught by the recheck after 300 s, not bef
   assert.equal(svc.cache.get('unmask:' + claimToken), null);
   assert.equal(G.resolveSession_(svc, adminToken).role, 'ADMIN');
 });
+
+test('M2 audit.export: module must be a short code; an unmasked session always logs export.unmasked', () => {
+  ['1103700000011', 'TLM', '-tlm', 'tlm mod', 'นาย ก', 'a'.repeat(33)].forEach((m) =>
+    assert.equal(call('audit.export', execToken, { module: m, rowCount: 1 }).error.code, 'INVALID_INPUT', m));
+  ['tlm', 'dmis.rep', 'a', 'a'.repeat(32)].forEach((m) =>
+    assert.equal(call('audit.export', execToken, { module: m, rowCount: 1 }).ok, true, m));
+  assert.ok(!JSON.stringify(sheets.core.AUDIT).includes('1103700000011'));
+  assert.equal(call('auth.unmask', claimToken, { reason: 'ตรวจเคลม' }).ok, true);
+  assert.equal(call('audit.export', claimToken, { module: 'tlm', rowCount: 4, masked: true }).ok, true);
+  assert.equal(call('audit.export', claimToken, { module: 'tlm', rowCount: 4 }).ok, true);
+  const rows = sheets.core.AUDIT.filter((a) => a.username === 'claim1' && a.action.indexOf('export') === 0);
+  assert.deepEqual(rows.map((r) => r.action), ['export.unmasked', 'export.unmasked']);
+});

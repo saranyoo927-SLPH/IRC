@@ -206,7 +206,8 @@ function authUnmask_(params, ctx, svc) {
   const reason = String((params && params.reason) || '').trim();
   if (reason.length < 3) throw apiError_('INVALID_INPUT', 'กรุณาระบุเหตุผลอย่างน้อย 3 ตัวอักษร');
   if (reason.length > 200) throw apiError_('INVALID_INPUT', 'เหตุผลต้องไม่เกิน 200 ตัวอักษร');
-  const safeReason = reason.replace(/\d{13}/g, function (m) { return maskCid_(m); });
+  // 13 digits, optionally split by single spaces or dashes (1-1037-00000-01-1), never reach AUDIT in full.
+  const safeReason = reason.replace(/\d(?:[ -]?\d){12}/g, function (m) { return maskCid_(m); });
   const until = toBangkokIso_(svc.clock.nowMs() + CONFIG.UNMASK_TTL_SEC * 1000);
   audit_(svc, ctx, 'unmask', 'auth', ctx.user.username, { reason: safeReason });
   svc.cache.put('unmask:' + ctx.token, until, CONFIG.UNMASK_TTL_SEC);

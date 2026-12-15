@@ -239,3 +239,16 @@ test('I2 changePin ends the other sessions, keeps the current one past the reche
   assert.equal(G.resolveSession_(svc, a.token).user.username, 'claim1');
   assert.equal(G.resolveSession_(svc, b.token).role, 'PUBLIC');
 });
+test('M1 unmask reason masks 13-digit IDs written with dashes or single spaces', () => {
+  const r = login('claim1', '123456');
+  const c = G.resolveSession_(svc, r.token);
+  G.authUnmask_({ reason: 'ตรวจ 1-1037-00000-01-1 เคลม' }, c, svc);
+  G.authUnmask_({ reason: 'ตรวจ 1 1037 00000 01 1 เคลม' }, c, svc);
+  G.authUnmask_({ reason: 'ตรวจ 1103700000011 เคลม' }, c, svc);
+  const rows = sheets.core.AUDIT.filter((x) => x.action === 'unmask');
+  assert.equal(rows.length, 3);
+  for (const a of rows) {
+    assert.equal(JSON.parse(a.detail).reason, 'ตรวจ 110******0011 เคลม');
+    assert.ok(!/\d(?:[ -]?\d){12}/.test(a.detail));
+  }
+});
