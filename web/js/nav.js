@@ -17,7 +17,13 @@ export const MODULES = [
 ];
 
 const has = (caps, cap) => Array.isArray(caps) && caps.includes(cap);
-const legacyOf = (m, urls) => (urls && urls[m.code]) || '';
+
+// Only http(s) links may leave the app; anything else (javascript:, data:, //host) is treated as "not set".
+export const isHttpUrl = (u) => typeof u === 'string' && /^https?:\/\//i.test(u);
+const legacyOf = (m, urls) => {
+  const u = urls && urls[m.code];
+  return isHttpUrl(u) ? u : '';
+};
 
 // Live routes in display order: key, capability, label suffix.
 const ROUTE_KINDS = [
@@ -69,7 +75,7 @@ export function searchIndex(caps, legacyUrls = LEGACY_URLS, modules = MODULES) {
       const url = legacyOf(m, legacyUrls);
       out.push(url
         ? { label: m.title, href: url, keywords, external: true }
-        : { label: m.title, href: '#/?q=' + m.code, keywords });
+        : { label: m.title, href: '#/?q=' + m.code, keywords, soon: true });
     }
   }
   if (has(caps, 'admin')) {

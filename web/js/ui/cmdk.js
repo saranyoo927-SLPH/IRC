@@ -1,4 +1,5 @@
 import { html, esc } from '../html.js';
+import { isHttpUrl } from '../nav.js';
 
 export function searchItems(items, q) {
   const needle = String(q ?? '').trim().toLowerCase();
@@ -34,7 +35,7 @@ export function openPalette(items, onPick) {
   const pick = (r) => {
     if (!r) return;
     close();
-    if (r.external && !r.locked) globalThis.open(r.href, '_blank', 'noopener');
+    if (r.external && !r.locked) { if (isHttpUrl(r.href)) globalThis.open(r.href, '_blank', 'noopener'); }
     else onPick(r);
   };
   function onKey(e) {

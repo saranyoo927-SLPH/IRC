@@ -1,6 +1,6 @@
 import { html, raw } from '../html.js';
 import { api } from '../api.js';
-import { MODULES } from '../nav.js';
+import { MODULES, isHttpUrl } from '../nav.js';
 import { LEGACY_URLS } from '../config.js';
 import { fmtPct, fmtBaht, fmtNum } from '../format.js';
 import { getSession, hasCap, getFy } from '../session.js';
@@ -12,8 +12,6 @@ export function currentFyBE(nowMs = Date.now()) {
   const y = d.getUTCFullYear();
   return d.getUTCMonth() + 1 >= 10 ? y + 544 : y + 543;
 }
-
-const isHttpUrl = (u) => typeof u === 'string' && /^https?:\/\//i.test(u);
 
 function actionsOf(m, state, url, caps) {
   const has = (c) => Array.isArray(caps) && caps.includes(c);

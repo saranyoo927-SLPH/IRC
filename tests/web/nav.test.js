@@ -126,3 +126,21 @@ test('navFor and searchIndex cover dashboard, summary and individual routes', ()
   const idx = searchIndex(['view.summary', 'view.reports'], {}, mods);
   assert.deepEqual(idx.map((i) => [i.href, i.locked]), [['#/zz', false], ['#/zz/sum', false], ['#/zz/ind', true]]);
 });
+
+test('M5 non-http(s) legacy URLs become soon in nav and search, never external', async () => {
+  const { isHttpUrl } = await import('../../web/js/nav.js');
+  for (const bad of ['javascript:alert(1)', 'JavaScript:alert(1)', 'data:text/html,x', '//evil.example/ar', ' https://x.example', 'ftp://x.example']) {
+    const nav = allItems(navFor(PUBLIC, { AR: bad }));
+    assert.deepEqual(nav.find((i) => i.label === 'ลูกหนี้ IPD'), { label: 'ลูกหนี้ IPD', href: '', soon: true, locked: false }, bad);
+    assert.ok(!nav.some((i) => i.external), bad);
+    const idx = searchIndex(PUBLIC, { AR: bad });
+    const ar = idx.find((i) => i.label === 'ลูกหนี้ IPD');
+    assert.equal(ar.external, undefined, bad); assert.equal(ar.soon, true, bad); assert.equal(ar.href, '#/?q=AR', bad);
+    assert.ok(!idx.some((i) => i.external), bad);
+    assert.equal(isHttpUrl(bad), false, bad);
+  }
+  ['https://x.example/ar', 'http://x.example/ar', 'HTTPS://X.EXAMPLE'].forEach((u) => assert.equal(isHttpUrl(u), true, u));
+  [undefined, null, 5, ''].forEach((u) => assert.equal(isHttpUrl(u), false, String(u)));
+  const ext = searchIndex(PUBLIC, { AR: 'http://x.example/ar' }).find((i) => i.label === 'ลูกหนี้ IPD');
+  assert.equal(ext.external, true); assert.equal(ext.href, 'http://x.example/ar');
+});
