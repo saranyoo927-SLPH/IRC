@@ -9,7 +9,14 @@ function doPost(e) {
   } catch (err) {
     return jsonOut_({ ok: false, error: { code: 'INVALID_INPUT', message: ERROR_MESSAGES.INVALID_INPUT } });
   }
-  return jsonOut_(handle_(req, makeServices_()));
+  let svc;
+  try {
+    svc = makeServices_();
+  } catch (err) {
+    console.error('INTERNAL', 'services', err && err.name);
+    return jsonOut_({ ok: false, error: { code: 'INTERNAL', message: ERROR_MESSAGES.INTERNAL } });
+  }
+  return jsonOut_(handle_(req, svc));
 }
 
 function doGet() {

@@ -83,3 +83,14 @@ test('Main.js doGet/doPost via fake ContentService', () => {
   assert.equal(JSON.parse(G.doPost({ postData: { contents: '{"action":"meta.config"}' } }).body).data.currentFy, 2570);
   delete G.ContentService; delete G.makeServices_;
 });
+test('doPost returns INTERNAL envelope when makeServices_ throws', () => {
+  const out = (x) => ({ body: x, setMimeType() { return this; } });
+  G.ContentService = { createTextOutput: out, MimeType: { JSON: 'JSON' } };
+  G.makeServices_ = () => { throw new Error('missing property'); };
+  const errs = []; const orig = console.error; console.error = (...a) => errs.push(a);
+  try {
+    const r = JSON.parse(G.doPost({ postData: { contents: '{"action":"meta.config"}' } }).body);
+    assert.equal(r.ok, false); assert.equal(r.error.code, 'INTERNAL');
+  } finally { console.error = orig; delete G.ContentService; delete G.makeServices_; }
+  assert.deepEqual(errs, [['INTERNAL', 'services', 'Error']]);
+});

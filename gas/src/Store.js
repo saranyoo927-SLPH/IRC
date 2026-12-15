@@ -1,0 +1,70 @@
+// Real Google Sheets adapter for svc.store(db). Pure helper sheetCell_ is unit-tested in Node.
+
+// String value for a cell; a leading = + - @ gets an apostrophe so Sheets never treats it as a formula.
+function sheetCell_(v) {
+  if (v === null || v === undefined) return '';
+  const s = String(v);
+  return /^[=+\-@]/.test(s) ? "'" + s : s;
+}
+
+function makeSheetStore_(spreadsheetId) {
+  const ss = SpreadsheetApp.openById(spreadsheetId);
+  function sheet_(name) {
+    const sh = ss.getSheetByName(name);
+    if (!sh) throw new Error('missing sheet: ' + name);
+    return sh;
+  }
+  function header_(sh) {
+    return sh.getRange(1, 1, 1, sh.getLastColumn()).getDisplayValues()[0].map(String);
+  }
+  return {
+    read: function (name) {
+      const sh = sheet_(name);
+      const values = sh.getDataRange().getDisplayValues();
+      if (values.length < 2) return [];
+      const head = values[0];
+      const out = [];
+      for (let i = 1; i < values.length; i++) {
+        const row = values[i];
+        let empty = true;
+        for (let c = 0; c < row.length; c++) if (row[c] !== '') { empty = false; break; }
+        if (empty) continue;
+        const o = {};
+        for (let c = 0; c < head.length; c++) o[head[c]] = row[c] === undefined ? '' : String(row[c]);
+        out.push(o);
+      }
+      return out;
+    },
+    append: function (name, rows) {
+      if (!rows || rows.length === 0) return;
+      const sh = sheet_(name);
+      const head = header_(sh);
+      const data = rows.map(function (r) {
+        return head.map(function (h) { return sheetCell_(r[h]); });
+      });
+      const start = sh.getLastRow() + 1;
+      const need = start + data.length - 1 - sh.getMaxRows();
+      if (need > 0) sh.insertRowsAfter(sh.getMaxRows(), need);
+      sh.getRange(start, 1, data.length, head.length).setValues(data);
+    },
+    update: function (name, keyCol, key, patch) {
+      const sh = sheet_(name);
+      const head = header_(sh);
+      const keyIdx = head.indexOf(keyCol);
+      if (keyIdx === -1) throw new Error('missing column: ' + keyCol);
+      const last = sh.getLastRow();
+      if (last < 2) return false;
+      const keys = sh.getRange(2, keyIdx + 1, last - 1, 1).getDisplayValues();
+      for (let i = 0; i < keys.length; i++) {
+        if (keys[i][0] !== String(key)) continue;
+        const rowNum = i + 2;
+        Object.keys(patch).forEach(function (col) {
+          const idx = head.indexOf(col);
+          if (idx !== -1) sh.getRange(rowNum, idx + 1).setValue(sheetCell_(patch[col]));
+        });
+        return true;
+      }
+      return false;
+    },
+  };
+}
