@@ -8,6 +8,11 @@ function actionTable_() {
     'auth.logout': { fn: authLogout_, cap: 'account' },
     'auth.changePin': { fn: authChangePin_, cap: 'account' },
     'auth.unmask': { fn: authUnmask_, cap: 'unmask' },
+    'admin.users.list': { fn: adminUsersList_, cap: 'admin' },
+    'admin.users.save': { fn: adminUsersSave_, cap: 'admin' },
+    'admin.users.resetPin': { fn: adminUsersResetPin_, cap: 'admin' },
+    'admin.audit.list': { fn: adminAuditList_, cap: 'admin' },
+    'audit.export': { fn: auditExport_, cap: 'view.individual' },
   };
 }
 
@@ -34,8 +39,8 @@ function handle_(req, svc, table) {
     const def = actions[action];
     const ctx = resolveSession_(svc, req.token);
     requireCap_(ctx, def.cap);
-    const params = {};
-    Object.keys(req).forEach(function (k) { if (k !== 'action' && k !== 'token') params[k] = req[k]; });
+    const params = Object.create(null);
+    Object.keys(req).forEach(function (k) { if (k !== 'action' && k !== 'token' && k !== '__proto__') params[k] = req[k]; });
     const data = def.fn(params, ctx, svc);
     return { ok: true, data: data, meta: { masked: !ctx.unmasked, cachedAt: ctx.cachedAt || null, unmaskUntil: ctx.unmaskUntil } };
   } catch (e) {

@@ -131,6 +131,8 @@ function authLogin_(params, ctx, svc) {
 
 function authLogout_(params, ctx, svc) {
   if (ctx.token) svc.cache.removeAll(['sess:' + ctx.token, 'unmask:' + ctx.token]);
+  ctx.unmasked = false;
+  ctx.unmaskUntil = null;
   return {};
 }
 
@@ -172,5 +174,7 @@ function authUnmask_(params, ctx, svc) {
   const until = toBangkokIso_(svc.clock.nowMs() + CONFIG.UNMASK_TTL_SEC * 1000);
   audit_(svc, ctx, 'unmask', 'auth', ctx.user.username, { reason: safeReason });
   svc.cache.put('unmask:' + ctx.token, until, CONFIG.UNMASK_TTL_SEC);
+  ctx.unmasked = true;
+  ctx.unmaskUntil = until;
   return { unmaskUntil: until };
 }
