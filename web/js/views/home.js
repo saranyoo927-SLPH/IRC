@@ -1,0 +1,165 @@
+import { html, raw } from '../html.js';
+import { api } from '../api.js';
+import { MODULES } from '../nav.js';
+import { LEGACY_URLS } from '../config.js';
+import { fmtPct, fmtBaht, fmtNum } from '../format.js';
+import { getSession, hasCap, getFy } from '../session.js';
+
+const FALLBACK_ERROR = 'ไม่มีข้อมูลจากเซิร์ฟเวอร์';
+// Current Thai fiscal year (BE): 1 Oct - 30 Sep, Bangkok time (UTC+7).
+export function currentFyBE(nowMs = Date.now()) {
+  const d = new Date(nowMs + 7 * 3600 * 1000);
+  const y = d.getUTCFullYear();
+  return d.getUTCMonth() + 1 >= 10 ? y + 544 : y + 543;
+}
+
+const isHttpUrl = (u) => typeof u === 'string' && /^https?:\/\//i.test(u);
+
+function actionsOf(m, state, url, caps) {
+  const has = (c) => Array.isArray(caps) && caps.includes(c);
+  if (!m.live) return state === 'legacy' ? [{ label: 'ระบบเดิม ↗', href: url, external: true, locked: false }] : [];
+  const out = [];
+  if (m.routes.dashboard) out.push({ label: 'แดชบอร์ด →', href: m.routes.dashboard, locked: false, external: false });
+  if (m.routes.summary) out.push({ label: 'สรุป', href: m.routes.summary, locked: !has('view.reports'), external: false });
+  if (m.routes.individual) out.push({ label: 'รายบุคคล', href: m.routes.individual, locked: !has('view.individual'), external: false });
+  return out;
+}
+
+function cardOf(m, summary, legacyUrls, caps, loadError) {
+  const base = { code: m.code, title: m.title, desc: m.desc, icon: m.icon };
+  const url = legacyUrls && legacyUrls[m.code];
+  if (!m.live) {
+    const state = isHttpUrl(url) ? 'legacy' : 'soon';
+    return { ...base, state, actions: actionsOf(m, state, url, caps) };
+  }
+  const src = summary && summary.cards && summary.cards[m.code];
+  const known = src && ['ok', 'nodata', 'error'].includes(src.state);
+  const state = known ? src.state : 'error';
+  const card = { ...base, state, actions: actionsOf(m, state, url, caps) };
+  if (state === 'ok') { card.badge = src.badge; card.metrics = Array.isArray(src.metrics) ? src.metrics : []; }
+  if (state === 'error') card.message = (known && src.message) || loadError || '';
+  return card;
+}
+
+export function buildHomeModel(modules, summary, legacyUrls, caps, { filter = 'all', q = '' } = {}, loadError = '') {
+  const needle = String(q || '').trim().toLowerCase();
+  let cards = modules.map((m) => cardOf(m, summary, legacyUrls, caps, loadError));
+  if (needle) cards = cards.filter((c) => [c.code, c.title, c.desc].some((s) => String(s).toLowerCase().includes(needle)));
+  const counts = {
+    all: cards.length,
+    has: cards.filter((c) => c.state === 'ok').length,
+    none: cards.filter((c) => c.state === 'nodata').length,
+  };
+  if (filter === 'has') cards = cards.filter((c) => c.state === 'ok');
+  else if (filter === 'none') cards = cards.filter((c) => c.state === 'nodata');
+  return { counts, cards };
+}
+
+function metricText(x) {
+  if (x.unit === 'บาท') return fmtBaht(x.value);
+  if (x.unit === '%') return fmtPct(x.value);
+  return fmtNum(x.value) + (x.unit ? ' ' + x.unit : '');
+}
+
+function badgeText(b) {
+  if (!b) return '';
+  return b.unit === '%' ? fmtPct(b.value) : fmtNum(b.value) + (b.unit ? ' ' + b.unit : '');
+}
+
+function actionHtml(a, loggedIn) {
+  const icon = raw('<i data-lucide="lock"></i>');
+  if (a.locked) {
+    return loggedIn
+      ? html`<button class="btn" type="button" disabled title="บัญชีนี้ไม่มีสิทธิ์">${icon} ${a.label}</button>`
+      : html`<a class="btn" href="${'#/login?returnTo=' + encodeURIComponent(a.href)}">${icon} ${a.label}</a>`;
+  }
+  return a.external
+    ? html`<a class="btn" href="${a.href}" target="_blank" rel="noopener">${a.label}</a>`
+    : html`<a class="btn btn-primary" href="${a.href}">${a.label}</a>`;
+}
+
+function bodyHtml(c) {
+  if (c.state === 'ok') {
+    return html`<div class="home-metrics">${(c.metrics || []).slice(0, 2).map((x) =>
+      html`<div class="home-metric"><span class="muted">${x.label}</span><strong>${metricText(x)}</strong></div>`)}</div>`;
+  }
+  if (c.state === 'nodata') return html`<p class="muted">ยังไม่มีข้อมูล</p>`;
+  if (c.state === 'error') {
+    return html`<p class="home-error">โหลดไม่สำเร็จ</p>${c.message ? html`<p class="muted">${c.message}</p>` : ''}`;
+  }
+  if (c.state === 'legacy') return html`<p><span class="badge badge-muted">ระบบเดิม</span></p>`;
+  return html`<p class="muted">เร็ว ๆ นี้</p>`;
+}
+
+function cardHtml(c, loggedIn) {
+  const badge = c.state === 'ok' && c.badge
+    ? html`<span class="badge badge-ok" title="${c.badge.label}">${badgeText(c.badge)}</span>` : '';
+  return html`<article class="card home-card" data-code="${c.code}">
+    <header class="home-card-head"><i data-lucide="${c.icon}"></i><span class="badge badge-muted">${c.code}</span>${badge}</header>
+    <h2>${c.title}</h2>
+    <p class="muted home-desc">${c.desc}</p>
+    ${bodyHtml(c)}
+    <footer class="home-actions">${c.actions.map((a) => actionHtml(a, loggedIn))}</footer>
+  </article>`;
+}
+
+export function renderHome(model, { loggedIn } = {}) {
+  const li = loggedIn === undefined ? !!getSession() : loggedIn;
+  if (!model.cards.length) return html`<p class="muted">ไม่พบระบบที่ค้นหา</p>`;
+  return html`${model.cards.map((c) => cardHtml(c, li))}`;
+}
+
+export function skeletonGrid() {
+  const one = html`<div class="card home-card" aria-hidden="true"><div class="skeleton" style="height:1.2rem;width:40%"></div>
+    <div class="skeleton" style="height:1.5rem;margin:.6rem 0"></div><div class="skeleton" style="height:3rem"></div></div>`;
+  return html`${Array.from({ length: 10 }, () => one)}`;
+}
+
+const FILTERS = [['all', 'ทั้งหมด'], ['has', 'มีข้อมูล'], ['none', 'ยังไม่มีข้อมูล']];
+
+function chipsHtml(counts, filter) {
+  return html`${FILTERS.map(([k, label]) =>
+    html`<button type="button" class="btn chip" data-filter="${k}" aria-pressed="${k === filter ? 'true' : 'false'}">${label} ${counts[k]}</button>`)}`;
+}
+
+export async function mount(root, { query } = {}) {
+  const state = { q: (query && query.q) || '', filter: 'all', summary: null, loadError: '' };
+  root.innerHTML = html`<h1>Intelligence Revenue Center</h1>
+    <div id="home-banner"></div>
+    <div class="home-tools">
+      <input id="home-q" type="search" placeholder="ค้นหาระบบ…" aria-label="ค้นหาระบบ" value="${state.q}">
+      <div id="home-chips" class="home-chips" role="group" aria-label="กรองระบบ"></div>
+    </div>
+    <div id="home-grid" class="home-grid" aria-busy="true">${skeletonGrid()}</div>`.toString();
+  const gridEl = root.querySelector('#home-grid');
+  const chipsEl = root.querySelector('#home-chips');
+  const qEl = root.querySelector('#home-q');
+  chipsEl.innerHTML = '';
+
+  const draw = () => {
+    const caps = (getSession()?.caps) || (hasCap('view.summary') ? ['view.summary'] : []);
+    const model = buildHomeModel(MODULES, state.summary, LEGACY_URLS, caps, { filter: state.filter, q: state.q }, state.loadError);
+    chipsEl.innerHTML = chipsHtml(model.counts, state.filter).toString();
+    gridEl.innerHTML = renderHome(model).toString();
+    gridEl.removeAttribute('aria-busy');
+    globalThis.lucide?.createIcons();
+  };
+
+  qEl.addEventListener('input', () => { state.q = qEl.value; if (!gridEl.hasAttribute('aria-busy')) draw(); });
+  chipsEl.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-filter]');
+    if (!b) return;
+    state.filter = b.dataset.filter;
+    if (!gridEl.hasAttribute('aria-busy')) draw();
+  });
+
+  const fy = getFy() ?? currentFyBE();
+  try {
+    state.summary = await api('home.summary', { fy });
+  } catch (err) {
+    state.loadError = (err && err.message) || FALLBACK_ERROR;
+    root.querySelector('#home-banner').innerHTML = html`<div class="card error-box" role="alert">
+      <strong>โหลดตัวเลขไม่สำเร็จ</strong> <span class="muted">${state.loadError}</span></div>`.toString();
+  }
+  draw();
+}

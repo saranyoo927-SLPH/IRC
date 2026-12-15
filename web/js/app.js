@@ -11,7 +11,7 @@ const ROUTES = [
   { pattern: 'account', view: () => import('./views/account.js') },
   { pattern: 'admin/users', view: () => import('./views/admin-users.js') },
   { pattern: 'admin/audit', view: () => import('./views/admin-audit.js') },
-  { pattern: '', view: async () => ({ mount: (root) => { root.innerHTML = '<h1>Intelligence Revenue Center</h1><p class="muted">กำลังเตรียมหน้าแรก</p>'; } }) },
+  { pattern: '', view: () => import('./views/home.js') },
 ];
 
 const NOT_FOUND = { mount: (root) => { root.innerHTML = '<div class="card"><h1>ไม่พบหน้านี้</h1><p><a href="#/">กลับหน้าแรก</a></p></div>'; } };

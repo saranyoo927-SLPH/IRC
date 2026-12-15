@@ -1,0 +1,107 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+globalThis.location = { hash: '#/', hostname: 'example.org' };
+
+const { buildHomeModel, renderHome, currentFyBE } = await import('../../web/js/views/home.js');
+const { MODULES } = await import('../../web/js/nav.js');
+
+const summary = { fy: 2570, cards: { TLM: { state: 'ok', badge: { label: 'ได้ชดเชย', value: 45.16, unit: '%' },
+  metrics: [{ label: 'ติด C', value: 1, unit: 'รายการ' }, { label: 'รอรับชดเชย', value: 300, unit: 'บาท' }] } } };
+const codes = (m) => m.cards.map((c) => c.code);
+const card = (m, code) => m.cards.find((c) => c.code === code);
+const build = (s = summary, urls = { AR: 'https://old/ar' }, caps = ['view.summary'], opts = {}, mods = MODULES) =>
+  buildHomeModel(mods, s, urls, caps, opts);
+
+test('counts and legacy/soon states', () => {
+  const m = build();
+  assert.deepEqual(m.counts, { all: 10, has: 1, none: 0 });
+  assert.equal(card(m, 'AR').state, 'legacy');
+  assert.equal(card(m, 'DMIS').state, 'soon');
+  assert.deepEqual(card(m, 'AR').actions, [{ label: 'ระบบเดิม ↗', href: 'https://old/ar', external: true, locked: false }]);
+  assert.deepEqual(card(m, 'DMIS').actions, []);
+});
+
+test('filter and query', () => {
+  assert.deepEqual(codes(build(summary, {}, [], { filter: 'has' })), ['TLM']);
+  assert.deepEqual(codes(build(summary, {}, [], { filter: 'none' })), []);
+  assert.deepEqual(codes(build(summary, {}, [], { q: 'tlm' })), ['TLM']);
+  assert.deepEqual(codes(build(summary, {}, [], { q: 'ลูกหนี้' })), ['AR']);
+  const q = build(summary, {}, [], { q: 'tlm', filter: 'none' });
+  assert.deepEqual(q.counts, { all: 1, has: 1, none: 0 });
+  assert.deepEqual(q.cards, []);
+});
+
+test('individual button locked for public', () => {
+  const act = (m) => card(m, 'TLM').actions;
+  const pub = act(build(summary, {}, ['view.summary']));
+  assert.deepEqual(pub.map((a) => a.label), ['แดชบอร์ด →', 'รายบุคคล']);
+  assert.equal(pub[0].locked, false);
+  assert.equal(pub[0].href, '#/tlm');
+  assert.equal(pub[1].locked, true);
+  assert.equal(act(build(summary, {}, ['view.summary', 'view.individual']))[1].locked, false);
+});
+
+test('summary action locked without view.reports', () => {
+  const mods = [{ code: 'X', title: 'X', desc: 'x', icon: 'a', group: 'g', live: true, routes: { dashboard: '#/x', summary: '#/x/s' } }];
+  const s = { cards: { X: { state: 'ok', badge: { value: 1, unit: '%' }, metrics: [] } } };
+  const a = (caps) => buildHomeModel(mods, s, {}, caps, {}).cards[0].actions.find((x) => x.label === 'สรุป');
+  assert.equal(a(['view.summary']).locked, true);
+  assert.equal(a(['view.reports']).locked, false);
+});
+
+test('render texts and escaping', () => {
+  const s = { cards: { TLM: { ...summary.cards.TLM, metrics: [{ label: '<b>', value: 1, unit: 'รายการ' }, summary.cards.TLM.metrics[1]] } } };
+  const out = renderHome(build(s)).toString();
+  assert.ok(out.includes('฿300'));
+  assert.ok(out.includes('45.2%'));
+  assert.ok(out.includes('&lt;b&gt;'));
+  assert.ok(!out.includes('<b>'));
+  assert.ok(out.includes('เร็ว ๆ นี้'));
+  assert.ok(out.includes('ระบบเดิม'));
+});
+
+test('one failing source does not blank the page', () => {
+  const s = { cards: { TLM: { state: 'error', message: 'x' } } };
+  const m = build(s);
+  assert.equal(card(m, 'TLM').state, 'error');
+  assert.equal(card(m, 'AR').state, 'legacy');
+  assert.equal(card(m, 'DMIS').state, 'soon');
+  const out = renderHome(m).toString();
+  assert.ok(out.includes('โหลดไม่สำเร็จ'));
+  assert.ok(out.includes('เร็ว ๆ นี้'));
+});
+
+test('null summary or missing card gives TLM error', () => {
+  assert.equal(card(build(null), 'TLM').state, 'error');
+  assert.equal(card(build({ cards: {} }), 'TLM').state, 'error');
+  assert.equal(card(build(null), 'DMIS').state, 'soon');
+});
+
+test('non-http legacy url is soon and never rendered', () => {
+  const m = build(summary, { AR: 'javascript:alert(1)' });
+  assert.equal(card(m, 'AR').state, 'soon');
+  assert.ok(!renderHome(m).toString().includes('javascript:'));
+});
+
+test('nodata card', () => {
+  const m = build({ cards: { TLM: { state: 'nodata' } } });
+  assert.equal(m.counts.none, 1);
+  assert.equal(m.counts.has, 0);
+  assert.ok(renderHome(m).toString().includes('ยังไม่มีข้อมูล'));
+});
+
+test('locked action rendering depends on session', () => {
+  const m = build();
+  const anon = renderHome(m, { loggedIn: false }).toString();
+  assert.ok(anon.includes('#/login?returnTo=' + encodeURIComponent('#/tlm/patients')));
+  const user = renderHome(m, { loggedIn: true }).toString();
+  assert.ok(user.includes('title="บัญชีนี้ไม่มีสิทธิ์"'));
+  assert.ok(user.includes('disabled'));
+});
+
+test('currentFyBE uses Bangkok time', () => {
+  assert.equal(currentFyBE(Date.parse('2026-12-15T05:00:00Z')), 2570);
+  assert.equal(currentFyBE(Date.parse('2026-09-30T05:00:00Z')), 2569);
+  assert.equal(currentFyBE(Date.parse('2026-09-30T17:30:00Z')), 2570);
+});
