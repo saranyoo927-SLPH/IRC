@@ -1,0 +1,55 @@
+import { html } from './html.js';
+import { bus } from './bus.js';
+import { api } from './api.js';
+import { startRouter, matchRoute, parseHash } from './router.js';
+import { renderShell, refreshShell, setShellConfig, getContentEl } from './shell.js';
+import { getSession, setSession, clearSession } from './session.js';
+
+// One line per page. `view` loads a module exporting `async function mount(root, {params, query})`.
+const ROUTES = [
+  { pattern: '', view: async () => ({ mount: (root) => { root.innerHTML = '<h1>Intelligence Revenue Center</h1><p class="muted">กำลังเตรียมหน้าแรก</p>'; } }) },
+];
+
+const NOT_FOUND = { mount: (root) => { root.innerHTML = '<div class="card"><h1>ไม่พบหน้านี้</h1><p><a href="#/">กลับหน้าแรก</a></p></div>'; } };
+
+let current = null; // last parsed location, for re-mounting
+
+function errorBox(err) {
+  const detail = err && err.name === 'ApiError' && err.message ? html`<p class="muted">${err.message}</p>` : '';
+  return html`<div class="card error-box" role="alert"><h2>โหลดหน้านี้ไม่สำเร็จ</h2>${detail}</div>`.toString();
+}
+
+async function mountRoute(loc) {
+  current = loc;
+  const content = getContentEl();
+  const box = document.createElement('div'); // fresh node: a stale async mount writes into a detached one
+  box.className = 'view';
+  content.replaceChildren(box);
+  const hit = matchRoute(ROUTES, loc.path);
+  try {
+    const mod = hit ? await hit.route.view() : NOT_FOUND;
+    await mod.mount(box, { params: hit ? hit.params : {}, query: loc.query });
+  } catch (err) {
+    box.innerHTML = errorBox(err);
+  }
+  globalThis.lucide?.createIcons();
+}
+
+async function start() {
+  renderShell(document.getElementById('app'));
+  try { setShellConfig(await api('meta.config')); } catch { setShellConfig(null); }
+  if (getSession()) {
+    try {
+      const me = await api('auth.me');
+      if (!me || !me.user) clearSession();
+      else setSession({ ...getSession(), user: me.user, caps: me.caps });
+    } catch { /* keep the session; the next call will surface real problems */ }
+  }
+  refreshShell();
+  startRouter(mountRoute);
+  const remount = () => { if (current) mountRoute(parseHash(globalThis.location.hash)); };
+  bus.addEventListener('unmask-changed', remount);
+  bus.addEventListener('fy-changed', remount);
+}
+
+start();

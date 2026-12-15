@@ -1,0 +1,88 @@
+// Local dev hub: serves web/ and runs the real gas/src code against in-memory fakes.
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { loadGas } from '../tests/helpers/gas.js';
+import { makeFakeSvc } from '../tests/helpers/fakes.js';
+import { makeTlmUpstream } from './dev-data.mjs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../web');
+const HOST = '127.0.0.1';
+const PORT = 5173;
+const MAX_BODY = 1024 * 1024;
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.json': 'application/json; charset=utf-8',
+};
+
+const { ctx, ev } = loadGas();
+const tlmUrl = ev("upstreamUrl_({ props: { get: function () { return null; } } }, 'TLM')");
+const { svc } = makeFakeSvc({
+  now: 'real',
+  props: { PIN_PEPPER: 'dev' },
+  fetch: (url) => (url === tlmUrl
+    ? { status: 200, text: JSON.stringify(makeTlmUpstream()) }
+    : { status: 404, text: '' }),
+});
+const USERS = [['admin', 'ADMIN'], ['exec', 'EXECUTIVE'], ['audit', 'AUDITOR'], ['claim', 'CLAIM_STAFF'], ['viewer', 'VIEWER']];
+for (const [username, role] of USERS) {
+  ctx.createUser_(svc, { username, role, pin: '123456', displayName: username });
+}
+
+function resolveStatic(urlPath) {
+  let p;
+  try { p = decodeURIComponent(urlPath.split('?')[0]); } catch { return null; }
+  if (p.includes('\0')) return null;
+  if (p === '/' || p === '') p = '/index.html';
+  const full = path.resolve(ROOT, '.' + p.replace(/\\/g, '/'));
+  const rel = path.relative(ROOT, full);
+  if (rel === '' || rel.startsWith('..') || path.isAbsolute(rel)) return null;
+  return full;
+}
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > MAX_BODY) { reject(new Error('too large')); req.destroy(); return; }
+      chunks.push(c);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('error', reject);
+  });
+}
+
+const server = http.createServer(async (req, res) => {
+  const send = (status, type, body) => {
+    res.writeHead(status, { 'Content-Type': type });
+    res.end(body);
+    console.log(`${req.method} ${req.url.split('?')[0]} ${status}`);
+  };
+  try {
+    if (req.method === 'POST' && req.url.split('?')[0] === '/hub') {
+      let text;
+      try { text = await readBody(req); } catch { return send(413, 'text/plain; charset=utf-8', 'too large'); }
+      let body = null;
+      try { body = JSON.parse(text); } catch { body = null; }
+      const out = JSON.stringify(ctx.handle_(body, svc));
+      return send(200, 'application/json; charset=utf-8', out);
+    }
+    if (req.method !== 'GET' && req.method !== 'HEAD') return send(405, 'text/plain; charset=utf-8', 'method not allowed');
+    const file = resolveStatic(req.url);
+    if (!file || !fs.existsSync(file) || !fs.statSync(file).isFile()) return send(404, 'text/plain; charset=utf-8', 'not found');
+    const type = MIME[path.extname(file).toLowerCase()] || 'application/octet-stream';
+    return send(200, type, fs.readFileSync(file));
+  } catch {
+    return send(500, 'text/plain; charset=utf-8', 'internal error');
+  }
+});
+
+server.listen(PORT, HOST, () => console.log(`IRC dev hub: http://${HOST}:${PORT}/`));
