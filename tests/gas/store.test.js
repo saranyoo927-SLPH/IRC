@@ -12,3 +12,14 @@ test('sheetCell_ guards formula injection and stringifies', () => {
   assert.equal(G.sheetCell_(null), '');
   assert.equal(G.sheetCell_(undefined), '');
 });
+
+test('sheetValue_ strips the escape apostrophe only before = + - @', () => {
+  assert.equal(G.sheetValue_("'=cmd()"), '=cmd()');
+  assert.equal(G.sheetValue_("'-"), '-');
+  assert.equal(G.sheetValue_("'-5"), '-5');
+  assert.equal(G.sheetValue_("'abc"), "'abc");
+  assert.equal(G.sheetValue_('abc'), 'abc');
+});
+test('sheetValue_(sheetCell_(v)) round-trips', () => {
+  ['=x', '+1', '-', '-5', '@a', 'abc', ''].forEach((v) => assert.equal(G.sheetValue_(G.sheetCell_(v)), v));
+});

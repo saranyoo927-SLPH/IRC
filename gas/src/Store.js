@@ -7,6 +7,11 @@ function sheetCell_(v) {
   return /^[=+\-@]/.test(s) ? "'" + s : s;
 }
 
+// Inverse of sheetCell_: drops the escape apostrophe if Sheets kept it literally.
+function sheetValue_(s) {
+  return /^'[=+\-@]/.test(s) ? s.slice(1) : s;
+}
+
 function makeSheetStore_(spreadsheetId) {
   const ss = SpreadsheetApp.openById(spreadsheetId);
   function sheet_(name) {
@@ -30,7 +35,7 @@ function makeSheetStore_(spreadsheetId) {
         for (let c = 0; c < row.length; c++) if (row[c] !== '') { empty = false; break; }
         if (empty) continue;
         const o = {};
-        for (let c = 0; c < head.length; c++) o[head[c]] = row[c] === undefined ? '' : String(row[c]);
+        for (let c = 0; c < head.length; c++) o[head[c]] = row[c] === undefined ? '' : sheetValue_(String(row[c]));
         out.push(o);
       }
       return out;
