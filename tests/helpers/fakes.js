@@ -2,24 +2,31 @@ import nodeCrypto from 'node:crypto';
 import { loadGas } from './gas.js';
 
 // The fake store and lock go through the real gas lockedStore_ / makeReentrantLock_ pair, so appends run under the lock.
-const { ctx: GAS } = loadGas();
+const { ctx: GAS, ev: gasEv } = loadGas();
+const SCHEMA = JSON.parse(JSON.stringify(gasEv('SCHEMA')));
+const ITEM_COLUMNS = JSON.parse(JSON.stringify(gasEv('DMIS_ITEM_COLUMNS')));
 
 function toIso(ms) {
   return new Date(ms + 7 * 3600000).toISOString().slice(0, 19) + '+07:00';
 }
 
 // In-memory svc matching the contract in the plan header.
-export function makeFakeSvc({ now = '2026-12-15T10:00:00+07:00', props = {}, fetch } = {}) {
+export function makeFakeSvc({ now = '2026-12-15T10:00:00+07:00', props = {}, fetch, cellCountOverride } = {}) {
   const real = now === 'real';
   let fakeMs = real ? 0 : Date.parse(now);
   const nowMs = () => (real ? Date.now() : fakeMs);
-  const sheets = { core: { USERS: [], AUDIT: [], SETTINGS: [] } };
+  const sheets = {
+    core: { USERS: [], AUDIT: [], SETTINGS: [] },
+    dmis: { REPS: [], CASES: [], CASE_LOG: [], DENY_CODES: [], FUNDS: [], AGG: [], IMPORTS: [] },
+  };
+  const sheetColumns = (db, sheet) => (db === 'dmis' && sheet.startsWith('ITEMS_') ? ITEM_COLUMNS : (SCHEMA[db] && SCHEMA[db][sheet]) || extraColumns[db + '.' + sheet] || []);
+  const extraColumns = {};
   const cacheMap = new Map(); // key -> { value, exp }
   const propsMap = new Map(Object.entries(props));
   const fetchCalls = [];
   const failAppend = new Set();
   const failUpdate = new Set(); // sheets whose update reports "no row matched" (returns false)
-  const appendLog = []; // { sheet, depth, held } per append
+  const appendLog = []; // { sheet, depth, held } per append, writeAll and ensureSheet
   let lockCalls = 0; // direct svc.lock.withLock calls made by gas code
   let lockHeld = false;
   let lockAcquires = 0; // raw acquisitions (nested calls do not acquire again)
@@ -48,12 +55,32 @@ export function makeFakeSvc({ now = '2026-12-15T10:00:00+07:00', props = {}, fet
   const svc = {
     store(db) {
       const db_ = sheets[db];
+      if (!db_) throw new Error('unknown db: ' + db);
       return GAS.lockedStore_({
         read: (sheet) => db_[sheet].map((r) => ({ ...r })),
         append: (sheet, rows) => {
           appendLog.push({ sheet, depth: lock.depth(), held: lockHeld });
           if (failAppend.has(sheet)) throw new Error('append failed: ' + sheet);
           rows.forEach((r) => db_[sheet].push(str(r)));
+        },
+        writeAll: (sheet, rows) => {
+          appendLog.push({ sheet, depth: lock.depth(), held: lockHeld });
+          if (failAppend.has(sheet)) throw new Error('writeAll failed: ' + sheet);
+          db_[sheet].splice(0, db_[sheet].length, ...rows.map((r) => {
+            const cols = sheetColumns(db, sheet);
+            return cols.length ? str(Object.fromEntries(cols.map((c) => [c, r[c]]))) : str(r);
+          }));
+        },
+        ensureSheet: (sheet, columns) => {
+          appendLog.push({ sheet, depth: lock.depth(), held: lockHeld });
+          if (db_[sheet]) return false;
+          db_[sheet] = [];
+          extraColumns[db + '.' + sheet] = columns.slice();
+          return true;
+        },
+        cellCount: () => {
+          if (cellCountOverride !== undefined) return cellCountOverride;
+          return Object.keys(db_).reduce((sum, sheet) => sum + (db_[sheet].length + 1) * sheetColumns(db, sheet).length, 0);
         },
         update: (sheet, keyCol, key, patch) => {
           if (failUpdate.has(sheet)) return false;

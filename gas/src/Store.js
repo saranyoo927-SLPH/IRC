@@ -21,6 +21,13 @@ function findRowIndex_(displayValues, keyCol, key) {
   return -1;
 }
 
+// Text matrix for a sheet header: one row per object, cells escaped by sheetCell_, missing keys blank.
+function rowsToValues_(head, rows) {
+  return rows.map(function (r) {
+    return head.map(function (h) { return sheetCell_(r[h]); });
+  });
+}
+
 function makeSheetStore_(spreadsheetId) {
   const ss = SpreadsheetApp.openById(spreadsheetId);
   function sheet_(name) {
@@ -53,13 +60,39 @@ function makeSheetStore_(spreadsheetId) {
       if (!rows || rows.length === 0) return;
       const sh = sheet_(name);
       const head = header_(sh);
-      const data = rows.map(function (r) {
-        return head.map(function (h) { return sheetCell_(r[h]); });
-      });
+      const data = rowsToValues_(head, rows);
       const start = sh.getLastRow() + 1;
       const need = start + data.length - 1 - sh.getMaxRows();
       if (need > 0) sh.insertRowsAfter(sh.getMaxRows(), need);
-      sh.getRange(start, 1, data.length, head.length).setValues(data);
+      const range = sh.getRange(start, 1, data.length, head.length);
+      range.setNumberFormat('@');
+      range.setValues(data);
+    },
+    writeAll: function (name, rows) {
+      const sh = sheet_(name);
+      const head = header_(sh);
+      const data = rowsToValues_(head, rows || []);
+      const oldLast = sh.getLastRow();
+      if (data.length > 0) {
+        const need = 1 + data.length - sh.getMaxRows();
+        if (need > 0) sh.insertRowsAfter(sh.getMaxRows(), need);
+        const range = sh.getRange(2, 1, data.length, head.length);
+        range.setNumberFormat('@');
+        range.setValues(data);
+      }
+      const from = 2 + data.length;
+      if (oldLast >= from) sh.getRange(from, 1, oldLast - from + 1, head.length).clearContent();
+    },
+    ensureSheet: function (name, columns) {
+      if (ss.getSheetByName(name)) return false;
+      const sh = ss.insertSheet(name);
+      sh.getRange(1, 1, sh.getMaxRows(), Math.max(sh.getMaxColumns(), columns.length)).setNumberFormat('@');
+      sh.getRange(1, 1, 1, columns.length).setValues([columns]);
+      sh.setFrozenRows(1);
+      return true;
+    },
+    cellCount: function () {
+      return ss.getSheets().reduce(function (sum, sh) { return sum + sh.getMaxRows() * sh.getMaxColumns(); }, 0);
     },
     update: function (name, keyCol, key, patch) {
       const sh = sheet_(name);

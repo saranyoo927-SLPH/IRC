@@ -7,3 +7,6 @@ Super-ERP-main (2)/
 node_modules/
 gas/.clasp.json
 *.xlsx
+scripts/vendor/
+*.xls
+*.csv

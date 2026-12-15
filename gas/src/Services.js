@@ -20,7 +20,7 @@ function makeReentrantLock_(rawLock, timeoutMs) {
   };
 }
 
-// Store whose append is serialised by the lock (getLastRow + setValues is not atomic). read/update pass through.
+// Store whose writes (append, writeAll, ensureSheet) are serialised by the lock. read/update/cellCount pass through.
 function lockedStore_(store, lock) {
   return {
     read: function (name) { return store.read(name); },
@@ -28,6 +28,13 @@ function lockedStore_(store, lock) {
       return lock.withLock(function () { return store.append(name, rows); });
     },
     update: function (name, keyCol, key, patch) { return store.update(name, keyCol, key, patch); },
+    writeAll: function (name, rows) {
+      return lock.withLock(function () { return store.writeAll(name, rows); });
+    },
+    ensureSheet: function (name, columns) {
+      return lock.withLock(function () { return store.ensureSheet(name, columns); });
+    },
+    cellCount: function () { return store.cellCount(); },
   };
 }
 
@@ -40,9 +47,19 @@ function makeServices_() {
   const stores = {};
   return {
     store: function (db) {
-      if (db !== 'core') throw new Error('unknown db: ' + db);
-      if (!stores.core) stores.core = lockedStore_(makeSheetStore_(coreId), lock);
-      return stores.core;
+      if (db === 'core') {
+        if (!stores.core) stores.core = lockedStore_(makeSheetStore_(coreId), lock);
+        return stores.core;
+      }
+      if (db === 'dmis') {
+        if (!stores.dmis) {
+          const dmisId = props.getProperty('DMIS_SPREADSHEET_ID');
+          if (!dmisId) throw apiError_('INTERNAL', 'ยังไม่ได้ติดตั้งส่วน DMIS กรุณารัน setup อีกครั้ง');
+          stores.dmis = lockedStore_(makeSheetStore_(dmisId), lock);
+        }
+        return stores.dmis;
+      }
+      throw new Error('unknown db: ' + db);
     },
     cache: {
       get: function (k) { return cache.get(k); },

@@ -34,3 +34,7 @@ test('I3 findRowIndex_ applies sheetValue_ to the key cell', () => {
   assert.equal(G.findRowIndex_([['x', 'k1'], ['y', 'k2']], 1, 'k2'), 1);
   assert.equal(G.findRowIndex_([], 0, 'a'), -1);
 });
+
+test('rowsToValues_ keeps text in header order', () => {
+  assert.deepEqual(JSON.parse(JSON.stringify(G.rowsToValues_(['a', 'b', 'c'], [{ b: '=1+1', a: 0 }, { c: 'x' }]))), [['0', "'=1+1", ''], ['', '', 'x']]);
+});

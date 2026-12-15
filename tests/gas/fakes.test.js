@@ -28,3 +28,23 @@ test('fake cache rejects lone surrogates', () => {
   assert.throws(() => svc.cache.put('a', '😀'.slice(0, 1), 60));
   assert.throws(() => svc.cache.putAll({ a: 'x' + '😀'.slice(1) }, 60));
 });
+
+test('fake dmis store: writeAll / ensureSheet / cellCount under the lock', async () => {
+  const { loadGas } = await import('../helpers/gas.js');
+  const { ev } = loadGas();
+  const cols = JSON.parse(JSON.stringify(ev('DMIS_ITEM_COLUMNS')));
+  const f = makeFakeSvc(); const st = f.svc.store('dmis');
+  assert.equal(st.ensureSheet('ITEMS_DMTB', cols), true);
+  assert.equal(st.ensureSheet('ITEMS_DMTB', cols), false);
+  st.append('ITEMS_DMTB', [{ rep_no: 'X', claim: 20 }]);
+  st.writeAll('ITEMS_DMTB', [{ rep_no: 'Y', claim: 5 }, { rep_no: 'Z' }]);
+  assert.deepEqual(st.read('ITEMS_DMTB').map(r => [r.rep_no, r.claim]), [['Y', '5'], ['Z', '']]);
+  assert.ok(f.appendLog.filter(a => a.sheet === 'ITEMS_DMTB').length >= 3);
+  assert.ok(f.appendLog.filter(a => a.sheet === 'ITEMS_DMTB').every(a => a.held));
+  assert.equal(typeof st.cellCount(), 'number');
+  st.writeAll('ITEMS_DMTB', []);
+  assert.deepEqual(st.read('ITEMS_DMTB'), []);
+  assert.throws(() => f.svc.store('nope'));
+  assert.equal(makeFakeSvc({ cellCountOverride: 9000000 }).svc.store('core').cellCount(), 9000000);
+  assert.deepEqual(Object.keys(makeFakeSvc().sheets.dmis), ['REPS', 'CASES', 'CASE_LOG', 'DENY_CODES', 'FUNDS', 'AGG', 'IMPORTS']);
+});

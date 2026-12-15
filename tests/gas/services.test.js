@@ -111,3 +111,20 @@ test('C1 tlm.rows: the view.individual audit row is appended inside the lock', (
   assert.equal(fake.sheets.core.AUDIT.at(-1).action, 'view.individual');
   assert.equal(fake.lockHeld, false);
 });
+
+test('lockedStore_ runs writeAll and ensureSheet inside the lock; cellCount passes through', () => {
+  const raw = fakeRawLock();
+  const lock = G.makeReentrantLock_(raw, 10000);
+  const seen = [];
+  const inner = {
+    writeAll: (n, rows) => { seen.push(['writeAll', n, lock.depth(), rows.length]); },
+    ensureSheet: (n, cols) => { seen.push(['ensureSheet', n, lock.depth(), cols.length]); return true; },
+    cellCount: () => { seen.push(['cellCount', lock.depth()]); return 7; },
+  };
+  const s = G.lockedStore_(inner, lock);
+  s.writeAll('AGG', [{}]);
+  assert.equal(s.ensureSheet('ITEMS_X', ['a']), true);
+  assert.equal(s.cellCount(), 7);
+  assert.deepEqual(seen, [['writeAll', 'AGG', 1, 1], ['ensureSheet', 'ITEMS_X', 1, 1], ['cellCount', 0]]);
+  assert.equal(raw.held, false);
+});
