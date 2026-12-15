@@ -1,0 +1,40 @@
+import { test } from 'node:test'; import assert from 'node:assert/strict';
+import { loadGas } from '../helpers/gas.js';
+const { ctx: G, ev } = loadGas();
+
+test('CONFIG constants', () => {
+  assert.equal(ev('CONFIG.HOSPITAL_NAME'), 'รพ.เสลภูมิ');
+  assert.equal(ev('CONFIG.TIMEZONE'), 'Asia/Bangkok');
+});
+test('fyOfYmd_ boundary', () => {
+  assert.equal(G.fyOfYmd_('2026-09-30'), 2569);
+  assert.equal(G.fyOfYmd_('2026-10-01'), 2570);
+  assert.equal(G.fyOfYmd_('2026-12-15'), 2570);
+});
+test('fyOptions_', () => assert.deepEqual(Array.from(G.fyOptions_(2570)), [2570, 2569, 2568, 2567, 2566]));
+test('parseDateLoose_ formats', () => {
+  assert.equal(G.parseDateLoose_('31/10/2026').ymd, '2026-10-31');
+  assert.equal(G.parseDateLoose_('31/10/2569').ymd, '2026-10-31');        // พ.ศ. > 2500 ลบ 543
+  assert.equal(G.parseDateLoose_('2026-10-31T00:00:00.000Z').ymd, '2026-10-31');
+  assert.equal(G.parseDateLoose_('2026/10/31').monthKey, '2026-10');
+  assert.equal(G.parseDateLoose_(45940).ymd, '2025-10-10');              // Excel serial
+  assert.equal(G.parseDateLoose_('32/01/2026'), null);
+  assert.equal(G.parseDateLoose_(''), null);
+  assert.equal(G.parseDateLoose_('abc'), null);
+});
+test('toNumeric_', () => {
+  assert.equal(G.toNumeric_('1,234.50'), 1234.5);
+  assert.equal(G.toNumeric_('#N/A'), null);
+  assert.equal(G.toNumeric_(''), null);
+  assert.equal(G.toNumeric_(0), 0);
+});
+test('normalizeLongNumber_ scientific', () => {
+  assert.equal(G.normalizeLongNumber_('1.10012345678E+12'), '1100123456780');
+  assert.equal(G.normalizeLongNumber_('1103700000011'), '1103700000011');
+});
+test('pickFirst_', () => {
+  assert.equal(G.pickFirst_({ a: '', b: ' x ', c: 'y' }, ['a', 'b', 'c']), ' x ');
+  assert.equal(G.pickFirst_({ a: 0 }, ['a']), 0);
+  assert.equal(G.pickFirst_({}, ['a']), '');
+  assert.equal(G.pickFirst_(null, ['a']), '');
+});
