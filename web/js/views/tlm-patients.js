@@ -18,6 +18,11 @@ export function paidCell(row) {
   return fmtBaht(row.paid);
 }
 
+// While masked the server matches hidden fields only in full (CID 13 digits, exact HN, whole name words).
+export function searchHintText(masked) {
+  return masked ? 'ขณะข้อมูลถูกปิด ค้นหาด้วยเลขบัตร 13 หลักเต็ม, HN เต็ม หรือชื่อ/นามสกุลเต็มคำ' : '';
+}
+
 export function statusLabel(row) {
   return row.status || STATE_LABEL[row.paidState] || STATE_LABEL.UNKNOWN;
 }
@@ -73,7 +78,8 @@ export async function mount(root, { query = {} } = {}) {
     <div class="card">
       <form id="p-form" class="filters">
         <div class="field"><label for="p-month">เดือน</label><select id="p-month"><option value="all">ทุกเดือน</option></select></div>
-        <div class="field"><label for="p-q">ค้นหา</label><input id="p-q" type="search" maxlength="${Q_MAX}" placeholder="ค้นหา CID / HN / ชื่อ" autocomplete="off"></div>
+        <div class="field"><label for="p-q">ค้นหา</label><input id="p-q" type="search" maxlength="${Q_MAX}" placeholder="ค้นหา CID / HN / ชื่อ" autocomplete="off" aria-describedby="p-q-hint">
+          <small id="p-q-hint" class="muted">${searchHintText(true)}</small></div>
         <button class="btn btn-primary" type="submit">ค้นหา</button>
         <button class="btn" type="button" id="p-export">ส่งออก Excel</button>
         <a class="btn" href="#/tlm">← แดชบอร์ด</a>
@@ -84,6 +90,7 @@ export async function mount(root, { query = {} } = {}) {
     </div>`.toString();
   const $ = (id) => root.querySelector(id);
   const listEl = $('#p-list'), pagerEl = $('#p-pager'), maskEl = $('#p-mask'), monthEl = $('#p-month'), qEl = $('#p-q'), exportBtn = $('#p-export');
+  const hintEl = $('#p-q-hint');
 
   const syncHash = () => {
     const p = new URLSearchParams();
@@ -119,6 +126,8 @@ export async function mount(root, { query = {} } = {}) {
       }
       state.masked = meta.masked !== false;
       maskEl.textContent = state.masked ? 'ข้อมูลถูกปิดบางส่วนตาม PDPA' : '';
+      hintEl.textContent = searchHintText(state.masked);
+      hintEl.hidden = !state.masked;
       listEl.innerHTML = (data.rows || []).length
         ? html`<div class="table-wrap"><table><thead><tr>${HEADERS.map((h) => html`<th>${h}</th>`)}</tr></thead><tbody>${renderPatientRows(data.rows)}</tbody></table></div>`.toString()
         : '<p class="muted">ยังไม่มีข้อมูล</p>';

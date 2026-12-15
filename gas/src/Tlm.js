@@ -186,6 +186,20 @@ function tlmSummary_(params, ctx, svc) {
   return { fy: fy, stats: tlmStats_(rows), monthOptions: Object.keys(seen).sort().reverse() };
 }
 
+// Search filter for tlm.rows; needle is already trimmed and lowercased. While masked, a field that is hidden from
+// the caller only matches in full, so repeated searches cannot rebuild a CID, HN or name piece by piece (PDPA).
+function tlmMatchRow_(r, needle, ctx) {
+  const cid = String(r.cid || '').toLowerCase();
+  const hn = String(r.hn || '').trim().toLowerCase();
+  const name = String(r.name || '').toLowerCase();
+  if (ctx && ctx.unmasked) return cid.indexOf(needle) !== -1 || hn.indexOf(needle) !== -1 || name.indexOf(needle) !== -1;
+  const digits = needle.replace(/\D/g, '');
+  if (digits.length === 13 && digits === cid.replace(/\D/g, '')) return true;
+  if (can_(ctx && ctx.role, 'view.hn') ? hn.indexOf(needle) !== -1 : hn === needle) return true;
+  const words = name.split(/\s+/).filter(Boolean);
+  return words.indexOf(needle) !== -1 || words.join(' ') === needle.replace(/\s+/g, ' ');
+}
+
 function tlmRows_(params, ctx, svc) {
   const p = params || {};
   const fy = tlmParseFy_(p.fy);
@@ -201,11 +215,7 @@ function tlmRows_(params, ctx, svc) {
   let rows = tlmFilterFy_(loaded.rows, fy);
   if (month !== 'all') rows = rows.filter(function (r) { return r.monthKey === month; });
   const needle = q.trim().toLowerCase();
-  if (needle) {
-    rows = rows.filter(function (r) {
-      return r.cid.toLowerCase().indexOf(needle) !== -1 || r.hn.toLowerCase().indexOf(needle) !== -1 || r.name.toLowerCase().indexOf(needle) !== -1;
-    });
-  }
+  if (needle) rows = rows.filter(function (r) { return tlmMatchRow_(r, needle, ctx); });
   const start = (page - 1) * TLM_PAGE_SIZE;
   const out = rows.slice(start, start + TLM_PAGE_SIZE).map(function (r) {
     return maskPerson_({
@@ -213,7 +223,7 @@ function tlmRows_(params, ctx, svc) {
       paidState: r.paidState, status: r.status, remark: r.remark, item: r.item,
     }, { name: 'name', cid: 'cid', hn: 'hn' }, ctx);
   });
-  audit_(svc, ctx, 'view.individual', 'tlm', '-', { fy: fy, month: month, page: page, hasQuery: q !== '' });
+  audit_(svc, ctx, 'view.individual', 'tlm', '-', { fy: fy, month: month, page: page, hasQuery: q !== '', unmasked: !!ctx.unmasked });
   return { rows: out, total: rows.length, page: page, pageSize: TLM_PAGE_SIZE };
 }
 

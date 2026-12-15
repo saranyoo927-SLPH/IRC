@@ -129,3 +129,9 @@ test('collectExport: too many pages throws after exactly one fetch', async () =>
     (e) => e.message === 'ข้อมูลมากเกินไป กรุณากรองให้แคบลง');
   assert.equal(calls.length, 1);
 });
+
+test('I1 patient search hint shows only while masked', async () => {
+  const { searchHintText } = await import('../../web/js/views/tlm-patients.js');
+  assert.equal(searchHintText(true), 'ขณะข้อมูลถูกปิด ค้นหาด้วยเลขบัตร 13 หลักเต็ม, HN เต็ม หรือชื่อ/นามสกุลเต็มคำ');
+  assert.equal(searchHintText(false), '');
+});

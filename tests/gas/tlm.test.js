@@ -89,7 +89,7 @@ test('tlm.rows permissions and masking', () => {
 test('tlm.rows search, month filter, paging, audit without query', () => {
   const q = call('tlm.rows', tokens.exec, { fy: 2570, q: '1103700000029' });
   assert.equal(q.data.total, 1); assert.equal(q.data.rows[0].id, '3');
-  assert.equal(call('tlm.rows', tokens.exec, { fy: 2570, q: '  ทดสอบ สอง ' }).data.total, 1);
+  assert.equal(call('tlm.rows', tokens.exec, { fy: 2570, q: '  สอง ' }).data.total, 1);
   assert.equal(call('tlm.rows', tokens.exec, { fy: 2570, q: '000222' }).data.total, 1);
   assert.equal(call('tlm.rows', tokens.exec, { fy: 2570, month: '2026-11' }).data.total, 2);
   const p2 = call('tlm.rows', tokens.exec, { fy: 2570, page: 2 });
@@ -102,7 +102,7 @@ test('tlm.rows search, month filter, paging, audit without query', () => {
   call('tlm.rows', tokens.exec, { fy: 2570, q: '1103700000029' });
   const row = sheets.core.AUDIT.filter((x) => x.action === 'view.individual').pop();
   assert.equal(row.module, 'tlm'); assert.equal(row.target, '-');
-  assert.deepEqual(JSON.parse(row.detail), { fy: 2570, month: 'all', page: 1, hasQuery: true });
+  assert.deepEqual(JSON.parse(row.detail), { fy: 2570, month: 'all', page: 1, hasQuery: true, unmasked: false });
   assert.ok(!JSON.stringify(sheets.core.AUDIT).includes('1103700000029'));
   assert.ok(!JSON.stringify(sheets.core.AUDIT).includes('ทดสอบ'));
 });
@@ -121,4 +121,47 @@ test('home card', () => {
   assert.ok(Math.abs(c.badge.value - 45.16129) < 1e-4);
   assert.deepEqual(c.metrics, [{ label: 'ติด C', value: 1, unit: 'รายการ' }, { label: 'รอรับชดเชย', value: 300, unit: 'บาท' }]);
   assert.deepEqual(plain(G.tlmHomeCard_(svc, 2566)), { state: 'nodata' });
+});
+
+const total = (token, q) => {
+  const r = call('tlm.rows', token, { fy: 2570, q });
+  assert.equal(r.ok, true, q);
+  return r.data.total;
+};
+const ids = (token, q) => plain(call('tlm.rows', token, { fy: 2570, q }).data.rows).map((x) => x.id);
+
+test('I1 masked CID search needs all 13 digits; prefixes never match', () => {
+  ['110', '1103', '110370000002'].forEach((q) => assert.equal(total(tokens.exec, q), 0, q));
+  assert.deepEqual(ids(tokens.exec, '1103700000029'), ['3']);
+  assert.deepEqual(ids(tokens.exec, '1-1037-00000-02-9'), ['3']);
+  assert.deepEqual(ids(tokens.exec, ' 1 1037 00000 02 9 '), ['3']);
+  assert.equal(total(tokens.exec, '11037000000299'), 0);
+});
+test('I1 masked HN search: exact only without view.hn, substring with it', () => {
+  assert.equal(total(tokens.exec, '0002'), 0);
+  assert.equal(total(tokens.exec, '00022'), 0);
+  assert.deepEqual(ids(tokens.exec, ' 000222 '), ['3']);
+  assert.deepEqual(ids(tokens.aud, '0002'), ['3']);
+  assert.deepEqual(ids(tokens.aud, '000222'), ['3']);
+});
+test('I1 masked name search: whole words or the whole name only', () => {
+  ['สอ', 'ทดส', 'อง', 'นาง ทด', 'ทดสอบ สอง', 'b>x'].forEach((q) => assert.equal(total(tokens.exec, q), 0, q));
+  assert.deepEqual(ids(tokens.exec, 'สอง'), ['3']);
+  assert.deepEqual(ids(tokens.exec, '  นาง   ทดสอบ สอง '), ['3']);
+  assert.equal(total(tokens.exec, 'ทดสอบ'), 6);
+  assert.deepEqual(ids(tokens.exec, '<B>X</B>'), ['7']);
+});
+test('I1 unmasked search keeps substring matching on CID, HN and name', () => {
+  assert.equal(call('auth.unmask', tokens.claim, { reason: 'ตรวจเคลม' }).ok, true);
+  assert.deepEqual(ids(tokens.claim, '110370000002'), ['3']);
+  assert.deepEqual(ids(tokens.claim, '0002'), ['3']);
+  assert.deepEqual(ids(tokens.claim, 'อง'), ['3']);
+  assert.equal(total(tokens.claim, 'สอ'), 6);
+  const row = sheets.core.AUDIT.filter((x) => x.action === 'view.individual').pop();
+  assert.equal(JSON.parse(row.detail).unmasked, true);
+  assert.ok(!row.detail.includes('110370000002'));
+});
+test('I1 masked CLAIM_STAFF without a grant gets the masked rules', () => {
+  assert.equal(total(tokens.claim, '110370000002'), 0);
+  assert.deepEqual(ids(tokens.claim, '0002'), ['3']);
 });
