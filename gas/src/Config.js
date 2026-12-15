@@ -6,6 +6,8 @@ const CONFIG = {
   UNMASK_TTL_SEC: 900,
   LOCK_AFTER_FAILS: 5,
   LOCK_MINUTES: 15,
+  UPSTREAM_TTL_SEC: 300,
+  CACHE_CHUNK_CHARS: 30000,
   PIN_RE: /^\d{6,12}$/,
   USERNAME_RE: /^[a-z0-9._-]{3,32}$/,
 };
@@ -16,4 +18,8 @@ const SCHEMA = {
     AUDIT: ['ts', 'username', 'role', 'action', 'module', 'target', 'detail'],
     SETTINGS: ['key', 'value', 'updated_at', 'updated_by'],
   },
+};
+
+const UPSTREAMS = {
+  TLM: { url: 'https://script.google.com/macros/s/AKfycbxhNa_7IHWSZbk53HLB2cuv4fcet9NI-x8iGg0cFziSdln8V0nRVbTwsp_Oa8yDi70k/exec' },
 };

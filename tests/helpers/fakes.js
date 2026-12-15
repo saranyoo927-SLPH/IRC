@@ -22,7 +22,13 @@ export function makeFakeSvc({ now = '2026-12-15T10:00:00+07:00', props = {}, fet
     if (e.exp <= nowMs()) { cacheMap.delete(k); return null; }
     return e.value;
   };
-  const cput = (k, v, ttl) => cacheMap.set(k, { value: String(v), exp: nowMs() + ttl * 1000 });
+  const cput = (k, v, ttl) => {
+    const val = String(v);
+    if (String(k).length > 250) throw new Error('cache key exceeds 250 characters');
+    if (Buffer.byteLength(val, 'utf8') > 102400) throw new Error('cache value exceeds 100 KB');
+    if (ttl > 21600) throw new Error('cache ttl exceeds 21600 seconds');
+    cacheMap.set(k, { value: val, exp: nowMs() + ttl * 1000 });
+  };
   const str = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v === null || v === undefined ? '' : String(v)]));
 
   const svc = {
