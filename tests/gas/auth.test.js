@@ -252,3 +252,15 @@ test('M1 unmask reason masks 13-digit IDs written with dashes or single spaces',
     assert.ok(!/\d(?:[ -]?\d){12}/.test(a.detail));
   }
 });
+test('unmask reason uses maskIdsInText_ (Thai digits, other separators)', () => {
+  const r = login('claim1', '123456');
+  const c = G.resolveSession_(svc, r.token);
+  G.authUnmask_({ reason: 'ตรวจ ๑๑๐๓๗๐๐๐๑๒๓๔๕' }, c, svc);
+  G.authUnmask_({ reason: 'ตรวจ 1.1037.00012.34.5 และ 1/1037/00012/34/5' }, c, svc);
+  const rows = sheets.core.AUDIT.filter((x) => x.action === 'unmask');
+  assert.equal(rows.length, 2);
+  for (const a of rows) {
+    assert.ok(!a.detail.includes('1037'));
+    assert.ok(a.detail.includes('110******2345'));
+  }
+});

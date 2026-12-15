@@ -50,12 +50,28 @@ function maskHn_(v) {
   return s.slice(0, 2) + '*'.repeat(s.length - 4) + s.slice(-2);
 }
 
+function thaiToArabic_(s) {
+  return String(s).replace(/[\u0E50-\u0E59]/g, function (c) { return String(c.charCodeAt(0) - 0x0E50); });
+}
+
 function maskId_(v) {
   if (cleanVal_(v) === '-') return '-';
-  const s = String(v).trim();
-  if (/^\d{13}$/.test(s)) return maskCid_(s);
+  const s = thaiToArabic_(String(v).trim());
+  const compact = s.replace(/[\s.\-\u2010-\u2015_\/]/g, '');
+  if (/^\d{13}$/.test(compact)) return maskCid_(compact);
+  const total = (s.match(/\d/g) || []).length;
+  if (total > 0) {
+    let seen = 0;
+    return s.replace(/\d/g, function (d) { seen++; return total - seen < 3 && total > 3 ? d : '*'; });
+  }
   if (s.length <= 6) return '*'.repeat(s.length);
   return s.slice(0, 3) + '*'.repeat(s.length - 6) + s.slice(-3);
+}
+
+function maskIdsInText_(s) {
+  return thaiToArabic_(s).replace(/\d(?:[\s.\-\u2010-\u2015_\/]*\d){12}/g, function (m) {
+    return maskCid_(m.replace(/\D/g, ''));
+  });
 }
 
 function maskPerson_(rec, fields, ctx) {

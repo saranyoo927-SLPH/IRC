@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { loadGas, plain } from '../helpers/gas.js';
 
 const { ev } = loadGas();
-const G = Object.fromEntries(['maskName_', 'maskCid_', 'maskHn_', 'maskId_', 'maskPerson_'].map((n) => [n, ev(n)]));
+const G = Object.fromEntries(['maskName_', 'maskCid_', 'maskHn_', 'maskId_', 'maskIdsInText_', 'maskPerson_'].map((n) => [n, ev(n)]));
 
 test('maskName_', () => {
   assert.equal(G.maskName_('นาย ยอดชาย แสนดี'), 'นาย ยอด*** แสน***');
@@ -18,7 +18,6 @@ test('maskCid_/maskHn_/maskId_', () => {
   assert.equal(G.maskCid_('1-1037-00012-34-5'), '110******2345');
   assert.equal(G.maskCid_('123'), '***'); assert.equal(G.maskCid_(''), '-');
   assert.equal(G.maskHn_('0012345'), '00***45'); assert.equal(G.maskHn_('1234'), '****');
-  assert.equal(G.maskId_('ANTIHIV-11069-5601-2010765'), 'ANT' + '*'.repeat(20) + '765');
   assert.equal(G.maskId_('1103700012345'), '110******2345');
 });
 test('maskPerson_ by role and unmask', () => {
@@ -35,8 +34,26 @@ test('no pass-through of raw values with a stray asterisk', () => {
   assert.equal(G.maskHn_('00***45'), '00***45');
   assert.equal(G.maskHn_('0012345*'), '00****5*');
   const mid = G.maskId_('ANTIHIV-11069-5601-2010765');
-  assert.equal(G.maskId_(mid), mid);
+  assert.ok(!/\d/.test(G.maskId_(mid)));                                    // masking masked output reveals nothing
   assert.ok(!G.maskId_('ANTIHIV-1103700012345*').includes('1103700012345'));
   assert.equal(G.maskCid_('110******2345'), '110******2345');
   assert.equal(G.maskCid_('1103700012345*'), '110******2345');
+});
+test('maskId_ separators, Thai digits, project ids', () => {
+  assert.equal(G.maskId_('1-1037-00012-34-5'), '110******2345');
+  assert.equal(G.maskId_('๑๑๐๓๗๐๐๐๑๒๓๔๕'), '110******2345');
+  assert.equal(G.maskId_('1103700012345'), '110******2345');
+  assert.equal(G.maskId_('ANTIHIV-11069-5601-2010765'), 'ANTIHIV-*****-****-****765');
+  assert.equal(G.maskId_('V99-12345'), 'V**-**345');
+  assert.equal(G.maskId_('AB-12'), 'AB-**');
+  assert.equal(G.maskId_(''), '-');
+});
+test('maskIdsInText_ catches every separator form', () => {
+  for (const s of ['1103700012345', '1 1037 00012 34 5', '1  1037  00012  34  5', '1.1037.00012.34.5',
+                   '1–1037–00012–34–5', '๑๑๐๓๗๐๐๐๑๒๓๔๕', '1/1037/00012/34/5']) {
+    const out = G.maskIdsInText_('ตรวจ ' + s + ' ด่วน');
+    assert.ok(!/1037000?12/.test(out.replace(/\D/g, '')), s);
+    assert.ok(out.includes('110******2345'), s);
+  }
+  assert.equal(G.maskIdsInText_('ขอดูข้อมูลเคส 12'), 'ขอดูข้อมูลเคส 12');
 });
