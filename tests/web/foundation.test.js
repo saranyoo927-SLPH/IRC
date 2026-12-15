@@ -213,3 +213,20 @@ test('api never logs params, tokens or bodies', async () => {
   assert.equal(logged.join('\n').includes('987654'), false);
   assert.equal(logged.join('\n').includes('SECRETTOKEN'), false);
 });
+
+test('format: sign placement, zero edges, strict numeric parsing', () => {
+  assert.equal(fmtBaht(-1500), '-฿1,500');
+  assert.equal(fmtBaht(-43.5), '-฿43.50');
+  assert.equal(fmtNum(-1234), '-1,234');
+  assert.equal(fmtPct(-12.34), '-12.3%');
+  assert.equal(fmtNum(-0), '0');
+  assert.equal(fmtBaht(-0.001), '฿0.00');
+  assert.equal(fmtPct(-0.04), '0.0%');
+  assert.equal(fmtNum('1500'), '1,500');
+  assert.equal(fmtNum(' 1500 '), '1,500');
+  for (const bad of ['  ', '', true, false, [], {}, '1,234', Infinity, -Infinity, 'x']) {
+    assert.equal(fmtNum(bad), '—');
+    assert.equal(fmtBaht(bad), '—');
+    assert.equal(fmtPct(bad), '—');
+  }
+});

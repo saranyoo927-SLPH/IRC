@@ -5,25 +5,35 @@ const int = new Intl.NumberFormat('th-TH', { maximumFractionDigits: 0 });
 const dec2 = new Intl.NumberFormat('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 function num(n) {
-  if (n === null || n === undefined || n === '') return null;
-  const x = typeof n === 'number' ? n : Number(n);
-  return Number.isFinite(x) ? x : null;
+  if (typeof n === 'number') return Number.isFinite(n) ? n : null;
+  if (typeof n === 'string' && n.trim() !== '') {
+    const x = Number(n);
+    return Number.isFinite(x) ? x : null;
+  }
+  return null;
 }
+
+// Prefix '-' only when the displayed magnitude is non-zero; `body` is already formatted from |x|.
+function signed(x, body, prefix = '') {
+  return (x < 0 && /[1-9]/.test(body) ? '-' : '') + prefix + body;
+}
+
+const grouped = (x) => (Number.isInteger(x) ? int : dec2).format(Math.abs(x));
 
 export function fmtNum(n) {
   const x = num(n);
-  return x === null ? DASH : (Number.isInteger(x) ? int : dec2).format(x);
+  return x === null ? DASH : signed(x, grouped(x));
 }
 
 export function fmtBaht(n) {
   const x = num(n);
-  return x === null ? DASH : '฿' + (Number.isInteger(x) ? int : dec2).format(x);
+  return x === null ? DASH : signed(x, grouped(x), '฿');
 }
 
 // Takes a value already in percent (43.3333 -> '43.3%').
 export function fmtPct(n) {
   const x = num(n);
-  return x === null ? DASH : x.toFixed(1) + '%';
+  return x === null ? DASH : signed(x, Math.abs(x).toFixed(1)) + '%';
 }
 
 function validDate(y, m, d) {
