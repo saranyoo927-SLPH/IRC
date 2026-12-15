@@ -77,40 +77,56 @@ function revokeUserSessions_(svc, username) {
   svc.cache.remove('sessidx:' + username);
 }
 
+function isLocked_(user, nowMs) {
+  return !!user.locked_until && Date.parse(user.locked_until) > nowMs;
+}
+
+// Counts one wrong PIN; the Nth consecutive failure sets the lock and resets the counter. Returns true if locked now.
+function recordPinFailure_(svc, user, nowMs) {
+  const count = (Number(user.failed_count) || 0) + 1;
+  const patch = { failed_count: String(count) };
+  const locked = count >= CONFIG.LOCK_AFTER_FAILS;
+  if (locked) { patch.failed_count = '0'; patch.locked_until = toBangkokIso_(nowMs + CONFIG.LOCK_MINUTES * 60000); }
+  svc.store('core').update('USERS', 'username', user.username, patch);
+  return locked;
+}
+
 function authLogin_(params, ctx, svc) {
-  const username = String((params && params.username) || '');
+  const rawName = params && typeof params.username === 'string' ? params.username : '';
   const pin = String((params && params.pin) || '');
-  const store = svc.store('core');
   const bad = apiError_('INVALID_INPUT', 'ชื่อผู้ใช้หรือ PIN ไม่ถูกต้อง');
-  const user = findUser_(svc, username);
-  const nowMs = svc.clock.nowMs();
-  if (!user || user.active !== 'TRUE') {
-    audit_(svc, ctx, 'login.fail', 'auth', username, {});
-    throw bad;
-  }
-  if (user.locked_until && Date.parse(user.locked_until) > nowMs) {
-    audit_(svc, ctx, 'login.locked', 'auth', username, {});
-    throw apiError_('LOCKED');
-  }
-  if (hashPin_(svc, user.salt, pin) !== user.pin_hash) {
-    const count = (Number(user.failed_count) || 0) + 1;
-    const patch = { failed_count: String(count) };
-    const locked = count >= CONFIG.LOCK_AFTER_FAILS;
-    if (locked) { patch.failed_count = '0'; patch.locked_until = toBangkokIso_(nowMs + CONFIG.LOCK_MINUTES * 60000); }
-    store.update('USERS', 'username', username, patch);
-    audit_(svc, ctx, 'login.fail', 'auth', username, { failed_count: count });
-    throw locked ? apiError_('LOCKED') : bad;
-  }
-  store.update('USERS', 'username', username, { failed_count: '0', locked_until: '' });
-  const token = (svc.crypto.uuid() + svc.crypto.uuid()).replace(/-/g, '');
-  const sess = { username: user.username, displayName: user.display_name, role: user.role };
-  svc.cache.put('sess:' + token, JSON.stringify(sess), CONFIG.SESSION_TTL_SEC);
-  const idx = readIdx_(svc, username);
-  idx.push(token);
-  svc.cache.put('sessidx:' + username, JSON.stringify(idx), CONFIG.SESSION_TTL_SEC);
-  const loggedIn = resolveSession_(svc, token);
-  audit_(svc, loggedIn, 'login.ok', 'auth', username, {});
-  return { token: token, user: loggedIn.user, caps: loggedIn.caps };
+  return svc.lock.withLock(function () {
+    const user = CONFIG.USERNAME_RE.test(rawName) ? findUser_(svc, rawName) : null;
+    if (!user) {
+      audit_(svc, ctx, 'login.fail', 'auth', '-', { reason: 'unknown_user' });
+      throw bad;
+    }
+    const username = user.username;
+    const nowMs = svc.clock.nowMs();
+    if (user.active !== 'TRUE') {
+      audit_(svc, ctx, 'login.fail', 'auth', username, {});
+      throw bad;
+    }
+    if (isLocked_(user, nowMs)) {
+      audit_(svc, ctx, 'login.locked', 'auth', username, {});
+      throw apiError_('LOCKED');
+    }
+    if (hashPin_(svc, user.salt, pin) !== user.pin_hash) {
+      const locked = recordPinFailure_(svc, user, nowMs);
+      audit_(svc, ctx, 'login.fail', 'auth', username, { failed_count: (Number(user.failed_count) || 0) + 1 });
+      throw locked ? apiError_('LOCKED') : bad;
+    }
+    svc.store('core').update('USERS', 'username', username, { failed_count: '0', locked_until: '' });
+    const token = (svc.crypto.uuid() + svc.crypto.uuid()).replace(/-/g, '');
+    const sess = { username: user.username, displayName: user.display_name, role: user.role };
+    svc.cache.put('sess:' + token, JSON.stringify(sess), CONFIG.SESSION_TTL_SEC);
+    const idx = readIdx_(svc, username);
+    idx.push(token);
+    svc.cache.put('sessidx:' + username, JSON.stringify(idx), CONFIG.SESSION_TTL_SEC);
+    const loggedIn = resolveSession_(svc, token);
+    audit_(svc, loggedIn, 'login.ok', 'auth', username, {});
+    return { token: token, user: loggedIn.user, caps: loggedIn.caps };
+  });
 }
 
 function authLogout_(params, ctx, svc) {
@@ -124,24 +140,37 @@ function authMe_(params, ctx) {
 
 function authChangePin_(params, ctx, svc) {
   if (!ctx.user) throw apiError_('AUTH_REQUIRED');
-  const user = findUser_(svc, ctx.user.username);
-  if (!user) throw apiError_('AUTH_REQUIRED');
   const oldPin = String((params && params.oldPin) || '');
   const newPin = String((params && params.newPin) || '');
-  if (hashPin_(svc, user.salt, oldPin) !== user.pin_hash) throw apiError_('INVALID_INPUT', 'PIN เดิมไม่ถูกต้อง');
-  if (!CONFIG.PIN_RE.test(newPin)) throw apiError_('INVALID_INPUT', 'PIN ต้องเป็นตัวเลข 6-12 หลัก');
-  const salt = newSalt_(svc);
-  svc.store('core').update('USERS', 'username', user.username, { salt: salt, pin_hash: hashPin_(svc, salt, newPin) });
-  audit_(svc, ctx, 'pin.change', 'auth', user.username, {});
-  return {};
+  return svc.lock.withLock(function () {
+    const user = findUser_(svc, ctx.user.username);
+    if (!user) throw apiError_('AUTH_REQUIRED');
+    const nowMs = svc.clock.nowMs();
+    if (isLocked_(user, nowMs)) {
+      audit_(svc, ctx, 'pin.change.locked', 'auth', user.username, {});
+      throw apiError_('LOCKED');
+    }
+    if (hashPin_(svc, user.salt, oldPin) !== user.pin_hash) {
+      const locked = recordPinFailure_(svc, user, nowMs);
+      audit_(svc, ctx, 'pin.change.fail', 'auth', user.username, {});
+      throw locked ? apiError_('LOCKED') : apiError_('INVALID_INPUT', 'PIN เดิมไม่ถูกต้อง');
+    }
+    if (!CONFIG.PIN_RE.test(newPin)) throw apiError_('INVALID_INPUT', 'PIN ต้องเป็นตัวเลข 6-12 หลัก');
+    audit_(svc, ctx, 'pin.change', 'auth', user.username, {});
+    const salt = newSalt_(svc);
+    svc.store('core').update('USERS', 'username', user.username, { salt: salt, pin_hash: hashPin_(svc, salt, newPin), failed_count: '0' });
+    return {};
+  });
 }
 
 function authUnmask_(params, ctx, svc) {
   if (!ctx.user || !ctx.token) throw apiError_('AUTH_REQUIRED');
   const reason = String((params && params.reason) || '').trim();
   if (reason.length < 3) throw apiError_('INVALID_INPUT', 'กรุณาระบุเหตุผลอย่างน้อย 3 ตัวอักษร');
+  if (reason.length > 200) throw apiError_('INVALID_INPUT', 'เหตุผลต้องไม่เกิน 200 ตัวอักษร');
+  const safeReason = reason.replace(/\d{13}/g, function (m) { return maskCid_(m); });
   const until = toBangkokIso_(svc.clock.nowMs() + CONFIG.UNMASK_TTL_SEC * 1000);
+  audit_(svc, ctx, 'unmask', 'auth', ctx.user.username, { reason: safeReason });
   svc.cache.put('unmask:' + ctx.token, until, CONFIG.UNMASK_TTL_SEC);
-  audit_(svc, ctx, 'unmask', 'auth', ctx.user.username, { reason: reason });
   return { unmaskUntil: until };
 }

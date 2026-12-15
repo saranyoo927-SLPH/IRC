@@ -13,6 +13,8 @@ export function makeFakeSvc({ now = '2026-12-15T10:00:00+07:00', props = {}, fet
   const cacheMap = new Map(); // key -> { value, exp }
   const propsMap = new Map(Object.entries(props));
   const fetchCalls = [];
+  const failAppend = new Set();
+  let lockCalls = 0;
 
   const cget = (k) => {
     const e = cacheMap.get(k);
@@ -28,7 +30,7 @@ export function makeFakeSvc({ now = '2026-12-15T10:00:00+07:00', props = {}, fet
       const db_ = sheets[db];
       return {
         read: (sheet) => db_[sheet].map((r) => ({ ...r })),
-        append: (sheet, rows) => { rows.forEach((r) => db_[sheet].push(str(r))); },
+        append: (sheet, rows) => { if (failAppend.has(sheet)) throw new Error('append failed: ' + sheet); rows.forEach((r) => db_[sheet].push(str(r))); },
         update: (sheet, keyCol, key, patch) => {
           const row = db_[sheet].find((r) => r[keyCol] === String(key));
           if (!row) return false;
@@ -45,6 +47,7 @@ export function makeFakeSvc({ now = '2026-12-15T10:00:00+07:00', props = {}, fet
       putAll: (map, ttl) => { Object.entries(map).forEach(([k, v]) => cput(k, v, ttl)); },
       removeAll: (keys) => { keys.forEach((k) => cacheMap.delete(k)); },
     },
+    lock: { withLock: (fn) => { lockCalls++; return fn(); } },
     props: {
       get: (k) => (propsMap.has(k) ? propsMap.get(k) : null),
       set: (k, v) => { propsMap.set(k, String(v)); },
@@ -64,5 +67,5 @@ export function makeFakeSvc({ now = '2026-12-15T10:00:00+07:00', props = {}, fet
     },
   };
 
-  return { svc, sheets, cacheMap, propsMap, fetchCalls, setNow: (iso) => { fakeMs = Date.parse(iso); } };
+  return { svc, sheets, cacheMap, propsMap, fetchCalls, failAppend, get lockCalls() { return lockCalls; }, setNow: (iso) => { fakeMs = Date.parse(iso); } };
 }
