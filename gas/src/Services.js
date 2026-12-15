@@ -1,15 +1,47 @@
 // Real Google adapters behind the svc contract. Google globals are referenced only inside function bodies.
 
+// Re-entrant wrapper around a LockService lock: only the outermost withLock acquires, and it alone releases.
+function makeReentrantLock_(rawLock, timeoutMs) {
+  let depth = 0;
+  return {
+    withLock: function (fn) {
+      if (depth === 0 && !rawLock.tryLock(timeoutMs)) {
+        throw apiError_('CONFLICT', 'ระบบกำลังทำงานอื่นอยู่ กรุณาลองใหม่อีกครั้ง');
+      }
+      depth++;
+      try {
+        return fn();
+      } finally {
+        depth--;
+        if (depth === 0) rawLock.releaseLock();
+      }
+    },
+    depth: function () { return depth; },
+  };
+}
+
+// Store whose append is serialised by the lock (getLastRow + setValues is not atomic). read/update pass through.
+function lockedStore_(store, lock) {
+  return {
+    read: function (name) { return store.read(name); },
+    append: function (name, rows) {
+      return lock.withLock(function () { return store.append(name, rows); });
+    },
+    update: function (name, keyCol, key, patch) { return store.update(name, keyCol, key, patch); },
+  };
+}
+
 function makeServices_() {
   const props = PropertiesService.getScriptProperties();
   const coreId = props.getProperty('CORE_SPREADSHEET_ID');
   if (!coreId) throw new Error('CORE_SPREADSHEET_ID is not set');
   const cache = CacheService.getScriptCache();
+  const lock = makeReentrantLock_(LockService.getScriptLock(), 10000);
   const stores = {};
   return {
     store: function (db) {
       if (db !== 'core') throw new Error('unknown db: ' + db);
-      if (!stores.core) stores.core = makeSheetStore_(coreId);
+      if (!stores.core) stores.core = lockedStore_(makeSheetStore_(coreId), lock);
       return stores.core;
     },
     cache: {
@@ -20,13 +52,7 @@ function makeServices_() {
       putAll: function (map, ttl) { cache.putAll(map, ttl); },
       removeAll: function (keys) { cache.removeAll(keys); },
     },
-    lock: {
-      withLock: function (fn) {
-        const lock = LockService.getScriptLock();
-        if (!lock.tryLock(10000)) throw apiError_('CONFLICT', 'ระบบกำลังทำงานอื่นอยู่ กรุณาลองใหม่อีกครั้ง');
-        try { return fn(); } finally { lock.releaseLock(); }
-      },
-    },
+    lock: lock,
     props: {
       get: function (k) { return props.getProperty(k); },
       set: function (k, v) { props.setProperty(k, String(v)); },

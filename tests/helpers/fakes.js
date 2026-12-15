@@ -1,4 +1,8 @@
 import nodeCrypto from 'node:crypto';
+import { loadGas } from './gas.js';
+
+// The fake store and lock go through the real gas lockedStore_ / makeReentrantLock_ pair, so appends run under the lock.
+const { ctx: GAS } = loadGas();
 
 function toIso(ms) {
   return new Date(ms + 7 * 3600000).toISOString().slice(0, 19) + '+07:00';
@@ -14,7 +18,15 @@ export function makeFakeSvc({ now = '2026-12-15T10:00:00+07:00', props = {}, fet
   const propsMap = new Map(Object.entries(props));
   const fetchCalls = [];
   const failAppend = new Set();
-  let lockCalls = 0;
+  const appendLog = []; // { sheet, depth, held } per append
+  let lockCalls = 0; // direct svc.lock.withLock calls made by gas code
+  let lockHeld = false;
+  let lockAcquires = 0; // raw acquisitions (nested calls do not acquire again)
+  const rawLock = {
+    tryLock: () => { if (lockHeld) return false; lockHeld = true; lockAcquires++; return true; },
+    releaseLock: () => { if (!lockHeld) throw new Error('releaseLock without a held lock'); lockHeld = false; },
+  };
+  const lock = GAS.makeReentrantLock_(rawLock, 10000);
 
   const cget = (k) => {
     const e = cacheMap.get(k);
@@ -35,16 +47,20 @@ export function makeFakeSvc({ now = '2026-12-15T10:00:00+07:00', props = {}, fet
   const svc = {
     store(db) {
       const db_ = sheets[db];
-      return {
+      return GAS.lockedStore_({
         read: (sheet) => db_[sheet].map((r) => ({ ...r })),
-        append: (sheet, rows) => { if (failAppend.has(sheet)) throw new Error('append failed: ' + sheet); rows.forEach((r) => db_[sheet].push(str(r))); },
+        append: (sheet, rows) => {
+          appendLog.push({ sheet, depth: lock.depth(), held: lockHeld });
+          if (failAppend.has(sheet)) throw new Error('append failed: ' + sheet);
+          rows.forEach((r) => db_[sheet].push(str(r)));
+        },
         update: (sheet, keyCol, key, patch) => {
           const row = db_[sheet].find((r) => r[keyCol] === String(key));
           if (!row) return false;
           Object.assign(row, str(patch));
           return true;
         },
-      };
+      }, lock);
     },
     cache: {
       get: cget,
@@ -54,7 +70,7 @@ export function makeFakeSvc({ now = '2026-12-15T10:00:00+07:00', props = {}, fet
       putAll: (map, ttl) => { Object.entries(map).forEach(([k, v]) => cput(k, v, ttl)); },
       removeAll: (keys) => { keys.forEach((k) => cacheMap.delete(k)); },
     },
-    lock: { withLock: (fn) => { lockCalls++; return fn(); } },
+    lock: { withLock: (fn) => { lockCalls++; return lock.withLock(fn); }, depth: () => lock.depth() },
     props: {
       get: (k) => (propsMap.has(k) ? propsMap.get(k) : null),
       set: (k, v) => { propsMap.set(k, String(v)); },
@@ -74,5 +90,11 @@ export function makeFakeSvc({ now = '2026-12-15T10:00:00+07:00', props = {}, fet
     },
   };
 
-  return { svc, sheets, cacheMap, propsMap, fetchCalls, failAppend, get lockCalls() { return lockCalls; }, setNow: (iso) => { fakeMs = Date.parse(iso); } };
+  return {
+    svc, sheets, cacheMap, propsMap, fetchCalls, failAppend, appendLog,
+    get lockCalls() { return lockCalls; },
+    get lockAcquires() { return lockAcquires; },
+    get lockHeld() { return lockHeld; },
+    setNow: (iso) => { fakeMs = Date.parse(iso); },
+  };
 }

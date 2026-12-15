@@ -1,0 +1,113 @@
+import { test } from 'node:test'; import assert from 'node:assert/strict';
+import { loadGas, plain } from '../helpers/gas.js';
+import { makeFakeSvc } from '../helpers/fakes.js';
+import fx from '../fixtures/tlm-upstream.js';
+const { ctx: G } = loadGas();
+
+const CONFLICT_MSG = 'ระบบกำลังทำงานอื่นอยู่ กรุณาลองใหม่อีกครั้ง';
+
+// Strict raw lock, like LockService seen from another execution: tryLock fails while held or while busy.
+function fakeRawLock({ busy = false } = {}) {
+  const s = { busy, held: false, acquires: 0, releases: 0, timeouts: [] };
+  s.tryLock = (ms) => {
+    s.timeouts.push(ms);
+    if (s.busy || s.held) return false;
+    s.held = true; s.acquires++;
+    return true;
+  };
+  s.releaseLock = () => {
+    if (!s.held) throw new Error('releaseLock without a held lock');
+    s.held = false; s.releases++;
+  };
+  return s;
+}
+
+test('C1 nested withLock acquires once and releases once', () => {
+  const raw = fakeRawLock();
+  const lock = G.makeReentrantLock_(raw, 10000);
+  const out = lock.withLock(() => {
+    assert.equal(lock.depth(), 1);
+    return lock.withLock(() => {
+      assert.equal(lock.depth(), 2);
+      assert.equal(raw.releases, 0);
+      return 'v';
+    });
+  });
+  assert.equal(out, 'v');
+  assert.equal(raw.acquires, 1); assert.equal(raw.releases, 1);
+  assert.equal(raw.held, false); assert.equal(lock.depth(), 0);
+  assert.deepEqual(raw.timeouts, [10000]);
+});
+
+test('C1 a throw inside a nested call releases exactly once, at the outer exit', () => {
+  const raw = fakeRawLock();
+  const lock = G.makeReentrantLock_(raw, 10000);
+  lock.withLock(() => {
+    assert.throws(() => lock.withLock(() => { throw new Error('boom'); }), /boom/);
+    assert.equal(raw.releases, 0); assert.equal(raw.held, true); assert.equal(lock.depth(), 1);
+  });
+  assert.equal(raw.releases, 1); assert.equal(lock.depth(), 0);
+  assert.throws(() => lock.withLock(() => lock.withLock(() => { throw new Error('deep'); })), /deep/);
+  assert.equal(raw.acquires, 2); assert.equal(raw.releases, 2);
+  assert.equal(raw.held, false); assert.equal(lock.depth(), 0);
+});
+
+test('C1 tryLock failure gives CONFLICT and leaves depth 0', () => {
+  const raw = fakeRawLock({ busy: true });
+  const lock = G.makeReentrantLock_(raw, 10000);
+  let ran = false;
+  assert.throws(() => lock.withLock(() => { ran = true; }), (e) => e.apiCode === 'CONFLICT' && e.apiMessage === CONFLICT_MSG);
+  assert.equal(ran, false); assert.equal(lock.depth(), 0); assert.equal(raw.releases, 0);
+  raw.busy = false;
+  assert.equal(lock.withLock(() => lock.depth()), 1);
+  assert.equal(raw.acquires, 1); assert.equal(raw.releases, 1); assert.equal(lock.depth(), 0);
+});
+
+test('C1 lockedStore_ runs append inside the lock; read and update pass through', () => {
+  const raw = fakeRawLock();
+  const lock = G.makeReentrantLock_(raw, 10000);
+  const seen = [];
+  const inner = {
+    read: (n) => { seen.push(['read', n, lock.depth()]); return ['r']; },
+    append: (n, rows) => { seen.push(['append', n, lock.depth(), raw.held, rows.length]); },
+    update: (n, k, v, p) => { seen.push(['update', n, k, v, Object.keys(p).length, lock.depth()]); return false; },
+  };
+  const s = G.lockedStore_(inner, lock);
+  assert.deepEqual(plain(s.read('USERS')), ['r']);
+  s.append('AUDIT', [{ a: 1 }]);
+  assert.equal(s.update('USERS', 'username', 'x', { a: '1' }), false);
+  assert.deepEqual(seen, [['read', 'USERS', 0], ['append', 'AUDIT', 1, true, 1], ['update', 'USERS', 'username', 'x', 1, 0]]);
+  assert.equal(raw.acquires, 1); assert.equal(raw.releases, 1);
+  const failing = G.lockedStore_({ append: () => { throw new Error('sheet down'); } }, lock);
+  assert.throws(() => failing.append('AUDIT', [{}]), /sheet down/);
+  assert.equal(raw.releases, 2); assert.equal(raw.held, false); assert.equal(lock.depth(), 0);
+});
+
+test('C1 login: audit_ re-enters the outer lock without deadlock or early release', () => {
+  const fake = makeFakeSvc({ props: { PIN_PEPPER: 'pep' } });
+  G.createUser_(fake.svc, { username: 'claim1', displayName: 'Claim One', role: 'CLAIM_STAFF', pin: '123456' });
+  const from = fake.appendLog.length;
+  const acquires = fake.lockAcquires;
+  const r = G.authLogin_({ username: 'claim1', pin: '123456' }, G.publicCtx_(), fake.svc);
+  assert.ok(r.token);
+  assert.deepEqual(fake.appendLog.slice(from), [{ sheet: 'AUDIT', depth: 2, held: true }]);
+  assert.equal(fake.lockAcquires, acquires + 1);
+  assert.equal(fake.lockHeld, false);
+  // A failing login appends inside the lock too, and still releases it.
+  assert.throws(() => G.authLogin_({ username: 'claim1', pin: '000000' }, G.publicCtx_(), fake.svc));
+  assert.ok(fake.appendLog.slice(from + 1).every((a) => a.depth === 2 && a.held));
+  assert.equal(fake.lockAcquires, acquires + 2);
+  assert.equal(fake.lockHeld, false);
+});
+
+test('C1 tlm.rows: the view.individual audit row is appended inside the lock', () => {
+  const fake = makeFakeSvc({ props: { PIN_PEPPER: 'pep' }, fetch: () => ({ status: 200, text: JSON.stringify(fx) }) });
+  G.createUser_(fake.svc, { username: 'exec1', displayName: 'Exec One', role: 'EXECUTIVE', pin: '123456' });
+  const token = G.authLogin_({ username: 'exec1', pin: '123456' }, G.publicCtx_(), fake.svc).token;
+  const from = fake.appendLog.length;
+  const r = G.handle_({ action: 'tlm.rows', token, fy: 2570 }, fake.svc);
+  assert.equal(r.ok, true);
+  assert.deepEqual(fake.appendLog.slice(from), [{ sheet: 'AUDIT', depth: 1, held: true }]);
+  assert.equal(fake.sheets.core.AUDIT.at(-1).action, 'view.individual');
+  assert.equal(fake.lockHeld, false);
+});
