@@ -1,0 +1,33 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { loadGas, plain } from '../helpers/gas.js';
+
+const { ev } = loadGas();
+const G = Object.fromEntries(['maskName_', 'maskCid_', 'maskHn_', 'maskId_', 'maskPerson_'].map((n) => [n, ev(n)]));
+
+test('maskName_', () => {
+  assert.equal(G.maskName_('นาย ยอดชาย แสนดี'), 'นาย ยอด*** แสน***');
+  assert.equal(G.maskName_('นางสาว สมหญิง ใจดี'), 'นางสาว สมห*** ใจ***');
+  assert.equal(G.maskName_('นาย  ยอดชาย   แสนดี'), 'นาย ยอด*** แสน***');
+  assert.equal(G.maskName_('นาย ชื่อ ทดสอบ'), 'นาย ชื่*** ทดส***');           // สระ/วรรณยุกต์ติดตัวอักษร
+  assert.equal(G.maskName_('นาย ยอด*** แสน***'), 'นาย ยอด*** แสน***');
+  assert.equal(G.maskName_('#N/A'), '-'); assert.equal(G.maskName_(''), '-');
+});
+test('maskCid_/maskHn_/maskId_', () => {
+  assert.equal(G.maskCid_('1103700012345'), '110******2345');
+  assert.equal(G.maskCid_('1-1037-00012-34-5'), '110******2345');
+  assert.equal(G.maskCid_('123'), '***'); assert.equal(G.maskCid_(''), '-');
+  assert.equal(G.maskHn_('0012345'), '00***45'); assert.equal(G.maskHn_('1234'), '****');
+  assert.equal(G.maskId_('ANTIHIV-11069-5601-2010765'), 'ANT' + '*'.repeat(20) + '765');
+  assert.equal(G.maskId_('1103700012345'), '110******2345');
+});
+test('maskPerson_ by role and unmask', () => {
+  const rec = { name: 'นาย ยอดชาย แสนดี', cid: '1103700012345', hn: '0012345' };
+  const f = { name: 'name', cid: 'cid', hn: 'hn' };
+  const ex = G.maskPerson_(rec, f, { role: 'EXECUTIVE', unmasked: false });
+  assert.deepEqual(plain(ex), { name: 'นาย ยอด*** แสน***', cid: '110******2345', hn: '00***45' });
+  const au = G.maskPerson_(rec, f, { role: 'AUDITOR', unmasked: false });
+  assert.equal(au.hn, '0012345'); assert.equal(au.cid, '110******2345');
+  assert.deepEqual(plain(G.maskPerson_(rec, f, { role: 'CLAIM_STAFF', unmasked: true })), rec);
+  assert.equal(rec.cid, '1103700012345');                                   // ไม่แก้ต้นฉบับ
+});
