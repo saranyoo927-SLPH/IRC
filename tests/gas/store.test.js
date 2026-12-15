@@ -23,3 +23,14 @@ test('sheetValue_ strips the escape apostrophe only before = + - @', () => {
 test('sheetValue_(sheetCell_(v)) round-trips', () => {
   ['=x', '+1', '-', '-5', '@a', 'abc', ''].forEach((v) => assert.equal(G.sheetValue_(G.sheetCell_(v)), v));
 });
+
+test('I3 findRowIndex_ applies sheetValue_ to the key cell', () => {
+  const keys = [['admin1'], ["'-xy"], ["'=a"], ['b']];
+  assert.equal(G.findRowIndex_(keys, 0, '-xy'), 1);
+  assert.equal(G.findRowIndex_(keys, 0, '=a'), 2);
+  assert.equal(G.findRowIndex_(keys, 0, 'b'), 3);
+  assert.equal(G.findRowIndex_(keys, 0, "'-xy"), -1);
+  assert.equal(G.findRowIndex_(keys, 0, 'nope'), -1);
+  assert.equal(G.findRowIndex_([['x', 'k1'], ['y', 'k2']], 1, 'k2'), 1);
+  assert.equal(G.findRowIndex_([], 0, 'a'), -1);
+});

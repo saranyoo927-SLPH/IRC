@@ -10,6 +10,14 @@ export function validatePinInput(pin) {
   return typeof pin === 'string' && /^\d{6,12}$/.test(pin) ? null : PIN_MESSAGE;
 }
 
+// Mirrors CONFIG.USERNAME_RE in gas/src/Config.js.
+export const USERNAME_RE = /^[a-z0-9][a-z0-9._-]{2,31}$/;
+
+// Usernames are stored lowercase; the login box trims and lowercases before sending.
+export function normalizeUsername(s) {
+  return String(s ?? '').trim().toLowerCase();
+}
+
 // Open-redirect guard: only in-app hash routes, never the login page itself.
 export function safeReturnTo(q) {
   return typeof q === 'string' && q.startsWith('#/') && !q.startsWith('#/login') ? q : '#/';
@@ -40,7 +48,7 @@ export async function mount(root, { query = {} } = {}) {
   userEl.focus();
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const username = userEl.value.trim().toLowerCase();
+    const username = normalizeUsername(userEl.value);
     const pin = pinEl.value;
     const bad = validatePinInput(pin);
     if (!username) { errEl.textContent = 'กรุณากรอกชื่อผู้ใช้'; return; }

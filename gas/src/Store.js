@@ -12,6 +12,15 @@ function sheetValue_(s) {
   return /^'[=+\-@]/.test(s) ? s.slice(1) : s;
 }
 
+// 0-based index of the first row whose keyCol display value (escape apostrophe removed) equals key, else -1.
+function findRowIndex_(displayValues, keyCol, key) {
+  const want = String(key);
+  for (let i = 0; i < displayValues.length; i++) {
+    if (sheetValue_(String(displayValues[i][keyCol])) === want) return i;
+  }
+  return -1;
+}
+
 function makeSheetStore_(spreadsheetId) {
   const ss = SpreadsheetApp.openById(spreadsheetId);
   function sheet_(name) {
@@ -60,16 +69,14 @@ function makeSheetStore_(spreadsheetId) {
       const last = sh.getLastRow();
       if (last < 2) return false;
       const keys = sh.getRange(2, keyIdx + 1, last - 1, 1).getDisplayValues();
-      for (let i = 0; i < keys.length; i++) {
-        if (keys[i][0] !== String(key)) continue;
-        const rowNum = i + 2;
-        Object.keys(patch).forEach(function (col) {
-          const idx = head.indexOf(col);
-          if (idx !== -1) sh.getRange(rowNum, idx + 1).setValue(sheetCell_(patch[col]));
-        });
-        return true;
-      }
-      return false;
+      const i = findRowIndex_(keys, 0, key);
+      if (i === -1) return false;
+      const rowNum = i + 2;
+      Object.keys(patch).forEach(function (col) {
+        const idx = head.indexOf(col);
+        if (idx !== -1) sh.getRange(rowNum, idx + 1).setValue(sheetCell_(patch[col]));
+      });
+      return true;
     },
   };
 }

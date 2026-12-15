@@ -3,11 +3,14 @@ import { api } from '../api.js';
 import { openModal } from '../ui/modal.js';
 import { toast } from '../ui/toast.js';
 import { ROLES, roleLabel, adminGate, skeletonRows } from '../auth-ui.js';
-import { validatePinInput } from './login.js';
+import { validatePinInput, USERNAME_RE } from './login.js';
 
-const USERNAME_RE = /^[a-z0-9._-]{3,32}$/;
-const USERNAME_MSG = 'ชื่อผู้ใช้ต้องเป็น a-z 0-9 . _ - ยาว 3–32 ตัว';
+export const USERNAME_MESSAGE = 'ชื่อผู้ใช้ต้องขึ้นต้นด้วย a-z หรือ 0-9 และมีได้เฉพาะ a-z 0-9 . _ - ยาว 3–32 ตัว';
 const MISMATCH = 'PIN ทั้งสองช่องไม่ตรงกัน';
+
+export function validateUsernameInput(u) {
+  return typeof u === 'string' && USERNAME_RE.test(u) ? null : USERNAME_MESSAGE;
+}
 
 function statusBadge(u) {
   if (u.locked) return html`<span class="badge badge-warn">ล็อกชั่วคราว</span>`;
@@ -107,7 +110,8 @@ export async function mount(root) {
       onMount: (box, close) => wire(box, close, async (form) => {
         const username = create ? form.username.value.trim() : u.username;
         const displayName = form.displayName.value.trim();
-        if (!USERNAME_RE.test(username)) return USERNAME_MSG;
+        const badName = validateUsernameInput(username);
+        if (badName) return badName;
         if (!displayName) return 'กรุณากรอกชื่อที่แสดง';
         const params = { username, displayName, role: form.role.value, active: form.active.checked };
         if (create) {

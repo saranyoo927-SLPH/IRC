@@ -9,7 +9,7 @@ const CONFIG = {
   UPSTREAM_TTL_SEC: 300,
   CACHE_CHUNK_CHARS: 30000,
   PIN_RE: /^\d{6,12}$/,
-  USERNAME_RE: /^[a-z0-9._-]{3,32}$/,
+  USERNAME_RE: /^[a-z0-9][a-z0-9._-]{2,31}$/,
 };
 
 const SCHEMA = {

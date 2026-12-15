@@ -80,3 +80,19 @@ test('auditQueryFromForm maps FormData field named action to auditAction', () =>
   assert.deepEqual(o, { auditAction: 'login.fail', page: 2 });
   assert.ok(!('action' in o));
 });
+
+test('I3 username rule mirrors the server: admin-users validation and login normalising', async () => {
+  const { validateUsernameInput, USERNAME_MESSAGE } = await import('../../web/js/views/admin-users.js');
+  const { USERNAME_RE, normalizeUsername } = await import('../../web/js/views/login.js');
+  assert.equal(USERNAME_MESSAGE, 'ชื่อผู้ใช้ต้องขึ้นต้นด้วย a-z หรือ 0-9 และมีได้เฉพาะ a-z 0-9 . _ - ยาว 3–32 ตัว');
+  ['-x', '-xy', '.ab', '_ab', 'ab', 'Abc', 'a'.repeat(33)].forEach((u) => {
+    assert.equal(USERNAME_RE.test(u), false, u);
+    assert.equal(validateUsernameInput(u), USERNAME_MESSAGE, u);
+  });
+  ['a.b', '0ab', 'admin', 'a-b_c.d', 'a'.repeat(32)].forEach((u) => {
+    assert.equal(USERNAME_RE.test(u), true, u);
+    assert.equal(validateUsernameInput(u), null, u);
+  });
+  assert.equal(normalizeUsername('  Admin.1 '), 'admin.1');
+  assert.equal(normalizeUsername(undefined), '');
+});

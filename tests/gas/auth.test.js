@@ -1,7 +1,7 @@
 import { test, beforeEach } from 'node:test'; import assert from 'node:assert/strict';
 import { loadGas, plain } from '../helpers/gas.js';
 import { makeFakeSvc } from '../helpers/fakes.js';
-const { ctx: G } = loadGas();
+const { ctx: G, ev } = loadGas();
 
 let svc, sheets, setNow, fake;
 const MSG = 'ชื่อผู้ใช้หรือ PIN ไม่ถูกต้อง';
@@ -176,5 +176,21 @@ test('changePin wrong oldPin is throttled, audited, and locks login too', () => 
   assert.equal(fails.length, 5);
   for (const a of sheets.core.AUDIT) assert.ok(!a.detail.includes('000000') && !a.detail.includes('654321'));
   setNow('2026-12-15T10:16:00+07:00');
+  assert.ok(login('claim1', '123456').token);
+});
+test('I3 USERNAME_RE must start with a-z or 0-9', () => {
+  const re = ev('CONFIG.USERNAME_RE');
+  ['-x', '-xy', '.ab', '_ab', 'ab', 'A.b', 'a'.repeat(33)].forEach((u) => assert.equal(re.test(u), false, u));
+  ['a.b', '0ab', 'admin', 'a-b_c.d', 'a'.repeat(32)].forEach((u) => assert.equal(re.test(u), true, u));
+  throwsCode(() => G.createUser_(svc, { username: '-xy', role: 'VIEWER', pin: '123456' }), 'INVALID_INPUT');
+});
+test('I3 a USERS update that hits no row is INTERNAL (changePin, login, wrong PIN)', () => {
+  const r = login('claim1', '123456');
+  const c = G.resolveSession_(svc, r.token);
+  fake.failUpdate.add('USERS');
+  throwsCode(() => G.authChangePin_({ oldPin: '123456', newPin: '654321' }, c, svc), 'INTERNAL');
+  throwsCode(() => login('claim1', '123456'), 'INTERNAL');
+  throwsCode(() => login('claim1', '000000'), 'INTERNAL');
+  fake.failUpdate.clear();
   assert.ok(login('claim1', '123456').token);
 });

@@ -3,11 +3,12 @@ import { loadGas, plain } from '../helpers/gas.js';
 import { makeFakeSvc } from '../helpers/fakes.js';
 const { ctx: G } = loadGas();
 
-let svc, sheets, setNow, adminToken, execToken, claimToken;
+let svc, sheets, setNow, fake, adminToken, execToken, claimToken;
 const call = (action, token, p) => G.handle_({ action, token, ...(p || {}) }, svc);
 const login = (u, pin = '123456') => G.authLogin_({ username: u, pin }, G.publicCtx_(), svc).token;
 beforeEach(() => {
-  ({ svc, sheets, setNow } = makeFakeSvc({ props: { PIN_PEPPER: 'pep' } }));
+  fake = makeFakeSvc({ props: { PIN_PEPPER: 'pep' } });
+  ({ svc, sheets, setNow } = fake);
   G.createUser_(svc, { username: 'admin1', displayName: 'Admin One', role: 'ADMIN', pin: '123456' });
   G.createUser_(svc, { username: 'exec1', displayName: 'Exec One', role: 'EXECUTIVE', pin: '123456' });
   G.createUser_(svc, { username: 'claim1', displayName: 'Claim One', role: 'CLAIM_STAFF', pin: '123456' });
@@ -129,4 +130,11 @@ test('unmask / logout update the same response meta', () => {
   assert.equal(r.meta.masked, false); assert.equal(r.meta.unmaskUntil, '2026-12-15T10:15:00+07:00');
   const o = call('auth.logout', claimToken);
   assert.equal(o.meta.masked, true); assert.equal(o.meta.unmaskUntil, null);
+});
+
+test('I3 resetPin and save throw INTERNAL when the USERS update hits no row', () => {
+  fake.failUpdate.add('USERS');
+  assert.equal(call('admin.users.resetPin', adminToken, { username: 'exec1', newPin: '777777' }).error.code, 'INTERNAL');
+  assert.equal(call('admin.users.save', adminToken, { username: 'exec1', displayName: 'E', role: 'VIEWER', active: true }).error.code, 'INTERNAL');
+  assert.equal(call('admin.users.save', adminToken, { username: 'new2', displayName: 'N', role: 'VIEWER', active: false, pin: '654321' }).error.code, 'INTERNAL');
 });

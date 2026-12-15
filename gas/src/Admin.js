@@ -16,7 +16,7 @@ function adminUsersSave_(params, ctx, svc) {
       const active = p.active !== false;
       if (!p.pin) throw apiError_('INVALID_INPUT', 'ผู้ใช้ใหม่ต้องระบุ PIN');
       createUser_(svc, { username: username, displayName: p.displayName, role: p.role, pin: p.pin });
-      if (!active) svc.store('core').update('USERS', 'username', username, { active: 'FALSE' });
+      if (!active) updateUserRow_(svc, username, { active: 'FALSE' });
       audit_(svc, ctx, 'user.save', 'admin', username, { role: p.role, active: active });
       return {};
     }
@@ -28,7 +28,7 @@ function adminUsersSave_(params, ctx, svc) {
       throw apiError_('INVALID_INPUT', 'ไม่สามารถลดสิทธิ์หรือปิดบัญชีของตัวเองได้');
     }
     const displayName = p.displayName === undefined ? existing.display_name : String(p.displayName || username);
-    svc.store('core').update('USERS', 'username', username, { display_name: displayName, role: p.role, active: active ? 'TRUE' : 'FALSE' });
+    updateUserRow_(svc, username, { display_name: displayName, role: p.role, active: active ? 'TRUE' : 'FALSE' });
     if (roleChanged || deactivated) revokeUserSessions_(svc, username);
     audit_(svc, ctx, 'user.save', 'admin', username, { role: p.role, active: active });
     return {};
@@ -43,7 +43,7 @@ function adminUsersResetPin_(params, ctx, svc) {
     const user = CONFIG.USERNAME_RE.test(username) ? findUser_(svc, username) : null;
     if (!user) throw apiError_('INVALID_INPUT', 'ไม่พบผู้ใช้');
     const salt = newSalt_(svc);
-    svc.store('core').update('USERS', 'username', username, { salt: salt, pin_hash: hashPin_(svc, salt, newPin), failed_count: '0', locked_until: '' });
+    updateUserRow_(svc, username, { salt: salt, pin_hash: hashPin_(svc, salt, newPin), failed_count: '0', locked_until: '' });
     audit_(svc, ctx, 'user.resetPin', 'admin', username, {});
     return {};
   });

@@ -18,6 +18,7 @@ export function makeFakeSvc({ now = '2026-12-15T10:00:00+07:00', props = {}, fet
   const propsMap = new Map(Object.entries(props));
   const fetchCalls = [];
   const failAppend = new Set();
+  const failUpdate = new Set(); // sheets whose update reports "no row matched" (returns false)
   const appendLog = []; // { sheet, depth, held } per append
   let lockCalls = 0; // direct svc.lock.withLock calls made by gas code
   let lockHeld = false;
@@ -55,6 +56,7 @@ export function makeFakeSvc({ now = '2026-12-15T10:00:00+07:00', props = {}, fet
           rows.forEach((r) => db_[sheet].push(str(r)));
         },
         update: (sheet, keyCol, key, patch) => {
+          if (failUpdate.has(sheet)) return false;
           const row = db_[sheet].find((r) => r[keyCol] === String(key));
           if (!row) return false;
           Object.assign(row, str(patch));
@@ -91,7 +93,7 @@ export function makeFakeSvc({ now = '2026-12-15T10:00:00+07:00', props = {}, fet
   };
 
   return {
-    svc, sheets, cacheMap, propsMap, fetchCalls, failAppend, appendLog,
+    svc, sheets, cacheMap, propsMap, fetchCalls, failAppend, failUpdate, appendLog,
     get lockCalls() { return lockCalls; },
     get lockAcquires() { return lockAcquires; },
     get lockHeld() { return lockHeld; },

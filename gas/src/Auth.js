@@ -40,6 +40,11 @@ function createUser_(svc, p) {
   }]);
 }
 
+// A USERS update must hit the user's row; a miss means the sheet and the caller disagree, so nothing may report success.
+function updateUserRow_(svc, username, patch) {
+  if (!svc.store('core').update('USERS', 'username', username, patch)) throw apiError_('INTERNAL');
+}
+
 function readIdx_(svc, username) {
   const raw = svc.cache.get('sessidx:' + username);
   if (!raw) return [];
@@ -87,7 +92,7 @@ function recordPinFailure_(svc, user, nowMs) {
   const patch = { failed_count: String(count) };
   const locked = count >= CONFIG.LOCK_AFTER_FAILS;
   if (locked) { patch.failed_count = '0'; patch.locked_until = toBangkokIso_(nowMs + CONFIG.LOCK_MINUTES * 60000); }
-  svc.store('core').update('USERS', 'username', user.username, patch);
+  updateUserRow_(svc, user.username, patch);
   return locked;
 }
 
@@ -116,7 +121,7 @@ function authLogin_(params, ctx, svc) {
       audit_(svc, ctx, 'login.fail', 'auth', username, { failed_count: (Number(user.failed_count) || 0) + 1 });
       throw locked ? apiError_('LOCKED') : bad;
     }
-    svc.store('core').update('USERS', 'username', username, { failed_count: '0', locked_until: '' });
+    updateUserRow_(svc, username, { failed_count: '0', locked_until: '' });
     const token = (svc.crypto.uuid() + svc.crypto.uuid()).replace(/-/g, '');
     const sess = { username: user.username, displayName: user.display_name, role: user.role };
     svc.cache.put('sess:' + token, JSON.stringify(sess), CONFIG.SESSION_TTL_SEC);
@@ -160,7 +165,7 @@ function authChangePin_(params, ctx, svc) {
     if (!CONFIG.PIN_RE.test(newPin)) throw apiError_('INVALID_INPUT', 'PIN ต้องเป็นตัวเลข 6-12 หลัก');
     audit_(svc, ctx, 'pin.change', 'auth', user.username, {});
     const salt = newSalt_(svc);
-    svc.store('core').update('USERS', 'username', user.username, { salt: salt, pin_hash: hashPin_(svc, salt, newPin), failed_count: '0' });
+    updateUserRow_(svc, user.username, { salt: salt, pin_hash: hashPin_(svc, salt, newPin), failed_count: '0' });
     return {};
   });
 }
