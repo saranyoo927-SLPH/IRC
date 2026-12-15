@@ -96,7 +96,7 @@ function authLogin_(params, ctx, svc) {
     const count = (Number(user.failed_count) || 0) + 1;
     const patch = { failed_count: String(count) };
     const locked = count >= CONFIG.LOCK_AFTER_FAILS;
-    if (locked) patch.locked_until = toBangkokIso_(nowMs + CONFIG.LOCK_MINUTES * 60000);
+    if (locked) { patch.failed_count = '0'; patch.locked_until = toBangkokIso_(nowMs + CONFIG.LOCK_MINUTES * 60000); }
     store.update('USERS', 'username', username, patch);
     audit_(svc, ctx, 'login.fail', 'auth', username, { failed_count: count });
     throw locked ? apiError_('LOCKED') : bad;

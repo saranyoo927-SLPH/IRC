@@ -55,16 +55,22 @@ test('5 failures lock 15 minutes, then reset', () => {
   for (let i = 0; i < 4; i++) throwsCode(() => login('claim1', '000000'), 'INVALID_INPUT');
   throwsCode(() => login('claim1', '000000'), 'LOCKED');
   const u = sheets.core.USERS[0];
-  assert.equal(u.failed_count, '5');
+  assert.equal(u.failed_count, '0');
   assert.equal(u.locked_until, '2026-12-15T10:15:00+07:00');
   throwsCode(() => login('claim1', '123456'), 'LOCKED');
-  assert.equal(u.failed_count, '5');
+  assert.equal(u.failed_count, '0');
   setNow('2026-12-15T10:16:00+07:00');
   assert.ok(login('claim1', '123456').token);
   assert.equal(u.failed_count, '0'); assert.equal(u.locked_until, '');
   const fails = sheets.core.AUDIT.filter((a) => a.action === 'login.fail');
   assert.equal(fails.length, 5);
   for (const a of sheets.core.AUDIT) { assert.ok(!a.detail.includes('000000')); assert.ok(!a.detail.includes('123456')); }
+});
+test('after lock expires a wrong pin starts a fresh count', () => {
+  for (let i = 0; i < 5; i++) try { login('claim1', '000000'); } catch (e) { /* expected */ }
+  setNow('2026-12-15T10:16:00+07:00');
+  throwsCode(() => login('claim1', '000000'), 'INVALID_INPUT', MSG);
+  assert.equal(sheets.core.USERS[0].failed_count, '1');
 });
 test('session slides and expires', () => {
   const { token } = login('claim1', '123456');
