@@ -132,6 +132,7 @@ function openUnmaskModal() {
 async function logout() {
   try { await api('auth.logout'); } catch { /* ignore: always clear locally */ }
   clearSession();
+  emit('unmask-changed', { unmaskUntil: null }); // the grant went with the session; lets app.js reset its masked state
   refreshShell();
   globalThis.location.hash = '#/';
 }
@@ -210,6 +211,8 @@ function initOnce() {
   });
   bus.addEventListener('unmask-changed', () => renderPdpa());
   bus.addEventListener('auth-required', (e) => {
+    clearSession(); // api.js has already cleared it; repeated so the order below never depends on the emitter
+    emit('unmask-changed', { unmaskUntil: null });
     const returnTo = e.detail?.returnTo || '#/';
     if (String(returnTo).startsWith('#/login')) return;
     globalThis.location.hash = '#/login?returnTo=' + encodeURIComponent(returnTo);
