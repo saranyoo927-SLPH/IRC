@@ -22,3 +22,9 @@ test('fake cache rejects ttl over 21600 s', () => {
   assert.throws(() => svc.cache.put('a', 'v', 21601));
   assert.throws(() => svc.cache.putAll({ a: 'v' }, 21601));
 });
+test('fake cache rejects lone surrogates', () => {
+  const { svc } = makeFakeSvc();
+  svc.cache.put('a', '😀', 60);
+  assert.throws(() => svc.cache.put('a', '😀'.slice(0, 1), 60));
+  assert.throws(() => svc.cache.putAll({ a: 'x' + '😀'.slice(1) }, 60));
+});

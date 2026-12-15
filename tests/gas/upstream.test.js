@@ -87,3 +87,14 @@ test('error text leaks neither url nor key', () => {
   const s = JSON.stringify(r);
   assert.ok(!s.includes('s3cr3t') && !s.includes('AKfycb'));
 });
+
+test('emoji across a chunk boundary round-trips', () => {
+  // stored JSON starts with {"body":{"data":" (17 units); emoji occupies units 29999-30000
+  const payload = { data: 'a'.repeat(29982) + '😀' + 'b'.repeat(100) };
+  const f = makeFakeSvc({ fetch: ok(payload) });
+  G.fetchUpstream_(f.svc, 'TLM');
+  assert.ok(Number(f.cacheMap.get('up:TLM:n').value) >= 2);
+  const r = G.fetchUpstream_(f.svc, 'TLM');
+  assert.equal(f.fetchCalls.length, 1);
+  assert.deepEqual(plain(r.body), payload);
+});

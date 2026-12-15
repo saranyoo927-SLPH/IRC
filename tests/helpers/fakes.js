@@ -26,6 +26,7 @@ export function makeFakeSvc({ now = '2026-12-15T10:00:00+07:00', props = {}, fet
     const val = String(v);
     if (String(k).length > 250) throw new Error('cache key exceeds 250 characters');
     if (Buffer.byteLength(val, 'utf8') > 102400) throw new Error('cache value exceeds 100 KB');
+    if (Buffer.from(val, 'utf8').toString('utf8') !== val) throw new Error('cache value has a lone surrogate');
     if (ttl > 21600) throw new Error('cache ttl exceeds 21600 seconds');
     cacheMap.set(k, { value: val, exp: nowMs() + ttl * 1000 });
   };

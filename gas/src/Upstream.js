@@ -12,7 +12,15 @@ function cachePutJson_(svc, key, obj, ttlSec) {
   const size = CONFIG.CACHE_CHUNK_CHARS;
   const map = {};
   let n = 0;
-  for (let i = 0; i < text.length; i += size) { map[key + ':' + n] = text.slice(i, i + size); n++; }
+  let i = 0;
+  while (i < text.length) {
+    let end = Math.min(i + size, text.length);
+    const last = text.charCodeAt(end - 1);
+    if (end < text.length && last >= 0xD800 && last <= 0xDBFF) end--; // keep surrogate pairs whole
+    map[key + ':' + n] = text.slice(i, end);
+    n++;
+    i = end;
+  }
   map[key + ':n'] = String(n);
   svc.cache.putAll(map, ttlSec);
 }
