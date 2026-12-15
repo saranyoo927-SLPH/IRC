@@ -1,0 +1,46 @@
+const API_CODES_ = ['AUTH_REQUIRED', 'FORBIDDEN', 'LOCKED', 'INVALID_INPUT', 'CONFLICT', 'UPSTREAM_FAILED', 'INTERNAL'];
+
+function actionTable_() {
+  return {
+    'meta.config': { fn: metaConfig_, cap: 'view.summary' },
+    'auth.login': { fn: authLogin_, cap: 'view.summary' },
+    'auth.me': { fn: authMe_, cap: 'view.summary' },
+    'auth.logout': { fn: authLogout_, cap: 'account' },
+    'auth.changePin': { fn: authChangePin_, cap: 'account' },
+    'auth.unmask': { fn: authUnmask_, cap: 'unmask' },
+  };
+}
+
+function metaConfig_(params, ctx, svc) {
+  const today = svc.clock.today();
+  const fy = fyOfYmd_(today);
+  return { hospital: CONFIG.HOSPITAL_NAME, today: today, currentFy: fy, fyOptions: fyOptions_(fy) };
+}
+
+function errorResponse_(code, message) {
+  return { ok: false, error: { code: code, message: message } };
+}
+
+function handle_(req, svc, table) {
+  const actions = table || actionTable_();
+  if (!req || typeof req !== 'object' || Array.isArray(req) || typeof req.action !== 'string') {
+    return errorResponse_('INVALID_INPUT', ERROR_MESSAGES.INVALID_INPUT);
+  }
+  const action = req.action;
+  if (!Object.prototype.hasOwnProperty.call(actions, action)) {
+    return errorResponse_('INVALID_INPUT', 'ไม่รู้จักคำสั่ง');
+  }
+  try {
+    const def = actions[action];
+    const ctx = resolveSession_(svc, req.token);
+    requireCap_(ctx, def.cap);
+    const params = {};
+    Object.keys(req).forEach(function (k) { if (k !== 'action' && k !== 'token') params[k] = req[k]; });
+    const data = def.fn(params, ctx, svc);
+    return { ok: true, data: data, meta: { masked: !ctx.unmasked, cachedAt: ctx.cachedAt || null, unmaskUntil: ctx.unmaskUntil } };
+  } catch (e) {
+    if (isApiError_(e) && API_CODES_.indexOf(e.apiCode) !== -1) return errorResponse_(e.apiCode, e.apiMessage);
+    if (!isApiError_(e)) console.error('INTERNAL', action, e && e.name);
+    return errorResponse_('INTERNAL', ERROR_MESSAGES.INTERNAL);
+  }
+}

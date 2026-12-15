@@ -1,4 +1,5 @@
 const CONFIG = {
+  VERSION: '1.0.0',
   HOSPITAL_NAME: 'รพ.เสลภูมิ',
   TIMEZONE: 'Asia/Bangkok',
   SESSION_TTL_SEC: 21600,
