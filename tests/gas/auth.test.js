@@ -194,3 +194,48 @@ test('I3 a USERS update that hits no row is INTERNAL (changePin, login, wrong PI
   fake.failUpdate.clear();
   assert.ok(login('claim1', '123456').token);
 });
+test('I2 login stores stamp and checkedAt; the 300 s recheck refreshes checkedAt', () => {
+  assert.equal(ev('CONFIG.SESSION_RECHECK_SEC'), 300);
+  const r = login('claim1', '123456');
+  const u = sheets.core.USERS.find((x) => x.username === 'claim1');
+  const s = JSON.parse(svc.cache.get('sess:' + r.token));
+  assert.equal(s.checkedAt, Date.parse('2026-12-15T10:00:00+07:00'));
+  assert.equal(s.stamp, svc.crypto.sha256Hex(u.salt + '|' + u.role + '|' + u.active).slice(0, 16));
+  setNow('2026-12-15T10:05:00+07:00');
+  assert.equal(G.resolveSession_(svc, r.token).role, 'CLAIM_STAFF');
+  assert.equal(JSON.parse(svc.cache.get('sess:' + r.token)).checkedAt, Date.parse('2026-12-15T10:00:00+07:00'));
+  setNow('2026-12-15T10:05:01+07:00');
+  assert.equal(G.resolveSession_(svc, r.token).role, 'CLAIM_STAFF');
+  assert.equal(JSON.parse(svc.cache.get('sess:' + r.token)).checkedAt, Date.parse('2026-12-15T10:05:01+07:00'));
+});
+test('I2 recheck: a user removed from USERS loses the session and its unmask grant', () => {
+  const r = login('claim1', '123456');
+  G.authUnmask_({ reason: 'ตรวจสอบเคลม' }, G.resolveSession_(svc, r.token), svc);
+  sheets.core.USERS.splice(sheets.core.USERS.findIndex((x) => x.username === 'claim1'), 1);
+  assert.equal(G.resolveSession_(svc, r.token).role, 'CLAIM_STAFF');
+  setNow('2026-12-15T10:05:01+07:00');
+  assert.equal(G.resolveSession_(svc, r.token).role, 'PUBLIC');
+  assert.equal(svc.cache.get('sess:' + r.token), null);
+  assert.equal(svc.cache.get('unmask:' + r.token), null);
+});
+test('I2 a session without stamp/checkedAt is rechecked at once and dropped', () => {
+  svc.cache.put('sess:legacy', JSON.stringify({ username: 'claim1', displayName: 'Claim One', role: 'CLAIM_STAFF' }), 600);
+  assert.equal(G.resolveSession_(svc, 'legacy').role, 'PUBLIC');
+  svc.cache.put('sess:junk', 'null', 600);
+  assert.equal(G.resolveSession_(svc, 'junk').role, 'PUBLIC');
+});
+test('I2 changePin ends the other sessions, keeps the current one past the recheck', () => {
+  const a = login('claim1', '123456'), b = login('claim1', '123456');
+  const o = login('viewer1', '123456');
+  G.authUnmask_({ reason: 'ตรวจสอบเคลม' }, G.resolveSession_(svc, b.token), svc);
+  const ca = G.resolveSession_(svc, a.token);
+  G.authChangePin_({ oldPin: '123456', newPin: '654321' }, ca, svc);
+  assert.equal(G.resolveSession_(svc, b.token).role, 'PUBLIC');
+  assert.equal(svc.cache.get('unmask:' + b.token), null);
+  assert.deepEqual(JSON.parse(svc.cache.get('sessidx:claim1')), [a.token]);
+  assert.equal(G.resolveSession_(svc, a.token).user.username, 'claim1');
+  assert.equal(G.resolveSession_(svc, o.token).role, 'VIEWER');
+  setNow('2026-12-15T10:05:01+07:00');
+  assert.equal(G.resolveSession_(svc, a.token).user.username, 'claim1');
+  assert.equal(G.resolveSession_(svc, b.token).role, 'PUBLIC');
+});

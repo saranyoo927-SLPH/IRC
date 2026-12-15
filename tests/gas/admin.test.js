@@ -138,3 +138,49 @@ test('I3 resetPin and save throw INTERNAL when the USERS update hits no row', ()
   assert.equal(call('admin.users.save', adminToken, { username: 'exec1', displayName: 'E', role: 'VIEWER', active: true }).error.code, 'INTERNAL');
   assert.equal(call('admin.users.save', adminToken, { username: 'new2', displayName: 'N', role: 'VIEWER', active: false, pin: '654321' }).error.code, 'INTERNAL');
 });
+
+test('I2 resetPin ends the user\'s sessions at once, with their unmask grant', () => {
+  assert.equal(call('auth.unmask', claimToken, { reason: 'ตรวจเคลม' }).ok, true);
+  assert.equal(call('admin.users.resetPin', adminToken, { username: 'claim1', newPin: '777777' }).ok, true);
+  assert.equal(G.resolveSession_(svc, claimToken).role, 'PUBLIC');
+  assert.equal(svc.cache.get('unmask:' + claimToken), null);
+  assert.equal(G.resolveSession_(svc, execToken).role, 'EXECUTIVE');
+});
+
+const loseIdx = (u) => fake.cacheMap.delete('sessidx:' + u);
+const at300 = '2026-12-15T10:05:00+07:00';
+const at301 = '2026-12-15T10:05:01+07:00';
+
+test('I2 lost sessidx: a role change is caught by the recheck after 300 s, not before', () => {
+  loseIdx('claim1');
+  assert.equal(call('admin.users.save', adminToken, { username: 'claim1', displayName: 'Claim One', role: 'VIEWER', active: true }).ok, true);
+  assert.equal(G.resolveSession_(svc, claimToken).role, 'CLAIM_STAFF');
+  setNow(at300);
+  assert.equal(G.resolveSession_(svc, claimToken).role, 'CLAIM_STAFF');
+  setNow(at301);
+  assert.equal(G.resolveSession_(svc, claimToken).role, 'PUBLIC');
+  assert.equal(svc.cache.get('sess:' + claimToken), null);
+});
+
+test('I2 lost sessidx: a deactivation is caught by the recheck after 300 s, not before', () => {
+  loseIdx('exec1');
+  assert.equal(call('admin.users.save', adminToken, { username: 'exec1', displayName: 'Exec One', role: 'EXECUTIVE', active: false }).ok, true);
+  assert.equal(G.resolveSession_(svc, execToken).role, 'EXECUTIVE');
+  setNow(at300);
+  assert.equal(G.resolveSession_(svc, execToken).role, 'EXECUTIVE');
+  setNow(at301);
+  assert.equal(G.resolveSession_(svc, execToken).role, 'PUBLIC');
+});
+
+test('I2 lost sessidx: a PIN reset is caught by the recheck after 300 s, not before; unmask grant dropped', () => {
+  assert.equal(call('auth.unmask', claimToken, { reason: 'ตรวจเคลม' }).ok, true);
+  loseIdx('claim1');
+  assert.equal(call('admin.users.resetPin', adminToken, { username: 'claim1', newPin: '777777' }).ok, true);
+  assert.equal(G.resolveSession_(svc, claimToken).role, 'CLAIM_STAFF');
+  setNow(at300);
+  assert.equal(G.resolveSession_(svc, claimToken).unmasked, true);
+  setNow(at301);
+  assert.equal(G.resolveSession_(svc, claimToken).role, 'PUBLIC');
+  assert.equal(svc.cache.get('unmask:' + claimToken), null);
+  assert.equal(G.resolveSession_(svc, adminToken).role, 'ADMIN');
+});

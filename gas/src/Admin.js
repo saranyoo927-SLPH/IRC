@@ -44,6 +44,7 @@ function adminUsersResetPin_(params, ctx, svc) {
     if (!user) throw apiError_('INVALID_INPUT', 'ไม่พบผู้ใช้');
     const salt = newSalt_(svc);
     updateUserRow_(svc, username, { salt: salt, pin_hash: hashPin_(svc, salt, newPin), failed_count: '0', locked_until: '' });
+    revokeUserSessions_(svc, username);
     audit_(svc, ctx, 'user.resetPin', 'admin', username, {});
     return {};
   });

@@ -51,18 +51,44 @@ function readIdx_(svc, username) {
   try { const a = JSON.parse(raw); return Array.isArray(a) ? a : []; } catch (e) { return []; }
 }
 
+// Fingerprint of what a session depends on. The salt changes on every PIN set, so a PIN reset or change alters it too.
+function sessionStamp_(svc, user) {
+  return svc.crypto.sha256Hex(user.salt + '|' + user.role + '|' + user.active).slice(0, 16);
+}
+
+// Stores sess:<token> (with stamp and checkedAt) for a USERS row and adds the token to the user's index.
+function writeSession_(svc, token, user, nowMs) {
+  const sess = { username: user.username, displayName: user.display_name, role: user.role, stamp: sessionStamp_(svc, user), checkedAt: nowMs };
+  svc.cache.put('sess:' + token, JSON.stringify(sess), CONFIG.SESSION_TTL_SEC);
+  const idx = readIdx_(svc, user.username);
+  if (idx.indexOf(token) === -1) idx.push(token);
+  svc.cache.put('sessidx:' + user.username, JSON.stringify(idx), CONFIG.SESSION_TTL_SEC);
+}
+
 function resolveSession_(svc, token) {
   if (!token) return publicCtx_();
-  const raw = svc.cache.get('sess:' + token);
+  let raw = svc.cache.get('sess:' + token);
   if (!raw) return publicCtx_();
   let s;
   try { s = JSON.parse(raw); } catch (e) { return publicCtx_(); }
+  if (!s || typeof s !== 'object') return publicCtx_();
+  const nowMs = svc.clock.nowMs();
+  // sessidx lives only in the cache and can be lost, so every session re-reads its USERS row now and then.
+  if (nowMs - (Number(s.checkedAt) || 0) > CONFIG.SESSION_RECHECK_SEC * 1000) {
+    const user = findUser_(svc, s.username);
+    if (!user || user.active !== 'TRUE' || sessionStamp_(svc, user) !== s.stamp) {
+      svc.cache.removeAll(['sess:' + token, 'unmask:' + token]);
+      return publicCtx_();
+    }
+    s.checkedAt = nowMs;
+    raw = JSON.stringify(s);
+  }
   svc.cache.put('sess:' + token, raw, CONFIG.SESSION_TTL_SEC);
   const idx = readIdx_(svc, s.username);
   if (idx.indexOf(token) === -1) idx.push(token);
   svc.cache.put('sessidx:' + s.username, JSON.stringify(idx), CONFIG.SESSION_TTL_SEC);
   const until = svc.cache.get('unmask:' + token);
-  const unmasked = !!until && Date.parse(until) > svc.clock.nowMs();
+  const unmasked = !!until && Date.parse(until) > nowMs;
   return {
     user: { username: s.username, displayName: s.displayName, role: s.role },
     role: s.role,
@@ -123,11 +149,7 @@ function authLogin_(params, ctx, svc) {
     }
     updateUserRow_(svc, username, { failed_count: '0', locked_until: '' });
     const token = (svc.crypto.uuid() + svc.crypto.uuid()).replace(/-/g, '');
-    const sess = { username: user.username, displayName: user.display_name, role: user.role };
-    svc.cache.put('sess:' + token, JSON.stringify(sess), CONFIG.SESSION_TTL_SEC);
-    const idx = readIdx_(svc, username);
-    idx.push(token);
-    svc.cache.put('sessidx:' + username, JSON.stringify(idx), CONFIG.SESSION_TTL_SEC);
+    writeSession_(svc, token, user, nowMs);
     const loggedIn = resolveSession_(svc, token);
     audit_(svc, loggedIn, 'login.ok', 'auth', username, {});
     return { token: token, user: loggedIn.user, caps: loggedIn.caps };
@@ -166,6 +188,15 @@ function authChangePin_(params, ctx, svc) {
     audit_(svc, ctx, 'pin.change', 'auth', user.username, {});
     const salt = newSalt_(svc);
     updateUserRow_(svc, user.username, { salt: salt, pin_hash: hashPin_(svc, salt, newPin), failed_count: '0' });
+    // End every session of this user (and their unmask grants), then keep only the caller's token, with a fresh stamp.
+    revokeUserSessions_(svc, user.username);
+    if (ctx.token) {
+      writeSession_(svc, ctx.token, {
+        username: user.username, display_name: user.display_name, role: user.role, active: user.active, salt: salt,
+      }, nowMs);
+    }
+    ctx.unmasked = false;
+    ctx.unmaskUntil = null;
     return {};
   });
 }
