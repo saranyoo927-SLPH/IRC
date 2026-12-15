@@ -47,3 +47,10 @@ test('toBangkokIso_ formats UTC+7', () => {
   assert.equal(G.toBangkokIso_(Date.parse('2026-12-15T10:15:00+07:00')), '2026-12-15T10:15:00+07:00');
   assert.equal(G.toBangkokIso_(Date.parse('2026-12-15T20:00:00Z')), '2026-12-16T03:00:00+07:00');
 });
+test('I5 an Excel serial with a time of day keeps its calendar date (floor, not round)', () => {
+  assert.equal(G.parseDateLoose_(45930.75).ymd, '2025-09-30');   // 2025-09-30 18:00
+  assert.equal(G.parseDateLoose_('45930.75').ymd, '2025-09-30');
+  assert.equal(G.fyOfYmd_(G.parseDateLoose_(45930.75).ymd), 2568);
+  assert.equal(G.parseDateLoose_(45930.25).ymd, '2025-09-30');
+  assert.equal(G.parseDateLoose_(45931).ymd, '2025-10-01');
+});

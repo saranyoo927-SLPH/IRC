@@ -31,7 +31,7 @@ function parseDateLoose_(v) {
   if (/^\d+(?:\.\d+)?$/.test(raw)) {
     const serial = Number(raw);
     if (serial > 20000 && serial < 100000) {
-      const utc = new Date(Date.UTC(1899, 11, 30) + Math.round(serial) * 86400000);
+      const utc = new Date(Date.UTC(1899, 11, 30) + Math.floor(serial) * 86400000); // the fraction is the time of day
       return dateParts_(utc.getUTCFullYear(), utc.getUTCMonth() + 1, utc.getUTCDate());
     }
   }

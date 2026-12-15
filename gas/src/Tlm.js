@@ -183,7 +183,9 @@ function tlmSummary_(params, ctx, svc) {
   const rows = tlmFilterFy_(loaded.rows, fy);
   const seen = {};
   rows.forEach(function (r) { if (r.monthKey) seen[r.monthKey] = true; });
-  return { fy: fy, stats: tlmStats_(rows), monthOptions: Object.keys(seen).sort().reverse() };
+  // Rows whose date cannot be parsed belong to no FY; counted across all FYs so the gap is visible in every view.
+  const undatedCount = loaded.rows.filter(function (r) { return r.ymd === null; }).length;
+  return { fy: fy, stats: tlmStats_(rows), monthOptions: Object.keys(seen).sort().reverse(), undatedCount: undatedCount };
 }
 
 // Search filter for tlm.rows; needle is already trimmed and lowercased. While masked, a field that is hidden from

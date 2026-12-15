@@ -135,3 +135,11 @@ test('I1 patient search hint shows only while masked', async () => {
   assert.equal(searchHintText(true), 'ขณะข้อมูลถูกปิด ค้นหาด้วยเลขบัตร 13 หลักเต็ม, HN เต็ม หรือชื่อ/นามสกุลเต็มคำ');
   assert.equal(searchHintText(false), '');
 });
+
+test('I5 undated note for the TLM dashboard', async () => {
+  const { tlmUndatedNote } = await import('../../web/js/views/tlm-dashboard.js');
+  assert.equal(tlmUndatedNote(0), '');
+  assert.equal(tlmUndatedNote(undefined), '');
+  assert.equal(tlmUndatedNote(3), 'ไม่มีวันที่ 3 รายการ (ไม่นับในรายปีงบ)');
+  assert.equal(tlmUndatedNote(1234), 'ไม่มีวันที่ 1,234 รายการ (ไม่นับในรายปีงบ)');
+});

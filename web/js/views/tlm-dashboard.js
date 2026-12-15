@@ -18,6 +18,12 @@ export function tlmKpiTiles(s) {
   ];
 }
 
+// Rows with no parseable date are left out of every FY view; say how many, in both scopes.
+export function tlmUndatedNote(undatedCount) {
+  const n = Number(undatedCount) || 0;
+  return n > 0 ? `ไม่มีวันที่ ${fmtNum(n)} รายการ (ไม่นับในรายปีงบ)` : '';
+}
+
 export function tlmStatusBreakdown(s) {
   return [
     { label: 'ได้รับการชดเชยแล้ว', count: s.successCount, amount: s.totalPaid, tone: 'ok' },
@@ -81,11 +87,13 @@ export async function mount(root, { query = {} } = {}) {
   try {
     const d = await api('tlm.summary', { fy: all ? 'all' : fyBE });
     const s = d.stats;
+    const note = tlmUndatedNote(d.undatedCount);
+    const noteHtml = note ? html`<p class="tlm-undated"><span class="badge badge-warn">${note}</span></p>` : '';
     if (!s || s.totalRecords === 0) {
-      body.innerHTML = html`<div class="card"><p class="muted">ยังไม่มีข้อมูล</p></div>`.toString();
+      body.innerHTML = html`${noteHtml}<div class="card"><p class="muted">ยังไม่มีข้อมูล</p></div>`.toString();
       return;
     }
-    body.innerHTML = bodyHtml(s).toString();
+    body.innerHTML = html`${noteHtml}${bodyHtml(s)}`.toString();
     const canvas = body.querySelector('#tlm-chart');
     const chart = barChart(canvas, {
       labels: s.monthly.map((m) => monthLabelBE(m.monthKey)),

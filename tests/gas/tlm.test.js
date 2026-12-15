@@ -165,3 +165,18 @@ test('I1 masked CLAIM_STAFF without a grant gets the masked rules', () => {
   assert.equal(total(tokens.claim, '110370000002'), 0);
   assert.deepEqual(ids(tokens.claim, '0002'), ['3']);
 });
+test('I5 tlm.summary reports undatedCount (valid rows of every FY with no parseable date)', () => {
+  assert.equal(call('tlm.summary', undefined, { fy: 2570 }).data.undatedCount, 0);
+  const withUndated = { ...fx, data: [...fx.data,
+    { id: 8, cid: '1103700000072', name: 'นาย ทดสอบ แปด', date: 'ไม่ระบุวัน', claim: 10, paid: 10, groupL: 'A' },
+    { id: 9, cid: '1103700000080', name: 'นาย ทดสอบ เก้า', date: '', claim: 20, paid: '#N/A', groupL: 'B' }] };
+  ({ svc } = makeFakeSvc({ fetch: () => ({ status: 200, text: JSON.stringify(withUndated) }) }));
+  const fy70 = call('tlm.summary', undefined, { fy: 2570 }).data;
+  assert.equal(fy70.undatedCount, 2); assert.equal(fy70.stats.totalRecords, 6);
+  const fy69 = call('tlm.summary', undefined, { fy: 2569 }).data;
+  assert.equal(fy69.undatedCount, 2); assert.equal(fy69.stats.totalRecords, 1);
+  const all = call('tlm.summary', undefined, { fy: 'all' }).data;
+  assert.equal(all.undatedCount, 2); assert.equal(all.stats.totalRecords, 9);
+  // Guide 03 acceptance identity: the FY totals plus the undated count equal the all-FY total.
+  assert.equal(fy70.stats.totalRecords + fy69.stats.totalRecords + all.undatedCount, all.stats.totalRecords);
+});
