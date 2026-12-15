@@ -40,6 +40,20 @@ function exportRow(r) {
     statusLabel(r), r.remark ?? '', r.item ?? ''];
 }
 
+
+// Fetches every page of one frozen filter. Throws before fetching further pages when there are too many.
+export async function collectExport(apiFn, filter, { maxPages = MAX_EXPORT_PAGES } = {}) {
+  const snap = { fy: filter.fy, month: filter.month, q: filter.q };
+  const fetchPage = (page) => apiFn('tlm.rows', { ...snap, page }, { withMeta: true });
+  const first = await fetchPage(1);
+  const totalPages = Math.max(1, Math.ceil((first.data.total || 0) / (first.data.pageSize || PAGE_SIZE)));
+  if (totalPages > maxPages) throw new Error('ข้อมูลมากเกินไป กรุณากรองให้แคบลง');
+  const pages = [first];
+  for (let p = 2; p <= totalPages; p++) pages.push(await fetchPage(p));
+  const rows = pages.flatMap((p) => p.data.rows || []);
+  return { rows, masked: !pages.some((p) => p.meta?.masked === false), total: first.data.total || 0 };
+}
+
 const ymdToday = () => new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10).replaceAll('-', '');
 const note = (msg) => html`<div class="card" role="alert"><p>${msg}</p></div>`.toString();
 
@@ -80,15 +94,31 @@ export async function mount(root, { query = {} } = {}) {
   };
 
   const params = (page) => ({ fy, month: state.month, page, q: state.q });
+  const form = $('#p-form'), submitBtn = form.querySelector('button[type=submit]');
+  let loadSeq = 0;
+  let loading = false;
+  let exporting = false;
 
-  const load = async () => {
+  const setPagerDisabled = (d) => pagerEl.querySelectorAll('button').forEach((b) => { b.disabled = d; });
+
+  const load = async (clamped = false) => {
+    const seq = ++loadSeq;
+    loading = true;
+    submitBtn.disabled = true;
+    setPagerDisabled(true);
     listEl.setAttribute('aria-busy', 'true');
     try {
       const { data, meta } = await api('tlm.rows', params(state.page), { withMeta: true });
+      if (seq !== loadSeq) return; // a newer load owns the screen
       state.total = data.total || 0;
+      const pages = Math.max(1, Math.ceil(state.total / (data.pageSize || PAGE_SIZE)));
+      if (state.page > pages && !clamped) {
+        state.page = pages;
+        syncHash();
+        return load(true);
+      }
       state.masked = meta.masked !== false;
       maskEl.textContent = state.masked ? 'ข้อมูลถูกปิดบางส่วนตาม PDPA' : '';
-      const pages = Math.max(1, Math.ceil(state.total / (data.pageSize || PAGE_SIZE)));
       listEl.innerHTML = (data.rows || []).length
         ? html`<div class="table-wrap"><table><thead><tr>${HEADERS.map((h) => html`<th>${h}</th>`)}</tr></thead><tbody>${renderPatientRows(data.rows)}</tbody></table></div>`.toString()
         : '<p class="muted">ยังไม่มีข้อมูล</p>';
@@ -96,51 +126,57 @@ export async function mount(root, { query = {} } = {}) {
         <span>หน้า ${fmtNum(state.page)} / ${fmtNum(pages)}</span>
         <button class="btn" type="button" data-pg="1" ${state.page < pages ? '' : raw('disabled')}>ถัดไป</button></div>`.toString();
     } catch (err) {
+      if (seq !== loadSeq) return;
       listEl.innerHTML = html`<div class="card error-box" role="alert">${err.message || 'โหลดข้อมูลไม่สำเร็จ'}</div>`.toString();
       pagerEl.innerHTML = '';
     }
+    loading = false;
+    submitBtn.disabled = exporting;
     listEl.removeAttribute('aria-busy');
   };
 
   pagerEl.addEventListener('click', (e) => {
     const b = e.target.closest('[data-pg]');
-    if (!b || b.disabled) return;
+    if (!b || b.disabled || loading || exporting) return;
     state.page = Math.max(1, state.page + Number(b.dataset.pg));
     syncHash(); load();
   });
-  $('#p-form').addEventListener('submit', (e) => {
+  form.addEventListener('submit', (e) => {
     e.preventDefault();
+    if (loading || exporting) return;
     state.q = qEl.value.trim().slice(0, Q_MAX);
-    state.month = monthEl.value;
+    state.month = monthEl.value || 'all';
     state.page = 1;
     syncHash(); load();
   });
 
+  const setFormDisabled = (d) => form.querySelectorAll('input,select,button[type=submit]').forEach((el) => { el.disabled = d || (el === submitBtn && loading); });
+
   exportBtn.addEventListener('click', async () => {
+    if (exporting) return;
+    if (!globalThis.XLSX) { toast('ไม่พบไลบรารีส่งออก Excel', 'error'); return; } // before any fetch: no false audit rows
+    exporting = true;
     exportBtn.disabled = true;
+    setFormDisabled(true);
+    const snap = Object.freeze({ fy, month: state.month, q: state.q });
     try {
-      const pages = [];
-      let totalPages = 1;
-      for (let p = 1; p <= totalPages; p++) {
-        const r = await api('tlm.rows', params(p), { withMeta: true });
-        totalPages = Math.ceil((r.data.total || 0) / (r.data.pageSize || PAGE_SIZE));
-        if (totalPages > MAX_EXPORT_PAGES) { toast('ข้อมูลมากเกินไป กรุณากรองให้แคบลง', 'error'); return; }
-        pages.push(r);
-      }
-      const rows = pages.flatMap((p) => p.data.rows || []);
-      const masked = !pages.some((p) => p.meta.masked === false);
+      const { rows, masked } = await collectExport(api, snap);
       await api('audit.export', { module: 'tlm', rowCount: rows.length, masked }); // audit first: no file without a record
-      exportXlsx(`tlm-${fy}-${state.month}-${ymdToday()}.xlsx`, HEADERS, rows.map(exportRow));
+      exportXlsx(`tlm-${snap.fy}-${snap.month}-${ymdToday()}.xlsx`, HEADERS, rows.map(exportRow));
     } catch (err) {
       toast(err.message || 'ส่งออกไม่สำเร็จ', 'error');
     } finally {
+      exporting = false;
       exportBtn.disabled = false;
+      setFormDisabled(false);
     }
   });
 
   load();
   api('tlm.summary', { fy }).then((d) => {
-    monthEl.innerHTML = html`<option value="all">ทุกเดือน</option>${(d.monthOptions || []).map((m) =>
+    const opts = Array.isArray(d.monthOptions) ? [...d.monthOptions] : [];
+    if (state.month !== 'all' && !opts.includes(state.month)) opts.unshift(state.month); // keep the real active filter visible
+    monthEl.innerHTML = html`<option value="all">ทุกเดือน</option>${opts.map((m) =>
       html`<option value="${m}" ${m === state.month ? raw('selected') : ''}>${monthLabelBE(m)}</option>`)}`.toString();
     monthEl.value = state.month;
   }).catch(() => { /* month filter stays at 'ทุกเดือน'; the list shows its own error */ });

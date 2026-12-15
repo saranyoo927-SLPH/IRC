@@ -10,7 +10,7 @@ globalThis.sessionStorage = {
 globalThis.location = { hash: '#/tlm', hostname: 'example.org' };
 
 const { tlmKpiTiles, tlmStatusBreakdown, tlmMonthlyRows, tlmGroupRows } = await import('../../web/js/views/tlm-dashboard.js');
-const { paidCell, statusLabel, renderPatientRows } = await import('../../web/js/views/tlm-patients.js');
+const { paidCell, statusLabel, renderPatientRows, collectExport } = await import('../../web/js/views/tlm-patients.js');
 const { exportXlsx } = await import('../../web/js/ui/export.js');
 const { barChart } = await import('../../web/js/ui/charts.js');
 
@@ -91,4 +91,41 @@ test('exportXlsx and barChart degrade without libraries', () => {
   exportXlsx('f.xlsx', ['h'], [[1]]);
   delete globalThis.XLSX;
   assert.deepEqual(calls, [['aoa', [['h'], [1]]], ['app', 'wb', 'ws', 'data'], ['write', 'wb', 'f.xlsx']]);
+});
+
+const mkApi = (pagesDef, calls) => async (action, params, opts) => {
+  calls.push({ action, params: { ...params }, opts });
+  const p = pagesDef[params.page - 1];
+  return { data: { rows: p.rows, total: pagesDef.length * 100 - 50, page: params.page, pageSize: 100 }, meta: { masked: p.masked } };
+};
+
+test('collectExport: all pages in order, any unmasked page makes masked false', async () => {
+  const calls = [];
+  const r = await collectExport(mkApi([{ rows: [{ id: 1 }], masked: true }, { rows: [{ id: 2 }], masked: false }, { rows: [{ id: 3 }], masked: true }], calls), { fy: 2570, month: 'all', q: '' });
+  assert.deepEqual(r.rows.map((x) => x.id), [1, 2, 3]);
+  assert.equal(r.masked, false);
+  assert.equal(calls.length, 3);
+  assert.ok(calls.every((c) => c.opts.withMeta === true));
+});
+
+test('collectExport: all-masked set is masked', async () => {
+  const r = await collectExport(mkApi([{ rows: [{ id: 1 }], masked: true }, { rows: [{ id: 2 }], masked: true }], []), { fy: 2570, month: 'all', q: '' });
+  assert.equal(r.masked, true);
+});
+
+test('collectExport: uses one snapshot even if the caller mutates the filter', async () => {
+  const calls = [];
+  const f = { fy: 2570, month: '2026-10', q: 'abc' };
+  const p = collectExport(mkApi([{ rows: [], masked: true }, { rows: [], masked: true }, { rows: [], masked: true }], calls), f);
+  f.month = 'all'; f.q = 'zzz'; f.fy = 1;
+  await p;
+  assert.equal(calls.length, 3);
+  for (const c of calls) assert.deepEqual([c.params.fy, c.params.month, c.params.q], [2570, '2026-10', 'abc']);
+});
+
+test('collectExport: too many pages throws after exactly one fetch', async () => {
+  const calls = [];
+  await assert.rejects(collectExport(mkApi([{ rows: [], masked: true }, { rows: [], masked: true }, { rows: [], masked: true }], calls), { fy: 2570, month: 'all', q: '' }, { maxPages: 2 }),
+    (e) => e.message === 'ข้อมูลมากเกินไป กรุณากรองให้แคบลง');
+  assert.equal(calls.length, 1);
 });
