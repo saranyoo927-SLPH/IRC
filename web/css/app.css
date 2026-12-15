@@ -120,3 +120,11 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .home-metric strong { font-size: 1.05rem; }
 .home-error { color: var(--error); margin: 0; }
 .home-actions { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .75rem; }
+
+/* TLM views */
+.kpi-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 1rem; margin-bottom: 1rem; }
+.kpi-tile { display: flex; flex-direction: column; gap: .2rem; }
+.kpi-tile strong { font-size: 1.5rem; }
+.status-row { display: flex; flex-wrap: wrap; gap: 1.5rem; }
+.status-item { display: flex; flex-direction: column; gap: .2rem; }
+.chart-box { position: relative; height: 18rem; margin-bottom: 1rem; }

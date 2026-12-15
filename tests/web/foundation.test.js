@@ -230,3 +230,10 @@ test('format: sign placement, zero edges, strict numeric parsing', () => {
     assert.equal(fmtPct(bad), '—');
   }
 });
+
+test('api opts.withMeta resolves {data, meta}; default unchanged', async () => {
+  globalThis.fetch = async () => jsonRes({ ok: true, data: { x: 1 }, meta: { masked: false, unmaskUntil: null } });
+  const r = await api('tlm.rows', { fy: 2570 }, { withMeta: true });
+  assert.deepEqual(r, { data: { x: 1 }, meta: { masked: false, unmaskUntil: null } });
+  assert.deepEqual(await api('tlm.rows', { fy: 2570 }), { x: 1 });
+});

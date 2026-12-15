@@ -20,7 +20,7 @@ function networkError() {
 }
 
 // NOTE: never log params, request bodies or tokens here (PINs and unmask reasons travel in them).
-export async function api(action, params = {}) {
+export async function api(action, params = {}, opts = {}) {
   const body = JSON.stringify({ action, token: getSession()?.token ?? null, ...params });
 
   let env;
@@ -52,5 +52,5 @@ export async function api(action, params = {}) {
   const next = env.meta?.unmaskUntil ?? null;
   setUnmaskUntil(next);
   if ((before ?? null) !== next) emit('unmask-changed', { unmaskUntil: next });
-  return env.data;
+  return opts.withMeta ? { data: env.data, meta: env.meta ?? {} } : env.data;
 }

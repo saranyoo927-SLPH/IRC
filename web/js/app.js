@@ -9,6 +9,8 @@ import { getSession, setSession, clearSession, unmaskRemainingSec } from './sess
 const ROUTES = [
   { pattern: 'login', view: () => import('./views/login.js') },
   { pattern: 'account', view: () => import('./views/account.js') },
+  { pattern: 'tlm', view: () => import('./views/tlm-dashboard.js') },
+  { pattern: 'tlm/patients', view: () => import('./views/tlm-patients.js') },
   { pattern: 'admin/users', view: () => import('./views/admin-users.js') },
   { pattern: 'admin/audit', view: () => import('./views/admin-audit.js') },
   { pattern: '', view: () => import('./views/home.js') },

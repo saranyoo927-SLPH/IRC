@@ -1,0 +1,101 @@
+import { html } from '../html.js';
+import { api } from '../api.js';
+import { fmtNum, fmtBaht, fmtPct, monthLabelBE } from '../format.js';
+import { getFy } from '../session.js';
+import { currentFyBE } from './home.js';
+import { barChart } from '../ui/charts.js';
+
+export function tlmKpiTiles(s) {
+  return [
+    { label: 'อัตราชดเชยตามรายการ', value: fmtPct(s.claimCountRate), sub: `จ่ายแล้ว ${fmtNum(s.successCount)} จาก ${fmtNum(s.totalRecords)} รายการ` },
+    { label: 'อัตราชดเชยตามจำนวนเงิน', value: fmtPct(s.claimAmountRate), sub: `ได้รับ ${fmtBaht(s.totalPaid)}` },
+    { label: 'รอรับชดเชย', value: `${fmtNum(s.pendingCount)} รายการ`, sub: 'คอลัมน์ F = #N/A' },
+    { label: 'มูลค่ารายการติด C', value: fmtBaht(s.errorCAmount), sub: `${fmtNum(s.errorCCount)} รายการที่ต้องแก้ไข` },
+    { label: 'อัตราติด C', value: fmtPct(s.errorCRate), sub: 'จำนวนรายการ F = 0 ÷ รายการทั้งหมด' },
+    { label: 'ผู้ป่วยไม่ซ้ำ', value: `${fmtNum(s.uniquePatientCount)} ราย`, sub: 'นับจาก CID / HN / ชื่อผู้ป่วย' },
+    { label: 'ชดเชยเฉลี่ยต่อครั้ง', value: fmtBaht(s.averagePaidPerVisit), sub: 'ยอดชดเชย ÷ จำนวนครั้งบริการ' },
+    { label: 'ชดเชยเฉลี่ยต่อผู้ป่วย', value: fmtBaht(s.averagePaidPerPatient), sub: 'ยอดชดเชย ÷ ผู้ป่วยไม่ซ้ำ' },
+  ];
+}
+
+export function tlmStatusBreakdown(s) {
+  return [
+    { label: 'ได้รับการชดเชยแล้ว', count: s.successCount, amount: s.totalPaid, tone: 'ok' },
+    { label: 'รอรับชดเชย', count: s.pendingCount, amount: s.pendingAmount, tone: 'warn' },
+    { label: 'ติด C ต้องแก้ไขข้อมูล', count: s.errorCCount, amount: s.errorCAmount, tone: 'error' },
+  ];
+}
+
+export function tlmMonthlyRows(s) {
+  return (s.monthly || []).map((m) => ({
+    month: monthLabelBE(m.monthKey),
+    service: fmtNum(m.serviceCount),
+    patients: fmtNum(m.uniquePatientCount),
+    claim: fmtBaht(m.claim),
+    paid: fmtBaht(m.paid),
+    rate: fmtPct(m.claimRate),
+  }));
+}
+
+// pct is a 1-decimal string of totalRecords; with no records it is '0.0' (not a dash) since 0 of 0 is a real zero share.
+export function tlmGroupRows(s) {
+  const total = Number(s.totalRecords) || 0;
+  return (s.groupCounts || []).map((g) => ({
+    group: g.group,
+    count: g.count,
+    pct: (total > 0 ? (g.count / total) * 100 : 0).toFixed(1),
+  }));
+}
+
+const skeleton = () => html`<div aria-busy="true"><div class="kpi-grid">${Array.from({ length: 8 }, () =>
+  html`<div class="card kpi-tile"><div class="skeleton" style="height:1rem;width:60%"></div><div class="skeleton" style="height:1.8rem;margin:.5rem 0"></div><div class="skeleton" style="height:.9rem"></div></div>`)}</div></div>`;
+
+function bodyHtml(s) {
+  const monthly = tlmMonthlyRows(s);
+  return html`<div class="kpi-grid">${tlmKpiTiles(s).map((t) =>
+      html`<div class="card kpi-tile"><span class="muted">${t.label}</span><strong>${t.value}</strong><small class="muted">${t.sub}</small></div>`)}</div>
+    <div class="card"><h2>สถานะการชดเชย</h2><div class="status-row">${tlmStatusBreakdown(s).map((b) =>
+      html`<div class="status-item"><span class="badge badge-${b.tone}">${b.label}</span><strong>${fmtNum(b.count)} รายการ</strong><span class="muted">${fmtBaht(b.amount)}</span></div>`)}</div></div>
+    <div class="card"><h2>รายเดือน</h2>
+      <div class="chart-box" id="tlm-chart-box"><canvas id="tlm-chart" role="img" aria-label="กราฟแท่งขอเบิกและชดเชยรายเดือน"></canvas></div>
+      <div class="table-wrap"><table><thead><tr><th>เดือน</th><th>ครั้งบริการ</th><th>ผู้ป่วยไม่ซ้ำ</th><th>ขอเบิก</th><th>ชดเชย</th><th>อัตราชดเชย</th></tr></thead>
+      <tbody>${monthly.map((m) => html`<tr><td>${m.month}</td><td>${m.service}</td><td>${m.patients}</td><td>${m.claim}</td><td>${m.paid}</td><td>${m.rate}</td></tr>`)}</tbody></table></div></div>
+    <div class="card"><h2>กลุ่มผู้ป่วย</h2>
+      <div class="table-wrap"><table><thead><tr><th>กลุ่ม</th><th>จำนวน</th><th>สัดส่วน (%)</th></tr></thead>
+      <tbody>${tlmGroupRows(s).map((g) => html`<tr><td>${g.group}</td><td>${fmtNum(g.count)}</td><td>${g.pct}</td></tr>`)}</tbody></table></div></div>`;
+}
+
+export async function mount(root, { query = {} } = {}) {
+  const all = query.scope === 'all';
+  const fyBE = getFy() ?? currentFyBE();
+  root.innerHTML = html`<h1>TLM Claim</h1>
+    <div class="home-tools">
+      <div class="home-chips" role="group" aria-label="ขอบเขตข้อมูล">
+        <a class="btn chip" href="#/tlm" aria-pressed="${all ? 'false' : 'true'}">ปีงบ ${fyBE}</a>
+        <a class="btn chip" href="#/tlm?scope=all" aria-pressed="${all ? 'true' : 'false'}">ทุกปีงบ</a>
+      </div>
+      <a class="btn btn-primary" href="#/tlm/patients">ตรวจสอบรายชื่อผู้ป่วย →</a>
+    </div>
+    <div id="tlm-body">${skeleton()}</div>`.toString();
+  const body = root.querySelector('#tlm-body');
+  try {
+    const d = await api('tlm.summary', { fy: all ? 'all' : fyBE });
+    const s = d.stats;
+    if (!s || s.totalRecords === 0) {
+      body.innerHTML = html`<div class="card"><p class="muted">ยังไม่มีข้อมูล</p></div>`.toString();
+      return;
+    }
+    body.innerHTML = bodyHtml(s).toString();
+    const canvas = body.querySelector('#tlm-chart');
+    const chart = barChart(canvas, {
+      labels: s.monthly.map((m) => monthLabelBE(m.monthKey)),
+      series: [
+        { label: 'ขอเบิก (บาท)', data: s.monthly.map((m) => m.claim), color: '#cbd5e1' },
+        { label: 'ชดเชย (บาท)', data: s.monthly.map((m) => m.paid), color: '#10b981' },
+      ],
+    });
+    if (!chart) body.querySelector('#tlm-chart-box').remove();
+  } catch (err) {
+    body.innerHTML = html`<div class="card error-box" role="alert"><h2>โหลดข้อมูลไม่สำเร็จ</h2><p class="muted">${err.message || ''}</p></div>`.toString();
+  }
+}
