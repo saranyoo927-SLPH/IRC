@@ -99,3 +99,30 @@ test('makeTlmUpstream is deterministic and synthetic', () => {
   assert.ok(a.data.every((r) => String(r.cid).startsWith('99') && String(r.cid).length === 13));
   assert.ok(Array.isArray(a.statement));
 });
+
+test('MODULES exact code/title/group/icon/live', () => {
+  const want = [
+    ['EXEC', 'ภาพรวมผู้บริหาร', 'ภาพรวม', 'layout-dashboard', false],
+    ['BILL', 'การเรียกเก็บ สปสช.', 'รายได้-การเงิน', 'receipt', false],
+    ['FIN', 'การเงินการคลัง', 'รายได้-การเงิน', 'wallet', false],
+    ['FKPI', 'ตัวชี้วัดการเงิน', 'ตัวชี้วัดการเงิน', 'gauge', false],
+    ['STRAT', 'แผนยุทธศาสตร์', 'ยุทธศาสตร์', 'target', false],
+    ['DMIS', 'Seamless For DMIS', 'Seamless DMIS', 'file-check', false],
+    ['AR', 'ลูกหนี้ IPD', 'เรียกเก็บ/ลูกหนี้', 'landmark', false],
+    ['CHART', 'ติดตามชาร์ต IP', 'เรียกเก็บ/ลูกหนี้', 'clipboard-list', false],
+    ['TLM', 'TLM Claim', 'เรียกเก็บ/ลูกหนี้', 'stethoscope', true],
+    ['INST', 'อุปกรณ์/อวัยวะเทียม', 'เรียกเก็บ/ลูกหนี้', 'wrench', false],
+  ];
+  assert.deepEqual(MODULES.map((m) => [m.code, m.title, m.group, m.icon, m.live]), want);
+  assert.ok(MODULES.every((m) => m.desc && (m.live || Object.keys(m.routes).length === 0)));
+});
+
+test('navFor and searchIndex cover dashboard, summary and individual routes', () => {
+  const mods = [{ code: 'ZZ', title: 'ทดสอบ', desc: 'd', icon: 'x', group: 'ภาพรวม', live: true,
+    routes: { dashboard: '#/zz', summary: '#/zz/sum', individual: '#/zz/ind' } }];
+  const nav = allItems(navFor(['view.summary'], {}, mods)).filter((i) => i.href.startsWith('#/zz'));
+  assert.deepEqual(nav.map((i) => [i.label, i.href, i.locked]), [
+    ['ทดสอบ', '#/zz', false], ['ทดสอบ · สรุป', '#/zz/sum', true], ['ทดสอบ · รายชื่อผู้ป่วย', '#/zz/ind', true]]);
+  const idx = searchIndex(['view.summary', 'view.reports'], {}, mods);
+  assert.deepEqual(idx.map((i) => [i.href, i.locked]), [['#/zz', false], ['#/zz/sum', false], ['#/zz/ind', true]]);
+});

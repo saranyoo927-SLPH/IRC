@@ -46,30 +46,41 @@ function resolveStatic(urlPath) {
   return full;
 }
 
+class TooLarge extends Error {}
+
+// Rejects with TooLarge without destroying the socket, so the 413 can still be written.
 function readBody(req) {
   return new Promise((resolve, reject) => {
+    const declared = Number(req.headers['content-length']);
+    if (Number.isFinite(declared) && declared > MAX_BODY) { reject(new TooLarge()); return; }
     const chunks = [];
     let size = 0;
+    let over = false;
     req.on('data', (c) => {
+      if (over) return;
       size += c.length;
-      if (size > MAX_BODY) { reject(new Error('too large')); req.destroy(); return; }
+      if (size > MAX_BODY) { over = true; chunks.length = 0; reject(new TooLarge()); return; }
       chunks.push(c);
     });
-    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('end', () => { if (!over) resolve(Buffer.concat(chunks).toString('utf8')); });
     req.on('error', reject);
   });
 }
 
 const server = http.createServer(async (req, res) => {
-  const send = (status, type, body) => {
-    res.writeHead(status, { 'Content-Type': type });
+  const send = (status, type, body, extra = {}) => {
+    res.writeHead(status, { 'Content-Type': type, ...extra });
     res.end(body);
     console.log(`${req.method} ${req.url.split('?')[0]} ${status}`);
   };
   try {
     if (req.method === 'POST' && req.url.split('?')[0] === '/hub') {
       let text;
-      try { text = await readBody(req); } catch { return send(413, 'text/plain; charset=utf-8', 'too large'); }
+      try { text = await readBody(req); } catch (e) {
+        if (!(e instanceof TooLarge)) return send(400, 'text/plain; charset=utf-8', 'bad request');
+        req.resume(); // drain the rest of the upload; the socket closes after the response
+        return send(413, 'text/plain; charset=utf-8', 'too large', { Connection: 'close' });
+      }
       let body = null;
       try { body = JSON.parse(text); } catch { body = null; }
       const out = JSON.stringify(ctx.handle_(body, svc));

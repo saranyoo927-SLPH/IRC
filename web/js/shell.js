@@ -16,7 +16,6 @@ let cfg = null; // meta.config result, or null when unavailable
 let online = true;
 let menuFilter = '';
 let rootEl = null;
-let tick = null;
 
 export function setShellConfig(c) { cfg = c; }
 export function getContentEl() { return document.getElementById('content'); }
@@ -42,15 +41,35 @@ function pdpaText() {
   return 'เปิดข้อมูล ' + String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
 }
 
+// Tag, class and clickability all depend on (masked?, may unmask?), so the whole element is rebuilt.
+function pdpaHtml() {
+  const masked = unmaskRemainingSec() === 0;
+  const cls = masked ? 'badge-warn' : 'badge-ok';
+  return masked && hasCap('unmask')
+    ? html`<button type="button" id="pdpa" class="badge ${cls} badge-btn" title="ขอเปิดข้อมูลชื่อและเลขบัตร">${pdpaText()}</button>`
+    : html`<span id="pdpa" class="badge ${cls}">${pdpaText()}</span>`;
+}
+
+function renderPdpa() {
+  const old = document.getElementById('pdpa');
+  if (!old) return;
+  const tmp = document.createElement('div');
+  tmp.innerHTML = pdpaHtml().toString();
+  const el = tmp.firstElementChild;
+  old.replaceWith(el);
+  bindPdpa();
+}
+
+function bindPdpa() {
+  const el = document.getElementById('pdpa');
+  if (el?.tagName === 'BUTTON') el.addEventListener('click', () => { if (unmaskRemainingSec() === 0 && hasCap('unmask')) openUnmaskModal(); });
+}
+
 function topbarHtml() {
   const sess = getSession();
   const opts = fyOptions();
   const fy = currentFy();
   const fySel = html`<select id="fy" aria-label="ปีงบประมาณ" ${opts.length ? '' : 'disabled'}>${opts.map((o) => html`<option value="${o}" ${o === fy ? 'selected' : ''}>ปีงบ ${o}</option>`)}</select>`;
-  const canUnmask = hasCap('unmask');
-  const pdpa = canUnmask
-    ? html`<button type="button" id="pdpa" class="badge badge-warn badge-btn" title="ขอเปิดข้อมูลชื่อและเลขบัตร">${pdpaText()}</button>`
-    : html`<span id="pdpa" class="badge badge-warn">${pdpaText()}</span>`;
   const user = sess?.user
     ? html`<span class="user"><a href="#/account" class="user-link">${sess.user.displayName} · ${ROLE_TH[sess.user.role] ?? sess.user.role}</a><button type="button" id="logout" class="btn btn-ghost">ออก</button></span>`
     : html`<a class="btn btn-primary" href="#/login">เข้าสู่ระบบ</a>`;
@@ -59,7 +78,7 @@ function topbarHtml() {
     <div class="top-actions">${fySel}
       <button type="button" id="cmdk" class="btn btn-ghost"><i data-lucide="search"></i> ค้นหา <kbd>Ctrl+K</kbd></button>
       <span id="online" class="badge ${online ? 'badge-ok' : 'badge-error'}">${online ? '● ออนไลน์' : '● ออฟไลน์'}</span>
-      ${pdpa}${user}</div>`;
+      ${pdpaHtml()}${user}</div>`;
 }
 
 function menuHtml() {
@@ -94,12 +113,16 @@ function openUnmaskModal() {
         const reason = box.querySelector('textarea').value.trim();
         const err = box.querySelector('.form-error');
         if (!reason) { err.textContent = 'กรุณาระบุเหตุผล'; return; }
+        const submit = form.querySelector('[type=submit]');
+        if (submit.disabled) return;
+        submit.disabled = true;
+        err.textContent = '';
         try {
-          const r = await api('auth.unmask', { reason });
-          if (r?.unmaskUntil) { setUnmaskUntil(r.unmaskUntil); emit('unmask-changed', { unmaskUntil: r.unmaskUntil }); }
+          await api('auth.unmask', { reason }); // api.js tracks meta.unmaskUntil and emits unmask-changed
           close();
         } catch (ex) {
-          err.textContent = ex?.message || 'เปิดข้อมูลไม่สำเร็จ';
+          err.textContent = ex?.message || 'ขอเปิดข้อมูลไม่สำเร็จ กรุณาลองใหม่';
+          submit.disabled = false;
         }
       });
     },
@@ -124,7 +147,7 @@ function bindTopbar() {
   const $ = (id) => document.getElementById(id);
   $('fy')?.addEventListener('change', (e) => { setFy(Number(e.target.value)); emit('fy-changed', { fy: Number(e.target.value) }); });
   $('cmdk')?.addEventListener('click', openCmdk);
-  if ($('pdpa')?.tagName === 'BUTTON') $('pdpa').addEventListener('click', () => { if (unmaskRemainingSec() === 0 && hasCap('unmask')) openUnmaskModal(); });
+  bindPdpa();
   $('logout')?.addEventListener('click', logout);
   $('menu-toggle')?.addEventListener('click', () => {
     const open = rootEl.classList.toggle('menu-open');
@@ -174,17 +197,18 @@ function updatePdpa() {
   if (el) el.textContent = pdpaText();
 }
 
-export function renderShell(root) {
-  rootEl = root;
-  root.innerHTML = '<header id="topbar" class="topbar"></header><nav id="menu" class="menu" aria-label="เมนูหลัก"></nav><main id="content" class="content" tabindex="-1"></main>';
-  refreshShell();
+let initialized = false;
 
+// Global listeners and the countdown are registered exactly once.
+function initOnce() {
+  if (initialized) return;
+  initialized = true;
   bus.addEventListener('online', (e) => {
     online = !!e.detail?.online;
     const el = document.getElementById('online');
     if (el) { el.textContent = online ? '● ออนไลน์' : '● ออฟไลน์'; el.className = 'badge ' + (online ? 'badge-ok' : 'badge-error'); }
   });
-  bus.addEventListener('unmask-changed', () => updatePdpa());
+  bus.addEventListener('unmask-changed', () => renderPdpa());
   bus.addEventListener('auth-required', (e) => {
     const returnTo = e.detail?.returnTo || '#/';
     if (String(returnTo).startsWith('#/login')) return;
@@ -196,9 +220,15 @@ export function renderShell(root) {
   document.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openCmdk(); }
   });
-  clearInterval(tick);
-  tick = setInterval(() => {
+  setInterval(() => {
+    if (getUnmaskUntil() && unmaskRemainingSec() === 0) { setUnmaskUntil(null); emit('unmask-changed', { unmaskUntil: null }); return; }
     updatePdpa();
-    if (getUnmaskUntil() && unmaskRemainingSec() === 0) { setUnmaskUntil(null); emit('unmask-changed', { unmaskUntil: null }); }
   }, 1000);
+}
+
+export function renderShell(root) {
+  rootEl = root;
+  root.innerHTML = '<header id="topbar" class="topbar"></header><nav id="menu" class="menu" aria-label="เมนูหลัก"></nav><main id="content" class="content" tabindex="-1"></main>';
+  refreshShell();
+  initOnce();
 }

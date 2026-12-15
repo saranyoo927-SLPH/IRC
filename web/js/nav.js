@@ -19,15 +19,21 @@ export const MODULES = [
 const has = (caps, cap) => Array.isArray(caps) && caps.includes(cap);
 const legacyOf = (m, urls) => (urls && urls[m.code]) || '';
 
-export function navFor(caps, legacyUrls = LEGACY_URLS) {
+// Live routes in display order: key, capability, label suffix.
+const ROUTE_KINDS = [
+  ['dashboard', 'view.summary', ''],
+  ['summary', 'view.reports', ' · สรุป'],
+  ['individual', 'view.individual', ' · รายชื่อผู้ป่วย'],
+];
+
+export function navFor(caps, legacyUrls = LEGACY_URLS, modules = MODULES) {
   const byGroup = new Map(NAV_GROUPS.map((g) => [g, []]));
   byGroup.get('หน้าหลัก').push({ label: 'หน้าแรก', href: '#/', locked: false });
-  for (const m of MODULES) {
+  for (const m of modules) {
     const list = byGroup.get(m.group);
     if (m.live) {
-      list.push({ label: m.title, href: m.routes.dashboard, locked: !has(caps, 'view.summary') });
-      if (m.routes.individual) {
-        list.push({ label: m.title + ' · รายชื่อผู้ป่วย', href: m.routes.individual, locked: !has(caps, 'view.individual') });
+      for (const [key, cap, suffix] of ROUTE_KINDS) {
+        if (m.routes[key]) list.push({ label: m.title + suffix, href: m.routes[key], locked: !has(caps, cap) });
       }
     } else {
       const url = legacyOf(m, legacyUrls);
@@ -45,14 +51,19 @@ export function navFor(caps, legacyUrls = LEGACY_URLS) {
   return NAV_GROUPS.filter((g) => byGroup.get(g).length).map((g) => ({ group: g, items: byGroup.get(g) }));
 }
 
-export function searchIndex(caps, legacyUrls = LEGACY_URLS) {
+export function searchIndex(caps, legacyUrls = LEGACY_URLS, modules = MODULES) {
   const out = [];
-  for (const m of MODULES) {
+  for (const m of modules) {
     const keywords = [m.code, m.title, m.desc];
     if (m.live) {
-      out.push({ label: m.title, href: m.routes.dashboard, keywords, locked: !has(caps, 'view.summary') });
-      if (m.routes.individual) {
-        out.push({ label: m.title + ' · รายชื่อผู้ป่วย', href: m.routes.individual, keywords: [...keywords, 'รายชื่อผู้ป่วย'], locked: !has(caps, 'view.individual') });
+      for (const [key, cap, suffix] of ROUTE_KINDS) {
+        if (!m.routes[key]) continue;
+        out.push({
+          label: m.title + suffix,
+          href: m.routes[key],
+          keywords: key === 'individual' ? [...keywords, 'รายชื่อผู้ป่วย'] : keywords,
+          locked: !has(caps, cap),
+        });
       }
     } else {
       const url = legacyOf(m, legacyUrls);

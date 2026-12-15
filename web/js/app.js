@@ -3,7 +3,7 @@ import { bus } from './bus.js';
 import { api } from './api.js';
 import { startRouter, matchRoute, parseHash } from './router.js';
 import { renderShell, refreshShell, setShellConfig, getContentEl } from './shell.js';
-import { getSession, setSession, clearSession } from './session.js';
+import { getSession, setSession, clearSession, unmaskRemainingSec } from './session.js';
 
 // One line per page. `view` loads a module exporting `async function mount(root, {params, query})`.
 const ROUTES = [
@@ -47,9 +47,21 @@ async function start() {
   }
   refreshShell();
   startRouter(mountRoute);
-  const remount = () => { if (current) mountRoute(parseHash(globalThis.location.hash)); };
-  bus.addEventListener('unmask-changed', remount);
-  bus.addEventListener('fy-changed', remount);
+  // All re-mount triggers go through one microtask-coalesced scheduler.
+  let queued = false;
+  const scheduleRemount = () => {
+    if (queued) return;
+    queued = true;
+    queueMicrotask(() => { queued = false; if (current) mountRoute(parseHash(globalThis.location.hash)); });
+  };
+  let lastUnmasked = unmaskRemainingSec() > 0;
+  bus.addEventListener('unmask-changed', () => {
+    const now = unmaskRemainingSec() > 0;
+    if (now === lastUnmasked) return; // only a masked/unmasked flip changes what a view shows
+    lastUnmasked = now;
+    scheduleRemount();
+  });
+  bus.addEventListener('fy-changed', scheduleRemount);
 }
 
 start();
