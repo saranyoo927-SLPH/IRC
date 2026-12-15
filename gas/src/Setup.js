@@ -50,3 +50,15 @@ function setup() {
   }
   Logger.log(log.join('\n'));
 }
+
+// Editor entry points (the Run button passes no arguments, so key defaults to TLM).
+function makeUpstreamKey(key) {
+  const secret = newUpstreamKey_(makeServices_(), key || 'TLM');
+  Logger.log('คัดลอกรหัสบรรทัดล่างนี้ไปใส่ HUB_KEY ในระบบเดิม (ห้ามส่งในกลุ่มแชต)\n' + secret);
+}
+
+function clearUpstreamCache(key) {
+  const name = key || 'TLM';
+  clearUpstreamCache_(makeServices_(), name);
+  Logger.log('ล้างแคชของ ' + name + ' แล้ว');
+}

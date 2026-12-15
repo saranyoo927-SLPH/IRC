@@ -69,3 +69,12 @@ function clearUpstreamCache_(svc, key) {
   for (let i = 0; i < (n >= 1 ? n : 0); i++) keys.push(cacheKey + ':' + i);
   svc.cache.removeAll(keys);
 }
+
+// Creates (or rotates) the shared secret appended as ?k=<secret> when fetching an upstream.
+function newUpstreamKey_(svc, key) {
+  if (!Object.prototype.hasOwnProperty.call(UPSTREAMS, key)) throw apiError_('INVALID_INPUT');
+  const secret = (svc.crypto.uuid() + svc.crypto.uuid()).replace(/-/g, '');
+  svc.props.set('UPSTREAM_KEY_' + key, secret);
+  clearUpstreamCache_(svc, key);
+  return secret;
+}
