@@ -1,0 +1,147 @@
+function publicCtx_() {
+  return { user: null, role: 'PUBLIC', caps: capsOf_('PUBLIC'), token: null, unmasked: false, unmaskUntil: null, cachedAt: null };
+}
+
+function hashPin_(svc, salt, pin) {
+  const pepper = svc.props.get('PIN_PEPPER');
+  if (!pepper) throw apiError_('INTERNAL');
+  return svc.crypto.sha256Hex(salt + ':' + pepper + ':' + pin);
+}
+
+function newSalt_(svc) {
+  return svc.crypto.uuid().replace(/-/g, '');
+}
+
+function findUser_(svc, username) {
+  const rows = svc.store('core').read('USERS');
+  for (let i = 0; i < rows.length; i++) if (rows[i].username === username) return rows[i];
+  return null;
+}
+
+function createUser_(svc, p) {
+  const username = String((p && p.username) || '');
+  const role = p && p.role;
+  const pin = String((p && p.pin) || '');
+  if (!CONFIG.USERNAME_RE.test(username)) throw apiError_('INVALID_INPUT', 'ชื่อผู้ใช้ไม่ถูกต้อง');
+  if (ROLES.indexOf(role) === -1) throw apiError_('INVALID_INPUT', 'บทบาทไม่ถูกต้อง');
+  if (!CONFIG.PIN_RE.test(pin)) throw apiError_('INVALID_INPUT', 'PIN ต้องเป็นตัวเลข 6-12 หลัก');
+  if (findUser_(svc, username)) throw apiError_('CONFLICT', 'มีชื่อผู้ใช้นี้แล้ว');
+  const salt = newSalt_(svc);
+  svc.store('core').append('USERS', [{
+    username: username,
+    display_name: String((p && p.displayName) || username),
+    role: role,
+    pin_hash: hashPin_(svc, salt, pin),
+    salt: salt,
+    active: 'TRUE',
+    failed_count: '0',
+    locked_until: '',
+    created_at: svc.clock.nowIso(),
+  }]);
+}
+
+function readIdx_(svc, username) {
+  const raw = svc.cache.get('sessidx:' + username);
+  if (!raw) return [];
+  try { const a = JSON.parse(raw); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+}
+
+function resolveSession_(svc, token) {
+  if (!token) return publicCtx_();
+  const raw = svc.cache.get('sess:' + token);
+  if (!raw) return publicCtx_();
+  let s;
+  try { s = JSON.parse(raw); } catch (e) { return publicCtx_(); }
+  svc.cache.put('sess:' + token, raw, CONFIG.SESSION_TTL_SEC);
+  const idx = readIdx_(svc, s.username);
+  if (idx.indexOf(token) === -1) idx.push(token);
+  svc.cache.put('sessidx:' + s.username, JSON.stringify(idx), CONFIG.SESSION_TTL_SEC);
+  const until = svc.cache.get('unmask:' + token);
+  const unmasked = !!until && Date.parse(until) > svc.clock.nowMs();
+  return {
+    user: { username: s.username, displayName: s.displayName, role: s.role },
+    role: s.role,
+    caps: capsOf_(s.role),
+    token: token,
+    unmasked: unmasked,
+    unmaskUntil: unmasked ? until : null,
+    cachedAt: null,
+  };
+}
+
+function revokeUserSessions_(svc, username) {
+  const idx = readIdx_(svc, username);
+  const keys = [];
+  idx.forEach(function (t) { keys.push('sess:' + t); keys.push('unmask:' + t); });
+  if (keys.length) svc.cache.removeAll(keys);
+  svc.cache.remove('sessidx:' + username);
+}
+
+function authLogin_(params, ctx, svc) {
+  const username = String((params && params.username) || '');
+  const pin = String((params && params.pin) || '');
+  const store = svc.store('core');
+  const bad = apiError_('INVALID_INPUT', 'ชื่อผู้ใช้หรือ PIN ไม่ถูกต้อง');
+  const user = findUser_(svc, username);
+  const nowMs = svc.clock.nowMs();
+  if (!user || user.active !== 'TRUE') {
+    audit_(svc, ctx, 'login.fail', 'auth', username, {});
+    throw bad;
+  }
+  if (user.locked_until && Date.parse(user.locked_until) > nowMs) {
+    audit_(svc, ctx, 'login.locked', 'auth', username, {});
+    throw apiError_('LOCKED');
+  }
+  if (hashPin_(svc, user.salt, pin) !== user.pin_hash) {
+    const count = (Number(user.failed_count) || 0) + 1;
+    const patch = { failed_count: String(count) };
+    const locked = count >= CONFIG.LOCK_AFTER_FAILS;
+    if (locked) patch.locked_until = toBangkokIso_(nowMs + CONFIG.LOCK_MINUTES * 60000);
+    store.update('USERS', 'username', username, patch);
+    audit_(svc, ctx, 'login.fail', 'auth', username, { failed_count: count });
+    throw locked ? apiError_('LOCKED') : bad;
+  }
+  store.update('USERS', 'username', username, { failed_count: '0', locked_until: '' });
+  const token = (svc.crypto.uuid() + svc.crypto.uuid()).replace(/-/g, '');
+  const sess = { username: user.username, displayName: user.display_name, role: user.role };
+  svc.cache.put('sess:' + token, JSON.stringify(sess), CONFIG.SESSION_TTL_SEC);
+  const idx = readIdx_(svc, username);
+  idx.push(token);
+  svc.cache.put('sessidx:' + username, JSON.stringify(idx), CONFIG.SESSION_TTL_SEC);
+  const loggedIn = resolveSession_(svc, token);
+  audit_(svc, loggedIn, 'login.ok', 'auth', username, {});
+  return { token: token, user: loggedIn.user, caps: loggedIn.caps };
+}
+
+function authLogout_(params, ctx, svc) {
+  if (ctx.token) svc.cache.removeAll(['sess:' + ctx.token, 'unmask:' + ctx.token]);
+  return {};
+}
+
+function authMe_(params, ctx) {
+  return { user: ctx.user, caps: ctx.caps, unmaskUntil: ctx.unmaskUntil };
+}
+
+function authChangePin_(params, ctx, svc) {
+  if (!ctx.user) throw apiError_('AUTH_REQUIRED');
+  const user = findUser_(svc, ctx.user.username);
+  if (!user) throw apiError_('AUTH_REQUIRED');
+  const oldPin = String((params && params.oldPin) || '');
+  const newPin = String((params && params.newPin) || '');
+  if (hashPin_(svc, user.salt, oldPin) !== user.pin_hash) throw apiError_('INVALID_INPUT', 'PIN เดิมไม่ถูกต้อง');
+  if (!CONFIG.PIN_RE.test(newPin)) throw apiError_('INVALID_INPUT', 'PIN ต้องเป็นตัวเลข 6-12 หลัก');
+  const salt = newSalt_(svc);
+  svc.store('core').update('USERS', 'username', user.username, { salt: salt, pin_hash: hashPin_(svc, salt, newPin) });
+  audit_(svc, ctx, 'pin.change', 'auth', user.username, {});
+  return {};
+}
+
+function authUnmask_(params, ctx, svc) {
+  if (!ctx.user || !ctx.token) throw apiError_('AUTH_REQUIRED');
+  const reason = String((params && params.reason) || '').trim();
+  if (reason.length < 3) throw apiError_('INVALID_INPUT', 'กรุณาระบุเหตุผลอย่างน้อย 3 ตัวอักษร');
+  const until = toBangkokIso_(svc.clock.nowMs() + CONFIG.UNMASK_TTL_SEC * 1000);
+  svc.cache.put('unmask:' + ctx.token, until, CONFIG.UNMASK_TTL_SEC);
+  audit_(svc, ctx, 'unmask', 'auth', ctx.user.username, { reason: reason });
+  return { unmaskUntil: until };
+}

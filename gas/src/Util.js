@@ -88,3 +88,8 @@ function pickFirst_(obj, keys) {
   }
   return '';
 }
+
+// Epoch ms -> 'YYYY-MM-DDTHH:mm:ss+07:00' (Bangkok is UTC+7, no DST).
+function toBangkokIso_(ms) {
+  return new Date(ms + 7 * 3600000).toISOString().slice(0, 19) + '+07:00';
+}

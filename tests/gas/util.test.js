@@ -38,3 +38,7 @@ test('pickFirst_', () => {
   assert.equal(G.pickFirst_({}, ['a']), '');
   assert.equal(G.pickFirst_(null, ['a']), '');
 });
+test('toBangkokIso_ formats UTC+7', () => {
+  assert.equal(G.toBangkokIso_(Date.parse('2026-12-15T10:15:00+07:00')), '2026-12-15T10:15:00+07:00');
+  assert.equal(G.toBangkokIso_(Date.parse('2026-12-15T20:00:00Z')), '2026-12-16T03:00:00+07:00');
+});
