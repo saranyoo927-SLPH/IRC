@@ -14,3 +14,6 @@ export function loadGas() {
   }
   return { ctx, ev: (expr) => vm.runInContext(expr, ctx) };
 }
+
+// JSON round-trip: strips vm cross-realm prototypes so assert/strict deepEqual works.
+export function plain(x) { return JSON.parse(JSON.stringify(x)); }
