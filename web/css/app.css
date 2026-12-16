@@ -33,7 +33,8 @@ i[data-lucide] { display:none; } /* ไอคอนที่ lucide ยังไ
 .side-brand { display:flex; align-items:center; gap:12px; padding:4px 6px 16px; margin:0 14px 12px 0; border-bottom:1px solid rgba(255,255,255,.2); min-height:60px; color:#fff; text-decoration:none; }
 .logo-mark { width:42px; height:42px; border-radius:13px; display:grid; place-items:center; flex-shrink:0; background:rgba(255,255,255,.14); border:1.5px solid rgba(255,255,255,.6); color:#fff; font:800 14px var(--num); letter-spacing:.3px; }
 .side-txt { overflow:hidden; white-space:nowrap; min-width:0; }
-.side-brand b { display:block; font-size:15px; letter-spacing:-.2px; overflow:hidden; text-overflow:ellipsis; }
+.side-brand .side-txt { white-space:normal; }
+.side-brand b { display:block; font-size:14.5px; line-height:1.25; letter-spacing:-.2px; }
 .side-brand small { display:block; font-size:12.5px; color:rgba(255,255,255,.92); }
 .side-search { margin:0 14px 8px 0; }
 .side-search input { width:100%; border:1px solid rgba(255,255,255,.22); border-radius:12px; background:rgba(255,255,255,.12); color:#fff; padding:9px 12px; outline-offset:2px; }
@@ -70,11 +71,11 @@ i[data-lucide] { display:none; } /* ไอคอนที่ lucide ยังไ
 .topbar { position:sticky; top:0; z-index:30; display:flex; align-items:center; gap:12px; padding:14px 28px; background:rgba(243,248,247,.88); backdrop-filter:saturate(1.6) blur(14px); -webkit-backdrop-filter:saturate(1.6) blur(14px); border-bottom:1px solid var(--line); border-radius:32px 32px 0 0; }
 .iconbtn { width:40px; height:40px; border-radius:12px; border:1px solid var(--line); background:#fff; display:none; place-items:center; cursor:pointer; color:var(--ink-2); flex-shrink:0; padding:0; }
 .iconbtn svg { width:20px; height:20px; }
-.crumb { display:flex; align-items:center; gap:8px; min-width:0; white-space:nowrap; }
+.crumb { display:flex; align-items:center; gap:8px; min-width:0; flex:0 1 auto; overflow:hidden; white-space:nowrap; }
 .crumb .sep { color:#c6c9dc; }
 .crumb b { overflow:hidden; text-overflow:ellipsis; }
-.spacer { flex:1; }
-.top-actions { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:8px; min-width:0; }
+.spacer { flex:1 0 0; }
+.top-actions { display:flex; align-items:center; justify-content:flex-end; gap:8px; flex-shrink:0; }
 .topbar select { border:1px solid var(--line); border-radius:999px; background:#fff; padding:8px 12px; font-size:14px; }
 .topbar .btn { font-size:14px; padding:8px 14px; }
 .user { display:inline-flex; align-items:center; gap:4px; min-width:0; }
@@ -226,19 +227,9 @@ select:disabled, input:disabled { opacity:.7; }
 .chart-box { position:relative; height:290px; margin-bottom:16px; }
 .tlm-undated { margin:0 0 14px; }
 
-/* ---------- โครงเดิม (ลบเมื่อ shell ใหม่ใช้งาน) ---------- */
-.menu { background:var(--surface); padding:12px; }
-.content { padding:20px; min-width:0; outline:none; }
-.brand { display:flex; align-items:center; gap:8px; font-weight:700; color:var(--brand-ink); text-decoration:none; }
-.nav-group h3 { font-size:12px; color:var(--muted); margin:14px 0 4px; }
-.nav-group ul { list-style:none; margin:0; padding:0; }
-.nav-item { display:flex; align-items:center; gap:6px; padding:6px 10px; border-radius:10px; color:var(--ink); text-decoration:none; }
-.nav-item.active { background:var(--brand-bg); color:var(--brand-ink); font-weight:600; }
-.nav-item.locked, .nav-soon { color:var(--muted); }
-.nav-item svg { width:14px; height:14px; }
-
 /* ---------- จอแคบ ---------- */
 @media (max-width:1280px) { #cmdk kbd { display:none; } .user-name { max-width:140px; } }
+@media (max-width:1180px) { .user-name { display:none; } .user-link { padding:3px; } }
 @media (max-width:980px) {
   body { background:var(--bg); }
   .side { background:var(--brand); transform:translateX(-102%); padding-right:14px; box-shadow:8px 0 30px rgba(16,60,58,.25); }
@@ -254,9 +245,17 @@ select:disabled, input:disabled { opacity:.7; }
 }
 @media (max-width:760px) {
   .wrap { padding:0 16px 40px; }
-  .crumb .muted, .crumb .sep, .user-name, #cmdk .t { display:none; }
-  .user-link { padding:3px; }
+  .crumb .muted, .crumb .sep, #cmdk .t { display:none; }
+  /* แถวบน: ปุ่มเมนู · ชื่อหน้า · ผู้ใช้ — แถวล่าง: ปีงบ · ค้นหา · ออนไลน์ · PDPA */
+  .topbar { flex-wrap:wrap; row-gap:8px; }
+  .top-actions { display:contents; }
+  .user, .top-actions > a.btn-primary { order:1; }
+  .topbar::before { content:""; order:2; flex-basis:100%; height:0; }
+  .top-actions > select, #cmdk, #online, #pdpa { order:3; }
+  #online { font-size:0; padding:7px; gap:0; }
+  #online::before { display:block; width:8px; height:8px; }
   .topbar { gap:6px; }
+  .user-link { padding:3px; }
   .topbar .btn { padding:8px 10px; }
   .phead { margin:20px 0 16px; }
   .phead h1 { font-size:23px; }

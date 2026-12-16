@@ -1,7 +1,7 @@
 import { html } from './html.js';
 import { bus } from './bus.js';
 import { api } from './api.js';
-import { navFor, searchIndex } from './nav.js';
+import { navFor, searchIndex, pageTitleFor, readCollapsed, writeCollapsed } from './nav.js';
 import { searchItems, openPalette } from './ui/cmdk.js';
 import { openModal } from './ui/modal.js';
 import { toast } from './ui/toast.js';
@@ -65,18 +65,28 @@ function bindPdpa() {
   if (el?.tagName === 'BUTTON') el.addEventListener('click', () => { if (unmaskRemainingSec() === 0 && hasCap('unmask')) openUnmaskModal(); });
 }
 
+const APP_TITLE = 'Intelligence Revenue Center · รพ.เสลภูมิ';
+const pageTitle = () => pageTitleFor(globalThis.location?.hash, navFor(caps())).title;
+
+function crumbHtml() {
+  const title = pageTitle();
+  return html`<span class="muted">IRC</span>${title ? html`<span class="sep">/</span><b id="crumb-title">${title}</b>` : ''}`;
+}
+
 function topbarHtml() {
   const sess = getSession();
   const opts = fyOptions();
   const fy = currentFy();
   const fySel = html`<select id="fy" aria-label="ปีงบประมาณ" ${opts.length ? '' : 'disabled'}>${opts.map((o) => html`<option value="${o}" ${o === fy ? 'selected' : ''}>ปีงบ ${o}</option>`)}</select>`;
+  const who = sess?.user ? `${sess.user.displayName} · ${ROLE_TH[sess.user.role] ?? sess.user.role}` : '';
+  const initial = Array.from(String(sess?.user?.displayName ?? '').trim())[0] || '?';
   const user = sess?.user
-    ? html`<span class="user"><a href="#/account" class="user-link">${sess.user.displayName} · ${ROLE_TH[sess.user.role] ?? sess.user.role}</a><button type="button" id="logout" class="btn btn-ghost">ออก</button></span>`
+    ? html`<span class="user"><a href="#/account" class="user-link" title="${who}"><span class="avatar" aria-hidden="true">${initial}</span><span class="user-name">${who}</span></a><button type="button" id="logout" class="btn btn-ghost">ออก</button></span>`
     : html`<a class="btn btn-primary" href="#/login">เข้าสู่ระบบ</a>`;
-  return html`<button type="button" id="menu-toggle" class="btn btn-ghost" aria-label="เมนู" aria-expanded="false"><i data-lucide="menu"></i></button>
-    <a class="brand" href="#/"><i data-lucide="activity"></i><span>Intelligence Revenue Center <small>· รพ.เสลภูมิ</small></span></a>
+  return html`<button type="button" id="menu-toggle" class="iconbtn" aria-label="เปิดเมนูหลัก" aria-expanded="false" aria-controls="side"><i data-lucide="menu"></i></button>
+    <div class="crumb" id="crumb">${crumbHtml()}</div><div class="spacer"></div>
     <div class="top-actions">${fySel}
-      <button type="button" id="cmdk" class="btn btn-ghost"><i data-lucide="search"></i> ค้นหา <kbd>Ctrl+K</kbd></button>
+      <button type="button" id="cmdk" class="btn btn-ghost" aria-label="ค้นหา (Ctrl+K)"><i data-lucide="search"></i><span class="t">ค้นหา</span> <kbd>Ctrl+K</kbd></button>
       <span id="online" class="badge ${online ? 'badge-ok' : 'badge-error'}">${online ? '● ออนไลน์' : '● ออฟไลน์'}</span>
       ${pdpaHtml()}${user}</div>`;
 }
@@ -87,13 +97,36 @@ function menuHtml() {
     ? [{ group: 'ผลการค้นหา', items: searchItems(groups.flatMap((g) => g.items).map((i) => ({ ...i, keywords: [] })), menuFilter) }]
     : groups;
   const active = globalThis.location?.hash || '#/';
+  const icon = (i) => html`<i class="ic" data-lucide="${i.icon || 'circle'}"></i>`;
   const item = (i) => {
-    if (i.soon) return html`<li><span class="nav-item nav-soon">${i.label} <span class="badge badge-muted">ยังไม่เปิด</span></span></li>`;
+    if (i.soon) return html`<span class="tab soon" title="${i.label}">${icon(i)}<span class="lbl">${i.label}</span><span class="badge badge-muted">ยังไม่เปิด</span></span>`;
     const isActive = !i.external && (i.href === '#/' ? active === '#/' || active === '#' || active === '' : active.split('?')[0] === i.href);
-    return html`<li><a class="nav-item ${isActive ? 'active' : ''} ${i.locked ? 'locked' : ''}" href="${i.href}" data-locked="${i.locked ? '1' : ''}" ${i.external ? html`target="_blank" rel="noopener"` : ''} ${isActive ? 'aria-current="page"' : ''}>${i.label}${i.locked ? html` <i data-lucide="lock"></i>` : ''}${i.external ? html` <i data-lucide="external-link"></i>` : ''}</a></li>`;
+    return html`<a class="tab ${isActive ? 'active' : ''} ${i.locked ? 'locked' : ''}" href="${i.href}" title="${i.label}" data-locked="${i.locked ? '1' : ''}" ${i.external ? html`target="_blank" rel="noopener"` : ''} ${isActive ? html`aria-current="page"` : ''}>${icon(i)}<span class="lbl">${i.label}</span>${i.locked ? html`<i data-lucide="lock"></i>` : ''}${i.external ? html`<i data-lucide="external-link"></i>` : ''}</a>`;
   };
-  return html`<input id="menu-search" type="search" placeholder="ค้นหาเมนู" aria-label="ค้นหาเมนู" value="${menuFilter}" autocomplete="off">
-    ${visible.map((g) => html`<div class="nav-group"><h3>${g.group}</h3><ul>${g.items.length ? g.items.map(item) : html`<li class="nav-empty">ไม่พบเมนู</li>`}</ul></div>`)}`;
+  return html`<div class="side-search"><input id="menu-search" type="search" placeholder="ค้นหาเมนู" aria-label="ค้นหาเมนู" value="${menuFilter}" autocomplete="off"></div>
+    ${visible.map((g) => html`<div class="grp">${g.group}</div>${g.items.length ? g.items.map(item) : html`<div class="nav-empty">ไม่พบเมนู</div>`}`)}`;
+}
+
+function setDrawer(open) {
+  document.body.classList.toggle('side-open', open);
+  document.getElementById('menu-toggle')?.setAttribute('aria-expanded', String(open));
+}
+
+function safeStorage() {
+  try { return globalThis.localStorage ?? null; } catch { return null; }
+}
+
+function toggleCollapsed() {
+  const on = !document.body.classList.contains('collapsed');
+  document.body.classList.toggle('collapsed', on);
+  writeCollapsed(safeStorage(), on);
+}
+
+function syncLocation() {
+  const crumb = document.getElementById('crumb');
+  if (crumb) crumb.innerHTML = crumbHtml().toString();
+  const title = pageTitle();
+  document.title = title ? title + ' · IRC' : APP_TITLE;
 }
 
 function lockedClick(href) {
@@ -150,10 +183,7 @@ function bindTopbar() {
   $('cmdk')?.addEventListener('click', openCmdk);
   bindPdpa();
   $('logout')?.addEventListener('click', logout);
-  $('menu-toggle')?.addEventListener('click', () => {
-    const open = rootEl.classList.toggle('menu-open');
-    $('menu-toggle').setAttribute('aria-expanded', String(open));
-  });
+  $('menu-toggle')?.addEventListener('click', () => setDrawer(!document.body.classList.contains('side-open')));
 }
 
 function bindMenu() {
@@ -167,10 +197,10 @@ function bindMenu() {
     again.setSelectionRange(pos, pos);
   });
   document.getElementById('menu')?.addEventListener('click', (e) => {
-    const a = e.target.closest('a.nav-item');
+    const a = e.target.closest('a.tab');
     if (!a) return;
     if (a.dataset.locked) { e.preventDefault(); lockedClick(a.getAttribute('href')); }
-    rootEl.classList.remove('menu-open');
+    setDrawer(false);
   });
 }
 
@@ -191,6 +221,7 @@ export function refreshShell() {
   if (fy !== null && getFy() !== fy) setFy(fy);
   renderTopbar();
   renderMenu();
+  syncLocation();
 }
 
 function updatePdpa() {
@@ -219,9 +250,11 @@ function initOnce() {
     toast('เซสชันหมดอายุ กรุณาเข้าสู่ระบบอีกครั้ง', 'error');
     refreshShell();
   });
-  globalThis.addEventListener('hashchange', () => { renderMenu(); });
+  globalThis.addEventListener('hashchange', () => { renderMenu(); syncLocation(); setDrawer(false); });
   document.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openCmdk(); }
+    else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'b') { e.preventDefault(); toggleCollapsed(); }
+    else if (e.key === 'Escape' && document.body.classList.contains('side-open')) setDrawer(false);
   });
   setInterval(() => {
     if (getUnmaskUntil() && unmaskRemainingSec() === 0) { setUnmaskUntil(null); emit('unmask-changed', { unmaskUntil: null }); return; }
@@ -231,7 +264,20 @@ function initOnce() {
 
 export function renderShell(root) {
   rootEl = root;
-  root.innerHTML = '<header id="topbar" class="topbar"></header><nav id="menu" class="menu" aria-label="เมนูหลัก"></nav><main id="content" class="content" tabindex="-1"></main>';
+  root.innerHTML = html`<a class="skip-link" href="#content">ข้ามไปยังเนื้อหาหลัก</a>
+    <aside id="side" class="side">
+      <a class="side-brand" href="#/" title="Intelligence Revenue Center · รพ.เสลภูมิ"><div class="logo-mark" aria-hidden="true">IRC</div>
+        <div class="side-txt"><b>Intelligence Revenue Center</b><small>รพ.เสลภูมิ</small></div></a>
+      <nav id="menu" class="side-nav" aria-label="เมนูหลัก"></nav>
+      <div class="side-foot"><button type="button" id="side-collapse" class="side-collapse" title="ย่อ/ขยายเมนู (Ctrl+B)" aria-label="ย่อหรือขยายเมนู"><i data-lucide="chevrons-left"></i><span class="side-txt">ย่อเมนู</span></button></div>
+    </aside>
+    <div id="side-scrim" class="side-scrim"></div>
+    <main class="main"><header id="topbar" class="topbar"></header><div id="content" class="wrap" tabindex="-1"></div></main>`.toString();
+  document.body.classList.toggle('collapsed', readCollapsed(safeStorage()));
+  document.getElementById('side-collapse').addEventListener('click', toggleCollapsed);
+  document.getElementById('side-scrim').addEventListener('click', () => setDrawer(false));
+  // The app routes on the hash, so the skip link moves focus itself instead of navigating to #content.
+  root.querySelector('.skip-link').addEventListener('click', (e) => { e.preventDefault(); getContentEl()?.focus(); });
   refreshShell();
   initOnce();
 }

@@ -34,24 +34,24 @@ const ROUTE_KINDS = [
 
 export function navFor(caps, legacyUrls = LEGACY_URLS, modules = MODULES) {
   const byGroup = new Map(NAV_GROUPS.map((g) => [g, []]));
-  byGroup.get('หน้าหลัก').push({ label: 'หน้าแรก', href: '#/', locked: false });
+  byGroup.get('หน้าหลัก').push({ label: 'หน้าแรก', href: '#/', locked: false, icon: 'home' });
   for (const m of modules) {
     const list = byGroup.get(m.group);
     if (m.live) {
       for (const [key, cap, suffix] of ROUTE_KINDS) {
-        if (m.routes[key]) list.push({ label: m.title + suffix, href: m.routes[key], locked: !has(caps, cap) });
+        if (m.routes[key]) list.push({ label: m.title + suffix, href: m.routes[key], locked: !has(caps, cap), icon: m.icon });
       }
     } else {
       const url = legacyOf(m, legacyUrls);
       list.push(url
-        ? { label: m.title, href: url, external: true, locked: false }
-        : { label: m.title, href: '', soon: true, locked: false });
+        ? { label: m.title, href: url, external: true, locked: false, icon: m.icon }
+        : { label: m.title, href: '', soon: true, locked: false, icon: m.icon });
     }
   }
   if (has(caps, 'admin')) {
     byGroup.get('ผู้ดูแลระบบ').push(
-      { label: 'จัดการผู้ใช้', href: '#/admin/users', locked: false },
-      { label: 'ประวัติการใช้งาน', href: '#/admin/audit', locked: false },
+      { label: 'จัดการผู้ใช้', href: '#/admin/users', locked: false, icon: 'users' },
+      { label: 'ประวัติการใช้งาน', href: '#/admin/audit', locked: false, icon: 'history' },
     );
   }
   return NAV_GROUPS.filter((g) => byGroup.get(g).length).map((g) => ({ group: g, items: byGroup.get(g) }));
@@ -83,4 +83,34 @@ export function searchIndex(caps, legacyUrls = LEGACY_URLS, modules = MODULES) {
     out.push({ label: 'ประวัติการใช้งาน', href: '#/admin/audit', keywords: ['admin', 'audit'] });
   }
   return out;
+}
+
+// Pages that exist but have no menu entry.
+const EXTRA_TITLES = { '#/login': 'เข้าสู่ระบบ', '#/account': 'บัญชีของฉัน' };
+
+// Group and label of the menu item for a location hash; empty strings when the page is not in the menu.
+export function pageTitleFor(hash, groups) {
+  const bare = String(hash ?? '').split('?')[0];
+  const path = bare === '' || bare === '#' ? '#/' : bare;
+  if (path.startsWith('#/')) {
+    for (const g of groups || []) {
+      const hit = g.items.find((i) => !i.soon && !i.external && i.href === path);
+      if (hit) return { group: g.group, title: hit.label };
+    }
+    if (Object.hasOwn(EXTRA_TITLES, path)) return { group: '', title: EXTRA_TITLES[path] };
+  }
+  return { group: '', title: '' };
+}
+
+const K_COLLAPSED = 'irc.sideCollapsed';
+
+// Sidebar collapsed flag. Storage may be missing or throw (private mode): then it is simply not remembered.
+export function readCollapsed(storage) {
+  try { return storage?.getItem(K_COLLAPSED) === '1'; } catch { return false; }
+}
+export function writeCollapsed(storage, on) {
+  try {
+    if (on) storage?.setItem(K_COLLAPSED, '1');
+    else storage?.removeItem(K_COLLAPSED);
+  } catch { /* not remembered */ }
 }
