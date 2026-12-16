@@ -1,0 +1,151 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+globalThis.location = { hash: '#/', hostname: 'example.org' };
+
+const { navFor, searchIndex, MODULES } = await import('../../web/js/nav.js');
+const { buildFundCards, renderFundCards } = await import('../../web/js/views/dmis-funds.js');
+const { dashboardTiles, codeResultRows } = await import('../../web/js/views/dmis-dashboard.js');
+const { compareRows } = await import('../../web/js/views/dmis-compare.js');
+const { renderGuide, STATES } = await import('../../web/js/views/dmis-guide.js');
+const { buildHomeModel, renderHome } = await import('../../web/js/views/home.js');
+const { lineChart, barChart } = await import('../../web/js/ui/charts.js');
+
+const EXEC = ['view.summary', 'account', 'view.reports', 'view.individual'];
+const ADMINISH = [...EXEC, 'dmis.import', 'dmis.dnap.individual', 'admin'];
+
+const none = (code, name, description) => ({ code, name, description, icon: 'x', hasData: false, repCount: 0, itemCount: 0,
+  claim: 0, pay: 0, deny: 0, pct: null, openCount: 0, openAmount: 0, recovered: 0 });
+const fundsData = () => ({ fy: 2570, cards: [
+  { code: 'OVERVIEW', name: 'ภาพรวมทุกกองทุน', description: 'รวมทุกกองทุน', icon: 'layout-dashboard', hasData: true, repCount: 2, itemCount: 5,
+    claim: 1920, pay: 820, deny: 1100, pct: 42.708333, openCount: 2, openAmount: 1100, recovered: 300 },
+  none('DCKD', 'ไตวายเรื้อรัง', 'บริการผู้ป่วยไตวายเรื้อรัง'),
+  none('DDSA', 'ฟื้นฟูสมรรถภาพ', 'บริการฟื้นฟูสมรรถภาพด้านการแพทย์'),
+  none('DTTM', 'แพทย์แผนไทย', 'บริการการแพทย์แผนไทย'),
+  none('DMOR', 'หมอพร้อม', 'บริการผ่านระบบหมอพร้อม'),
+  { code: 'DMTB', name: 'วัณโรค', description: 'บริการผู้ป่วยวัณโรค', icon: 'microscope', hasData: true, repCount: 1, itemCount: 3,
+    claim: 420, pay: 320, deny: 100, pct: 76.190476, openCount: 1, openAmount: 100, recovered: 300 },
+  none('DTDT', 'ธาลัสซีเมีย', 'บริการผู้ป่วยธาลัสซีเมีย'),
+  none('DKTP', 'Krungthai Digital Health', 'บริการผ่าน Krungthai Digital Health'),
+  { code: 'DNAP', name: 'เอชไอวี/เอดส์', description: 'บริการป้องกันและดูแลเอชไอวี/เอดส์', icon: 'heart-pulse', hasData: true, repCount: 1, itemCount: 1,
+    claim: 1500, pay: 500, deny: 1000, pct: 33.333333, openCount: 1, openAmount: 1000, recovered: 0 },
+] });
+const cardOf = (m, code) => m.cards.find((c) => c.code === code);
+
+test('nav: DMIS live routes + extras with locks', () => {
+  const g = navFor(['view.summary']).find((x) => x.group === 'Seamless DMIS');
+  assert.deepEqual(g.items.map((i) => [i.label, i.locked]), [
+    ['Seamless For DMIS', false], ['Seamless For DMIS · สรุป', true], ['Seamless For DMIS · รายชื่อผู้ป่วย', true],
+    ['เปรียบเทียบปีงบ', false], ['ติดตามรายการไม่ชดเชย', true], ['นำเข้าไฟล์ REP', true], ['ตั้งค่า DMIS', true], ['คู่มือ DMIS', false]]);
+  assert.deepEqual(g.items.map((i) => i.href), ['#/dmis', '#/dmis/OVERVIEW/summary', '#/dmis/OVERVIEW/items',
+    '#/dmis/compare', '#/dmis/cases', '#/dmis/import', '#/dmis/settings', '#/dmis/guide']);
+  const all = navFor(['view.summary', 'view.reports', 'view.individual', 'dmis.import', 'admin']).find((x) => x.group === 'Seamless DMIS');
+  assert.ok(all.items.every((i) => i.locked === false));
+});
+
+test('searchIndex: extras present and locked by cap; only DMIS has extra', () => {
+  const idx = searchIndex(['view.summary']);
+  const imp = idx.find((i) => i.label === 'นำเข้าไฟล์ REP');
+  assert.equal(imp.href, '#/dmis/import'); assert.equal(imp.locked, true);
+  assert.equal(idx.find((i) => i.label === 'คู่มือ DMIS').locked, false);
+  assert.deepEqual(MODULES.filter((m) => m.extra).map((m) => m.code), ['DMIS']);
+});
+
+test('buildFundCards: filters, DNAP lock, no fake numbers', () => {
+  const m = buildFundCards(fundsData(), EXEC);
+  assert.deepEqual(m.counts, { all: 9, has: 3, none: 6 });
+  assert.equal(m.cards.length, 9);
+  assert.deepEqual(cardOf(m, 'OVERVIEW').actions.map((a) => a.href),
+    ['#/dmis/OVERVIEW/dashboard', '#/dmis/OVERVIEW/summary', '#/dmis/OVERVIEW/items']);
+  const n = buildFundCards(fundsData(), EXEC, { filter: 'none' });
+  assert.equal(n.cards.length, 6);
+  const out = renderFundCards(n, { loggedIn: true }).toString();
+  assert.ok(!out.includes('฿')); assert.ok(!/\d+(\.\d)?%/.test(out));
+  assert.equal(out.split('ยังไม่มีข้อมูล').length - 1, 6);
+  assert.deepEqual(buildFundCards(fundsData(), EXEC, { filter: 'has' }).cards.map((c) => c.code), ['OVERVIEW', 'DMTB', 'DNAP']);
+  const dnap = cardOf(m, 'DNAP').actions.find((a) => a.label === 'รายบุคคล');
+  const dmtb = cardOf(m, 'DMTB').actions.find((a) => a.label === 'รายบุคคล');
+  assert.equal(dnap.locked, true); assert.equal(dmtb.locked, false);
+  assert.equal(dmtb.href, '#/dmis/DMTB/items');
+  const full = buildFundCards(fundsData(), ADMINISH);
+  assert.equal(cardOf(full, 'DNAP').actions[2].locked, false);
+  const pub = buildFundCards(fundsData(), ['view.summary']);
+  assert.deepEqual(cardOf(pub, 'DMTB').actions.map((a) => a.locked), [false, true, true]);
+  assert.deepEqual(buildFundCards(fundsData(), EXEC, { q: 'วัณ' }).cards.map((c) => c.code), ['DMTB']);
+  assert.equal(buildFundCards(fundsData(), EXEC, { q: 'วัณ' }).counts.all, 1);
+});
+
+test('buildFundCards: pct null shows dash, numbers shown when data', () => {
+  const d = fundsData(); d.cards[5].pct = null;
+  const out = renderFundCards(buildFundCards(d, EXEC, { q: 'DMTB' }), { loggedIn: true }).toString();
+  assert.ok(out.includes('—')); assert.ok(out.includes('฿420'));
+});
+
+test('renderFundCards escapes admin-edited text', () => {
+  const d = fundsData(); d.cards[1].name = '<img src=x>'; d.cards[1].description = '<script>x</script>';
+  const out = renderFundCards(buildFundCards(d, EXEC), { loggedIn: true }).toString();
+  assert.ok(out.includes('&lt;img')); assert.ok(!out.includes('<img')); assert.ok(!out.includes('<script>'));
+});
+
+test('dashboardTiles / codeResultRows', () => {
+  const kpi = { claim: 420, pay: 320, deny: 100, pct: 76.190476, openCount: 1, openAmount: 100, recovered: 300 };
+  const t = dashboardTiles(kpi);
+  assert.deepEqual(t.map((x) => x.label), ['เรียกเก็บ', 'ชดเชย', 'ไม่ชดเชย', '% ชดเชย', 'ค้างแก้', 'ได้คืน']);
+  assert.equal(t[0].value, '฿420'); assert.equal(t[3].value, '76.2%');
+  assert.equal(`${t[4].value} ${t[4].unit}`, '฿100 / 1 รายการ');
+  assert.equal(t[5].value, '฿300');
+  assert.equal(dashboardTiles({ ...kpi, pct: null })[3].value, '—');
+  const r = codeResultRows([
+    { code: 'TB305', description: 'ไม่พบผลตรวจ', cases: 6, amount: 600, resubmitted: 5, paidAfter: 0, successPct: 0, warn: true },
+    { code: 'TB301', description: 'x', cases: 2, amount: 20, resubmitted: 0, paidAfter: 0, successPct: null, warn: false }]);
+  assert.ok(JSON.stringify(r[0]).includes('⚠'));
+  assert.ok(!JSON.stringify(r[1]).includes('⚠'));
+  assert.equal(r[1].successPct, '—');
+});
+
+test('compareRows', () => {
+  const rows = compareRows({ fy: 2570, baseFy: 2569, byFund: [
+    { code: 'DMTB', name: 'วัณโรค', fy: { claim: 420, pay: 320, pct: 76.190476 }, base: { claim: 840, pay: 20, pct: 2.380952 } },
+    { code: 'DCKD', name: 'ไต', fy: { claim: 0, pay: 0, pct: null }, base: { claim: 0, pay: 0, pct: null } }] });
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].fyPay, '฿320'); assert.equal(rows[0].basePay, '฿20'); assert.equal(rows[0].diffPay, '฿300');
+  assert.equal(rows[1].fyPct, '—'); assert.equal(rows[1].diffPay, '฿0');
+});
+
+test('lineChart / barChart exist and tolerate missing Chart global', () => {
+  assert.equal(typeof lineChart, 'function');
+  const saved = globalThis.Chart; delete globalThis.Chart;
+  assert.equal(lineChart({}, { labels: [], series: [] }), null);
+  assert.equal(barChart({}, { labels: [], series: [], stacked: true }), null);
+  globalThis.Chart = saved;
+});
+
+test('lineChart keeps null points as gaps and barChart can stack', () => {
+  let cfg;
+  const saved = globalThis.Chart;
+  globalThis.Chart = class { constructor(_c, c) { cfg = c; } static getChart() { return null; } };
+  lineChart({}, { labels: ['a', 'b'], series: [{ label: 's', data: [1, null], color: '#000' }] });
+  assert.equal(cfg.type, 'line'); assert.deepEqual(cfg.data.datasets[0].data, [1, null]); assert.equal(cfg.data.datasets[0].spanGaps, false);
+  barChart({}, { labels: ['a'], series: [{ label: 's', data: [1], color: '#000' }], stacked: true });
+  assert.equal(cfg.options.scales.x.stacked, true); assert.equal(cfg.options.scales.y.stacked, true);
+  barChart({}, { labels: ['a'], series: [{ label: 's', data: [1], color: '#000' }] });
+  assert.ok(!cfg.options.scales?.x?.stacked);
+  globalThis.Chart = saved;
+});
+
+test('home metric with value2', () => {
+  const s = { cards: { DMIS: { state: 'ok', badge: null, metrics: [{ label: 'REP · รายการ', value: 2, unit: 'REP', value2: 5, unit2: 'รายการ' }] } } };
+  const out = renderHome(buildHomeModel(MODULES, s, {}, ['view.summary'], {}), { loggedIn: true }).toString();
+  assert.ok(out.includes('2 REP · 5 รายการ'));
+});
+
+test('guide: 6 states, codes table with highlight, escaping', () => {
+  assert.deepEqual(STATES.map((s) => s.state), ['TODO', 'IN_PROGRESS', 'RESUBMITTED', 'PAID', 'WONT_FIX', 'NO_ACTION']);
+  const codes = [{ code: 'TB104', description: 'เคยจ่ายแล้ว', fixable: false }, { code: 'TB305', description: '<b>x</b>', fixable: true }];
+  const out = renderGuide({ codes }, 'TB305').toString();
+  assert.ok(out.includes('Individual')); assert.ok(out.includes('TB104'));
+  assert.ok(out.includes('&lt;b&gt;x'));
+  assert.equal(out.split('data-code-row').length - 1, 2);
+  assert.ok(/id="code-TB305"[^>]*class="[^"]*hl|class="[^"]*hl[^"]*"[^>]*id="code-TB305"/.test(out));
+  assert.ok(!/id="code-TB104"[^>]*hl/.test(out));
+});

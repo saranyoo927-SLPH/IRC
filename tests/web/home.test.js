@@ -17,9 +17,9 @@ test('counts and legacy/soon states', () => {
   const m = build();
   assert.deepEqual(m.counts, { all: 10, has: 1, none: 0 });
   assert.equal(card(m, 'AR').state, 'legacy');
-  assert.equal(card(m, 'DMIS').state, 'soon');
+  assert.equal(card(m, 'INST').state, 'soon');
   assert.deepEqual(card(m, 'AR').actions, [{ label: 'ระบบเดิม ↗', href: 'https://old/ar', external: true, locked: false }]);
-  assert.deepEqual(card(m, 'DMIS').actions, []);
+  assert.deepEqual(card(m, 'INST').actions, []);
 });
 
 test('filter and query', () => {
@@ -66,7 +66,7 @@ test('one failing source does not blank the page', () => {
   const m = build(s);
   assert.equal(card(m, 'TLM').state, 'error');
   assert.equal(card(m, 'AR').state, 'legacy');
-  assert.equal(card(m, 'DMIS').state, 'soon');
+  assert.equal(card(m, 'INST').state, 'soon');
   const out = renderHome(m).toString();
   assert.ok(out.includes('โหลดไม่สำเร็จ'));
   assert.ok(out.includes('เร็ว ๆ นี้'));
@@ -75,7 +75,7 @@ test('one failing source does not blank the page', () => {
 test('null summary or missing card gives TLM error', () => {
   assert.equal(card(build(null), 'TLM').state, 'error');
   assert.equal(card(build({ cards: {} }), 'TLM').state, 'error');
-  assert.equal(card(build(null), 'DMIS').state, 'soon');
+  assert.equal(card(build(null), 'INST').state, 'soon');
 });
 
 test('non-http legacy url is soon and never rendered', () => {

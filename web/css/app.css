@@ -128,3 +128,4 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .status-row { display: flex; flex-wrap: wrap; gap: 1.5rem; }
 .status-item { display: flex; flex-direction: column; gap: .2rem; }
 .chart-box { position: relative; height: 18rem; margin-bottom: 1rem; }
+.code-hl { background: var(--warn-bg); outline: 2px solid var(--warn); }

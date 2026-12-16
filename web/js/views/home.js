@@ -53,10 +53,15 @@ export function buildHomeModel(modules, summary, legacyUrls, caps, { filter = 'a
   return { counts, cards };
 }
 
+function oneMetric(value, unit) {
+  if (unit === 'บาท') return fmtBaht(value);
+  if (unit === '%') return fmtPct(value);
+  return fmtNum(value) + (unit ? ' ' + unit : '');
+}
+
 function metricText(x) {
-  if (x.unit === 'บาท') return fmtBaht(x.value);
-  if (x.unit === '%') return fmtPct(x.value);
-  return fmtNum(x.value) + (x.unit ? ' ' + x.unit : '');
+  const first = oneMetric(x.value, x.unit);
+  return x.value2 === undefined || x.value2 === null ? first : first + ' · ' + oneMetric(x.value2, x.unit2);
 }
 
 function badgeText(b) {

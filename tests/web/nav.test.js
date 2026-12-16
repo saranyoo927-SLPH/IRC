@@ -33,8 +33,8 @@ test('matchRoute params and no match', () => {
 });
 
 test('modules', () => assert.deepEqual(MODULES.map(m => m.code), ['EXEC','BILL','FIN','FKPI','STRAT','DMIS','AR','CHART','TLM','INST']));
-test('only TLM is live', () => {
-  assert.deepEqual(MODULES.filter((m) => m.live).map((m) => m.code), ['TLM']);
+test('only DMIS and TLM are live', () => {
+  assert.deepEqual(MODULES.filter((m) => m.live).map((m) => m.code), ['DMIS', 'TLM']);
   assert.deepEqual(MODULES.find((m) => m.code === 'TLM').routes, { dashboard: '#/tlm', individual: '#/tlm/patients' });
 });
 test('reserved words stay unique', () => {
@@ -107,14 +107,14 @@ test('MODULES exact code/title/group/icon/live', () => {
     ['FIN', 'การเงินการคลัง', 'รายได้-การเงิน', 'wallet', false],
     ['FKPI', 'ตัวชี้วัดการเงิน', 'ตัวชี้วัดการเงิน', 'gauge', false],
     ['STRAT', 'แผนยุทธศาสตร์', 'ยุทธศาสตร์', 'target', false],
-    ['DMIS', 'Seamless For DMIS', 'Seamless DMIS', 'file-check', false],
+    ['DMIS', 'Seamless For DMIS', 'Seamless DMIS', 'file-check', true],
     ['AR', 'ลูกหนี้ IPD', 'เรียกเก็บ/ลูกหนี้', 'landmark', false],
     ['CHART', 'ติดตามชาร์ต IP', 'เรียกเก็บ/ลูกหนี้', 'clipboard-list', false],
     ['TLM', 'TLM Claim', 'เรียกเก็บ/ลูกหนี้', 'stethoscope', true],
     ['INST', 'อุปกรณ์/อวัยวะเทียม', 'เรียกเก็บ/ลูกหนี้', 'wrench', false],
   ];
   assert.deepEqual(MODULES.map((m) => [m.code, m.title, m.group, m.icon, m.live]), want);
-  assert.ok(MODULES.every((m) => m.desc && (m.live || Object.keys(m.routes).length === 0)));
+  assert.ok(MODULES.every((m) => m.desc && (m.live || Object.keys(m.routes).length === 0) && (m.code === 'DMIS' || !m.extra)));
 });
 
 test('navFor and searchIndex cover dashboard, summary and individual routes', () => {
