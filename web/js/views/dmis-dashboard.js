@@ -8,16 +8,24 @@ import { skeletonRows } from '../auth-ui.js';
 
 const FUND_RE = /^(OVERVIEW|[A-Z]{2,8})$/;
 
-export function dashboardTiles(kpi) {
+// hasFyData=false: the fiscal year has no REP, so the FY money tiles show a dash; ค้างแก้ (all years) and ได้คืน stay real.
+export function dashboardTiles(kpi, hasFyData = true) {
+  const fy = (v) => (hasFyData ? v : '—');
+  const unit = hasFyData ? '' : 'ยังไม่มีข้อมูลปีงบนี้';
   return [
-    { label: 'เรียกเก็บ', value: fmtBaht(kpi.claim), unit: '' },
-    { label: 'ชดเชย', value: fmtBaht(kpi.pay), unit: '' },
-    { label: 'ไม่ชดเชย', value: fmtBaht(kpi.deny), unit: '' },
-    { label: '% ชดเชย', value: fmtPct(kpi.pct), unit: '' },
+    { label: 'เรียกเก็บ', value: fy(fmtBaht(kpi.claim)), unit },
+    { label: 'ชดเชย', value: fy(fmtBaht(kpi.pay)), unit },
+    { label: 'ไม่ชดเชย', value: fy(fmtBaht(kpi.deny)), unit },
+    { label: '% ชดเชย', value: fy(fmtPct(kpi.pct)), unit },
     { label: 'ค้างแก้', value: fmtBaht(kpi.openAmount), unit: `/ ${fmtNum(kpi.openCount)} รายการ` },
     { label: 'ได้คืน', value: fmtBaht(kpi.recovered), unit: '' },
   ];
 }
+
+export const hasFyData = (d) => !!d.kpi && !(!d.kpi.claim && d.kpi.pct === null && (d.monthly || []).every((m) => m.pay === null && m.deny === null));
+
+// Nothing to show at all: no REP in the year AND no open case (open cases ignore the fiscal year).
+export const dashboardNoData = (d) => !d.kpi || (!hasFyData(d) && !(d.kpi.openCount > 0));
 
 export function codeResultRows(rows) {
   return (rows || []).map((r) => ({
@@ -27,15 +35,13 @@ export function codeResultRows(rows) {
   }));
 }
 
-const noData = (d) => !d.kpi || (!d.kpi.claim && d.kpi.pct === null && (d.monthly || []).every((m) => m.pay === null && m.deny === null));
-
 const groupTable = (title, head, rows) => html`<div class="card"><h2>${title}</h2><div class="table-wrap"><table>
   <thead><tr><th>${head}</th><th>จำนวน</th><th>เรียกเก็บ</th><th>ชดเชย</th><th>ไม่ชดเชย</th></tr></thead>
   <tbody>${rows.map((r) => html`<tr><td>${r.key}</td><td>${fmtNum(r.n)}</td><td>${fmtBaht(r.claim)}</td><td>${fmtBaht(r.pay)}</td><td>${fmtBaht(r.deny)}</td></tr>`)}</tbody></table></div></div>`;
 
 function bodyHtml(d) {
   const codes = codeResultRows(d.codeResults);
-  return html`<div class="kpi-grid">${dashboardTiles(d.kpi).map((t) =>
+  return html`<div class="kpi-grid">${dashboardTiles(d.kpi, hasFyData(d)).map((t) =>
       html`<div class="card kpi-tile"><span class="muted">${t.label}</span><strong>${t.value}</strong>${t.unit ? html`<small class="muted">${t.unit}</small>` : ''}</div>`)}</div>
     <div class="card"><h2>รายเดือน (ชดเชย / ไม่ชดเชย)</h2>
       <div class="chart-box" id="dmis-chart-box"><canvas id="dmis-chart" role="img" aria-label="กราฟแท่งซ้อนชดเชยและไม่ชดเชยรายเดือน"></canvas></div></div>
@@ -68,7 +74,7 @@ export async function mount(root, { params = {} } = {}) {
   try {
     const d = await api('dmis.dashboard', { fy, fund });
     if (seq !== loadSeq) return;
-    if (noData(d)) { body.innerHTML = html`<div class="card"><p class="muted">ยังไม่มีข้อมูล</p></div>`.toString(); return; }
+    if (dashboardNoData(d)) { body.innerHTML = html`<div class="card"><p class="muted">ยังไม่มีข้อมูล</p></div>`.toString(); return; }
     body.innerHTML = bodyHtml(d).toString();
     const chart = barChart(body.querySelector('#dmis-chart'), {
       labels: d.monthly.map((m) => monthLabelBE(m.monthKey)),

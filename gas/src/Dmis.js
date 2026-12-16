@@ -321,6 +321,7 @@ function dmisParseItemsParams_(p) {
   ['rep', 'code', 'right', 'q'].forEach(function (k) {
     if (typeof f[k] !== 'string' || f[k].length > (k === 'q' ? 100 : 40)) throw apiError_('INVALID_INPUT');
   });
+  if (f.rep !== '' && !dmisParseRepNo_(f.rep)) throw apiError_('INVALID_INPUT', 'เลข REP ไม่ถูกต้อง');
   if (f.status !== '' && f.status !== 'ชดเชย' && f.status !== 'ไม่ชดเชย') throw apiError_('INVALID_INPUT');
   ['from', 'to'].forEach(function (k) {
     if (typeof f[k] !== 'string' || (f[k] !== '' && !dmisValidYmd_(f[k]))) throw apiError_('INVALID_INPUT');
@@ -348,7 +349,10 @@ function dmisMaskItem_(r, ctx) {
     service_date: r.service_date, item: r.item, claim: dmisNum_(r.claim), pay: dmisNum_(r.pay), deny: dmisNum_(r.deny),
     add: dmisNum_(r.add), recall: dmisNum_(r.recall), status: r.status, deny_code: r.deny_code, stm_note: r.stm_note,
   }, { name: 'name', id: 'pid', hn: 'hn' }, ctx);
-  if (!(ctx && ctx.unmasked)) out.stm_note = maskIdsInText_(out.stm_note);
+  if (!(ctx && ctx.unmasked)) {
+    out.stm_note = maskIdsInText_(out.stm_note);
+    if (!can_(ctx && ctx.role, 'view.hn')) out.an = maskHn_(out.an);
+  }
   return out;
 }
 

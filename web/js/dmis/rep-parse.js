@@ -56,6 +56,8 @@ const MONEY_FIELDS = ['claim', 'pay', 'deny', 'add', 'recall'];
 const TEXT_FIELDS = ['trans_id', 'hn', 'an', 'pid', 'name', 'right', 'hmain', 'item_seq', 'item', 'qty', 'unit_price', 'ceiling', 'ps_code', 'ps_pct', 'status', 'deny_code', 'stm_note', 'hsend'];
 const REP_NO_RE = /^([A-Z]{2,8})(\d{2})(\d{2})(\d{2})(\d{5})$/;
 const SUMMARY_NUMBER_FIELDS = SUMMARY_FIELDS.filter((f) => f.field && /^(normal|appeal)_/.test(f.field)).map((f) => f.field);
+// Summary columns that must exist (an absent money column would otherwise read as 0): the identity fields and every number field.
+const REQUIRED_SUMMARY_FIELDS = ['rep_no', 'rep_date', 'hcode', ...SUMMARY_NUMBER_FIELDS];
 
 // --- headers ---------------------------------------------------------------
 
@@ -167,8 +169,8 @@ export function parseRep(model, { hcode = '11069' } = {}) {
     const c = (sMap.get(norm(f.header)) || [])[0];
     if (c !== undefined) sCol[f.field] = c;
   }
-  const missingSummary = [['rep_no', 'REP NO.'], ['rep_date', 'REP Date'], ['hcode', 'รหัสหน่วยบริการ']].filter(([f]) => sCol[f] === undefined);
-  if (missingSummary.length) return fail('ไฟล์นี้ขาดคอลัมน์ในชีต Summary: ' + missingSummary.map(([, h]) => h).join(', '));
+  const missingSummary = REQUIRED_SUMMARY_FIELDS.filter((f) => sCol[f] === undefined);
+  if (missingSummary.length) return fail('ไฟล์นี้ขาดคอลัมน์ในชีต Summary: ' + missingSummary.map((f) => SUMMARY_FIELDS.find((e) => e.field === f).header).join(', '));
   const sRow = sum.rows[11] || [];
   const sv = (f) => (sCol[f] === undefined ? null : sRow[sCol[f]]);
 

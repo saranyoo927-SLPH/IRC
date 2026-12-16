@@ -41,12 +41,27 @@ function actionHtml(a, loggedIn) {
   return html`<a class="btn btn-primary" href="${a.href}">${a.label}</a>`;
 }
 
+const NO_FY = 'ยังไม่มีข้อมูลปีงบนี้';
+
+// ค้างแก้ is not filtered by fiscal year (spec 8.5): it shows even when the selected year has no REP, but never as a fake ฿0.
+function openLine(c) {
+  if (!c.hasData && !c.openCount) return html`<strong>ไม่มี</strong>`;
+  return html`<strong>${fmtNum(c.openCount)} รายการ · ${fmtBaht(c.openAmount)}</strong>`;
+}
+
 function bodyHtml(c) {
-  if (!c.hasData) return html`<p class="muted">ยังไม่มีข้อมูล</p>`;
+  if (!c.hasData) {
+    return html`<div class="home-metrics">
+    <div class="home-metric"><span class="muted">เรียกเก็บ · ชดเชย</span><strong class="muted">${NO_FY}</strong></div>
+    <div class="home-metric"><span class="muted">ค้างแก้</span>${openLine(c)}</div>
+    <div class="home-metric"><span class="muted">ได้คืน</span><strong>${c.recovered > 0 ? fmtBaht(c.recovered) : '—'}</strong></div>
+  </div>`;
+  }
   return html`<div class="home-metrics">
     <div class="home-metric"><span class="muted">เรียกเก็บ</span><strong>${fmtBaht(c.claim)}</strong></div>
     <div class="home-metric"><span class="muted">ชดเชย</span><strong>${fmtBaht(c.pay)} · ${fmtPct(c.pct)}</strong></div>
-    <div class="home-metric"><span class="muted">ค้างแก้</span><strong>${fmtNum(c.openCount)} รายการ · ${fmtBaht(c.openAmount)}</strong></div>
+    <div class="home-metric"><span class="muted">ค้างแก้</span>${openLine(c)}</div>
+    <div class="home-metric"><span class="muted">ได้คืน</span><strong>${fmtBaht(c.recovered)}</strong></div>
     <div class="home-metric"><span class="muted">REP · รายการ</span><strong>${fmtNum(c.repCount)} REP · ${fmtNum(c.itemCount)} รายการ</strong></div>
   </div>`;
 }

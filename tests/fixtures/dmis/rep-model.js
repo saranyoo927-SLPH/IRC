@@ -69,7 +69,7 @@ const MONEY = new Set(['claim', 'pay', 'deny', 'add', 'recall']);
 export function makeRepModel(def, opts = {}) {
   const {
     iHeader = 'HCODE', jHeader = 'วันที่ลงทะเบียน', withAA = false, numbersAsText = false, serialDates = false,
-    summaryPatch = {}, dropColumn = null, rowPatch = {}, hcode = def.rep.hcode,
+    summaryPatch = {}, dropColumn = null, dropSummaryField = null, rowPatch = {}, hcode = def.rep.hcode,
   } = opts;
   const money = (n) => (numbersAsText ? n.toLocaleString('en-US') : n);
   const date = (iso) => (iso === '' ? null : serialDates ? serial(iso) : ddmmyyyy(iso));
@@ -77,7 +77,7 @@ export function makeRepModel(def, opts = {}) {
   // --- Summary
   const sRows = []; const sMerges = [];
   put(sRows, 0, 0, 'รายงานสรุป REP (ข้อมูลสังเคราะห์)');
-  layoutHeader(sRows, sMerges, 6, 11, SUMMARY_COLS.map(([L, parts]) => ({ c: colIndex(L), parts })));
+  layoutHeader(sRows, sMerges, 6, 11, SUMMARY_COLS.filter(([, , field]) => !field || field !== dropSummaryField).map(([L, parts]) => ({ c: colIndex(L), parts })));
   const rep = def.rep;
   const fixed = { A: '7', B: 'ร้อยเอ็ด', C: hcode, D: 'รพ.ทดสอบ', E: rep.period, F: rep.rep_no, G: date(rep.rep_date) };
   for (const [L, , field] of SUMMARY_COLS) {

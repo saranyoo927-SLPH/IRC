@@ -303,3 +303,31 @@ test('permission table for every individual-level DMIS action', () => {
     assert.equal(r.meta.masked, true, action);
   });
 });
+
+test('dmis.items: rep filter must be a REP number; AUDIT never echoes free text', () => {
+  const { f } = setup();
+  const exec = loginAs(f, G, 'EXECUTIVE');
+  const pid = PEOPLE.P2.pid;
+  const r = call(f, G, exec, 'dmis.items', { fund: 'OVERVIEW', rep: pid });
+  assert.equal(r.error.code, 'INVALID_INPUT');
+  assert.equal(r.error.message, 'เลข REP ไม่ถูกต้อง');
+  assert.equal(call(f, G, exec, 'dmis.items', { rep: 'xyz' }).error.code, 'INVALID_INPUT');
+  okData(call(f, G, exec, 'dmis.items', { q: pid, code: pid, right: pid }));
+  okData(call(f, G, exec, 'dmis.items', { fund: 'DMTB', rep: REPS.B.rep.rep_no }));
+  const allAudit = JSON.stringify(f.sheets.core.AUDIT);
+  assert.ok(!allAudit.includes(pid), 'PID in AUDIT');
+  assert.ok(!JSON.stringify(r).includes(pid), 'PID in error');
+});
+
+test('dmis.items masks AN like HN', () => {
+  const { f } = setup();
+  const an = '6912345678';
+  f.sheets.dmis.ITEMS_DMTB.forEach((r) => { r.an = an; });
+  const exec = loginAs(f, G, 'EXECUTIVE');
+  const d = okData(call(f, G, exec, 'dmis.items', { fund: 'DMTB' }));
+  assert.ok(d.rows.every((x) => x.an !== an && x.an.includes('*')), JSON.stringify(d.rows[0].an));
+  assert.ok(!JSON.stringify(d).includes(an));
+  const claim = loginAs(f, G, 'CLAIM_STAFF');
+  const c = okData(call(f, G, claim, 'dmis.items', { fund: 'DMTB' }));
+  assert.ok(c.rows.every((x) => x.an === an || x.an.includes('*')));
+});

@@ -5,7 +5,7 @@ globalThis.location = { hash: '#/', hostname: 'example.org' };
 
 const { navFor, searchIndex, MODULES } = await import('../../web/js/nav.js');
 const { buildFundCards, renderFundCards } = await import('../../web/js/views/dmis-funds.js');
-const { dashboardTiles, codeResultRows } = await import('../../web/js/views/dmis-dashboard.js');
+const { dashboardTiles, codeResultRows, dashboardNoData } = await import('../../web/js/views/dmis-dashboard.js');
 const { compareRows } = await import('../../web/js/views/dmis-compare.js');
 const { renderGuide, STATES } = await import('../../web/js/views/dmis-guide.js');
 const { buildHomeModel, renderHome } = await import('../../web/js/views/home.js');
@@ -156,4 +156,28 @@ test('guide: 6 states, codes table with highlight, escaping', () => {
   assert.equal(out.split('data-code-row').length - 1, 2);
   assert.ok(/id="code-TB305"[^>]*class="[^"]*hl|class="[^"]*hl[^"]*"[^>]*id="code-TB305"/.test(out));
   assert.ok(!/id="code-TB104"[^>]*hl/.test(out));
+});
+
+test('I3: a fund card without FY data still shows ค้างแก้ (all years) and a ได้คืน line, no fake FY baht', () => {
+  const d = fundsData();
+  Object.assign(d.cards[1], { openCount: 3, openAmount: 900 });
+  const out = renderFundCards(buildFundCards(d, EXEC, { q: 'DCKD' }), { loggedIn: true }).toString();
+  assert.ok(out.includes('ค้างแก้') && out.includes('3 รายการ · ฿900'), out);
+  assert.ok(out.includes('ได้คืน'));
+  assert.ok(out.includes('ยังไม่มีข้อมูลปีงบนี้'));
+  assert.ok(!out.includes('฿0'));
+  assert.equal(buildFundCards(d, EXEC).counts.none, 6);
+  const withData = renderFundCards(buildFundCards(fundsData(), EXEC, { q: 'DMTB' }), { loggedIn: true }).toString();
+  assert.ok(withData.includes('ได้คืน') && withData.includes('฿300'));
+});
+
+test('I3: dashboard is empty only with no FY REP and no open cases', () => {
+  const empty = { claim: 0, pay: 0, deny: 0, pct: null, openCount: 0, openAmount: 0, recovered: 0 };
+  const monthly = Array.from({ length: 12 }, () => ({ pay: null, deny: null }));
+  assert.equal(dashboardNoData({ kpi: empty, monthly }), true);
+  assert.equal(dashboardNoData({ kpi: { ...empty, openCount: 2, openAmount: 500 }, monthly }), false);
+  assert.equal(dashboardNoData({ kpi: { ...empty, claim: 10, pct: 50 }, monthly }), false);
+  const t = dashboardTiles({ ...empty, openCount: 2, openAmount: 500 }, false);
+  assert.deepEqual(t.slice(0, 4).map((x) => x.value), ['—', '—', '—', '—']);
+  assert.equal(t[4].value, '฿500'); assert.equal(t[4].unit, '/ 2 รายการ');
 });

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 globalThis.location = { hash: '#/', hostname: 'example.org' };
 
 const { SUMMARY_HEADERS, summaryExportRows, filterReps } = await import('../../web/js/views/dmis-summary.js');
-const { ITEM_HEADERS, collectDmisItems, itemExportRows } = await import('../../web/js/views/dmis-items.js');
+const { ITEM_HEADERS, collectDmisItems, itemExportRows, repFilterError, itemsExportName } = await import('../../web/js/views/dmis-items.js');
 
 const rep = (over = {}) => ({
   rep_no: 'DMTB69103100115', fund: 'DMTB', period: '6910001', rep_date: '2026-10-31',
@@ -86,4 +86,12 @@ test('itemExportRows keeps masked values as given and converts date to BE', () =
   assert.ok(row.includes('ส****'));
   assert.ok(row.includes('05/10/2569'));
   assert.ok(row.includes(100));
+});
+
+test('items page: REP filter accepts only a REP number; no fiscal year in the export name', () => {
+  assert.equal(repFilterError(''), '');
+  assert.equal(repFilterError('DMTB69091500001'), '');
+  assert.equal(repFilterError('9000000000001'), 'เลข REP ไม่ถูกต้อง');
+  assert.equal(repFilterError('นายทดสอบ'), 'เลข REP ไม่ถูกต้อง');
+  assert.equal(itemsExportName('DMTB'), 'dmis-items-DMTB.xlsx');
 });

@@ -163,3 +163,13 @@ test('hcode: null skips the hcode check; default still rejects', () => {
   assert.equal(parseRep(m, { hcode: '11070' }).ok, false);
   assert.equal(parseRep(m).ok, true);
 });
+
+test('Summary: a missing money column fails instead of reading as 0', () => {
+  for (const field of ['normal_pay', 'normal_claim_n', 'normal_deny', 'appeal_orig_pay', 'appeal_recall']) {
+    const r = parseRep(makeRepModel(REPS.C, { dropSummaryField: field }));
+    assert.equal(r.ok, false, field);
+    assert.match(r.error, /^ไฟล์นี้ขาดคอลัมน์ในชีต Summary: .+/, field);
+  }
+  const r = parseRep(makeRepModel(REPS.C, { dropSummaryField: 'normal_pay' }));
+  assert.equal(r.error, 'ไฟล์นี้ขาดคอลัมน์ในชีต Summary: ข้อมูลปกติ / ชดเชย / บาท');
+});

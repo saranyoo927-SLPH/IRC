@@ -1,8 +1,7 @@
 import { html, raw } from '../html.js';
 import { api } from '../api.js';
 import { fmtNum, fmtBaht, fmtDateBE } from '../format.js';
-import { getSession, hasCap, getFy } from '../session.js';
-import { currentFyBE } from './home.js';
+import { getSession, hasCap } from '../session.js';
 import { toast } from '../ui/toast.js';
 import { exportXlsx } from '../ui/export.js';
 import { skeletonRows } from '../auth-ui.js';
@@ -13,10 +12,16 @@ const PAGE_SIZE = 100;
 const MAX_EXPORT_PAGES = 50;
 const Q_MAX = 100;
 const YMD_RE = /^\d{4}-\d{2}-\d{2}$/;
+const REP_NO_RE = /^[A-Z]{2,8}\d{2}\d{2}\d{2}\d{5}$/;
 const FILTER_KEYS = ['rep', 'status', 'code', 'right', 'from', 'to', 'q'];
 
 export const ITEM_HEADERS = ['เลข REP', 'Trans ID', 'PID', 'ชื่อ-สกุล', 'HN', 'AN', 'สิทธิ', 'วันที่รับบริการ', 'รายการ',
   'เรียกเก็บ', 'ชดเชย', 'ไม่ชดเชย', 'จ่ายเพิ่ม', 'เรียกคืน', 'สถานะ', 'รหัส', 'หมายเหตุ STM'];
+
+// The REP filter takes only a REP number (never free text that could carry a name or ID).
+export const repFilterError = (v) => (v === '' || REP_NO_RE.test(v) ? '' : 'เลข REP ไม่ถูกต้อง');
+// The list covers every fiscal year, so neither the title nor the file name carries one.
+export const itemsExportName = (fund) => `dmis-items-${fund}.xlsx`;
 
 const dash = (v) => (v === null || v === undefined || v === '' ? '-' : v);
 const numOrBlank = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : (typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v)) ? Number(v) : ''));
@@ -58,13 +63,12 @@ export async function mount(root, { params = {}, query = {} } = {}) {
   }
   if (!hasCap('view.individual')) { root.innerHTML = note('บัญชีนี้ไม่มีสิทธิ์เข้าหน้านี้'); return; }
 
-  const fy = getFy() ?? currentFyBE();
   // q (may be a PID) lives only in state; the hash keeps just the page number.
   const state = {
     page: Math.max(1, Math.floor(Number(query.page)) || 1), masked: true,
     f: { rep: '', status: '', code: '', right: '', from: '', to: '', q: typeof query.trans === 'string' ? query.trans.slice(0, Q_MAX) : '' },
   };
-  root.innerHTML = html`<h1>รายงานรายบุคคล · ${fund === 'OVERVIEW' ? 'ภาพรวมทุกกองทุน' : fund} · ปีงบ ${fy}</h1>
+  root.innerHTML = html`<h1>รายงานรายบุคคล · ${fund === 'OVERVIEW' ? 'ภาพรวมทุกกองทุน' : fund}</h1>
     <div class="card">
       <form id="i-form" class="filters">
         <div class="field"><label for="i-rep">เลข REP</label><input id="i-rep" maxlength="40" autocomplete="off"></div>
@@ -131,6 +135,8 @@ export async function mount(root, { params = {}, query = {} } = {}) {
     e.preventDefault();
     if (loading || exporting) return;
     const v = (k) => String(inputs[k].value || '').trim();
+    const repErr = repFilterError(v('rep'));
+    if (repErr) { toast(repErr, 'error'); return; }
     state.f = { rep: v('rep'), status: v('status'), code: v('code'), right: v('right'),
       from: YMD_RE.test(v('from')) ? v('from') : '', to: YMD_RE.test(v('to')) ? v('to') : '', q: v('q').slice(0, Q_MAX) };
     state.page = 1;
@@ -146,7 +152,7 @@ export async function mount(root, { params = {}, query = {} } = {}) {
     try {
       const { rows, masked } = await collectDmisItems(api, snap);
       await api('audit.export', { module: 'dmis.items', rowCount: rows.length, masked }); // audit first: no file without a record
-      exportXlsx(`dmis-items-${fund}-${fy}.xlsx`, ITEM_HEADERS, itemExportRows(rows));
+      exportXlsx(itemsExportName(fund), ITEM_HEADERS, itemExportRows(rows));
     } catch (err) {
       toast(err.message || 'ส่งออกไม่สำเร็จ', 'error');
     } finally {
