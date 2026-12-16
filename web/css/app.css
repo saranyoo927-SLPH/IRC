@@ -129,3 +129,16 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .status-item { display: flex; flex-direction: column; gap: .2rem; }
 .chart-box { position: relative; height: 18rem; margin-bottom: 1rem; }
 .code-hl { background: var(--warn-bg); outline: 2px solid var(--warn); }
+
+/* DMIS case tracking */
+.st-todo { background: var(--warn-bg); color: var(--warn); }
+.st-progress { background: #dbeafe; color: #1e40af; }
+.st-resub { background: #ede9fe; color: #5b21b6; }
+.st-paid { background: var(--ok-bg); color: var(--ok); }
+.st-wont, .st-none { background: var(--bg); color: var(--muted); }
+.remain.warn { color: var(--warn); font-weight: 600; }
+.remain.over { color: var(--error); font-weight: 600; }
+.case-row { cursor: pointer; }
+.case-note { font-size: .8rem; }
+.sel-col { width: 2rem; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
