@@ -66,7 +66,7 @@ const sum = (items, k) => Math.round(items.reduce((s, it) => s + (Number(it[k]) 
 export function checkRows(files, precheck) {
   const seen = new Set();
   return files.map((f) => {
-    const base = { name: f.name, fund: '', repNo: '', repDate: '', rows: 0, claim: 0, pay: 0, deny: 0, warnings: [] };
+    const base = { name: f.name, fund: '', repNo: '', repDate: '', rows: 0, claim: 0, pay: 0, deny: 0, warnings: [], needsConfirm: false };
     const bad = (message) => ({ ...base, verdict: 'ผิดรูปแบบ', importable: false, message });
     if (f.size > MAX_FILE_BYTES) return bad('ไฟล์ใหญ่เกิน 25 MB');
     const r = f.result;
@@ -74,6 +74,8 @@ export function checkRows(files, precheck) {
     const row = {
       ...base, fund: r.rep.fund, repNo: r.rep.rep_no, repDate: r.rep.rep_date, rows: r.items.length,
       claim: sum(r.items, 'claim'), pay: sum(r.items, 'pay'), deny: sum(r.items, 'deny'), warnings: r.warnings || [],
+      // only a sum mismatch blocks until the user confirms; other warnings are shown but do not block
+      needsConfirm: !!r.checks && (r.checks.sumPayOk === false || r.checks.sumDenyOk === false),
     };
     if (seen.has(row.repNo)) return { ...row, verdict: 'ซ้ำ', importable: false, message: 'ไฟล์นี้เป็น REP เดียวกับไฟล์ก่อนหน้า' };
     seen.add(row.repNo);
@@ -83,4 +85,27 @@ export function checkRows(files, precheck) {
     if (st === 'new') return { ...row, verdict: 'ใหม่', importable: true, message: '' };
     return bad('ตรวจสอบสถานะ REP ไม่ได้');
   });
+}
+
+// entries: [{ name, size, result }] where result came from parseRep(model, { hcode: null }) (null when not parsed).
+// Learns the configured hcode from one dmis.precheck, rejects files whose hcode differs, then runs checkRows.
+// Returns { entries, rows, error } (error = precheck failure message, files are then not importable).
+export async function checkFiles(apiFn, entries) {
+  const repNos = [...new Set(entries.filter((e) => e.size <= MAX_FILE_BYTES && e.result?.ok).map((e) => e.result.rep.rep_no))];
+  let pre = { results: {}, hcode: null };
+  let error = '';
+  let out = entries;
+  if (repNos.length) {
+    try {
+      pre = await apiFn('dmis.precheck', { repNos });
+    } catch (e) {
+      error = (e && e.message) || 'ตรวจสถานะ REP ไม่สำเร็จ';
+      out = entries.map((en) => (en.result?.ok ? { ...en, result: { ok: false, error: 'ตรวจสถานะ REP ไม่สำเร็จ' } } : en));
+    }
+    if (!error && pre.hcode) {
+      out = entries.map((en) => (en.result?.ok && en.result.rep.hcode !== pre.hcode
+        ? { ...en, result: { ok: false, error: `รหัสหน่วยบริการในไฟล์ (${en.result.rep.hcode}) ไม่ใช่ ${pre.hcode}` } } : en));
+    }
+  }
+  return { entries: out, rows: checkRows(out, pre.results || {}), error };
 }

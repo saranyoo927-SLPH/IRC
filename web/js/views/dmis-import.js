@@ -7,9 +7,8 @@ import { openModal } from '../ui/modal.js';
 import { loginBox, noteBox as note } from '../dmis/view-util.js';
 import { workbookToModel } from '../dmis/xlsx-model.js';
 import { parseRep } from '../dmis/rep-parse.js';
-import { runImport, checkRows, MAX_FILE_BYTES } from '../dmis/import-run.js';
+import { runImport, checkFiles, MAX_FILE_BYTES } from '../dmis/import-run.js';
 
-const DEFAULT_HCODE = '11069';
 const READ_OPTS = { type: 'array', sheets: ['Summary', 'Individual', 'DENY CODE'] };
 const msgOf = (e, fallback) => (e && e.message) || fallback;
 const dash = (v) => (v === null || v === undefined || v === '' ? '-' : v);
@@ -30,7 +29,7 @@ function checkTable(rows, confirmed) {
     <td><span class="badge ${r.verdict === 'ผิดรูปแบบ' ? 'badge-error' : r.importable ? 'badge-ok' : 'badge-muted'}">${r.verdict}</span>
       ${r.message ? html`<div class="muted">${r.message}</div>` : ''}
       ${r.warnings.map((w) => html`<div class="imp-warn">${w}</div>`)}
-      ${r.warnings.length && r.importable ? html`<label><input type="checkbox" class="imp-confirm" data-i="${i}" ${confirmed.has(r.name) ? raw('checked') : ''}> ยืนยันนำเข้าทั้งที่ยอดไม่ตรง</label>` : ''}</td></tr>`);
+      ${r.needsConfirm && r.importable ? html`<label><input type="checkbox" class="imp-confirm" data-i="${i}" ${confirmed.has(r.name) ? raw('checked') : ''}> ยืนยันนำเข้าทั้งที่ยอดไม่ตรง</label>` : ''}</td></tr>`);
   return html`<div class="table-wrap"><table><thead><tr><th>ไฟล์</th><th>กองทุน</th><th>เลข REP</th><th>วันที่ REP</th><th class="num">แถว</th>
     <th class="num">เรียกเก็บ</th><th class="num">ชดเชย</th><th class="num">ไม่ชดเชย</th><th>ผลตรวจ</th></tr></thead><tbody>${body}</tbody></table></div>`.toString();
 }
@@ -80,7 +79,7 @@ export async function mount(root) {
     barEl = $('#i-bar'), progT = $('#i-prog-t'), sumEl = $('#i-sum'), histEl = $('#i-hist'), fileEl = $('#i-file'), dropEl = $('#i-drop');
 
   const st = { entries: [], rows: [], confirmed: new Set(), busy: false };
-  const readyRows = () => st.rows.filter((r) => r.importable && (!r.warnings.length || st.confirmed.has(r.name)));
+  const readyRows = () => st.rows.filter((r) => r.importable && (!r.needsConfirm || st.confirmed.has(r.name)));
   const refreshAct = () => {
     const n = readyRows().length;
     actEl.hidden = !st.rows.length;
@@ -149,25 +148,14 @@ export async function mount(root) {
         if (f.size <= MAX_FILE_BYTES) {
           const p = parseFile(XLSX, await f.arrayBuffer());
           e.model = p.model || null;
-          e.result = p.result || (e.model ? parseRep(e.model, { hcode: DEFAULT_HCODE }) : null);
+          e.result = p.result || (e.model ? parseRep(e.model, { hcode: null }) : null);
         }
         entries.push(e);
       }
-      const repNos = [...new Set(entries.filter((e) => e.result?.ok).map((e) => e.result.rep.rep_no))];
-      let pre = { results: {}, hcode: DEFAULT_HCODE };
-      if (repNos.length) {
-        try {
-          pre = await api('dmis.precheck', { repNos });
-        } catch (e) {
-          msgEl.textContent = msgOf(e, 'ตรวจสถานะ REP ไม่สำเร็จ');
-          entries.forEach((en) => { if (en.result?.ok) en.result = { ok: false, error: 'ตรวจสถานะ REP ไม่สำเร็จ' }; });
-        }
-        if (pre.hcode && pre.hcode !== DEFAULT_HCODE) {
-          entries.forEach((en) => { if (en.model) en.result = parseRep(en.model, { hcode: pre.hcode }); });
-        }
-      }
-      st.entries = entries;
-      st.rows = checkRows(entries, pre.results || {});
+      const checked = await checkFiles(api, entries);
+      if (checked.error) msgEl.textContent = checked.error;
+      st.entries = checked.entries;
+      st.rows = checked.rows;
       if (msgEl.textContent === 'กำลังอ่านไฟล์...') msgEl.textContent = '';
       renderCheck();
     } finally {

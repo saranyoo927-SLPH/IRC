@@ -7,7 +7,7 @@ import { REPS } from '../fixtures/dmis/reps.js';
 
 globalThis.location = { hash: '#/', hostname: 'example.org' };
 
-const { chunkRows, runImport, checkRows, RETRYABLE } = await import('../../web/js/dmis/import-run.js');
+const { chunkRows, runImport, checkRows, checkFiles, RETRYABLE } = await import('../../web/js/dmis/import-run.js');
 
 const err = (code, message = 'x') => Object.assign(new Error(message), { code });
 const parsedOf = (def) => ({ ok: true, rep: def.rep, items: def.items, denyCodes: def.denyCodes, checks: {}, warnings: [] });
@@ -124,4 +124,37 @@ test('runImport against the real backend (fake svc) imports REP C', async () => 
   assert.deepEqual(progress, [{ sent: 3, total: 3 }]);
   assert.equal(f.sheets.dmis.ITEMS_DMTB.length, 3);
   assert.equal((await apiFn('dmis.precheck', { repNos: [REPS.C.rep.rep_no] })).results[REPS.C.rep.rep_no], 'duplicate');
+});
+
+test('checkFiles learns the configured hcode from one precheck', async () => {
+  const mk = (def, hcode) => ({ ok: true, rep: { ...def.rep, hcode }, items: def.items, denyCodes: def.denyCodes, checks: {}, warnings: [] });
+  const calls = [];
+  const apiFn = async (action, params) => { calls.push({ action, params }); return { results: { [REPS.A.rep.rep_no]: 'new', [REPS.B.rep.rep_no]: 'new' }, hcode: '11070' }; };
+  const out = await checkFiles(apiFn, [
+    { name: 'a.xlsx', size: 10, result: mk(REPS.A, '11070') },
+    { name: 'b.xlsx', size: 10, result: mk(REPS.B, '11069') },
+  ]);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].params.repNos, [REPS.A.rep.rep_no, REPS.B.rep.rep_no]);
+  assert.deepEqual(out.rows.map((r) => r.importable), [true, false]);
+  assert.equal(out.rows[1].verdict, 'ผิดรูปแบบ');
+  assert.ok(out.rows[1].message.includes('11070'));
+  // no valid file: precheck is not called (backend rejects an empty list)
+  const none = await checkFiles(apiFn, [{ name: 'x.xlsx', size: 10, result: { ok: false, error: 'e' } }]);
+  assert.equal(calls.length, 1);
+  assert.equal(none.rows[0].importable, false);
+  // precheck failure: nothing importable, error surfaced
+  const failing = await checkFiles(async () => { throw err('NETWORK', 'ติดต่อเซิร์ฟเวอร์ไม่ได้'); }, [{ name: 'a.xlsx', size: 10, result: mk(REPS.A, '11069') }]);
+  assert.equal(failing.error, 'ติดต่อเซิร์ฟเวอร์ไม่ได้');
+  assert.equal(failing.rows[0].importable, false);
+});
+
+test('checkRows: only a sum mismatch needs confirmation', () => {
+  const mk = (checks, warnings) => ({ name: 'f', size: 1, result: { ok: true, rep: REPS.A.rep, items: REPS.A.items, denyCodes: [], checks, warnings } });
+  const pre = { [REPS.A.rep.rep_no]: 'new' };
+  const w = ['แถวที่ 5: ไม่มีเลขลำดับ จึงข้ามแถวนี้'];
+  assert.equal(checkRows([mk({ sumPayOk: true, sumDenyOk: true }, w)], pre)[0].needsConfirm, false);
+  assert.equal(checkRows([mk({ sumPayOk: false, sumDenyOk: true }, ['x'])], pre)[0].needsConfirm, true);
+  assert.equal(checkRows([mk({ sumPayOk: true, sumDenyOk: false }, ['x'])], pre)[0].needsConfirm, true);
+  assert.deepEqual(checkRows([mk({ sumPayOk: true, sumDenyOk: true }, w)], pre)[0].warnings, w);
 });

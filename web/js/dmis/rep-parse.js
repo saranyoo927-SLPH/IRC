@@ -173,7 +173,8 @@ export function parseRep(model, { hcode = '11069' } = {}) {
   const sv = (f) => (sCol[f] === undefined ? null : sRow[sCol[f]]);
 
   const fileHcode = text(sv('hcode'));
-  if (fileHcode !== hcode) return fail(`รหัสหน่วยบริการในไฟล์ (${fileHcode}) ไม่ใช่ ${hcode}`);
+  // hcode: null skips the check (the import page learns the configured code from dmis.precheck afterwards).
+  if (hcode !== null && fileHcode !== hcode) return fail(`รหัสหน่วยบริการในไฟล์ (${fileHcode}) ไม่ใช่ ${hcode}`);
   const repNo = text(sv('rep_no'));
   const repDate = parseDate(sv('rep_date'));
   if (!repDate) return fail('อ่านวันที่ REP Date ในชีต Summary ไม่ได้');

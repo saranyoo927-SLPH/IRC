@@ -156,3 +156,10 @@ test('workbookToModel skips sheet names without a sheet object', () => {
   assert.equal(r.ok, false);
   assert.ok(r.error.includes('Individual'));
 });
+
+test('hcode: null skips the hcode check; default still rejects', () => {
+  const m = makeRepModel(REPS.A);
+  assert.equal(parseRep(m, { hcode: null }).ok, true);
+  assert.equal(parseRep(m, { hcode: '11070' }).ok, false);
+  assert.equal(parseRep(m).ok, true);
+});
