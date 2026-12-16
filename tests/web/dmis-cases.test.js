@@ -63,3 +63,16 @@ test('collectCases gathers every page and derives masked from all pages', async 
   assert.equal(r.masked, false); // one unmasked page => the export is not masked
   await assert.rejects(collectCases(apiFn, { fund: 'OVERVIEW' }, { maxPages: 1 }), /มากเกินไป/);
 });
+
+test('changedEdit sends only changed fields', async () => {
+  const { changedEdit } = await import('../../web/js/views/dmis-cases.js');
+  const cur = { state: 'NO_ACTION', assignee: 'u1', note: 'a' };
+  assert.deepEqual(changedEdit(cur, { state: 'NO_ACTION', assignee: 'u1', note: 'a' }), {});
+  assert.deepEqual(changedEdit(cur, { state: 'NO_ACTION', assignee: 'u1', note: 'b' }), { note: 'b' });
+  assert.deepEqual(changedEdit(cur, { state: 'TODO', assignee: '', note: 'a' }), { state: 'TODO', assignee: '' });
+  assert.deepEqual(changedEdit({ state: 'TODO', assignee: '', note: '' }, { state: 'TODO', assignee: '', note: '' }), {});
+});
+
+test('caseRowsHtml has a per-row history button', () => {
+  assert.ok(caseRowsHtml([row()], { selectable: false }).includes('case-hist'));
+});

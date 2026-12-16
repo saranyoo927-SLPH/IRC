@@ -6,6 +6,7 @@ import { currentFyBE } from './home.js';
 import { toast } from '../ui/toast.js';
 import { exportXlsx } from '../ui/export.js';
 import { skeletonRows } from '../auth-ui.js';
+import { collectAllPages, loginBox, noteBox as note } from '../dmis/view-util.js';
 
 const FUND_RE = /^(OVERVIEW|[A-Z]{2,8})$/;
 const PAGE_SIZE = 100;
@@ -34,17 +35,8 @@ export function itemExportRows(rows) {
 export async function collectDmisItems(apiFn, filter, { maxPages = MAX_EXPORT_PAGES } = {}) {
   const snap = { fund: filter.fund };
   for (const k of FILTER_KEYS) if (filter[k] !== undefined) snap[k] = filter[k];
-  const fetchPage = (page) => apiFn('dmis.items', { ...snap, page }, { withMeta: true });
-  const first = await fetchPage(1);
-  const totalPages = Math.max(1, Math.ceil((first.data.total || 0) / (first.data.pageSize || PAGE_SIZE)));
-  if (totalPages > maxPages) throw new Error('ข้อมูลมากเกินไป กรุณากรองให้แคบลง');
-  const pages = [first];
-  for (let p = 2; p <= totalPages; p++) pages.push(await fetchPage(p));
-  const rows = pages.flatMap((p) => p.data.rows || []);
-  return { rows, masked: !pages.some((p) => p.meta?.masked === false), total: first.data.total || 0 };
+  return collectAllPages(apiFn, 'dmis.items', snap, { maxPages });
 }
-
-const note = (msg) => html`<div class="card" role="alert"><p>${msg}</p></div>`.toString();
 
 function tableHtml(rows) {
   return html`<div class="table-wrap"><table><thead><tr>${ITEM_HEADERS.map((h) => html`<th>${h}</th>`)}</tr></thead>
@@ -61,8 +53,7 @@ export async function mount(root, { params = {}, query = {} } = {}) {
     return;
   }
   if (!getSession()) {
-    root.innerHTML = html`<div class="card" role="alert"><p>กรุณาเข้าสู่ระบบเพื่อดูข้อมูลรายบุคคล</p>
-      <a class="btn btn-primary" href="${'#/login?returnTo=' + encodeURIComponent('#/dmis/' + fund + '/items')}">เข้าสู่ระบบ</a></div>`.toString();
+    root.innerHTML = loginBox('#/dmis/' + fund + '/items');
     return;
   }
   if (!hasCap('view.individual')) { root.innerHTML = note('บัญชีนี้ไม่มีสิทธิ์เข้าหน้านี้'); return; }

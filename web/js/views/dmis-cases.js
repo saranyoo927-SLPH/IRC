@@ -6,6 +6,7 @@ import { toast } from '../ui/toast.js';
 import { exportXlsx } from '../ui/export.js';
 import { openModal } from '../ui/modal.js';
 import { skeletonRows } from '../auth-ui.js';
+import { collectAllPages, loginBox, noteBox as note } from '../dmis/view-util.js';
 
 export const STATE_LABEL = { TODO: 'รอแก้', IN_PROGRESS: 'กำลังแก้', RESUBMITTED: 'ส่งใหม่แล้ว', PAID: 'ได้ชดเชยแล้ว', WONT_FIX: 'ไม่แก้', NO_ACTION: 'ไม่ต้องแก้' };
 export const MANUAL_STATES = ['TODO', 'IN_PROGRESS', 'RESUBMITTED', 'WONT_FIX'];
@@ -33,7 +34,7 @@ export function remainingClass(days) {
 
 export function caseRowsHtml(rows, { selectable = false } = {}) {
   const head = html`<tr>${selectable ? html`<th class="sel-col"><span class="sr-only">เลือก</span></th>` : ''}<th>กองทุน</th><th>รหัส/เหตุผล</th><th>PID</th>
-    <th>วันบริการ</th><th>รายการ</th><th class="num">฿</th><th>สถานะ</th><th class="num">ค้างมา (วัน)</th><th class="num">เหลือเวลา</th></tr>`;
+    <th>วันบริการ</th><th>รายการ</th><th class="num">฿</th><th>สถานะ</th><th class="num">ค้างมา (วัน)</th><th class="num">เหลือเวลา</th><th><span class="sr-only">ประวัติ</span></th></tr>`;
   const body = (rows || []).map((r) => {
     const rem = r.remaining_days;
     const remText = rem === null || rem === undefined ? '-' : (rem < 0 ? `เกิน ${fmtNum(-rem)} วัน` : `${fmtNum(rem)} วัน`);
@@ -41,7 +42,7 @@ export function caseRowsHtml(rows, { selectable = false } = {}) {
       <td>${dash(r.fund)}</td><td>${dash(r.code)}</td><td>${dash(r.pid)}</td><td>${r.service_date ? fmtDateBE(r.service_date) : '-'}</td>
       <td>${dash(r.item)}${r.note ? html`<div class="muted case-note">${r.note}</div>` : ''}</td><td class="num">${fmtBaht(r.claim_amount)}</td>
       <td><span class="badge ${STATE_CLASS[r.state] || 'badge-muted'}">${STATE_LABEL[r.state] || dash(r.state)}</span>${r.failed_n > 0 ? html` <span class="badge badge-error">ส่งใหม่ไม่ผ่าน (ครั้งที่ ${r.failed_n})</span>` : ''}</td>
-      <td class="num">${fmtNum(r.age_days)}</td><td class="num"><span class="remain ${remainingClass(rem)}">${remText}</span></td></tr>`;
+      <td class="num">${fmtNum(r.age_days)}</td><td class="num"><span class="remain ${remainingClass(rem)}">${remText}</span></td><td><button type="button" class="btn case-hist">ประวัติ</button></td></tr>`;
   });
   return html`<div class="table-wrap"><table><thead>${head}</thead><tbody>${body}</tbody></table></div>`.toString();
 }
@@ -66,17 +67,18 @@ export function bulkPayload({ selectAll, filter, ids, edit }) {
 }
 
 export async function collectCases(apiFn, filter, { maxPages = MAX_EXPORT_PAGES } = {}) {
-  const snap = listParams(filter);
-  const fetchPage = (page) => apiFn('dmis.cases.list', { ...snap, page }, { withMeta: true });
-  const first = await fetchPage(1);
-  const totalPages = Math.max(1, Math.ceil((first.data.total || 0) / (first.data.pageSize || PAGE_SIZE)));
-  if (totalPages > maxPages) throw new Error('ข้อมูลมากเกินไป กรุณากรองให้แคบลง');
-  const pages = [first];
-  for (let p = 2; p <= totalPages; p++) pages.push(await fetchPage(p));
-  return { rows: pages.flatMap((p) => p.data.rows || []), masked: !pages.some((p) => p.meta?.masked === false) };
+  const { rows, masked } = await collectAllPages(apiFn, 'dmis.cases.list', listParams(filter), { maxPages });
+  return { rows, masked };
 }
 
-const note = (msg) => html`<div class="card" role="alert"><p>${msg}</p></div>`.toString();
+// Only what the user changed: never sends state/assignee/note that equal the current values.
+export function changedEdit(cur, next) {
+  const out = {};
+  if (next.state !== undefined && next.state !== cur.state) out.state = next.state;
+  if (next.assignee !== undefined && next.assignee !== (cur.assignee || '')) out.assignee = next.assignee;
+  if (next.note !== undefined && next.note !== (cur.note || '')) out.note = next.note;
+  return out;
+}
 const stateOptions = (sel) => MANUAL_STATES.map((s) => html`<option value="${s}" ${s === sel ? raw('selected') : ''}>${STATE_LABEL[s]}</option>`);
 
 function historyBody(h, canEdit, assignees) {
@@ -86,8 +88,8 @@ function historyBody(h, canEdit, assignees) {
   const log = (h.log || []).map((l) => html`<li>${l.ts} · ${dash(l.username)} · ${STATE_LABEL[l.from_state] || dash(l.from_state)} → ${STATE_LABEL[l.to_state] || dash(l.to_state)}${l.note ? html` · ${l.note}` : ''}</li>`);
   const editable = canEdit && c.state !== 'PAID';
   const editForm = editable ? html`<form id="h-form" class="filters">
-      <div class="field"><label for="h-state">สถานะ</label><select id="h-state">${stateOptions(c.state)}</select></div>
-      <div class="field"><label for="h-assignee">ผู้รับผิดชอบ</label><select id="h-assignee"><option value="">-</option>${(assignees || []).map((a) => html`<option value="${a.username}" ${a.username === c.assignee ? raw('selected') : ''}>${a.displayName || a.username}</option>`)}</select></div>
+      <div class="field"><label for="h-state">สถานะ</label><select id="h-state">${MANUAL_STATES.includes(c.state) ? '' : html`<option value="${c.state}" selected disabled>${STATE_LABEL[c.state] || dash(c.state)}</option>`}${stateOptions(c.state)}</select></div>
+      <div class="field"><label for="h-assignee">ผู้รับผิดชอบ</label><select id="h-assignee"><option value="" ${c.assignee ? '' : raw('selected')}>-</option>${c.assignee && !(assignees || []).some((a) => a.username === c.assignee) ? html`<option value="${c.assignee}" selected>${c.assignee}</option>` : ''}${(assignees || []).map((a) => html`<option value="${a.username}" ${a.username === c.assignee ? raw('selected') : ''}>${a.displayName || a.username}</option>`)}</select></div>
       <div class="field"><label for="h-note">หมายเหตุ</label><textarea id="h-note" maxlength="300" rows="2">${c.note || ''}</textarea></div>
       <button class="btn btn-primary" type="submit">บันทึก</button></form>` : '';
   return html`<p>${dash(c.fund)} · ${dash(c.code)} · ${dash(c.pid)} · ${dash(c.item)} · ${fmtBaht(c.claim_amount)} · <span class="badge ${STATE_CLASS[c.state] || 'badge-muted'}">${STATE_LABEL[c.state] || dash(c.state)}</span></p>
@@ -97,8 +99,7 @@ function historyBody(h, canEdit, assignees) {
 
 export async function mount(root, { query = {} } = {}) {
   if (!getSession()) {
-    root.innerHTML = html`<div class="card" role="alert"><p>กรุณาเข้าสู่ระบบเพื่อดูข้อมูลรายบุคคล</p>
-      <a class="btn btn-primary" href="${'#/login?returnTo=' + encodeURIComponent('#/dmis/cases')}">เข้าสู่ระบบ</a></div>`.toString();
+    root.innerHTML = loginBox('#/dmis/cases');
     return;
   }
   if (!hasCap('view.individual')) { root.innerHTML = note('บัญชีนี้ไม่มีสิทธิ์เข้าหน้านี้'); return; }
@@ -248,23 +249,28 @@ export async function mount(root, { query = {} } = {}) {
     if (v) runBulk({ assignee: v === NO_ASSIGNEE ? '' : v });
   });
 
+  let histBusy = false;
   listEl.addEventListener('click', async (e) => {
     if (e.target.closest('.sel-col')) return;
     const tr = e.target.closest('.case-row');
-    if (!tr || busy) return;
+    if (!tr || busy || histBusy) return;
     const id = tr.dataset.id;
     let h;
-    try { h = await api('dmis.cases.history', { id }); } catch (err) { toast(err.message || 'โหลดประวัติไม่สำเร็จ', 'error'); return; }
+    histBusy = true;
+    try { h = await api('dmis.cases.history', { id }); } catch (err) { toast(err.message || 'โหลดประวัติไม่สำเร็จ', 'error'); return; } finally { histBusy = false; }
     openModal({ title: 'ประวัติรายการ', bodyHtml: historyBody(h, canEdit, assignees), onMount: (box, close) => {
       const f = box.querySelector('#h-form');
       if (!f) return;
       f.addEventListener('submit', async (ev) => {
         ev.preventDefault();
-        const st = box.querySelector('#h-state').value, nt = box.querySelector('#h-note').value.trim();
+        const cur = h.case || {};
+        const edit = changedEdit(cur, { state: box.querySelector('#h-state').value, assignee: box.querySelector('#h-assignee').value, note: box.querySelector('#h-note').value.trim() });
+        if (!Object.keys(edit).length) { toast('ไม่มีข้อมูลที่เปลี่ยน', 'error'); return; }
+        const st = edit.state, nt = edit.note !== undefined ? edit.note : (cur.note || '');
         if (st === 'WONT_FIX' && nt.length < NOTE_MIN_WONT_FIX) { toast(`กรุณาระบุเหตุผลอย่างน้อย ${NOTE_MIN_WONT_FIX} ตัวอักษร`, 'error'); return; }
         const btn = f.querySelector('button'); btn.disabled = true;
         try {
-          const res = await api('dmis.cases.update', { id, state: st, assignee: box.querySelector('#h-assignee').value, note: nt });
+          const res = await api('dmis.cases.update', { id, ...edit });
           close(); await afterWrite(res || {}, false);
         } catch (err) { toast(err.message || 'บันทึกไม่สำเร็จ', 'error'); btn.disabled = false; }
       });
