@@ -24,6 +24,22 @@ export function call(f, G, token, action, params) {
   return plain(G.handle_({ action, token, ...(params || {}) }, f.svc));
 }
 
+// Imports one fixture REP through the real actions: importBegin, importChunk (seq 0.., chunkSize rows each), importCommit.
+// Returns the commit response, or the first failing begin/chunk response.
+export function importRep(f, G, token, def, { chunkSize = 2 } = {}) {
+  const begin = call(f, G, token, 'dmis.importBegin', {
+    rep: def.rep, denyCodes: def.denyCodes, fileName: def.rep.rep_no + '.xls', rowCount: def.items.length,
+  });
+  if (!begin.ok) return begin;
+  const importId = begin.data.importId;
+  for (let seq = 0; seq * chunkSize < def.items.length; seq++) {
+    const rows = def.items.slice(seq * chunkSize, (seq + 1) * chunkSize);
+    const r = call(f, G, token, 'dmis.importChunk', { importId, seq, rows });
+    if (!r.ok) return r;
+  }
+  return call(f, G, token, 'dmis.importCommit', { importId });
+}
+
 // Writes seed FUNDS/DENY_CODES (once), then each fixture REP as an active REPS row plus its ITEMS_<FUND> rows
 // (case_key filled, import_id 't') straight into the fake sheets, bypassing the import actions.
 export function seedDmis(f, G, repKeys) {

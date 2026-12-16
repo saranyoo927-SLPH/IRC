@@ -21,6 +21,12 @@ function actionTable_() {
     'dmis.cases.bulkUpdate': { fn: dmisCasesBulkUpdate_, cap: 'dmis.cases.edit' },
     'dmis.cases.history': { fn: dmisCasesHistory_, cap: 'view.individual' },
     'dmis.assignees': { fn: dmisAssignees_, cap: 'dmis.cases.edit' },
+    'dmis.precheck': { fn: dmisPrecheck_, cap: 'dmis.import' },
+    'dmis.importBegin': { fn: dmisImportBegin_, cap: 'dmis.import' },
+    'dmis.importChunk': { fn: dmisImportChunk_, cap: 'dmis.import' },
+    'dmis.importCommit': { fn: dmisImportCommit_, cap: 'dmis.import' },
+    'dmis.deleteRep': { fn: dmisDeleteRep_, cap: 'admin' },
+    'dmis.imports.list': { fn: dmisImportsList_, cap: 'dmis.import' },
   };
 }
 
