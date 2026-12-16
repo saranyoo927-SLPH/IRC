@@ -22,6 +22,9 @@ test('cap enforcement on every admin action', () => {
   });
   assert.equal(call('audit.export', undefined, { module: 'tlm', rowCount: 1 }).error.code, 'AUTH_REQUIRED');
   assert.equal(call('audit.export', login('exec1'), { module: 'tlm', rowCount: 1 }).ok, true);
+  G.createUser_(svc, { username: 'viewer1', displayName: 'Viewer One', role: 'VIEWER', pin: '123456' });
+  assert.equal(call('audit.export', login('viewer1'), { module: 'dmis.rep', rowCount: 1 }).ok, true);
+  assert.equal(sheets.core.AUDIT.filter((a) => a.username === 'viewer1' && a.action === 'export').length, 1);
 });
 
 test('users.list has no secrets and shows locked/active', () => {

@@ -71,8 +71,9 @@ test('actionTable_ returns a fresh object each call', () => {
   assert.deepEqual(Object.keys(plain(a)).filter((k) => k !== 'x').sort(),
     ['admin.audit.list', 'admin.users.list', 'admin.users.resetPin', 'admin.users.save', 'audit.export',
       'auth.changePin', 'auth.login', 'auth.logout', 'auth.me', 'auth.unmask', 'dmis.assignees', 'dmis.cases.bulkUpdate',
-      'dmis.cases.history', 'dmis.cases.list', 'dmis.cases.update', 'dmis.deleteRep', 'dmis.importBegin', 'dmis.importChunk',
-      'dmis.importCommit', 'dmis.imports.list', 'dmis.precheck', 'home.summary', 'meta.config', 'tlm.rows', 'tlm.summary']);
+      'dmis.cases.history', 'dmis.cases.list', 'dmis.cases.update', 'dmis.codes', 'dmis.compare', 'dmis.dashboard',
+      'dmis.deleteRep', 'dmis.funds', 'dmis.importBegin', 'dmis.importChunk',
+      'dmis.importCommit', 'dmis.imports.list', 'dmis.items', 'dmis.precheck', 'dmis.reps', 'dmis.search', 'home.summary', 'meta.config', 'tlm.rows', 'tlm.summary']);
 });
 test('Main.js doGet/doPost via fake ContentService', () => {
   const out = (x) => ({ body: x, setMimeType() { return this; } });

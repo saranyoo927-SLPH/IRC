@@ -3,12 +3,12 @@
 const HOME_CACHE_TTL_SEC = 600;
 
 function homeProviders_() {
-  return { TLM: tlmHomeCard_ };
+  return { TLM: tlmHomeCard_, DMIS: dmisHomeCard_ };
 }
 
 function homeSummary_(params, ctx, svc) {
   const fy = tlmParseFy_(params && params.fy);
-  const key = 'home:' + fy;
+  const key = 'home:' + fy + ':' + dmisVersion_(svc);
   const hit = cacheGetJson_(svc, key);
   if (hit) return hit;
 
