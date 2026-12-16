@@ -59,4 +59,6 @@ const DMIS_MANUAL_STATES = ['TODO', 'IN_PROGRESS', 'RESUBMITTED', 'WONT_FIX'];
 
 const UPSTREAMS = {
   TLM: { url: 'https://script.google.com/macros/s/AKfycbxhNa_7IHWSZbk53HLB2cuv4fcet9NI-x8iGg0cFziSdln8V0nRVbTwsp_Oa8yDi70k/exec' },
+  CHART: { url: 'https://script.google.com/macros/s/AKfycbxRrW3kgp-GxbNSDElaxc_6Cn-RMgkA0kR4mvKMc0XHHPwAJS0JxglhGxoYlh48cDDIcg/exec' },
+  AR: { url: 'https://script.google.com/macros/s/AKfycbzaOXfpHvN6UGV_nc-5Tm5QBKLGskYDET6fzoePRGub9VU5XhDDfZutxSlP7yMnCF1j/exec' },
 };

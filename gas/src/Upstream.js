@@ -62,6 +62,23 @@ function fetchUpstream_(svc, key) {
   return out;
 }
 
+// POST a JSON body (sent as text/plain) to a legacy endpoint. Never cached; the body may carry a PIN or token.
+function postUpstream_(svc, key, body) {
+  let res;
+  try {
+    res = svc.http.postText(upstreamUrl_(svc, key), body);
+  } catch (e) {
+    throw apiError_('UPSTREAM_FAILED');
+  }
+  if (!res || res.status !== 200) throw apiError_('UPSTREAM_FAILED');
+  const text = String(res.text || '');
+  if (text.replace(/^\s+/, '').charAt(0) === '<') throw apiError_('UPSTREAM_FAILED', 'ระบบต้นทางปฏิเสธการเข้าถึง');
+  let parsed;
+  try { parsed = JSON.parse(text); } catch (e) { throw apiError_('UPSTREAM_FAILED'); }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw apiError_('UPSTREAM_FAILED');
+  return parsed;
+}
+
 function clearUpstreamCache_(svc, key) {
   const cacheKey = 'up:' + key;
   const n = Number(svc.cache.get(cacheKey + ':n'));

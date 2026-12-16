@@ -80,6 +80,16 @@ function makeServices_() {
         const resp = UrlFetchApp.fetch(url, { muteHttpExceptions: true, followRedirects: true });
         return { status: resp.getResponseCode(), text: resp.getContentText() };
       },
+      postText: function (url, bodyObj) {
+        const resp = UrlFetchApp.fetch(url, {
+          method: 'post',
+          contentType: 'text/plain;charset=utf-8',
+          payload: JSON.stringify(bodyObj),
+          muteHttpExceptions: true,
+          followRedirects: true,
+        });
+        return { status: resp.getResponseCode(), text: resp.getContentText() };
+      },
     },
     clock: {
       nowMs: function () { return Date.now(); },

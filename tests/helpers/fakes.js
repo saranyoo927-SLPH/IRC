@@ -24,6 +24,7 @@ export function makeFakeSvc({ now = '2026-12-15T10:00:00+07:00', props = {}, fet
   const cacheMap = new Map(); // key -> { value, exp }
   const propsMap = new Map(Object.entries(props));
   const fetchCalls = [];
+  const postCalls = []; // { url, body } with the PIN replaced by '***'
   const failAppend = new Set();
   const failUpdate = new Set(); // sheets whose update reports "no row matched" (returns false)
   const appendLog = []; // { sheet, depth, held } per append, writeAll and ensureSheet
@@ -107,6 +108,13 @@ export function makeFakeSvc({ now = '2026-12-15T10:00:00+07:00', props = {}, fet
     },
     http: {
       fetchText: (url) => { fetchCalls.push(url); return fetch(url); },
+      postText: (url, bodyObj) => {
+        const body = JSON.parse(JSON.stringify(bodyObj));
+        const logged = { ...body };
+        if ('pin' in logged) logged.pin = '***';
+        postCalls.push({ url, body: logged });
+        return fetch(url, { method: 'POST', body });
+      },
     },
     clock: {
       nowIso: () => toIso(nowMs()),
@@ -120,7 +128,7 @@ export function makeFakeSvc({ now = '2026-12-15T10:00:00+07:00', props = {}, fet
   };
 
   return {
-    svc, sheets, cacheMap, propsMap, fetchCalls, failAppend, failUpdate, appendLog,
+    svc, sheets, cacheMap, propsMap, fetchCalls, postCalls, failAppend, failUpdate, appendLog,
     get lockCalls() { return lockCalls; },
     get lockAcquires() { return lockAcquires; },
     get lockHeld() { return lockHeld; },
