@@ -3,8 +3,9 @@ import { api } from '../api.js';
 import { fmtBaht, fmtPct } from '../format.js';
 import { getFy } from '../session.js';
 import { currentFyBE } from './home.js';
-import { lineChart } from '../ui/charts.js';
+import { lineChart, CHART_COLORS } from '../ui/charts.js';
 import { skeletonRows } from '../auth-ui.js';
+import { pageHead } from '../ui/page.js';
 
 // A side with pct null and no claim has no data: show a dash, never a fake 0.
 const hasData = (s) => !(s.pct === null && !Number(s.claim));
@@ -28,9 +29,9 @@ let loadSeq = 0;
 export async function mount(root) {
   const fy = getFy() ?? currentFyBE();
   let baseFy = fy - 1;
-  root.innerHTML = html`<h1>เปรียบเทียบปีงบ DMIS</h1>
-    <div class="home-tools"><label>เทียบ ปีงบ ${fy} กับ <select id="dmis-base" aria-label="ปีงบฐาน">${Array.from({ length: 6 }, (_, i) => fy - 1 - i).map((y) =>
-      html`<option value="${y}" ${y === baseFy ? 'selected' : ''}>${y}</option>`)}</select></label></div>
+  root.innerHTML = html`${pageHead({ eyebrow: 'Seamless For DMIS', title: 'เปรียบเทียบปีงบ DMIS',
+    actions: html`<label class="inline-field">เทียบ ปีงบ ${fy} กับ <select id="dmis-base" aria-label="ปีงบฐาน">${Array.from({ length: 6 }, (_, i) => fy - 1 - i).map((y) =>
+      html`<option value="${y}" ${y === baseFy ? 'selected' : ''}>${y}</option>`)}</select></label>` })}
     <div id="dmis-body"></div>`.toString();
   const body = root.querySelector('#dmis-body');
   const sel = root.querySelector('#dmis-base');
@@ -53,8 +54,8 @@ export async function mount(root) {
       const chart = lineChart(body.querySelector('#dmis-chart'), {
         labels: d.months,
         series: [
-          { label: `ปีงบ ${d.fy}`, data: d.series.fy, color: '#059669' },
-          { label: `ปีงบ ${d.baseFy}`, data: d.series.base, color: '#94a3b8' },
+          { label: `ปีงบ ${d.fy}`, data: d.series.fy, color: CHART_COLORS[0] },
+          { label: `ปีงบ ${d.baseFy}`, data: d.series.base, color: CHART_COLORS[4] },
         ],
       });
       if (!chart) body.querySelector('#dmis-chart-box').remove();

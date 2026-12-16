@@ -7,6 +7,7 @@ import { exportXlsx } from '../ui/export.js';
 import { openModal } from '../ui/modal.js';
 import { skeletonRows } from '../auth-ui.js';
 import { collectAllPages, loginBox, noteBox as note } from '../dmis/view-util.js';
+import { pageHead } from '../ui/page.js';
 
 export const STATE_LABEL = { TODO: 'รอแก้', IN_PROGRESS: 'กำลังแก้', RESUBMITTED: 'ส่งใหม่แล้ว', PAID: 'ได้ชดเชยแล้ว', WONT_FIX: 'ไม่แก้', NO_ACTION: 'ไม่ต้องแก้' };
 export const MANUAL_STATES = ['TODO', 'IN_PROGRESS', 'RESUBMITTED', 'WONT_FIX'];
@@ -107,7 +108,7 @@ export async function mount(root, { query = {} } = {}) {
 
   const state = { page: Math.max(1, Math.floor(Number(query.page)) || 1), total: 0,
     f: { fund: 'OVERVIEW', code: '', state: 'TODO', assignee: '', failedOnly: false, fy: '', q: '' }, selected: new Set(), all: false };
-  root.innerHTML = html`<h1>ติดตามรายการไม่ชดเชย</h1><p id="c-head" class="muted" aria-live="polite"></p>
+  root.innerHTML = html`${pageHead({ eyebrow: 'Seamless For DMIS', title: 'ติดตามรายการไม่ชดเชย' })}<p id="c-head" class="muted case-head" aria-live="polite"></p>
     <div class="card">
       <form id="c-form" class="filters">
         <div class="field"><label for="c-fund">กองทุน</label><select id="c-fund"><option value="OVERVIEW">ทุกกองทุน</option></select></div>

@@ -4,6 +4,7 @@ import { fmtBaht, fmtNum, fmtPct } from '../format.js';
 import { getSession, getFy, hasCap } from '../session.js';
 import { currentFyBE } from './home.js';
 import { skeletonRows } from '../auth-ui.js';
+import { pageHead } from '../ui/page.js';
 
 const has = (caps, c) => Array.isArray(caps) && caps.includes(c);
 
@@ -88,11 +89,11 @@ function chipsHtml(counts, filter) {
 export async function mount(root) {
   const fy = getFy() ?? currentFyBE();
   const state = { q: '', filter: 'all', data: null };
-  root.innerHTML = html`<h1>Seamless For DMIS · ปีงบ ${fy}</h1>
+  root.innerHTML = html`${pageHead({ eyebrow: 'Seamless For DMIS', title: `Seamless For DMIS · ปีงบ ${fy}`,
+    actions: hasCap('dmis.import') ? html`<a class="btn btn-primary" href="#/dmis/import">นำเข้าไฟล์ REP</a>` : '' })}
     <div class="home-tools">
       <input id="dmis-q" type="search" placeholder="ค้นหากองทุน…" aria-label="ค้นหากองทุน">
       <div id="dmis-chips" class="home-chips" role="group" aria-label="กรองกองทุน"></div>
-      ${hasCap('dmis.import') ? html`<a class="btn btn-primary" href="#/dmis/import">นำเข้าไฟล์ REP</a>` : ''}
     </div>
     <div id="dmis-grid" class="home-grid" aria-busy="true">${skeletonRows(6)}</div>`.toString();
   const gridEl = root.querySelector('#dmis-grid');

@@ -7,6 +7,7 @@ import { toast } from '../ui/toast.js';
 import { exportXlsx } from '../ui/export.js';
 import { skeletonRows } from '../auth-ui.js';
 import { SUMMARY_FIELDS } from '../dmis/rep-parse.js';
+import { pageHead } from '../ui/page.js';
 
 const FUND_RE = /^(OVERVIEW|[A-Z]{2,8})$/;
 const Q_MAX = 40;
@@ -70,11 +71,12 @@ export async function mount(root, { params = {}, query = {} } = {}) {
   const fy = getFy() ?? currentFyBE();
   const seq = ++loadSeq;
   const initial = typeof query.rep === 'string' ? query.rep.slice(0, Q_MAX) : '';
-  root.innerHTML = html`<h1>รายงาน Summary · ${fund === 'OVERVIEW' ? 'ภาพรวมทุกกองทุน' : fund} · ปีงบ ${fy}</h1>
+  root.innerHTML = html`${pageHead({ eyebrow: fund === 'OVERVIEW' ? 'Seamless For DMIS' : fund,
+    title: `รายงาน Summary · ${fund === 'OVERVIEW' ? 'ภาพรวมทุกกองทุน' : fund} · ปีงบ ${fy}`,
+    actions: html`<a class="btn" href="#/dmis">← กองทุนทั้งหมด</a>` })}
     <div class="card"><div class="filters">
       <div class="field"><label for="s-q">ค้นหาเลข REP / งวด</label><input id="s-q" type="search" maxlength="${Q_MAX}" value="${initial}" autocomplete="off"></div>
-      <button class="btn" type="button" id="s-export" disabled>ส่งออก Excel</button>
-      <a class="btn" href="#/dmis">← กองทุนทั้งหมด</a></div>
+      <button class="btn" type="button" id="s-export" disabled>ส่งออก Excel</button></div>
       <div id="s-list">${skeletonRows(6)}</div></div>`.toString();
   const listEl = root.querySelector('#s-list'), qEl = root.querySelector('#s-q'), exportBtn = root.querySelector('#s-export');
   let all = null;

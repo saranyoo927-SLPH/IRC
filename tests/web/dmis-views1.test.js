@@ -5,7 +5,7 @@ globalThis.location = { hash: '#/', hostname: 'example.org' };
 
 const { navFor, searchIndex, MODULES } = await import('../../web/js/nav.js');
 const { buildFundCards, renderFundCards } = await import('../../web/js/views/dmis-funds.js');
-const { dashboardTiles, codeResultRows, dashboardNoData } = await import('../../web/js/views/dmis-dashboard.js');
+const { dashboardTiles, codeResultRows, dashboardNoData, dmisKpiTileHtml } = await import('../../web/js/views/dmis-dashboard.js');
 const { compareRows } = await import('../../web/js/views/dmis-compare.js');
 const { renderGuide, STATES } = await import('../../web/js/views/dmis-guide.js');
 const { buildHomeModel, renderHome } = await import('../../web/js/views/home.js');
@@ -196,4 +196,24 @@ test('I3: dashboard is empty only with no FY REP and no open cases', () => {
   const t = dashboardTiles({ ...empty, openCount: 2, openAmount: 500 }, false);
   assert.deepEqual(t.slice(0, 4).map((x) => x.value), ['—', '—', '—', '—']);
   assert.equal(t[4].value, '฿500'); assert.equal(t[4].unit, '/ 2 รายการ');
+});
+
+test('dashboard KPI tiles carry icon and status; no FY data greys the FY tiles only', () => {
+  const kpi = { claim: 420, pay: 320, deny: 100, pct: 76.190476, openCount: 1, openAmount: 100, recovered: 300 };
+  const t = dashboardTiles(kpi);
+  assert.ok(t.every((x) => typeof x.icon === 'string' && x.icon));
+  assert.deepEqual(t.map((x) => x.st), ['info', 'ok', 'bad', 'ok', 'warn', 'ok']);
+  const empty = dashboardTiles({ ...kpi, openCount: 0, recovered: 0 }, false);
+  assert.deepEqual(empty.map((x) => x.st), ['none', 'none', 'none', 'none', 'none', 'none']);
+  assert.deepEqual(dashboardTiles({ ...kpi, recovered: 0 }, false).map((x) => x.st), ['none', 'none', 'none', 'none', 'warn', 'none']);
+});
+
+test('dmisKpiTileHtml: Smart TB tile markup, escaped, sub line only when there is one', () => {
+  const s = dmisKpiTileHtml({ icon: 'clock', st: 'warn', label: '<ค้าง>', value: '฿100', unit: '/ 1 รายการ' }).toString();
+  assert.match(s, /^<div class="card kpi-tile" data-st="warn"><span class="ico" aria-hidden="true"><i data-lucide="clock"><\/i><\/span>/);
+  assert.match(s, /<span class="l">&lt;ค้าง&gt;<\/span><strong class="v">฿100<\/strong><small class="m muted">\/ 1 รายการ<\/small><\/div>$/);
+  const bare = dmisKpiTileHtml({ icon: 'banknote', st: 'ok', label: 'ชดเชย', value: '฿320', unit: '' }).toString();
+  assert.doesNotMatch(bare, /<small/);
+  const none = dmisKpiTileHtml(dashboardTiles({ claim: 0, pay: 0, deny: 0, pct: null, openCount: 0, openAmount: 0, recovered: 0 }, false)[0]).toString();
+  assert.match(none, /data-st="none"/); assert.ok(none.includes('—') && none.includes('ยังไม่มีข้อมูลปีงบนี้'));
 });

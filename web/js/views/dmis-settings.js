@@ -5,6 +5,7 @@ import { getSession, hasCap } from '../session.js';
 import { toast } from '../ui/toast.js';
 import { skeletonRows } from '../auth-ui.js';
 import { loginBox, noteBox as note } from '../dmis/view-util.js';
+import { pageHead } from '../ui/page.js';
 
 const FUND_FIELDS = ['code', 'name_th', 'description', 'icon', 'deadline_days', 'assignee', 'sort'];
 const HCODE_RE = /^\d{5}$/;
@@ -73,13 +74,13 @@ function codesHtml(codes) {
 }
 
 function capacityHtml(s) {
-  return html`<div class="card"><p>ใช้ไป ${fmtNum(s.cellCount)} จาก ${fmtNum(s.cellLimit)} เซลล์</p>${s.cellWarn ? html`<p class="badge badge-error" role="alert">ใกล้เต็มแล้ว ควรเริ่มย้ายเข้าระยะ 2</p>` : ''}</div>`.toString();
+  return html`<p>ใช้ไป ${fmtNum(s.cellCount)} จาก ${fmtNum(s.cellLimit)} เซลล์</p>${s.cellWarn ? html`<p class="badge badge-error" role="alert">ใกล้เต็มแล้ว ควรเริ่มย้ายเข้าระยะ 2</p>` : ''}`.toString();
 }
 
 export async function mount(root) {
   if (!getSession()) { root.innerHTML = loginBox('#/dmis/settings'); return; }
   if (!hasCap('admin')) { root.innerHTML = note('บัญชีนี้ไม่มีสิทธิ์เข้าหน้านี้'); return; }
-  root.innerHTML = html`<h1>ตั้งค่า Seamless For DMIS</h1><div id="s-body" aria-busy="true">${skeletonRows(4)}</div>`.toString();
+  root.innerHTML = html`${pageHead({ eyebrow: 'Seamless For DMIS', title: 'ตั้งค่า Seamless For DMIS' })}<div id="s-body" aria-busy="true">${skeletonRows(4)}</div>`.toString();
   const body = root.querySelector('#s-body');
   let assignees = [];
 
@@ -97,7 +98,7 @@ export async function mount(root) {
         <button type="button" class="btn btn-primary" id="s-hcode-save">บันทึก</button></section>
       <section class="card"><h2>กองทุน</h2>${raw(fundsHtml(s.funds, assignees))}</section>
       <section class="card"><h2>รหัสไม่ชดเชย</h2>${raw(codesHtml(s.codes))}</section>
-      <section><h2>ความจุข้อมูล</h2>${raw(capacityHtml(s))}</section>`.toString();
+      <section class="card"><h2>ความจุข้อมูล</h2>${raw(capacityHtml(s))}</section>`.toString();
   }
 
   async function save(btn, action, params) {

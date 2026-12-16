@@ -98,6 +98,14 @@ export function searchIndex(caps, legacyUrls = LEGACY_URLS, modules = MODULES) {
 // Pages that exist but have no menu entry.
 const EXTRA_TITLES = { '#/login': 'เข้าสู่ระบบ', '#/account': 'บัญชีของฉัน' };
 
+// Pages with a parameter in the path and no menu entry of their own: [pattern, group, title from the match].
+// A menu entry with the exact path (e.g. #/dmis/OVERVIEW/summary) still wins.
+const DMIS_FUND_PAGES = { dashboard: 'แดชบอร์ด', summary: 'Summary', items: 'รายบุคคล' };
+const PATTERN_TITLES = [
+  [/^#\/dmis\/(OVERVIEW|[A-Z]{2,8})\/(dashboard|summary|items)$/, 'Seamless For DMIS',
+    (m) => `${DMIS_FUND_PAGES[m[2]]} · ${m[1] === 'OVERVIEW' ? 'ภาพรวม' : m[1]}`],
+];
+
 // Group and label of the menu item for a location hash; empty strings when the page is not in the menu.
 export function pageTitleFor(hash, groups) {
   const bare = String(hash ?? '').split('?')[0];
@@ -108,6 +116,10 @@ export function pageTitleFor(hash, groups) {
       if (hit) return { group: g.group, title: hit.label };
     }
     if (Object.hasOwn(EXTRA_TITLES, path)) return { group: '', title: EXTRA_TITLES[path] };
+    for (const [re, group, title] of PATTERN_TITLES) {
+      const m = re.exec(path);
+      if (m) return { group, title: title(m) };
+    }
   }
   return { group: '', title: '' };
 }

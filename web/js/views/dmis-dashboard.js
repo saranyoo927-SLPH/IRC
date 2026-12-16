@@ -3,23 +3,31 @@ import { api } from '../api.js';
 import { fmtBaht, fmtNum, fmtPct, monthLabelBE } from '../format.js';
 import { getFy } from '../session.js';
 import { currentFyBE } from './home.js';
-import { barChart } from '../ui/charts.js';
+import { barChart, CHART_COLORS } from '../ui/charts.js';
 import { skeletonRows } from '../auth-ui.js';
+import { pageHead } from '../ui/page.js';
 
 const FUND_RE = /^(OVERVIEW|[A-Z]{2,8})$/;
 
 // hasFyData=false: the fiscal year has no REP, so the FY money tiles show a dash; ค้างแก้ (all years) and ได้คืน stay real.
+// icon/st are look only (Smart TB KPI tile): st is ok | warn | bad | info | none.
 export function dashboardTiles(kpi, hasFyData = true) {
   const fy = (v) => (hasFyData ? v : '—');
   const unit = hasFyData ? '' : 'ยังไม่มีข้อมูลปีงบนี้';
+  const fySt = (st) => (hasFyData ? st : 'none');
   return [
-    { label: 'เรียกเก็บ', value: fy(fmtBaht(kpi.claim)), unit },
-    { label: 'ชดเชย', value: fy(fmtBaht(kpi.pay)), unit },
-    { label: 'ไม่ชดเชย', value: fy(fmtBaht(kpi.deny)), unit },
-    { label: '% ชดเชย', value: fy(fmtPct(kpi.pct)), unit },
-    { label: 'ค้างแก้', value: fmtBaht(kpi.openAmount), unit: `/ ${fmtNum(kpi.openCount)} รายการ` },
-    { label: 'ได้คืน', value: fmtBaht(kpi.recovered), unit: '' },
+    { label: 'เรียกเก็บ', value: fy(fmtBaht(kpi.claim)), unit, icon: 'receipt', st: fySt('info') },
+    { label: 'ชดเชย', value: fy(fmtBaht(kpi.pay)), unit, icon: 'banknote', st: fySt('ok') },
+    { label: 'ไม่ชดเชย', value: fy(fmtBaht(kpi.deny)), unit, icon: 'x-circle', st: fySt('bad') },
+    { label: '% ชดเชย', value: fy(fmtPct(kpi.pct)), unit, icon: 'percent', st: fySt('ok') },
+    { label: 'ค้างแก้', value: fmtBaht(kpi.openAmount), unit: `/ ${fmtNum(kpi.openCount)} รายการ`, icon: 'clock', st: kpi.openCount > 0 ? 'warn' : 'none' },
+    { label: 'ได้คืน', value: fmtBaht(kpi.recovered), unit: '', icon: 'rotate-ccw', st: kpi.recovered > 0 ? 'ok' : 'none' },
   ];
+}
+
+// Same markup as the TLM KPI tile (tlmKpiTileHtml); the sub line is left out when there is nothing to say.
+export function dmisKpiTileHtml(t) {
+  return html`<div class="card kpi-tile" data-st="${t.st}"><span class="ico" aria-hidden="true"><i data-lucide="${t.icon}"></i></span><span class="l">${t.label}</span><strong class="v">${t.value}</strong>${t.unit ? html`<small class="m muted">${t.unit}</small>` : ''}</div>`;
 }
 
 export const hasFyData = (d) => !!d.kpi && !(!d.kpi.claim && d.kpi.pct === null && (d.monthly || []).every((m) => m.pay === null && m.deny === null));
@@ -41,8 +49,7 @@ const groupTable = (title, head, rows) => html`<div class="card"><h2>${title}</h
 
 function bodyHtml(d) {
   const codes = codeResultRows(d.codeResults);
-  return html`<div class="kpi-grid">${dashboardTiles(d.kpi, hasFyData(d)).map((t) =>
-      html`<div class="card kpi-tile"><span class="muted">${t.label}</span><strong>${t.value}</strong>${t.unit ? html`<small class="muted">${t.unit}</small>` : ''}</div>`)}</div>
+  return html`<div class="kpi-grid">${dashboardTiles(d.kpi, hasFyData(d)).map(dmisKpiTileHtml)}</div>
     <div class="card"><h2>รายเดือน (ชดเชย / ไม่ชดเชย)</h2>
       <div class="chart-box" id="dmis-chart-box"><canvas id="dmis-chart" role="img" aria-label="กราฟแท่งซ้อนชดเชยและไม่ชดเชยรายเดือน"></canvas></div></div>
     <div class="card"><h2>รหัสไม่ชดเชยสูงสุด</h2>${(d.topDeny || []).length === 0 ? html`<p class="muted">ยังไม่มีข้อมูล</p>` : html`<div class="table-wrap"><table>
@@ -68,8 +75,10 @@ export async function mount(root, { params = {} } = {}) {
   }
   const fy = getFy() ?? currentFyBE();
   const seq = ++loadSeq;
-  root.innerHTML = html`<h1>แดชบอร์ด DMIS · ${fund === 'OVERVIEW' ? 'ภาพรวมทุกกองทุน' : fund} · ปีงบ ${fy}</h1>
-    <p><a href="#/dmis">← กองทุนทั้งหมด</a></p><div id="dmis-body">${skeletonRows(6)}</div>`.toString();
+  root.innerHTML = html`${pageHead({ eyebrow: fund === 'OVERVIEW' ? 'Seamless For DMIS' : fund,
+    title: `แดชบอร์ด DMIS · ${fund === 'OVERVIEW' ? 'ภาพรวมทุกกองทุน' : fund} · ปีงบ ${fy}`,
+    actions: html`<a class="btn" href="#/dmis">← กองทุนทั้งหมด</a>` })}
+    <div id="dmis-body">${skeletonRows(6)}</div>`.toString();
   const body = root.querySelector('#dmis-body');
   try {
     const d = await api('dmis.dashboard', { fy, fund });
@@ -79,8 +88,8 @@ export async function mount(root, { params = {} } = {}) {
     const chart = barChart(body.querySelector('#dmis-chart'), {
       labels: d.monthly.map((m) => monthLabelBE(m.monthKey)),
       series: [
-        { label: 'ชดเชย (บาท)', data: d.monthly.map((m) => m.pay), color: '#10b981' },
-        { label: 'ไม่ชดเชย (บาท)', data: d.monthly.map((m) => m.deny), color: '#f87171' },
+        { label: 'ชดเชย (บาท)', data: d.monthly.map((m) => m.pay), color: CHART_COLORS[1] }, // ok = mint
+        { label: 'ไม่ชดเชย (บาท)', data: d.monthly.map((m) => m.deny), color: CHART_COLORS[3] }, // bad = coral
       ],
       stacked: true,
     });

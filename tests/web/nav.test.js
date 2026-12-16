@@ -202,3 +202,24 @@ test('menu markup: locked, soon, external, active and empty states', async () =>
   const evil = menuHtmlFor([{ group: '<g>', items: [{ label: '"><b>x', href: '#/x', locked: false, icon: '"x' }] }], '#/', '').toString();
   assert.doesNotMatch(evil, /<b>x|<g>/);
 });
+
+test('pageTitleFor: DMIS fund pages get a crumb from the path; menu entries still win', () => {
+  const g = navFor(PUBLIC);
+  const dmis = { group: 'Seamless For DMIS' };
+  assert.deepEqual(pageTitleFor('#/dmis/DMTB/dashboard', g), { ...dmis, title: 'แดชบอร์ด · DMTB' });
+  assert.deepEqual(pageTitleFor('#/dmis/OVERVIEW/dashboard', g), { ...dmis, title: 'แดชบอร์ด · ภาพรวม' });
+  assert.deepEqual(pageTitleFor('#/dmis/DMTB/summary?rep=DMTB69103100902', g), { ...dmis, title: 'Summary · DMTB' });
+  assert.deepEqual(pageTitleFor('#/dmis/DNAP/items?page=2', g), { ...dmis, title: 'รายบุคคล · DNAP' });
+  // exact menu entries (locked or not) keep their menu label and group
+  assert.deepEqual(pageTitleFor('#/dmis/OVERVIEW/summary', g), { group: 'Seamless DMIS', title: 'Seamless For DMIS · สรุป' });
+  assert.deepEqual(pageTitleFor('#/dmis/OVERVIEW/items', g), { group: 'Seamless DMIS', title: 'Seamless For DMIS · รายชื่อผู้ป่วย' });
+  const menu = [['#/dmis', 'Seamless For DMIS'], ['#/dmis/compare', 'เปรียบเทียบปีงบ'], ['#/dmis/cases?page=3', 'ติดตามรายการไม่ชดเชย'],
+    ['#/dmis/import', 'นำเข้าไฟล์ REP'], ['#/dmis/settings', 'ตั้งค่า DMIS'], ['#/dmis/guide?code=TB305', 'คู่มือ DMIS']];
+  for (const [h, title] of menu) assert.deepEqual(pageTitleFor(h, g), { group: 'Seamless DMIS', title }, h);
+  // not a fund page the router would show: no crumb
+  for (const h of ['#/dmis/dmtb/dashboard', '#/dmis/D/summary', '#/dmis/DMTB/other', '#/dmis/DMTB/dashboard/x', '#/dmis/<b>/items']) {
+    assert.deepEqual(pageTitleFor(h, g), { group: '', title: '' }, h);
+  }
+  // exact-match extras are unchanged
+  assert.deepEqual(pageTitleFor('#/account', g), { group: '', title: 'บัญชีของฉัน' });
+});

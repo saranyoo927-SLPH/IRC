@@ -6,6 +6,7 @@ import { toast } from '../ui/toast.js';
 import { exportXlsx } from '../ui/export.js';
 import { skeletonRows } from '../auth-ui.js';
 import { collectAllPages, loginBox, noteBox as note } from '../dmis/view-util.js';
+import { pageHead } from '../ui/page.js';
 
 const FUND_RE = /^(OVERVIEW|[A-Z]{2,8})$/;
 const PAGE_SIZE = 100;
@@ -68,7 +69,9 @@ export async function mount(root, { params = {}, query = {} } = {}) {
     page: Math.max(1, Math.floor(Number(query.page)) || 1), masked: true,
     f: { rep: '', status: '', code: '', right: '', from: '', to: '', q: typeof query.trans === 'string' ? query.trans.slice(0, Q_MAX) : '' },
   };
-  root.innerHTML = html`<h1>รายงานรายบุคคล · ${fund === 'OVERVIEW' ? 'ภาพรวมทุกกองทุน' : fund}</h1>
+  root.innerHTML = html`${pageHead({ eyebrow: fund === 'OVERVIEW' ? 'Seamless For DMIS' : fund,
+    title: `รายงานรายบุคคล · ${fund === 'OVERVIEW' ? 'ภาพรวมทุกกองทุน' : fund}`,
+    actions: html`<a class="btn" href="#/dmis">← กองทุนทั้งหมด</a>` })}
     <div class="card">
       <form id="i-form" class="filters">
         <div class="field"><label for="i-rep">เลข REP</label><input id="i-rep" maxlength="40" autocomplete="off"></div>
@@ -80,7 +83,6 @@ export async function mount(root, { params = {}, query = {} } = {}) {
         <div class="field"><label for="i-q">ค้นหา PID / Trans ID</label><input id="i-q" type="search" maxlength="${Q_MAX}" autocomplete="off" value="${state.f.q}"></div>
         <button class="btn btn-primary" type="submit">ค้นหา</button>
         <button class="btn" type="button" id="i-export">ส่งออก Excel</button>
-        <a class="btn" href="#/dmis">← กองทุนทั้งหมด</a>
       </form>
       <p id="i-mask" class="muted"></p>
       <div id="i-list" aria-busy="true">${skeletonRows(5)}</div>

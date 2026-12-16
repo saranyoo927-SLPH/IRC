@@ -1,6 +1,7 @@
 import { html } from '../html.js';
 import { api } from '../api.js';
 import { skeletonRows } from '../auth-ui.js';
+import { pageHead } from '../ui/page.js';
 
 // Meanings follow spec 8.6 (state table).
 export const STATES = [
@@ -49,7 +50,7 @@ let loadSeq = 0;
 export async function mount(root, { query = {} } = {}) {
   const seq = ++loadSeq;
   const code = String(query.code || '');
-  root.innerHTML = html`<h1>คู่มือ DMIS</h1><div id="dmis-guide-body">${skeletonRows(5)}</div>`.toString();
+  root.innerHTML = html`${pageHead({ eyebrow: 'Seamless For DMIS', title: 'คู่มือ DMIS' })}<div id="dmis-guide-body">${skeletonRows(5)}</div>`.toString();
   const body = root.querySelector('#dmis-guide-body');
   let data = null;
   let failed = false;

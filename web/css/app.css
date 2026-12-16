@@ -21,6 +21,7 @@ a { color:var(--brand-ink); }
 h1 { font-size:24px; line-height:1.3; margin:0 0 12px; letter-spacing:-.3px; }
 h2 { font-size:17px; line-height:1.4; margin:0 0 10px; font-weight:700; }
 .muted { color:var(--muted); }
+[hidden] { display:none !important; } /* ให้ hidden ชนะ display ของ class เช่น .filters */
 :focus-visible { outline:3px solid var(--brand-ink); outline-offset:3px; }
 i[data-lucide] { display:none; } /* ไอคอนที่ lucide ยังไม่ได้แทนที่ (CDN ล่ม): ไม่กินที่ */
 .skip-link { position:fixed; z-index:100; top:8px; left:8px; transform:translateY(-160%); padding:10px 14px; border-radius:10px; background:var(--ink); color:#fff; font-weight:700; }
@@ -112,6 +113,8 @@ kbd { font:inherit; font-size:11.5px; padding:0 6px; border:1px solid var(--line
 .phead h1 { font-size:30px; line-height:1.25; margin:0; letter-spacing:-.5px; font-weight:700; }
 .phead p { margin:6px 0 0; font-size:15px; color:var(--ink-2); }
 .phead-actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+.inline-field { display:inline-flex; align-items:center; gap:8px; font-size:14px; font-weight:600; color:var(--ink-2); white-space:nowrap; }
+.inline-field select { background:#fff; }
 .view > :first-child:not(.phead) { margin-top:26px; }
 .view .card + .card { margin-top:16px; }
 
@@ -249,7 +252,8 @@ select:disabled, input:disabled { opacity:.7; }
 .remain.warn { color:var(--amber-ink); font-weight:600; }
 .remain.over { color:var(--coral-ink); font-weight:600; }
 .case-row { cursor:pointer; }
-.case-note { font-size:12.5px; }
+.case-head { margin:-8px 0 14px; }
+.case-note { font-size:12.5px; white-space:normal; min-width:12rem; } /* หมายเหตุยาวได้ 300 ตัว: ตัดบรรทัดในตารางที่ไม่ตัดบรรทัด */
 .sel-col { width:2rem; }
 .case-sel { margin:0; vertical-align:middle; }
 .sel-all { display:inline-flex; align-items:center; gap:6px; font-size:13px; font-weight:600; color:var(--ink-2); }

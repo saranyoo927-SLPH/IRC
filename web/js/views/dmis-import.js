@@ -8,6 +8,7 @@ import { loginBox, noteBox as note } from '../dmis/view-util.js';
 import { workbookToModel } from '../dmis/xlsx-model.js';
 import { parseRep } from '../dmis/rep-parse.js';
 import { runImport, checkFiles, MAX_FILE_BYTES } from '../dmis/import-run.js';
+import { pageHead } from '../ui/page.js';
 
 const READ_OPTS = { type: 'array', sheets: ['Summary', 'Individual', 'DENY CODE'] };
 const msgOf = (e, fallback) => (e && e.message) || fallback;
@@ -59,7 +60,7 @@ export async function mount(root) {
   if (!getSession()) { root.innerHTML = loginBox('#/dmis/import'); return; }
   if (!hasCap('dmis.import')) { root.innerHTML = note('บัญชีนี้ไม่มีสิทธิ์เข้าหน้านี้'); return; }
   const isAdmin = hasCap('admin');
-  root.innerHTML = html`<h1>นำเข้าไฟล์ REP</h1>
+  root.innerHTML = html`${pageHead({ eyebrow: 'Seamless For DMIS', title: 'นำเข้าไฟล์ REP' })}
     <div class="card">
       <div id="i-drop" class="imp-drop" tabindex="0" role="button" aria-label="ลากไฟล์ REP มาวางที่นี่ หรือกดเพื่อเลือกไฟล์">
         <p>ลากไฟล์ REP (.xlsx) มาวางที่นี่ หรือ</p>
