@@ -86,7 +86,8 @@ function readBody(req) {
 
 const server = http.createServer(async (req, res) => {
   const send = (status, type, body, extra = {}) => {
-    res.writeHead(status, { 'Content-Type': type, ...extra });
+    // no-store: the browser must never mix a cached stylesheet or module with freshly edited files.
+    res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', ...extra });
     res.end(body);
     console.log(`${req.method} ${req.url.split('?')[0]} ${status}`);
   };
