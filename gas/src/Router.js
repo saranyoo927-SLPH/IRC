@@ -16,6 +16,11 @@ function actionTable_() {
     'home.summary': { fn: homeSummary_, cap: 'view.summary' },
     'tlm.summary': { fn: tlmSummary_, cap: 'view.summary' },
     'tlm.rows': { fn: tlmRows_, cap: 'view.individual' },
+    'dmis.cases.list': { fn: dmisCasesList_, cap: 'view.individual' },
+    'dmis.cases.update': { fn: dmisCasesUpdate_, cap: 'dmis.cases.edit' },
+    'dmis.cases.bulkUpdate': { fn: dmisCasesBulkUpdate_, cap: 'dmis.cases.edit' },
+    'dmis.cases.history': { fn: dmisCasesHistory_, cap: 'view.individual' },
+    'dmis.assignees': { fn: dmisAssignees_, cap: 'dmis.cases.edit' },
   };
 }
 

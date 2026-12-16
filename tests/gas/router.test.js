@@ -70,7 +70,8 @@ test('actionTable_ returns a fresh object each call', () => {
   assert.equal(G.actionTable_().x, undefined);
   assert.deepEqual(Object.keys(plain(a)).filter((k) => k !== 'x').sort(),
     ['admin.audit.list', 'admin.users.list', 'admin.users.resetPin', 'admin.users.save', 'audit.export',
-      'auth.changePin', 'auth.login', 'auth.logout', 'auth.me', 'auth.unmask', 'home.summary', 'meta.config', 'tlm.rows', 'tlm.summary']);
+      'auth.changePin', 'auth.login', 'auth.logout', 'auth.me', 'auth.unmask', 'dmis.assignees', 'dmis.cases.bulkUpdate',
+      'dmis.cases.history', 'dmis.cases.list', 'dmis.cases.update', 'home.summary', 'meta.config', 'tlm.rows', 'tlm.summary']);
 });
 test('Main.js doGet/doPost via fake ContentService', () => {
   const out = (x) => ({ body: x, setMimeType() { return this; } });
