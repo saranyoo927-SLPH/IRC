@@ -109,7 +109,9 @@ test('compareRows', () => {
     { code: 'DCKD', name: 'ไต', fy: { claim: 0, pay: 0, pct: null }, base: { claim: 0, pay: 0, pct: null } }] });
   assert.equal(rows.length, 2);
   assert.equal(rows[0].fyPay, '฿320'); assert.equal(rows[0].basePay, '฿20'); assert.equal(rows[0].diffPay, '฿300');
-  assert.equal(rows[1].fyPct, '—'); assert.equal(rows[1].diffPay, '฿0');
+  assert.deepEqual([rows[1].fyClaim, rows[1].fyPay, rows[1].fyPct, rows[1].baseClaim, rows[1].basePay, rows[1].basePct, rows[1].diffPay], Array(7).fill('—'));
+  const half = compareRows({ byFund: [{ code: 'X', name: 'x', fy: { claim: 10, pay: 5, pct: 50 }, base: { claim: 0, pay: 0, pct: null } }] })[0];
+  assert.deepEqual([half.fyPay, half.basePay, half.diffPay], ['฿5', '—', '—']);
 });
 
 test('lineChart / barChart exist and tolerate missing Chart global', () => {
@@ -137,6 +139,12 @@ test('home metric with value2', () => {
   const s = { cards: { DMIS: { state: 'ok', badge: null, metrics: [{ label: 'REP · รายการ', value: 2, unit: 'REP', value2: 5, unit2: 'รายการ' }] } } };
   const out = renderHome(buildHomeModel(MODULES, s, {}, ['view.summary'], {}), { loggedIn: true }).toString();
   assert.ok(out.includes('2 REP · 5 รายการ'));
+});
+
+test('guide: load failure shows only the error, not an empty state', () => {
+  const out = renderGuide(null, '', true).toString();
+  assert.ok(out.includes('โหลดตารางรหัสไม่สำเร็จ')); assert.ok(!out.includes('ยังไม่มีข้อมูล'));
+  assert.ok(renderGuide({ codes: [] }).toString().includes('ยังไม่มีข้อมูล'));
 });
 
 test('guide: 6 states, codes table with highlight, escaping', () => {

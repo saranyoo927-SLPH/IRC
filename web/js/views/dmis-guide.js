@@ -15,7 +15,7 @@ export const STATES = [
 const codeRow = (c, hl) => html`<tr data-code-row id="${'code-' + c.code}" class="${c.code === hl ? 'code-hl' : ''}">
   <td>${c.code}</td><td>${c.description}</td><td>${c.fixable ? 'แก้ได้' : 'แก้ไม่ได้'}</td></tr>`;
 
-export function renderGuide(data, highlight = '') {
+export function renderGuide(data, highlight = '', failed = false) {
   const codes = (data && data.codes) || [];
   return html`<div class="card"><h2>1. ดาวน์โหลดไฟล์ REP จากเว็บ Seamless For DMIS</h2>
       <ol>
@@ -39,7 +39,7 @@ export function renderGuide(data, highlight = '') {
     <div class="card"><h2>3. สถานะของงานติดตามรายการไม่ชดเชย</h2><div class="table-wrap"><table>
       <thead><tr><th>สถานะ</th><th>ความหมาย</th><th>ใครตั้ง</th></tr></thead>
       <tbody>${STATES.map((s) => html`<tr><td><strong>${s.label}</strong> <span class="muted">${s.state}</span></td><td>${s.meaning}</td><td>${s.by}</td></tr>`)}</tbody></table></div></div>
-    <div class="card"><h2>รหัสไม่ชดเชย</h2>${codes.length === 0 ? html`<p class="muted">ยังไม่มีข้อมูล</p>` : html`<div class="table-wrap"><table>
+    <div class="card"><h2>รหัสไม่ชดเชย</h2>${failed ? html`<p class="muted" role="alert">โหลดตารางรหัสไม่สำเร็จ</p>` : codes.length === 0 ? html`<p class="muted">ยังไม่มีข้อมูล</p>` : html`<div class="table-wrap"><table>
       <thead><tr><th>รหัส</th><th>ความหมาย</th><th>การแก้ไข</th></tr></thead>
       <tbody>${codes.map((c) => codeRow(c, highlight))}</tbody></table></div>`}</div>`;
 }
@@ -52,10 +52,10 @@ export async function mount(root, { query = {} } = {}) {
   root.innerHTML = html`<h1>คู่มือ DMIS</h1><div id="dmis-guide-body">${skeletonRows(5)}</div>`.toString();
   const body = root.querySelector('#dmis-guide-body');
   let data = null;
-  try { data = await api('dmis.codes'); } catch { data = null; }
+  let failed = false;
+  try { data = await api('dmis.codes'); } catch { failed = true; }
   if (seq !== loadSeq) return;
-  body.innerHTML = renderGuide(data, code).toString();
-  if (data === null) body.insertAdjacentHTML('beforeend', html`<p class="muted" role="alert">โหลดตารางรหัสไม่สำเร็จ</p>`.toString());
+  body.innerHTML = renderGuide(data, code, failed).toString();
   const row = code ? body.querySelector('.code-hl') : null;
   if (row && row.scrollIntoView) row.scrollIntoView({ block: 'center' });
 }

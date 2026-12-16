@@ -6,13 +6,21 @@ import { currentFyBE } from './home.js';
 import { lineChart } from '../ui/charts.js';
 import { skeletonRows } from '../auth-ui.js';
 
+// A side with pct null and no claim has no data: show a dash, never a fake 0.
+const hasData = (s) => !(s.pct === null && !Number(s.claim));
+
 export function compareRows(data) {
-  return ((data && data.byFund) || []).map((f) => ({
-    code: f.code, name: f.name,
-    fyClaim: fmtBaht(f.fy.claim), fyPay: fmtBaht(f.fy.pay), fyPct: fmtPct(f.fy.pct),
-    baseClaim: fmtBaht(f.base.claim), basePay: fmtBaht(f.base.pay), basePct: fmtPct(f.base.pct),
-    diffPay: fmtBaht((Number(f.fy.pay) || 0) - (Number(f.base.pay) || 0)),
-  }));
+  return ((data && data.byFund) || []).map((f) => {
+    const a = hasData(f.fy);
+    const b = hasData(f.base);
+    const money = (ok, v) => (ok ? fmtBaht(v) : '—');
+    return {
+      code: f.code, name: f.name,
+      fyClaim: money(a, f.fy.claim), fyPay: money(a, f.fy.pay), fyPct: a ? fmtPct(f.fy.pct) : '—',
+      baseClaim: money(b, f.base.claim), basePay: money(b, f.base.pay), basePct: b ? fmtPct(f.base.pct) : '—',
+      diffPay: a && b ? fmtBaht((Number(f.fy.pay) || 0) - (Number(f.base.pay) || 0)) : '—',
+    };
+  });
 }
 
 let loadSeq = 0;
