@@ -3,7 +3,7 @@ const host = globalThis.location?.hostname;
 const isLocal = host === 'localhost' || host === '127.0.0.1';
 
 export const HUB_URL = isLocal
-  ? '/hub'
+  ? 'hub' // relative: works at http://localhost:5173/ and behind Apache at http://localhost/irc/
   : 'https://script.google.com/macros/s/<DEPLOYMENT_ID>/exec';
 
 // URLs of the legacy web apps (filled in by the operator).
