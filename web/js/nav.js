@@ -102,6 +102,9 @@ export function pageTitleFor(hash, groups) {
   return { group: '', title: '' };
 }
 
+// A collapsed sidebar shows icons only, so it is allowed only when the icon library actually loaded.
+export const shouldCollapse = (remembered, hasIcons) => !!remembered && !!hasIcons;
+
 const K_COLLAPSED = 'irc.sideCollapsed';
 
 // Sidebar collapsed flag. Storage may be missing or throw (private mode): then it is simply not remembered.

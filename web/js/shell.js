@@ -1,7 +1,7 @@
 import { html } from './html.js';
 import { bus } from './bus.js';
 import { api } from './api.js';
-import { navFor, searchIndex, pageTitleFor, readCollapsed, writeCollapsed } from './nav.js';
+import { navFor, searchIndex, pageTitleFor, readCollapsed, writeCollapsed, shouldCollapse } from './nav.js';
 import { searchItems, openPalette } from './ui/cmdk.js';
 import { openModal } from './ui/modal.js';
 import { toast } from './ui/toast.js';
@@ -83,7 +83,7 @@ function topbarHtml() {
   const user = sess?.user
     ? html`<span class="user"><a href="#/account" class="user-link" title="${who}"><span class="avatar" aria-hidden="true">${initial}</span><span class="user-name">${who}</span></a><button type="button" id="logout" class="btn btn-ghost">ออก</button></span>`
     : html`<a class="btn btn-primary" href="#/login">เข้าสู่ระบบ</a>`;
-  return html`<button type="button" id="menu-toggle" class="iconbtn" aria-label="เปิดเมนูหลัก" aria-expanded="false" aria-controls="side"><i data-lucide="menu"></i></button>
+  return html`<button type="button" id="menu-toggle" class="iconbtn" aria-label="เปิดเมนูหลัก" aria-expanded="false" aria-controls="side"><i data-lucide="menu"></i><span class="fb">เมนู</span></button>
     <div class="crumb" id="crumb">${crumbHtml()}</div><div class="spacer"></div>
     <div class="top-actions">${fySel}
       <button type="button" id="cmdk" class="btn btn-ghost" aria-label="ค้นหา (Ctrl+K)"><i data-lucide="search"></i><span class="t">ค้นหา</span> <kbd>Ctrl+K</kbd></button>
@@ -91,21 +91,24 @@ function topbarHtml() {
       ${pdpaHtml()}${user}</div>`;
 }
 
-function menuHtml() {
-  const groups = navFor(caps());
-  const visible = menuFilter
-    ? [{ group: 'ผลการค้นหา', items: searchItems(groups.flatMap((g) => g.items).map((i) => ({ ...i, keywords: [] })), menuFilter) }]
+// Pure: the sidebar menu for these groups, the current hash and the menu-search text.
+export function menuHtmlFor(groups, activeHash, filter) {
+  const visible = filter
+    ? [{ group: 'ผลการค้นหา', items: searchItems(groups.flatMap((g) => g.items).map((i) => ({ ...i, keywords: [] })), filter) }]
     : groups;
-  const active = globalThis.location?.hash || '#/';
+  const active = activeHash || '#/';
   const icon = (i) => html`<i class="ic" data-lucide="${i.icon || 'circle'}"></i>`;
   const item = (i) => {
     if (i.soon) return html`<span class="tab soon" title="${i.label}">${icon(i)}<span class="lbl">${i.label}</span><span class="badge badge-muted">ยังไม่เปิด</span></span>`;
     const isActive = !i.external && (i.href === '#/' ? active === '#/' || active === '#' || active === '' : active.split('?')[0] === i.href);
     return html`<a class="tab ${isActive ? 'active' : ''} ${i.locked ? 'locked' : ''}" href="${i.href}" title="${i.label}" data-locked="${i.locked ? '1' : ''}" ${i.external ? html`target="_blank" rel="noopener"` : ''} ${isActive ? html`aria-current="page"` : ''}>${icon(i)}<span class="lbl">${i.label}</span>${i.locked ? html`<i data-lucide="lock"></i>` : ''}${i.external ? html`<i data-lucide="external-link"></i>` : ''}</a>`;
   };
-  return html`<div class="side-search"><input id="menu-search" type="search" placeholder="ค้นหาเมนู" aria-label="ค้นหาเมนู" value="${menuFilter}" autocomplete="off"></div>
+  return html`<div class="side-search"><input id="menu-search" type="search" placeholder="ค้นหาเมนู" aria-label="ค้นหาเมนู" value="${filter}" autocomplete="off"></div>
     ${visible.map((g) => html`<div class="grp">${g.group}</div>${g.items.length ? g.items.map(item) : html`<div class="nav-empty">ไม่พบเมนู</div>`}`)}`;
 }
+
+const menuHtml = () => menuHtmlFor(navFor(caps()), globalThis.location?.hash, menuFilter);
+const hasIcons = () => !!globalThis.lucide;
 
 function setDrawer(open) {
   document.body.classList.toggle('side-open', open);
@@ -117,6 +120,7 @@ function safeStorage() {
 }
 
 function toggleCollapsed() {
+  if (!hasIcons()) return; // icons-only menu would be blank
   const on = !document.body.classList.contains('collapsed');
   document.body.classList.toggle('collapsed', on);
   writeCollapsed(safeStorage(), on);
@@ -273,7 +277,8 @@ export function renderShell(root) {
     </aside>
     <div id="side-scrim" class="side-scrim"></div>
     <main class="main"><header id="topbar" class="topbar"></header><div id="content" class="wrap" tabindex="-1"></div></main>`.toString();
-  document.body.classList.toggle('collapsed', readCollapsed(safeStorage()));
+  document.body.classList.toggle('no-icons', !hasIcons());
+  document.body.classList.toggle('collapsed', shouldCollapse(readCollapsed(safeStorage()), hasIcons()));
   document.getElementById('side-collapse').addEventListener('click', toggleCollapsed);
   document.getElementById('side-scrim').addEventListener('click', () => setDrawer(false));
   // The app routes on the hash, so the skip link moves focus itself instead of navigating to #content.

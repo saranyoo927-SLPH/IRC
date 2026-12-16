@@ -159,3 +159,10 @@ test('chart palette is the Smart TB set; a series without a colour takes it in o
   } finally { delete globalThis.Chart; }
   assert.deepEqual(cfg.data.datasets.map((d) => d.backgroundColor), ['#14776f', '#123456', '#ffb340']);
 });
+
+test('kpi tile markup: label has its own class, value and sub keep theirs', async () => {
+  const { tlmKpiTileHtml } = await import('../../web/js/views/tlm-dashboard.js');
+  const s = tlmKpiTileHtml({ icon: 'clock', st: 'warn', label: '<รอ>', value: '4', sub: 'x' }).toString();
+  assert.match(s, /^<div class="card kpi-tile" data-st="warn">/);
+  assert.match(s, /<span class="l">&lt;รอ&gt;<\/span><strong class="v">4<\/strong><small class="m muted">x<\/small>/);
+});

@@ -176,3 +176,29 @@ test('collapsed state survives broken storage', () => {
   assert.equal(readCollapsed(bad), false); assert.doesNotThrow(() => writeCollapsed(bad, true));
   assert.equal(readCollapsed(null), false); assert.doesNotThrow(() => writeCollapsed(null, true));
 });
+
+// ---- final-review fixes ----
+test('shouldCollapse: only when remembered and icons are available', async () => {
+  const { shouldCollapse } = await import('../../web/js/nav.js');
+  assert.equal(shouldCollapse(true, true), true);
+  assert.equal(shouldCollapse(true, false), false);
+  assert.equal(shouldCollapse(false, true), false);
+});
+test('menu markup: locked, soon, external, active and empty states', async () => {
+  globalThis.sessionStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
+  const { menuHtmlFor } = await import('../../web/js/shell.js');
+  const groups = navFor(PUBLIC, { AR: 'https://x.example/ar' });
+  const s = menuHtmlFor(groups, '#/tlm?scope=all', '').toString();
+  assert.match(s, /<a class="tab active "[^>]*href="#\/tlm"[^>]*aria-current="page"/);
+  assert.match(s, /<a class="tab  locked"[^>]*href="#\/tlm\/patients"[^>]*data-locked="1"/);
+  assert.match(s, /<a class="tab  "[^>]*href="https:\/\/x\.example\/ar"[^>]*target="_blank" rel="noopener"/);
+  assert.match(s, /<span class="tab soon" title="ภาพรวมผู้บริหาร">/);
+  assert.doesNotMatch(s, /<a [^>]*href=""/);
+  assert.equal((s.match(/aria-current="page"/g) || []).length, 1);
+  assert.match(s, /<i class="ic" data-lucide="stethoscope"><\/i><span class="lbl">TLM Claim<\/span>/);
+  const empty = menuHtmlFor(groups, '#/', 'zzz-no-such').toString();
+  assert.match(empty, /<div class="nav-empty">ไม่พบเมนู<\/div>/);
+  assert.match(empty, /value="zzz-no-such"/);
+  const evil = menuHtmlFor([{ group: '<g>', items: [{ label: '"><b>x', href: '#/x', locked: false, icon: '"x' }] }], '#/', '').toString();
+  assert.doesNotMatch(evil, /<b>x|<g>/);
+});

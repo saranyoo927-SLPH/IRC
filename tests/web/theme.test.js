@@ -53,3 +53,22 @@ test('app.css: responsive and motion rules exist', () => {
   assert.match(css, /prefers-reduced-motion/);
   assert.match(css, /@media print/);
 });
+
+// ---- final-review fixes ----
+test('closed mobile drawer is out of the tab order (visibility, not only transform)', () => {
+  const narrow = css.slice(css.indexOf('@media (max-width:980px)'));
+  assert.match(narrow, /\.side\s*\{[^}]*visibility:\s*hidden/);
+  assert.match(narrow, /body\.side-open \.side\s*\{[^}]*visibility:\s*visible/);
+});
+test('nothing white-on-teal sits on a lightened background (AA 4.5:1)', () => {
+  const side = css.slice(css.indexOf('/* ---------- เมนูซ้าย'), css.indexOf('/* ---------- แผงเนื้อหา'));
+  assert.doesNotMatch(side, /background:\s*rgba\(255,\s*255,\s*255,\s*\.(12|2)\)/);
+});
+test('KPI label is styled by its own class, not by position', () => {
+  assert.match(css, /\.kpi-tile \.l\s*\{/);
+  assert.doesNotMatch(css, /\.kpi-tile > \.muted:first-of-type/);
+});
+test('without icons the sidebar cannot collapse and the menu button has text', () => {
+  assert.match(css, /body\.no-icons \.side-collapse\s*\{[^}]*display:\s*none/);
+  assert.match(css, /body\.no-icons \.iconbtn \.fb\s*\{[^}]*display:\s*inline/);
+});

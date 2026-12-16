@@ -54,13 +54,16 @@ export function tlmGroupRows(s) {
   }));
 }
 
+export function tlmKpiTileHtml(t) {
+  return html`<div class="card kpi-tile" data-st="${t.st}"><span class="ico" aria-hidden="true"><i data-lucide="${t.icon}"></i></span><span class="l">${t.label}</span><strong class="v">${t.value}</strong><small class="m muted">${t.sub}</small></div>`;
+}
+
 const skeleton = () => html`<div aria-busy="true"><div class="kpi-grid">${Array.from({ length: 8 }, () =>
   html`<div class="card kpi-tile"><div class="skeleton" style="height:1rem;width:60%"></div><div class="skeleton" style="height:1.8rem;margin:.5rem 0"></div><div class="skeleton" style="height:.9rem"></div></div>`)}</div></div>`;
 
 function bodyHtml(s) {
   const monthly = tlmMonthlyRows(s);
-  return html`<div class="kpi-grid">${tlmKpiTiles(s).map((t) =>
-      html`<div class="card kpi-tile" data-st="${t.st}"><span class="ico" aria-hidden="true"><i data-lucide="${t.icon}"></i></span><span class="muted">${t.label}</span><strong class="v">${t.value}</strong><small class="m muted">${t.sub}</small></div>`)}</div>
+  return html`<div class="kpi-grid">${tlmKpiTiles(s).map(tlmKpiTileHtml)}</div>
     <div class="card"><h2>สถานะการชดเชย</h2><div class="status-row">${tlmStatusBreakdown(s).map((b) =>
       html`<div class="status-item"><span class="badge badge-${b.tone}">${b.label}</span><strong>${fmtNum(b.count)} รายการ</strong><span class="muted">${fmtBaht(b.amount)}</span></div>`)}</div></div>
     <div class="card"><h2>รายเดือน</h2>
