@@ -34,6 +34,10 @@ function actionTable_() {
     'dmis.importCommit': { fn: dmisImportCommit_, cap: 'dmis.import' },
     'dmis.deleteRep': { fn: dmisDeleteRep_, cap: 'admin' },
     'dmis.imports.list': { fn: dmisImportsList_, cap: 'dmis.import' },
+    'dmis.settings.get': { fn: dmisSettingsGet_, cap: 'admin' },
+    'dmis.settings.saveFund': { fn: dmisSettingsSaveFund_, cap: 'admin' },
+    'dmis.settings.saveCode': { fn: dmisSettingsSaveCode_, cap: 'admin' },
+    'dmis.settings.saveHcode': { fn: dmisSettingsSaveHcode_, cap: 'admin' },
   };
 }
 
