@@ -3,6 +3,7 @@ import { bus } from './bus.js';
 import { api } from './api.js';
 import { navFor, searchIndex } from './nav.js';
 import { searchItems, openPalette } from './ui/cmdk.js';
+import { dmisPaletteItems, dmisRemoteResults } from './dmis/palette.js';
 import { openModal } from './ui/modal.js';
 import { toast } from './ui/toast.js';
 import {
@@ -137,11 +138,21 @@ async function logout() {
   globalThis.location.hash = '#/';
 }
 
-function openCmdk() {
-  openPalette(searchIndex(caps()), (it) => {
+let dmisItems = null; // dmis.codes -> palette items, loaded once per page load; stays null when unavailable
+
+async function loadDmisItems() {
+  if (dmisItems || !hasCap('view.summary')) return;
+  try { dmisItems = dmisPaletteItems(await api('dmis.codes', {})); } catch { /* menu-only palette; no toast */ }
+}
+
+async function openCmdk() {
+  await loadDmisItems();
+  const onPick = (it) => {
     if (it.locked) lockedClick(it.href);
     else globalThis.location.hash = it.href;
-  });
+  };
+  const remote = hasCap('view.individual') ? async (q) => dmisRemoteResults(await api('dmis.search', { q })) : undefined;
+  openPalette([...searchIndex(caps()), ...(dmisItems || [])], onPick, { remote });
 }
 
 function bindTopbar() {
