@@ -34,9 +34,11 @@
 
 ---
 
-### Task 0: Branch
+### Task 0: Worktree แยก (ห้าม `git switch`/`checkout` ในโฟลเดอร์หลัก)
 
-- [ ] **Step 1:** `git switch -c irc-smarttb-look main` แล้ว `git cherry-pick` commit เอกสารสองตัวจาก `irc-plan2-dmis` (สเปก `docs: design for Smart TB look on IRC` และ commit ของแผนนี้) — ตรวจ: `git log --oneline -3` เห็นทั้งสอง และ `npm test` ผ่าน
+โฟลเดอร์ `C:/Projects/Intelligence Revenue Center` กำลังถูกใช้ทำแผน DMIS บน branch `irc-plan2-dmis` (มีงานที่ยังไม่ commit) — งานของแผนนี้ทั้งหมดทำใน worktree แยก และทุกคำสั่ง/path ใน Task 1–4 หมายถึงภายใน worktree นั้น
+
+- [ ] **Step 1:** จากโฟลเดอร์หลัก: `git worktree add ../irc-smarttb-look -b irc-smarttb-look main` แล้วใน `../irc-smarttb-look`: `git cherry-pick e950375 0a4c006` และ commit ล่าสุดที่แก้แผนนี้ (ดู `git log --oneline irc-plan2-dmis -- docs/superpowers/plans/2026-12-16-irc-smarttb-look.md`) — ตรวจ: `git log --oneline -4` เห็นเอกสารครบ, `npm test` ผ่าน, และ `git -C "../Intelligence Revenue Center" branch --show-current` ยังเป็น `irc-plan2-dmis`
 
 ### Task 1: ธีมและชิ้นส่วน (CSS + index.html)
 
@@ -240,5 +242,7 @@ test('chart palette is the Smart TB set', async () => {
 - [ ] **Step 2:** `npm test` ผ่าน แล้ว commit — `docs: point UI notes at the Smart TB look spec`
 
 ## หลังจบแผน
+
+Task 9–13 ของแผน DMIS จะแก้ `web/js/nav.js`, `shell.js`, `app.js`, `views/home.js`, `ui/cmdk.js`, `ui/charts.js` และ `app.css` เช่นกัน — คาดว่าจะชนกันตอนรวม branch; ไม่ merge เองโดยไม่ถามเจ้าของ
 
 branch `irc-smarttb-look` พร้อม merge เข้า `main`; จากนั้น rebase/merge `irc-plan2-dmis` ก่อนเริ่ม Task 9 ของแผน DMIS เพื่อให้หน้า DMIS ใช้ `pageHead`, `.kpi-tile[data-st]` และ class ชุดนี้ (Task 9–13 ของแผน DMIS ที่เพิ่มกฎใน `app.css` ต้องใช้ token ของธีมใหม่)
