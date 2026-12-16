@@ -20,25 +20,49 @@ function dmisSeedRows_() {
   };
 }
 
-// Creates every missing sheet of a schema group (header, '@' format, frozen row 1). Returns the names created.
+// Creates every missing sheet of a schema group. Returns the names created.
 function createSchemaSheets_(ss, schema, log) {
   const made = [];
   Object.keys(schema).forEach(function (name) {
     if (ss.getSheetByName(name)) return;
-    const cols = schema[name];
-    const sh = ss.insertSheet(name);
-    sh.getRange(1, 1, sh.getMaxRows(), Math.max(sh.getMaxColumns(), cols.length)).setNumberFormat('@');
-    sh.getRange(1, 1, 1, cols.length).setValues([cols]);
-    sh.setFrozenRows(1);
+    createSheetWithHeader_(ss, name, schema[name]);
     log.push('สร้างชีต ' + name);
     made.push(name);
   });
   return made;
 }
 
+// Fills a sheet with seed rows when it has no data rows yet (a rerun after a partial setup still seeds).
+function seedIfEmpty_(ss, name, rows, log) {
+  const sh = ss.getSheetByName(name);
+  if (!sh || sh.getLastRow() >= 2) return;
+  const cols = SCHEMA.dmis[name];
+  const data = rowsToValues_(cols, rows);
+  sh.getRange(2, 1, data.length, cols.length).setValues(data);
+  log.push('ใส่ค่าตั้งต้นในชีต ' + name);
+}
+
+// Opens the spreadsheet saved under propKey, or creates it: a new file gets its schema sheets and loses its
+// default sheet (through the handle it came from) before the property is saved, so a failed run starts clean.
+function provisionSpreadsheet_(props, propKey, title, schema, log) {
+  const id = props.getProperty(propKey);
+  if (id) {
+    log.push('ใช้สเปรดชีต ' + title + ' เดิม');
+    const ss = SpreadsheetApp.openById(id);
+    return { ss: ss, made: createSchemaSheets_(ss, schema, log) };
+  }
+  const fresh = SpreadsheetApp.create(title);
+  const stray = fresh.getSheets()[0];
+  log.push('สร้างสเปรดชีต ' + title + ' ใหม่');
+  const made = createSchemaSheets_(fresh, schema, log);
+  fresh.deleteSheet(stray);
+  props.setProperty(propKey, fresh.getId());
+  return { ss: fresh, made: made };
+}
+
 function setup() {
   const props = PropertiesService.getScriptProperties();
-  let coreId = props.getProperty('CORE_SPREADSHEET_ID');
+  const coreId = props.getProperty('CORE_SPREADSHEET_ID');
   const adminUser = props.getProperty('ADMIN_USERNAME');
   const adminPin = props.getProperty('ADMIN_PIN');
   const adminDone = !!coreId && !adminPin;
@@ -46,42 +70,11 @@ function setup() {
     throw new Error('กรุณาตั้ง Script Properties ชื่อ ADMIN_USERNAME และ ADMIN_PIN (ตัวเลข 6-12 หลัก) ก่อนรัน setup');
   }
   const log = [];
-  let created = false;
-  let strayCore = null;
-  if (!coreId) {
-    const fresh = SpreadsheetApp.create('IRC-Core');
-    strayCore = fresh.getSheets()[0];
-    coreId = fresh.getId();
-    props.setProperty('CORE_SPREADSHEET_ID', coreId);
-    created = true;
-  }
-  log.push(created ? 'สร้างสเปรดชีต IRC-Core ใหม่' : 'ใช้สเปรดชีต IRC-Core เดิม');
-  const ss = SpreadsheetApp.openById(coreId);
-  createSchemaSheets_(ss, SCHEMA.core, log);
-  if (strayCore) ss.deleteSheet(strayCore);
-
-  let dmisId = props.getProperty('DMIS_SPREADSHEET_ID');
-  let strayDmis = null;
-  if (!dmisId) {
-    const fresh = SpreadsheetApp.create('IRC-DMIS');
-    strayDmis = fresh.getSheets()[0];
-    dmisId = fresh.getId();
-    props.setProperty('DMIS_SPREADSHEET_ID', dmisId);
-    log.push('สร้างสเปรดชีต IRC-DMIS ใหม่');
-  } else {
-    log.push('ใช้สเปรดชีต IRC-DMIS เดิม');
-  }
-  const dss = SpreadsheetApp.openById(dmisId);
-  const madeDmis = createSchemaSheets_(dss, SCHEMA.dmis, log);
+  provisionSpreadsheet_(props, 'CORE_SPREADSHEET_ID', 'IRC-Core', SCHEMA.core, log);
+  const dmis = provisionSpreadsheet_(props, 'DMIS_SPREADSHEET_ID', 'IRC-DMIS', SCHEMA.dmis, log);
   const seed = dmisSeedRows_();
-  ['FUNDS', 'DENY_CODES'].forEach(function (name) {
-    if (madeDmis.indexOf(name) === -1) return;
-    const cols = SCHEMA.dmis[name];
-    const data = rowsToValues_(cols, seed[name]);
-    dss.getSheetByName(name).getRange(2, 1, data.length, cols.length).setValues(data);
-    log.push('ใส่ค่าตั้งต้นในชีต ' + name);
-  });
-  if (strayDmis) dss.deleteSheet(strayDmis);
+  seedIfEmpty_(dmis.ss, 'FUNDS', seed.FUNDS, log);
+  seedIfEmpty_(dmis.ss, 'DENY_CODES', seed.DENY_CODES, log);
 
   if (!props.getProperty('PIN_PEPPER')) {
     props.setProperty('PIN_PEPPER', Utilities.getUuid() + Utilities.getUuid());

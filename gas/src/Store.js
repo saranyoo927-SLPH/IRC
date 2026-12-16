@@ -28,6 +28,17 @@ function rowsToValues_(head, rows) {
   });
 }
 
+// Adds a sheet with header, '@' text format on the whole grid and frozen row 1.
+// A new sheet has 26 columns, so it is widened first when the schema is wider.
+function createSheetWithHeader_(ss, name, columns) {
+  const sh = ss.insertSheet(name);
+  if (columns.length > sh.getMaxColumns()) sh.insertColumnsAfter(sh.getMaxColumns(), columns.length - sh.getMaxColumns());
+  sh.getRange(1, 1, sh.getMaxRows(), sh.getMaxColumns()).setNumberFormat('@');
+  sh.getRange(1, 1, 1, columns.length).setValues([columns]);
+  sh.setFrozenRows(1);
+  return sh;
+}
+
 function makeSheetStore_(spreadsheetId) {
   const ss = SpreadsheetApp.openById(spreadsheetId);
   function sheet_(name) {
@@ -85,10 +96,7 @@ function makeSheetStore_(spreadsheetId) {
     },
     ensureSheet: function (name, columns) {
       if (ss.getSheetByName(name)) return false;
-      const sh = ss.insertSheet(name);
-      sh.getRange(1, 1, sh.getMaxRows(), Math.max(sh.getMaxColumns(), columns.length)).setNumberFormat('@');
-      sh.getRange(1, 1, 1, columns.length).setValues([columns]);
-      sh.setFrozenRows(1);
+      createSheetWithHeader_(ss, name, columns);
       return true;
     },
     cellCount: function () {

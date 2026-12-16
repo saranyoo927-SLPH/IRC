@@ -1,0 +1,123 @@
+import { test } from 'node:test'; import assert from 'node:assert/strict';
+import { loadGas, plain } from '../helpers/gas.js';
+import { makeSheetsStub } from '../helpers/sheets-stub.js';
+
+function boot() {
+  const stub = makeSheetsStub();
+  const { ctx: G, ev } = loadGas({ SpreadsheetApp: stub.SpreadsheetApp });
+  return { stub, G, ev };
+}
+function bookWith(stub, G, sheets) {
+  const ss = stub.SpreadsheetApp.create('t');
+  const tmp = ss.getSheets()[0];
+  Object.entries(sheets).forEach(([n, cols]) => G.createSheetWithHeader_(ss, n, cols));
+  ss.deleteSheet(tmp);
+  return ss;
+}
+
+test('createSheetWithHeader_ widens a 26-column sheet for a 33-column schema', () => {
+  const { stub, G, ev } = boot();
+  const cols = plain(ev('SCHEMA.dmis.REPS'));
+  assert.equal(cols.length, 33);
+  const ss = stub.SpreadsheetApp.create('t');
+  const sh = G.createSheetWithHeader_(ss, 'REPS', cols);
+  assert.equal(sh.getMaxColumns(), 33);
+  assert.deepEqual(sh.getRange(1, 1, 1, 33).getDisplayValues()[0], cols);
+  assert.equal(sh.frozen, 1);
+  const fmt = stub.calls.find((c) => c.op === 'setNumberFormat');
+  assert.equal(fmt.nc, 33); assert.equal(fmt.f, '@');
+});
+
+test('makeSheetStore_ ensureSheet: 33 columns, true then false', () => {
+  const { stub, G, ev } = boot();
+  const ss = bookWith(stub, G, { A: ['x'] });
+  const st = G.makeSheetStore_(ss.getId());
+  const cols = plain(ev('SCHEMA.dmis.REPS'));
+  assert.equal(st.ensureSheet('REPS', cols), true);
+  assert.equal(st.ensureSheet('REPS', cols), false);
+  assert.equal(ss.getSheetByName('REPS').getMaxColumns(), 33);
+  assert.deepEqual(plain(st.read('REPS')), []);
+});
+
+test('makeSheetStore_ append grows rows and sets @ before setValues', () => {
+  const { stub, G } = boot();
+  const ss = bookWith(stub, G, { T: ['a', 'b'] });
+  const st = G.makeSheetStore_(ss.getId());
+  const sh = ss.getSheetByName('T');
+  const rows = Array.from({ length: 1200 }, (_, i) => ({ a: '00' + i, b: '=x' }));
+  stub.calls.length = 0;
+  st.append('T', rows);
+  assert.ok(sh.getMaxRows() >= 1201);
+  const ix = stub.calls.map((c) => c.op);
+  assert.ok(ix.indexOf('insertRowsAfter') < ix.indexOf('setNumberFormat'));
+  assert.ok(ix.indexOf('setNumberFormat') < ix.indexOf('setValues'));
+  assert.equal(stub.calls.find((c) => c.op === 'setValues').formatsAt, '@');
+  const back = st.read('T');
+  assert.equal(back.length, 1200); assert.equal(back[0].a, '000'); assert.equal(back[0].b, '=x');
+});
+
+test('makeSheetStore_ writeAll grows, shrinks (tail cleared) and clears', () => {
+  const { stub, G } = boot();
+  const ss = bookWith(stub, G, { T: ['a', 'b'] });
+  const st = G.makeSheetStore_(ss.getId());
+  const sh = ss.getSheetByName('T');
+  st.writeAll('T', Array.from({ length: 1500 }, (_, i) => ({ a: String(i) })));
+  assert.equal(st.read('T').length, 1500);
+  assert.ok(sh.getMaxRows() >= 1501);
+  st.writeAll('T', [{ a: 'p' }, { a: 'q', b: 'r' }]);
+  assert.deepEqual(plain(st.read('T')).map((r) => [r.a, r.b]), [['p', ''], ['q', 'r']]);
+  assert.equal(sh.getLastRow(), 3);
+  stub.calls.length = 0;
+  st.writeAll('T', []);
+  assert.deepEqual(plain(st.read('T')), []);
+  assert.equal(sh.getLastRow(), 1);
+  assert.deepEqual(sh.getRange(1, 1, 1, 2).getDisplayValues()[0], ['a', 'b']);
+  assert.ok(!stub.calls.some((c) => c.op === 'setValues'));
+});
+
+test('makeSheetStore_ cellCount sums maxRows x maxColumns over sheets', () => {
+  const { stub, G } = boot();
+  const ss = bookWith(stub, G, { A: ['x'], B: Array.from({ length: 30 }, (_, i) => 'c' + i) });
+  const st = G.makeSheetStore_(ss.getId());
+  assert.equal(st.cellCount(), 1000 * 26 + 1000 * 30);
+});
+
+function fakeProps(init = {}) {
+  const m = new Map(Object.entries(init));
+  return { m, getProperty: (k) => (m.has(k) ? m.get(k) : null), setProperty: (k, v) => m.set(k, v) };
+}
+
+test('provisionSpreadsheet_: fresh file gets schema, loses its default sheet, property saved last', () => {
+  const { stub, G, ev } = boot();
+  const props = fakeProps();
+  const log = [];
+  const r = G.provisionSpreadsheet_(props, 'DMIS_SPREADSHEET_ID', 'IRC-DMIS', ev('SCHEMA.dmis'), log);
+  assert.deepEqual(r.ss.getSheets().map((s) => s.name), ['REPS', 'CASES', 'CASE_LOG', 'DENY_CODES', 'FUNDS', 'AGG', 'IMPORTS']);
+  assert.equal(props.getProperty('DMIS_SPREADSHEET_ID'), r.ss.getId());
+  // existing file: nothing deleted, no sheets recreated
+  const again = G.provisionSpreadsheet_(props, 'DMIS_SPREADSHEET_ID', 'IRC-DMIS', ev('SCHEMA.dmis'), []);
+  assert.deepEqual(plain(again.made), []);
+  assert.equal(again.ss.getSheets().length, 7);
+});
+
+test('provisionSpreadsheet_: a failure leaves the property unset', () => {
+  const { stub, G } = boot();
+  const props = fakeProps();
+  assert.throws(() => G.provisionSpreadsheet_(props, 'K', 'T', { BAD: null }, []));
+  assert.equal(props.getProperty('K'), null);
+});
+
+test('seedIfEmpty_ seeds an empty sheet once and never overwrites data', () => {
+  const { stub, G, ev } = boot();
+  const props = fakeProps();
+  const { ss } = G.provisionSpreadsheet_(props, 'K', 'T', ev('SCHEMA.dmis'), []);
+  const seed = G.dmisSeedRows_();
+  G.seedIfEmpty_(ss, 'FUNDS', seed.FUNDS, []);
+  const sh = ss.getSheetByName('FUNDS');
+  assert.equal(sh.getLastRow(), 9);
+  assert.equal(sh.getRange(2, 1, 1, 8).getDisplayValues()[0][0], 'DCKD');
+  sh.getRange(2, 2).setValue('edited');
+  G.seedIfEmpty_(ss, 'FUNDS', seed.FUNDS, []);
+  assert.equal(sh.getLastRow(), 9);
+  assert.equal(sh.getRange(2, 2).getDisplayValues()[0][0], 'edited');
+});
