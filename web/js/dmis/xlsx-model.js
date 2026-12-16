@@ -4,10 +4,11 @@
 // Only XLSX.utils.decode_range and XLSX.utils.encode_cell are used.
 
 export function workbookToModel(XLSX, wb) {
-  const sheetNames = [...wb.SheetNames];
+  // A name without a sheet object (SheetJS read with a `sheets` filter) is skipped.
+  const sheetNames = wb.SheetNames.filter((n) => wb.Sheets && wb.Sheets[n]);
   const sheets = {};
   for (const name of sheetNames) {
-    const ws = wb.Sheets[name] || {};
+    const ws = wb.Sheets[name];
     const rows = [];
     if (ws['!ref']) {
       const range = XLSX.utils.decode_range(ws['!ref']);

@@ -145,3 +145,14 @@ test('workbookToModel keeps absolute positions', () => {
   assert.deepEqual(s.merges, [merge]);
   assert.deepEqual(model.sheets.First.merges, []);
 });
+
+test('workbookToModel skips sheet names without a sheet object', () => {
+  const XLSX = { utils: { decode_range: () => ({ e: { r: 0, c: 0 } }), encode_cell: () => 'A1' } };
+  const wb = { SheetNames: ['Sheet1', 'Individual'], Sheets: { Sheet1: { '!ref': 'A1', A1: { v: 'x' } } } };
+  const m = workbookToModel(XLSX, wb);
+  assert.deepEqual(m.sheetNames, ['Sheet1']);
+  assert.deepEqual(Object.keys(m.sheets), ['Sheet1']);
+  const r = parseRep(m);
+  assert.equal(r.ok, false);
+  assert.ok(r.error.includes('Individual'));
+});

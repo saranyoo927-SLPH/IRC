@@ -142,3 +142,9 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .case-note { font-size: .8rem; }
 .sel-col { width: 2rem; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* DMIS import */
+.imp-drop { border: 2px dashed var(--line); border-radius: .5rem; padding: 1.5rem; text-align: center; }
+.imp-drop.over { border-color: var(--brand); background: var(--ok-bg); }
+.imp-warn { color: var(--warn); font-size: .85rem; }
+#i-bar { width: min(100%, 24rem); vertical-align: middle; }
