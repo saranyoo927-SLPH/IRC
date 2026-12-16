@@ -74,7 +74,7 @@ function topbarHtml() {
     ? html`<span class="user"><a href="#/account" class="user-link">${sess.user.displayName} · ${ROLE_TH[sess.user.role] ?? sess.user.role}</a><button type="button" id="logout" class="btn btn-ghost">ออก</button></span>`
     : html`<a class="btn btn-primary" href="#/login">เข้าสู่ระบบ</a>`;
   return html`<button type="button" id="menu-toggle" class="btn btn-ghost" aria-label="เมนู" aria-expanded="false"><i data-lucide="menu"></i></button>
-    <a class="brand" href="#/"><i data-lucide="activity"></i><span>Intelligence Revenue Center <small>· รพ.เสลภูมิ</small></span></a>
+    <a class="brand" href="#/"><img class="brand-logo" src="img/logo-mark.png" alt="" width="34" height="34"><span>Intelligence Revenue Center <small>· รพ.เสลภูมิ</small></span></a>
     <div class="top-actions">${fySel}
       <button type="button" id="cmdk" class="btn btn-ghost"><i data-lucide="search"></i> ค้นหา <kbd>Ctrl+K</kbd></button>
       <span id="online" class="badge ${online ? 'badge-ok' : 'badge-error'}">${online ? '● ออนไลน์' : '● ออฟไลน์'}</span>

@@ -26,12 +26,12 @@ export function safeReturnTo(q) {
 export async function mount(root, { query = {} } = {}) {
   const s = getSession();
   if (s?.user) {
-    root.innerHTML = html`<div class="card form-narrow"><h1>เข้าสู่ระบบ</h1>
+    root.innerHTML = html`<div class="card form-narrow login-card"><img class="login-logo" src="img/logo-full.png" alt="Intelligence Revenue Center ระบบบริหารศูนย์จัดเก็บรายได้อัจฉริยะ โรงพยาบาลเสลภูมิ" width="840" height="660"><h1>เข้าสู่ระบบ</h1>
       <p>เข้าสู่ระบบแล้วในชื่อ ${s.user.displayName}</p>
       <p><a class="btn btn-primary" href="#/">ไปหน้าแรก</a> <a class="btn" href="#/account">บัญชีของฉัน</a></p></div>`.toString();
     return;
   }
-  root.innerHTML = html`<div class="card form-narrow"><h1>เข้าสู่ระบบ</h1>
+  root.innerHTML = html`<div class="card form-narrow login-card"><img class="login-logo" src="img/logo-full.png" alt="Intelligence Revenue Center ระบบบริหารศูนย์จัดเก็บรายได้อัจฉริยะ โรงพยาบาลเสลภูมิ" width="840" height="660"><h1>เข้าสู่ระบบ</h1>
     <form id="login-form" novalidate>
       <div class="field"><label for="lg-user">ชื่อผู้ใช้</label>
         <input id="lg-user" name="username" type="text" autocomplete="username" autocapitalize="none" required></div>
