@@ -1,0 +1,55 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+
+const web = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'web');
+const indexHtml = readFileSync(join(web, 'index.html'), 'utf8');
+const css = readFileSync(join(web, 'css', 'app.css'), 'utf8');
+
+const jsFiles = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+  e.isDirectory() ? jsFiles(join(dir, e.name)) : e.name.endsWith('.js') ? [join(dir, e.name)] : []);
+
+test('index.html: fonts and theme colour', () => {
+  assert.match(indexHtml, /IBM\+Plex\+Sans\+Thai:wght@400;500;600;700/);
+  assert.match(indexHtml, /Plus\+Jakarta\+Sans:wght@500;600;700;800/);
+  assert.match(indexHtml, /<meta name="theme-color" content="#14776f">/);
+  assert.doesNotMatch(indexHtml, /Sarabun/);
+});
+
+test('app.css: Smart TB tokens, exact values', () => {
+  const tokens = {
+    '--brand': '#14776f', '--brand-hover': '#0f655e', '--brand-ink': '#0f6b65', '--brand-bg': '#e3f4f2',
+    '--sun': '#f7c948', '--bg': '#f3f8f7', '--surface-2': '#f7fbfa', '--line': '#e2ebea',
+    '--ink': '#1d2340', '--ink-2': '#454c6b', '--muted': '#626984',
+    '--mint-ink': '#1b7340', '--amber-ink': '#9a5d00', '--coral-ink': '#bf2d4c',
+    '--radius': '20px', '--side-w': '272px', '--side-wc': '78px',
+  };
+  for (const [k, v] of Object.entries(tokens)) {
+    assert.match(css, new RegExp(k + '\\s*:\\s*' + v + '\\s*[;}]'), k);
+  }
+});
+
+test('app.css defines every static class used in web/js', () => {
+  const used = new Set(['badge-ok', 'badge-warn', 'badge-error', 'badge-muted', 'toast-error']);
+  for (const f of jsFiles(join(web, 'js'))) {
+    const src = readFileSync(f, 'utf8');
+    for (const m of src.matchAll(/class(?:Name)?\s*=\s*(["'])(.*?)\1/g)) {
+      for (const name of m[2].replace(/\$\{[^}]*\}/g, ' ').split(/\s+/)) {
+        if (/^[a-z]([a-z0-9-]*[a-z0-9])?$/.test(name)) used.add(name);
+      }
+    }
+  }
+  assert.ok(used.size > 30, 'scan found the classes');
+  const missing = [...used].filter((n) => !new RegExp('\\.' + n + '(?![a-z0-9-])').test(css)).sort();
+  assert.deepEqual(missing, []);
+});
+
+test('app.css: responsive and motion rules exist', () => {
+  assert.match(css, /@media\s*\(max-width:\s*980px\)/);
+  assert.match(css, /@media\s*\(max-width:\s*760px\)/);
+  assert.match(css, /@media\s*\(pointer:\s*coarse\)/);
+  assert.match(css, /prefers-reduced-motion/);
+  assert.match(css, /@media print/);
+});
