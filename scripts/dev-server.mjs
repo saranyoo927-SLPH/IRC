@@ -5,7 +5,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadGas } from '../tests/helpers/gas.js';
 import { makeFakeSvc } from '../tests/helpers/fakes.js';
-import { makeTlmUpstream } from './dev-data.mjs';
+import { makeTlmUpstream, makeDmisReps } from './dev-data.mjs';
+import { importRep } from '../tests/helpers/dmis.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../web');
 const HOST = '127.0.0.1';
@@ -23,16 +24,32 @@ const MIME = {
 
 const { ctx, ev } = loadGas();
 const tlmUrl = ev("upstreamUrl_({ props: { get: function () { return null; } } }, 'TLM')");
-const { svc } = makeFakeSvc({
+const fake = makeFakeSvc({
   now: 'real',
   props: { PIN_PEPPER: 'dev' },
   fetch: (url) => (url === tlmUrl
     ? { status: 200, text: JSON.stringify(makeTlmUpstream()) }
     : { status: 404, text: '' }),
 });
+const { svc } = fake;
 const USERS = [['admin', 'ADMIN'], ['exec', 'EXECUTIVE'], ['audit', 'AUDITOR'], ['claim', 'CLAIM_STAFF'], ['viewer', 'VIEWER']];
 for (const [username, role] of USERS) {
   ctx.createUser_(svc, { username, role, pin: '123456', displayName: username });
+}
+
+// DMIS: fake `setup` (seed FUNDS / DENY_CODES), then import the synthetic REPs as admin, newest first (out of order).
+{
+  const seed = JSON.parse(JSON.stringify(ctx.dmisSeedRows_()));
+  fake.sheets.dmis.FUNDS.push(...seed.FUNDS);
+  fake.sheets.dmis.DENY_CODES.push(...seed.DENY_CODES);
+  const login = ctx.handle_({ action: 'auth.login', username: 'admin', pin: '123456' }, svc);
+  let reps = 0;
+  let rows = 0;
+  for (const def of makeDmisReps().reverse()) {
+    const out = importRep(fake, ctx, login.data.token, def, { chunkSize: 500 });
+    if (out.ok) { reps += 1; rows += def.items.length; } else console.log(`DMIS seed: ${def.rep.rep_no} failed (${out.error.code})`);
+  }
+  console.log(`DMIS dev data: ${reps} REPs, ${rows} rows imported`);
 }
 
 function resolveStatic(urlPath) {
