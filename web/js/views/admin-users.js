@@ -2,6 +2,7 @@ import { html } from '../html.js';
 import { api } from '../api.js';
 import { openModal } from '../ui/modal.js';
 import { toast } from '../ui/toast.js';
+import { pageHead } from '../ui/page.js';
 import { ROLES, roleLabel, adminGate, skeletonRows } from '../auth-ui.js';
 import { validatePinInput, USERNAME_RE } from './login.js';
 
@@ -87,9 +88,8 @@ function wire(box, close, submit, done) {
 
 export async function mount(root) {
   if (!adminGate(root)) return;
-  root.innerHTML = html`<div class="card"><h1>จัดการผู้ใช้</h1>
-    <p><button type="button" class="btn btn-primary" id="u-add">เพิ่มผู้ใช้</button></p>
-    <div id="u-list">${skeletonRows()}</div></div>`.toString();
+  root.innerHTML = html`${pageHead({ eyebrow: 'ผู้ดูแลระบบ', title: 'จัดการผู้ใช้', actions: html`<button type="button" class="btn btn-primary" id="u-add">เพิ่มผู้ใช้</button>` })}
+    <div class="card"><div id="u-list">${skeletonRows()}</div></div>`.toString();
   const listEl = root.querySelector('#u-list');
   let users = [];
 

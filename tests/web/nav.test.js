@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 globalThis.location = { hash: '#/', hostname: 'example.org' };
 
 const { parseHash, matchRoute } = await import('../../web/js/router.js');
-const { MODULES, NAV_GROUPS, navFor, searchIndex } = await import('../../web/js/nav.js');
+const { MODULES, NAV_GROUPS, navFor, searchIndex, pageTitleFor, readCollapsed, writeCollapsed } = await import('../../web/js/nav.js');
 const { searchItems } = await import('../../web/js/ui/cmdk.js');
 const { makeTlmUpstream } = await import('../../scripts/dev-data.mjs');
 
@@ -67,9 +67,9 @@ test('navFor group order follows NAV_GROUPS and omits empties', () => {
 });
 test('non-live items are soon without legacy URL, external with one', () => {
   const soon = allItems(navFor(PUBLIC, { AR: '' })).find((i) => i.label === 'ลูกหนี้ IPD');
-  assert.deepEqual(soon, { label: 'ลูกหนี้ IPD', href: '', soon: true, locked: false });
+  assert.deepEqual(soon, { label: 'ลูกหนี้ IPD', href: '', soon: true, locked: false, icon: 'landmark' });
   const ext = allItems(navFor(PUBLIC, { AR: 'https://x.example/ar' })).find((i) => i.label === 'ลูกหนี้ IPD');
-  assert.deepEqual(ext, { label: 'ลูกหนี้ IPD', href: 'https://x.example/ar', external: true, locked: false });
+  assert.deepEqual(ext, { label: 'ลูกหนี้ IPD', href: 'https://x.example/ar', external: true, locked: false, icon: 'landmark' });
 });
 
 test('cmdk search Thai/English', () => {
@@ -131,7 +131,7 @@ test('M5 non-http(s) legacy URLs become soon in nav and search, never external',
   const { isHttpUrl } = await import('../../web/js/nav.js');
   for (const bad of ['javascript:alert(1)', 'JavaScript:alert(1)', 'data:text/html,x', '//evil.example/ar', ' https://x.example', 'ftp://x.example']) {
     const nav = allItems(navFor(PUBLIC, { AR: bad }));
-    assert.deepEqual(nav.find((i) => i.label === 'ลูกหนี้ IPD'), { label: 'ลูกหนี้ IPD', href: '', soon: true, locked: false }, bad);
+    assert.deepEqual(nav.find((i) => i.label === 'ลูกหนี้ IPD'), { label: 'ลูกหนี้ IPD', href: '', soon: true, locked: false, icon: 'landmark' }, bad);
     assert.ok(!nav.some((i) => i.external), bad);
     const idx = searchIndex(PUBLIC, { AR: bad });
     const ar = idx.find((i) => i.label === 'ลูกหนี้ IPD');
@@ -143,4 +143,62 @@ test('M5 non-http(s) legacy URLs become soon in nav and search, never external',
   [undefined, null, 5, ''].forEach((u) => assert.equal(isHttpUrl(u), false, String(u)));
   const ext = searchIndex(PUBLIC, { AR: 'http://x.example/ar' }).find((i) => i.label === 'ลูกหนี้ IPD');
   assert.equal(ext.external, true); assert.equal(ext.href, 'http://x.example/ar');
+});
+
+test('navFor items carry icons', () => {
+  const flat = navFor(['view.summary', 'admin']).flatMap((g) => g.items);
+  assert.equal(flat.find((i) => i.href === '#/').icon, 'home');
+  assert.equal(flat.find((i) => i.href === '#/tlm').icon, 'stethoscope');
+  assert.equal(flat.find((i) => i.href === '#/admin/users').icon, 'users');
+  assert.equal(flat.find((i) => i.href === '#/admin/audit').icon, 'history');
+  assert.ok(flat.every((i) => typeof i.icon === 'string' && i.icon));
+});
+test('pageTitleFor', () => {
+  const g = navFor(['view.summary', 'view.individual', 'admin']);
+  assert.deepEqual(pageTitleFor('#/tlm/patients?month=2026-11', g), { group: 'เรียกเก็บ/ลูกหนี้', title: 'TLM Claim · รายชื่อผู้ป่วย' });
+  for (const h of ['', '#', '#/']) assert.deepEqual(pageTitleFor(h, g), { group: 'หน้าหลัก', title: 'หน้าแรก' });
+  assert.deepEqual(pageTitleFor('#/login?returnTo=%23%2Ftlm', g), { group: '', title: 'เข้าสู่ระบบ' });
+  assert.deepEqual(pageTitleFor('#/account', g), { group: '', title: 'บัญชีของฉัน' });
+  assert.deepEqual(pageTitleFor('#/nope', g), { group: '', title: '' });
+  assert.deepEqual(pageTitleFor(undefined, g), { group: 'หน้าหลัก', title: 'หน้าแรก' });
+});
+test('pageTitleFor never matches soon items (empty href) or external links', () => {
+  const g = navFor(['view.summary'], { AR: 'https://x.example/ar' });
+  assert.deepEqual(pageTitleFor('https://x.example/ar', g), { group: '', title: '' });
+  assert.deepEqual(pageTitleFor('#/zzz', g), { group: '', title: '' });
+});
+test('collapsed state survives broken storage', () => {
+  const mem = { v: {}, getItem(k) { return this.v[k] ?? null; }, setItem(k, x) { this.v[k] = x; }, removeItem(k) { delete this.v[k]; } };
+  assert.equal(readCollapsed(mem), false);
+  writeCollapsed(mem, true); assert.equal(mem.v['irc.sideCollapsed'], '1'); assert.equal(readCollapsed(mem), true);
+  writeCollapsed(mem, false); assert.equal(readCollapsed(mem), false); assert.equal('irc.sideCollapsed' in mem.v, false);
+  const bad = { getItem() { throw new Error('x'); }, setItem() { throw new Error('x'); }, removeItem() { throw new Error('x'); } };
+  assert.equal(readCollapsed(bad), false); assert.doesNotThrow(() => writeCollapsed(bad, true));
+  assert.equal(readCollapsed(null), false); assert.doesNotThrow(() => writeCollapsed(null, true));
+});
+
+// ---- final-review fixes ----
+test('shouldCollapse: only when remembered and icons are available', async () => {
+  const { shouldCollapse } = await import('../../web/js/nav.js');
+  assert.equal(shouldCollapse(true, true), true);
+  assert.equal(shouldCollapse(true, false), false);
+  assert.equal(shouldCollapse(false, true), false);
+});
+test('menu markup: locked, soon, external, active and empty states', async () => {
+  globalThis.sessionStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
+  const { menuHtmlFor } = await import('../../web/js/shell.js');
+  const groups = navFor(PUBLIC, { AR: 'https://x.example/ar' });
+  const s = menuHtmlFor(groups, '#/tlm?scope=all', '').toString();
+  assert.match(s, /<a class="tab active "[^>]*href="#\/tlm"[^>]*aria-current="page"/);
+  assert.match(s, /<a class="tab  locked"[^>]*href="#\/tlm\/patients"[^>]*data-locked="1"/);
+  assert.match(s, /<a class="tab  "[^>]*href="https:\/\/x\.example\/ar"[^>]*target="_blank" rel="noopener"/);
+  assert.match(s, /<span class="tab soon" title="ภาพรวมผู้บริหาร">/);
+  assert.doesNotMatch(s, /<a [^>]*href=""/);
+  assert.equal((s.match(/aria-current="page"/g) || []).length, 1);
+  assert.match(s, /<i class="ic" data-lucide="stethoscope"><\/i><span class="lbl">TLM Claim<\/span>/);
+  const empty = menuHtmlFor(groups, '#/', 'zzz-no-such').toString();
+  assert.match(empty, /<div class="nav-empty">ไม่พบเมนู<\/div>/);
+  assert.match(empty, /value="zzz-no-such"/);
+  const evil = menuHtmlFor([{ group: '<g>', items: [{ label: '"><b>x', href: '#/x', locked: false, icon: '"x' }] }], '#/', '').toString();
+  assert.doesNotMatch(evil, /<b>x|<g>/);
 });

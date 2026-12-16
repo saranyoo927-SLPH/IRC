@@ -39,6 +39,7 @@ test('nav: DMIS live routes + extras with locks', () => {
     ['เปรียบเทียบปีงบ', false], ['ติดตามรายการไม่ชดเชย', true], ['นำเข้าไฟล์ REP', true], ['ตั้งค่า DMIS', true], ['คู่มือ DMIS', false]]);
   assert.deepEqual(g.items.map((i) => i.href), ['#/dmis', '#/dmis/OVERVIEW/summary', '#/dmis/OVERVIEW/items',
     '#/dmis/compare', '#/dmis/cases', '#/dmis/import', '#/dmis/settings', '#/dmis/guide']);
+  assert.deepEqual(g.items.map((i) => i.icon), ['file-check', 'file-check', 'file-check', 'line-chart', 'list-checks', 'upload', 'settings', 'book-open']);
   const all = navFor(['view.summary', 'view.reports', 'view.individual', 'dmis.import', 'admin']).find((x) => x.group === 'Seamless DMIS');
   assert.ok(all.items.every((i) => i.locked === false));
 });
@@ -133,6 +134,21 @@ test('lineChart keeps null points as gaps and barChart can stack', () => {
   barChart({}, { labels: ['a'], series: [{ label: 's', data: [1], color: '#000' }] });
   assert.ok(!cfg.options.scales?.x?.stacked);
   globalThis.Chart = saved;
+});
+
+test('lineChart and stacked barChart take the palette in order when a series has no colour', async () => {
+  const { CHART_COLORS } = await import('../../web/js/ui/charts.js');
+  let cfg;
+  const saved = globalThis.Chart;
+  globalThis.Chart = class { constructor(_c, c) { cfg = c; } static getChart() { return null; } };
+  try {
+    lineChart({}, { labels: ['a'], series: [{ label: 'x', data: [1] }, { label: 'y', data: [2], color: '#123456' }] });
+    assert.deepEqual(cfg.data.datasets.map((d) => d.borderColor), [CHART_COLORS[0], '#123456']);
+    barChart({}, { labels: ['a'], series: [{ label: 'x', data: [1] }, { label: 'y', data: [2] }], stacked: true });
+    assert.deepEqual(cfg.data.datasets.map((d) => d.backgroundColor), [CHART_COLORS[0], CHART_COLORS[1]]);
+    assert.equal(cfg.options.scales.y.stacked, true);
+    assert.equal(cfg.options.scales.y.grid.color, '#e2ebea');
+  } finally { globalThis.Chart = saved; }
 });
 
 test('home metric with value2', () => {

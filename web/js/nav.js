@@ -12,11 +12,11 @@ export const MODULES = [
   { code: 'DMIS', title: 'Seamless For DMIS', desc: 'ติดตามไฟล์ REP และเงินชดเชยรายกองทุนจาก DMIS', icon: 'file-check', group: 'Seamless DMIS', live: true,
     routes: { dashboard: '#/dmis', summary: '#/dmis/OVERVIEW/summary', individual: '#/dmis/OVERVIEW/items' },
     extra: [
-      { label: 'เปรียบเทียบปีงบ', href: '#/dmis/compare', cap: 'view.summary' },
-      { label: 'ติดตามรายการไม่ชดเชย', href: '#/dmis/cases', cap: 'view.individual' },
-      { label: 'นำเข้าไฟล์ REP', href: '#/dmis/import', cap: 'dmis.import' },
-      { label: 'ตั้งค่า DMIS', href: '#/dmis/settings', cap: 'admin' },
-      { label: 'คู่มือ DMIS', href: '#/dmis/guide', cap: 'view.summary' },
+      { label: 'เปรียบเทียบปีงบ', href: '#/dmis/compare', cap: 'view.summary', icon: 'line-chart' },
+      { label: 'ติดตามรายการไม่ชดเชย', href: '#/dmis/cases', cap: 'view.individual', icon: 'list-checks' },
+      { label: 'นำเข้าไฟล์ REP', href: '#/dmis/import', cap: 'dmis.import', icon: 'upload' },
+      { label: 'ตั้งค่า DMIS', href: '#/dmis/settings', cap: 'admin', icon: 'settings' },
+      { label: 'คู่มือ DMIS', href: '#/dmis/guide', cap: 'view.summary', icon: 'book-open' },
     ] },
   { code: 'AR', title: 'ลูกหนี้ IPD', desc: 'ติดตามลูกหนี้ค่ารักษาผู้ป่วยในและการเก็บเงิน', icon: 'landmark', group: 'เรียกเก็บ/ลูกหนี้', live: false, routes: {} },
   { code: 'CHART', title: 'ติดตามชาร์ต IP', desc: 'ติดตามการส่งชาร์ตผู้ป่วยในให้ทันเวลา', icon: 'clipboard-list', group: 'เรียกเก็บ/ลูกหนี้', live: false, routes: {} },
@@ -42,25 +42,25 @@ const ROUTE_KINDS = [
 
 export function navFor(caps, legacyUrls = LEGACY_URLS, modules = MODULES) {
   const byGroup = new Map(NAV_GROUPS.map((g) => [g, []]));
-  byGroup.get('หน้าหลัก').push({ label: 'หน้าแรก', href: '#/', locked: false });
+  byGroup.get('หน้าหลัก').push({ label: 'หน้าแรก', href: '#/', locked: false, icon: 'home' });
   for (const m of modules) {
     const list = byGroup.get(m.group);
     if (m.live) {
       for (const [key, cap, suffix] of ROUTE_KINDS) {
-        if (m.routes[key]) list.push({ label: m.title + suffix, href: m.routes[key], locked: !has(caps, cap) });
+        if (m.routes[key]) list.push({ label: m.title + suffix, href: m.routes[key], locked: !has(caps, cap), icon: m.icon });
       }
-      for (const x of m.extra || []) list.push({ label: x.label, href: x.href, locked: !has(caps, x.cap) });
+      for (const x of m.extra || []) list.push({ label: x.label, href: x.href, locked: !has(caps, x.cap), icon: x.icon });
     } else {
       const url = legacyOf(m, legacyUrls);
       list.push(url
-        ? { label: m.title, href: url, external: true, locked: false }
-        : { label: m.title, href: '', soon: true, locked: false });
+        ? { label: m.title, href: url, external: true, locked: false, icon: m.icon }
+        : { label: m.title, href: '', soon: true, locked: false, icon: m.icon });
     }
   }
   if (has(caps, 'admin')) {
     byGroup.get('ผู้ดูแลระบบ').push(
-      { label: 'จัดการผู้ใช้', href: '#/admin/users', locked: false },
-      { label: 'ประวัติการใช้งาน', href: '#/admin/audit', locked: false },
+      { label: 'จัดการผู้ใช้', href: '#/admin/users', locked: false, icon: 'users' },
+      { label: 'ประวัติการใช้งาน', href: '#/admin/audit', locked: false, icon: 'history' },
     );
   }
   return NAV_GROUPS.filter((g) => byGroup.get(g).length).map((g) => ({ group: g, items: byGroup.get(g) }));
@@ -93,4 +93,37 @@ export function searchIndex(caps, legacyUrls = LEGACY_URLS, modules = MODULES) {
     out.push({ label: 'ประวัติการใช้งาน', href: '#/admin/audit', keywords: ['admin', 'audit'] });
   }
   return out;
+}
+
+// Pages that exist but have no menu entry.
+const EXTRA_TITLES = { '#/login': 'เข้าสู่ระบบ', '#/account': 'บัญชีของฉัน' };
+
+// Group and label of the menu item for a location hash; empty strings when the page is not in the menu.
+export function pageTitleFor(hash, groups) {
+  const bare = String(hash ?? '').split('?')[0];
+  const path = bare === '' || bare === '#' ? '#/' : bare;
+  if (path.startsWith('#/')) {
+    for (const g of groups || []) {
+      const hit = g.items.find((i) => !i.soon && !i.external && i.href === path);
+      if (hit) return { group: g.group, title: hit.label };
+    }
+    if (Object.hasOwn(EXTRA_TITLES, path)) return { group: '', title: EXTRA_TITLES[path] };
+  }
+  return { group: '', title: '' };
+}
+
+// A collapsed sidebar shows icons only, so it is allowed only when the icon library actually loaded.
+export const shouldCollapse = (remembered, hasIcons) => !!remembered && !!hasIcons;
+
+const K_COLLAPSED = 'irc.sideCollapsed';
+
+// Sidebar collapsed flag. Storage may be missing or throw (private mode): then it is simply not remembered.
+export function readCollapsed(storage) {
+  try { return storage?.getItem(K_COLLAPSED) === '1'; } catch { return false; }
+}
+export function writeCollapsed(storage, on) {
+  try {
+    if (on) storage?.setItem(K_COLLAPSED, '1');
+    else storage?.removeItem(K_COLLAPSED);
+  } catch { /* not remembered */ }
 }

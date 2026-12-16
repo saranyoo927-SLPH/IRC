@@ -3,18 +3,19 @@ import { api } from '../api.js';
 import { fmtNum, fmtBaht, fmtPct, monthLabelBE } from '../format.js';
 import { getFy } from '../session.js';
 import { currentFyBE } from './home.js';
-import { barChart } from '../ui/charts.js';
+import { barChart, CHART_COLORS } from '../ui/charts.js';
+import { pageHead } from '../ui/page.js';
 
 export function tlmKpiTiles(s) {
   return [
-    { label: 'อัตราชดเชยตามรายการ', value: fmtPct(s.claimCountRate), sub: `จ่ายแล้ว ${fmtNum(s.successCount)} จาก ${fmtNum(s.totalRecords)} รายการ` },
-    { label: 'อัตราชดเชยตามจำนวนเงิน', value: fmtPct(s.claimAmountRate), sub: `ได้รับ ${fmtBaht(s.totalPaid)}` },
-    { label: 'รอรับชดเชย', value: `${fmtNum(s.pendingCount)} รายการ`, sub: 'คอลัมน์ F = #N/A' },
-    { label: 'มูลค่ารายการติด C', value: fmtBaht(s.errorCAmount), sub: `${fmtNum(s.errorCCount)} รายการที่ต้องแก้ไข` },
-    { label: 'อัตราติด C', value: fmtPct(s.errorCRate), sub: 'จำนวนรายการ F = 0 ÷ รายการทั้งหมด' },
-    { label: 'ผู้ป่วยไม่ซ้ำ', value: `${fmtNum(s.uniquePatientCount)} ราย`, sub: 'นับจาก CID / HN / ชื่อผู้ป่วย' },
-    { label: 'ชดเชยเฉลี่ยต่อครั้ง', value: fmtBaht(s.averagePaidPerVisit), sub: 'ยอดชดเชย ÷ จำนวนครั้งบริการ' },
-    { label: 'ชดเชยเฉลี่ยต่อผู้ป่วย', value: fmtBaht(s.averagePaidPerPatient), sub: 'ยอดชดเชย ÷ ผู้ป่วยไม่ซ้ำ' },
+    { icon: 'check-circle', st: 'ok', label: 'อัตราชดเชยตามรายการ', value: fmtPct(s.claimCountRate), sub: `จ่ายแล้ว ${fmtNum(s.successCount)} จาก ${fmtNum(s.totalRecords)} รายการ` },
+    { icon: 'banknote', st: 'ok', label: 'อัตราชดเชยตามจำนวนเงิน', value: fmtPct(s.claimAmountRate), sub: `ได้รับ ${fmtBaht(s.totalPaid)}` },
+    { icon: 'clock', st: 'warn', label: 'รอรับชดเชย', value: `${fmtNum(s.pendingCount)} รายการ`, sub: 'คอลัมน์ F = #N/A' },
+    { icon: 'alert-triangle', st: 'bad', label: 'มูลค่ารายการติด C', value: fmtBaht(s.errorCAmount), sub: `${fmtNum(s.errorCCount)} รายการที่ต้องแก้ไข` },
+    { icon: 'percent', st: 'bad', label: 'อัตราติด C', value: fmtPct(s.errorCRate), sub: 'จำนวนรายการ F = 0 ÷ รายการทั้งหมด' },
+    { icon: 'users', st: 'info', label: 'ผู้ป่วยไม่ซ้ำ', value: `${fmtNum(s.uniquePatientCount)} ราย`, sub: 'นับจาก CID / HN / ชื่อผู้ป่วย' },
+    { icon: 'receipt', st: 'info', label: 'ชดเชยเฉลี่ยต่อครั้ง', value: fmtBaht(s.averagePaidPerVisit), sub: 'ยอดชดเชย ÷ จำนวนครั้งบริการ' },
+    { icon: 'user', st: 'info', label: 'ชดเชยเฉลี่ยต่อผู้ป่วย', value: fmtBaht(s.averagePaidPerPatient), sub: 'ยอดชดเชย ÷ ผู้ป่วยไม่ซ้ำ' },
   ];
 }
 
@@ -53,13 +54,16 @@ export function tlmGroupRows(s) {
   }));
 }
 
+export function tlmKpiTileHtml(t) {
+  return html`<div class="card kpi-tile" data-st="${t.st}"><span class="ico" aria-hidden="true"><i data-lucide="${t.icon}"></i></span><span class="l">${t.label}</span><strong class="v">${t.value}</strong><small class="m muted">${t.sub}</small></div>`;
+}
+
 const skeleton = () => html`<div aria-busy="true"><div class="kpi-grid">${Array.from({ length: 8 }, () =>
   html`<div class="card kpi-tile"><div class="skeleton" style="height:1rem;width:60%"></div><div class="skeleton" style="height:1.8rem;margin:.5rem 0"></div><div class="skeleton" style="height:.9rem"></div></div>`)}</div></div>`;
 
 function bodyHtml(s) {
   const monthly = tlmMonthlyRows(s);
-  return html`<div class="kpi-grid">${tlmKpiTiles(s).map((t) =>
-      html`<div class="card kpi-tile"><span class="muted">${t.label}</span><strong>${t.value}</strong><small class="muted">${t.sub}</small></div>`)}</div>
+  return html`<div class="kpi-grid">${tlmKpiTiles(s).map(tlmKpiTileHtml)}</div>
     <div class="card"><h2>สถานะการชดเชย</h2><div class="status-row">${tlmStatusBreakdown(s).map((b) =>
       html`<div class="status-item"><span class="badge badge-${b.tone}">${b.label}</span><strong>${fmtNum(b.count)} รายการ</strong><span class="muted">${fmtBaht(b.amount)}</span></div>`)}</div></div>
     <div class="card"><h2>รายเดือน</h2>
@@ -74,14 +78,11 @@ function bodyHtml(s) {
 export async function mount(root, { query = {} } = {}) {
   const all = query.scope === 'all';
   const fyBE = getFy() ?? currentFyBE();
-  root.innerHTML = html`<h1>TLM Claim</h1>
-    <div class="home-tools">
-      <div class="home-chips" role="group" aria-label="ขอบเขตข้อมูล">
+  root.innerHTML = html`${pageHead({ eyebrow: 'เรียกเก็บ/ลูกหนี้', title: 'TLM Claim', desc: 'ติดตามการเบิกและเงินชดเชยบริการ Telemedicine', actions: html`<div class="home-chips" role="group" aria-label="ขอบเขตข้อมูล">
         <a class="btn chip" href="#/tlm" aria-pressed="${all ? 'false' : 'true'}">ปีงบ ${fyBE}</a>
         <a class="btn chip" href="#/tlm?scope=all" aria-pressed="${all ? 'true' : 'false'}">ทุกปีงบ</a>
       </div>
-      <a class="btn btn-primary" href="#/tlm/patients">ตรวจสอบรายชื่อผู้ป่วย →</a>
-    </div>
+      <a class="btn btn-primary" href="#/tlm/patients">ตรวจสอบรายชื่อผู้ป่วย →</a>` })}
     <div id="tlm-body">${skeleton()}</div>`.toString();
   const body = root.querySelector('#tlm-body');
   try {
@@ -98,8 +99,8 @@ export async function mount(root, { query = {} } = {}) {
     const chart = barChart(canvas, {
       labels: s.monthly.map((m) => monthLabelBE(m.monthKey)),
       series: [
-        { label: 'ขอเบิก (บาท)', data: s.monthly.map((m) => m.claim), color: '#cbd5e1' },
-        { label: 'ชดเชย (บาท)', data: s.monthly.map((m) => m.paid), color: '#10b981' },
+        { label: 'ขอเบิก (บาท)', data: s.monthly.map((m) => m.claim), color: CHART_COLORS[4] },
+        { label: 'ชดเชย (บาท)', data: s.monthly.map((m) => m.paid), color: CHART_COLORS[0] },
       ],
     });
     if (!chart) body.querySelector('#tlm-chart-box').remove();

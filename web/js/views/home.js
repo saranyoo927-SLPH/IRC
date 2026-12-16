@@ -4,6 +4,7 @@ import { MODULES, isHttpUrl } from '../nav.js';
 import { LEGACY_URLS } from '../config.js';
 import { fmtPct, fmtBaht, fmtNum } from '../format.js';
 import { getSession, hasCap, getFy } from '../session.js';
+import { pageHead } from '../ui/page.js';
 
 const FALLBACK_ERROR = 'ไม่มีข้อมูลจากเซิร์ฟเวอร์';
 // Current Thai fiscal year (BE): 1 Oct - 30 Sep, Bangkok time (UTC+7).
@@ -127,7 +128,7 @@ function chipsHtml(counts, filter) {
 
 export async function mount(root, { query } = {}) {
   const state = { q: (query && query.q) || '', filter: 'all', summary: null, loadError: '' };
-  root.innerHTML = html`<h1>Intelligence Revenue Center</h1>
+  root.innerHTML = html`${pageHead({ eyebrow: 'หน้าหลัก', title: 'Intelligence Revenue Center' })}
     <div id="home-banner"></div>
     <div class="home-tools">
       <input id="home-q" type="search" placeholder="ค้นหาระบบ…" aria-label="ค้นหาระบบ" value="${state.q}">

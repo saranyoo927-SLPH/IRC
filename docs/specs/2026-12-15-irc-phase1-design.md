@@ -158,7 +158,7 @@ Apps Script "IRC Hub" (บัญชีของผู้ใช้; Execute as: m
   - docx 8.5.0 สำหรับรายงาน Word ของ Super-ERP
   - pdf.js สำหรับอ่านประกาศราคาของ Smart Instruments
 - **ห้ามใช้** Tailwind CDN, Babel ในเบราว์เซอร์ และ React UMD เพราะทั้งสามไม่เหมาะกับงาน production
-- **หน้าตา:** เมนูซ้าย ธีมเขียว emerald #059669 และฟอนต์ Sarabun ตาม Super-ERP หน้าการ์ดตามแบบกมลาไสย (หัวข้อ 7.2)
+- **หน้าตา:** รูปแบบเดียวกับ SELAPHUM SMART-TB — เมนูซ้ายบนพื้นเขียวอมฟ้า `#14776f` แผงเนื้อหามุมโค้ง ฟอนต์ IBM Plex Sans Thai + Plus Jakarta Sans (รายละเอียดใน `docs/superpowers/specs/2026-12-16-irc-smarttb-look-design.md` ซึ่งแทนที่ธีม emerald/Sarabun เดิมตั้งแต่ 2026-12-16) หน้าการ์ดตามแบบกมลาไสย (หัวข้อ 7.2)
 
 ## 6. บทบาทและสิทธิ์
 
