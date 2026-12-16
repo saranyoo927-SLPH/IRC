@@ -143,3 +143,19 @@ test('I5 undated note for the TLM dashboard', async () => {
   assert.equal(tlmUndatedNote(3), 'ไม่มีวันที่ 3 รายการ (ไม่นับในรายปีงบ)');
   assert.equal(tlmUndatedNote(1234), 'ไม่มีวันที่ 1,234 รายการ (ไม่นับในรายปีงบ)');
 });
+
+test('kpi tiles carry icon and status', () => {
+  const tiles = tlmKpiTiles(stats);
+  assert.ok(tiles.every((t) => typeof t.icon === 'string' && t.icon && ['ok', 'warn', 'bad', 'info'].includes(t.st)));
+  assert.deepEqual(tiles.map((t) => t.st), ['ok', 'ok', 'warn', 'bad', 'bad', 'info', 'info', 'info']);
+});
+test('chart palette is the Smart TB set; a series without a colour takes it in order', async () => {
+  const { CHART_COLORS, barChart } = await import('../../web/js/ui/charts.js');
+  assert.deepEqual(CHART_COLORS, ['#14776f', '#34b26a', '#ffb340', '#ff6f8b', '#5bb8d6']);
+  let cfg;
+  globalThis.Chart = class { constructor(_c, c) { cfg = c; } static getChart() { return null; } };
+  try {
+    barChart({}, { labels: ['a'], series: [{ label: 'x', data: [1] }, { label: 'y', data: [2], color: '#123456' }, { label: 'z', data: [3] }] });
+  } finally { delete globalThis.Chart; }
+  assert.deepEqual(cfg.data.datasets.map((d) => d.backgroundColor), ['#14776f', '#123456', '#ffb340']);
+});

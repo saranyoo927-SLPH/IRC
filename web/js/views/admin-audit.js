@@ -1,5 +1,6 @@
 import { html } from '../html.js';
 import { api } from '../api.js';
+import { pageHead } from '../ui/page.js';
 import { fmtDateBE, fmtNum } from '../format.js';
 import { roleLabel, adminGate, skeletonRows } from '../auth-ui.js';
 
@@ -45,7 +46,8 @@ function table(rows) {
 export async function mount(root, { query = {} } = {}) {
   if (!adminGate(root)) return;
   const q = auditQueryFromForm({ ...query, auditAction: query.auditAction });
-  root.innerHTML = html`<div class="card"><h1>ประวัติการใช้งาน</h1>
+  root.innerHTML = html`${pageHead({ eyebrow: 'ผู้ดูแลระบบ', title: 'ประวัติการใช้งาน' })}
+    <div class="card">
     <form id="a-form" class="filters">
       <div class="field"><label for="af-from">ตั้งแต่</label><input id="af-from" type="date" name="from" value="${q.from || ''}"></div>
       <div class="field"><label for="af-to">ถึง</label><input id="af-to" type="date" name="to" value="${q.to || ''}"></div>

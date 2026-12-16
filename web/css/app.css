@@ -25,7 +25,7 @@ h2 { font-size:17px; line-height:1.4; margin:0 0 10px; font-weight:700; }
 i[data-lucide] { display:none; } /* ไอคอนที่ lucide ยังไม่ได้แทนที่ (CDN ล่ม): ไม่กินที่ */
 .skip-link { position:fixed; z-index:100; top:8px; left:8px; transform:translateY(-160%); padding:10px 14px; border-radius:10px; background:var(--ink); color:#fff; font-weight:700; }
 .skip-link:focus { transform:none; }
-.app { display:block; }
+.app { display:flow-root; } /* flow-root: ระยะขอบของแผงเนื้อหาไม่ทะลุออกไปทำให้หน้ายาวเกินจอ */
 
 /* ---------- เมนูซ้าย (บนพื้นเขียว) ---------- */
 .side { position:fixed; inset:0 auto 0 0; width:var(--side-w); z-index:45; display:flex; flex-direction:column; padding:18px 0 14px 14px; color:#fff; transition:width .28s var(--ease), transform .28s var(--ease); }

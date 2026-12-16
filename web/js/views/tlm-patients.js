@@ -5,6 +5,7 @@ import { getSession, hasCap, getFy } from '../session.js';
 import { currentFyBE } from './home.js';
 import { toast } from '../ui/toast.js';
 import { exportXlsx } from '../ui/export.js';
+import { pageHead } from '../ui/page.js';
 
 const PAGE_SIZE = 100;
 const MAX_EXPORT_PAGES = 50;
@@ -74,7 +75,7 @@ export async function mount(root, { query = {} } = {}) {
   // q lives only here: it may be a full national ID and must never reach the hash/URL/history.
   const state = { month: /^\d{4}-\d{2}$/.test(query.month || '') ? query.month : 'all', page: Math.max(1, Math.floor(Number(query.page)) || 1), q: '', total: 0, masked: true };
 
-  root.innerHTML = html`<h1>ตรวจสอบรายชื่อผู้ป่วย TLM</h1>
+  root.innerHTML = html`${pageHead({ eyebrow: 'เรียกเก็บ/ลูกหนี้', title: 'ตรวจสอบรายชื่อผู้ป่วย TLM', actions: html`<a class="btn" href="#/tlm">← แดชบอร์ด</a>` })}
     <div class="card">
       <form id="p-form" class="filters">
         <div class="field"><label for="p-month">เดือน</label><select id="p-month"><option value="all">ทุกเดือน</option></select></div>
@@ -82,7 +83,6 @@ export async function mount(root, { query = {} } = {}) {
           <small id="p-q-hint" class="muted">${searchHintText(true)}</small></div>
         <button class="btn btn-primary" type="submit">ค้นหา</button>
         <button class="btn" type="button" id="p-export">ส่งออก Excel</button>
-        <a class="btn" href="#/tlm">← แดชบอร์ด</a>
       </form>
       <p id="p-mask" class="muted"></p>
       <div id="p-list" aria-busy="true"><div class="skeleton" style="height:1.4rem;margin:.5rem 0"></div><div class="skeleton" style="height:1.4rem;margin:.5rem 0"></div></div>
