@@ -126,6 +126,29 @@ function clearUpstreamCacheBill(fy) {
   Logger.log('ล้างแคชของ BILL แล้ว ปีงบ ' + years.join(', '));
 }
 
+function makeUpstreamKeyD70() {
+  const secret = newUpstreamKey_(makeServices_(), 'D70');
+  Logger.log('คัดลอกรหัสบรรทัดล่างนี้ไปใส่ HUB_KEY ในระบบเดิม (ห้ามส่งในกลุ่มแชต)\n' + secret);
+}
+
+// DATA70 lives in the same Apps Script project as the billing system, so one HUB_KEY serves both. Never logs the key.
+function shareUpstreamKeyD70WithBill() {
+  const svc = makeServices_();
+  const key = svc.props.get('UPSTREAM_KEY_BILL');
+  if (!key) {
+    Logger.log('ยังไม่มีรหัสของระบบเรียกเก็บ ให้รัน makeUpstreamKeyBill ก่อน');
+    return;
+  }
+  svc.props.set('UPSTREAM_KEY_D70', key);
+  clearUpstreamCache_(svc, 'D70');
+  Logger.log('ตั้งรหัส D70 ให้ตรงกับรหัสของระบบเรียกเก็บแล้ว');
+}
+
+function clearUpstreamCacheD70() {
+  clearUpstreamCache_(makeServices_(), 'D70');
+  Logger.log('ล้างแคชของ D70 แล้ว');
+}
+
 // Sends a fixed one-word prompt; logs only the model name or the Thai error text, never the key.
 function testGeminiConnection() {
   const svc = makeServices_();

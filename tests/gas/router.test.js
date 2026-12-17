@@ -73,7 +73,7 @@ test('actionTable_ returns a fresh object each call', () => {
       'auth.changePin', 'auth.login', 'auth.logout', 'auth.me', 'auth.unmask', 'chart.overdue', 'chart.patients', 'chart.summary', 'dmis.assignees', 'dmis.cases.bulkUpdate',
       'dmis.cases.history', 'dmis.cases.list', 'dmis.cases.update', 'dmis.codes', 'dmis.compare', 'dmis.dashboard',
       'dmis.deleteRep', 'dmis.funds', 'dmis.importBegin', 'dmis.importChunk',
-      'dmis.importCommit', 'dmis.imports.list', 'dmis.items', 'dmis.precheck', 'dmis.reps', 'dmis.search', 'dmis.settings.get', 'dmis.settings.saveCode', 'dmis.settings.saveFund', 'dmis.settings.saveHcode', 'erp.ai', 'erp.billing', 'home.summary', 'inst.aiBatch', 'inst.aiItem', 'inst.analyzeBatch', 'inst.analyzeItems', 'inst.dashboard', 'inst.right', 'inst.search', 'inst.table', 'inst.updatePrices', 'meta.config', 'tlm.rows', 'tlm.summary']);
+      'dmis.importCommit', 'dmis.imports.list', 'dmis.items', 'dmis.precheck', 'dmis.reps', 'dmis.search', 'dmis.settings.get', 'dmis.settings.saveCode', 'dmis.settings.saveFund', 'dmis.settings.saveHcode', 'erp.ai', 'erp.billing', 'erp.fin', 'home.summary', 'inst.aiBatch', 'inst.aiItem', 'inst.analyzeBatch', 'inst.analyzeItems', 'inst.dashboard', 'inst.right', 'inst.search', 'inst.table', 'inst.updatePrices', 'meta.config', 'tlm.rows', 'tlm.summary']);
 });
 test('Main.js doGet/doPost via fake ContentService', () => {
   const out = (x) => ({ body: x, setMimeType() { return this; } });

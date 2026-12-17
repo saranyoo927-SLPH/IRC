@@ -3,7 +3,7 @@
 const HOME_CACHE_TTL_SEC = 600;
 
 function homeProviders_() {
-  return { TLM: tlmHomeCard_, DMIS: dmisHomeCard_, CHART: chartHomeCard_, AR: arHomeCard_, INST: instHomeCard_, BILL: billHomeCard_ };
+  return { TLM: tlmHomeCard_, DMIS: dmisHomeCard_, CHART: chartHomeCard_, AR: arHomeCard_, INST: instHomeCard_, BILL: billHomeCard_, FIN: finHomeCard_ };
 }
 
 function homeSummary_(params, ctx, svc) {

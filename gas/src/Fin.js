@@ -248,3 +248,52 @@ function pfClean_(src) {
     pctDiff: { rev: pfSeries_(pd.rev), exp: pfSeries_(pd.exp) },
   };
 }
+
+// DATA70 (finance workbook) proxy. Only the two parsed sections are cached; raw tables and other keys never are.
+const FIN_DENIED = 'ระบบต้นทางปฏิเสธการเข้าถึง';
+const FIN_FAILED = 'ดึงข้อมูลการเงินไม่สำเร็จ';
+
+function d70Load_(svc) {
+  const hit = cacheGetJson_(svc, 'up:D70');
+  if (hit && hit.fin && hit.planfin && hit.fetchedAt) return hit;
+  let body;
+  try {
+    body = fetchUpstreamQuery_(svc, 'D70', { action: 'all' });
+  } catch (e) {
+    if (isApiError_(e) && e.apiMessage === FIN_DENIED) throw e;
+    throw apiError_('UPSTREAM_FAILED', FIN_FAILED);
+  }
+  if (body.error === 'forbidden') throw apiError_('UPSTREAM_FAILED', FIN_DENIED);
+  if (body.success !== true) throw apiError_('UPSTREAM_FAILED', FIN_FAILED);
+  const out = {
+    fiscalYear: finFy_(body.fiscalYear),
+    fin: finParse_(body.fin),
+    planfin: pfClean_(body.planfin),
+    fetchedAt: svc.clock.nowIso(),
+  };
+  try { cachePutJson_(svc, 'up:D70', out, CONFIG.UPSTREAM_TTL_SEC); } catch (e) { /* caching is best effort */ }
+  return out;
+}
+
+function finErp_(params, ctx, svc) {
+  billParseFy_(svc, params && params.fy);
+  const loaded = d70Load_(svc);
+  ctx.cachedAt = loaded.fetchedAt;
+  return { fin: loaded.fin, planfin: loaded.planfin };
+}
+
+// Lets api errors propagate; the home summary catches them per card.
+function finHomeCard_(svc, fy) {
+  if (!billFyInRange_(svc, fy)) return { state: 'nodata' };
+  const fin = d70Load_(svc).fin;
+  if (fin.state === 'error') throw apiError_('UPSTREAM_FAILED', fin.message);
+  if (fin.state !== 'ok' || (typeof fin.fy === 'number' && fin.fy !== fy)) return { state: 'nodata' };
+  return {
+    state: 'ok',
+    badge: null,
+    metrics: [
+      { label: 'รายรับรวม', value: fin.overview.incTotal, unit: 'ล้านบาท' },
+      { label: 'รายจ่ายรวม', value: fin.overview.expTotal, unit: 'ล้านบาท' },
+    ],
+  };
+}
