@@ -18,7 +18,7 @@ const skeleton = () => html`<div aria-busy="true"><div class="kpi-grid">${Array.
   html`<div class="card kpi-tile"><div class="skeleton" style="height:1rem;width:60%"></div><div class="skeleton" style="height:1.8rem;margin:.5rem 0"></div><div class="skeleton" style="height:.9rem"></div></div>`)}</div></div>`;
 
 const noteHtml = (notes) => html`${notes.filter(Boolean).map((n) => html`<p class="tlm-undated"><span class="badge badge-warn">${n}</span></p>`)}`;
-const insightHtml = (i) => (i ? html`<div class="card"><p><span class="badge badge-${i.tone}">${i.tone === 'good' ? 'ปกติ' : 'ควรติดตาม'}</span> <strong>${i.strong}</strong> ${i.text}</p></div>` : '');
+const insightHtml = (i) => (i ? html`<div class="card"><p><span class="badge badge-${i.tone === 'good' ? 'ok' : 'warn'}">${i.tone === 'good' ? 'ปกติ' : 'ควรติดตาม'}</span> <strong>${i.strong}</strong> ${i.text}</p></div>` : '');
 const chartCard = (id, title, label) => html`<div class="card"><h2>${title}</h2><div class="chart-box"><canvas id="${id}" role="img" aria-label="${label}"></canvas></div></div>`;
 const detailCard = (id, title, list) => (Array.isArray(list) && list.length
   ? chartCard(id, title, 'กราฟแท่งซ้อน' + title)
@@ -28,7 +28,7 @@ const tabsHtml = (tab) => html`<div class="home-chips" role="group" aria-label="
   html`<button type="button" class="chip btn" data-tab="${t.key}" aria-pressed="${t.key === tab ? 'true' : 'false'}">${t.label}</button>`)}</div>`;
 
 const balanceCardsHtml = (cards) => html`<div class="kpi-grid">${cards.map((c) =>
-  html`<div class="card kpi-tile" data-st="${c.st}"><span class="l">${c.label}</span><strong class="v">${c.value}</strong><small class="m"><span class="badge badge-${c.st === 'ok' ? 'good' : 'warn'}">${c.pill}</span></small></div>`)}</div>`;
+  html`<div class="card kpi-tile" data-st="${c.st}"><span class="l">${c.label}</span><strong class="v">${c.value}</strong><small class="m"><span class="badge badge-${c.st === 'ok' ? 'ok' : 'warn'}">${c.pill}</span></small></div>`)}</div>`;
 
 function tabHtml(f, tab) {
   const ins = finInsights(f);
