@@ -54,7 +54,10 @@ function chartStat_(s) {
 function chartLoadStats_(svc) {
   const up = fetchUpstream_(svc, 'CHART');
   const body = up.body;
-  if (!body || body.status === 'error' || Array.isArray(body)) throw apiError_('UPSTREAM_FAILED');
+  if (!body || body.status === 'error' || Array.isArray(body)) {
+    clearUpstreamCache_(svc, 'CHART'); // fetchUpstream_ cached it; do not keep serving a failure after the source recovers
+    throw apiError_('UPSTREAM_FAILED');
+  }
   return { body: body, fetchedAt: up.fetchedAt };
 }
 
@@ -107,6 +110,12 @@ function chartParseMonth_(v) {
   return m;
 }
 
+// A month is 'all' or a value present in the data; anything else is "unknown" so caller text never reaches AUDIT.
+function chartKnownMonth_(rows, month) {
+  if (month === 'all') return 'all';
+  return rows.some(function (r) { return r.month === month; }) ? month : 'unknown';
+}
+
 function chartState_(r) {
   return r.isSent ? 'sent' : r.isOverdue ? 'overdue' : 'waiting';
 }
@@ -144,7 +153,8 @@ function chartPatients_(params, ctx, svc) {
   const loaded = chartPatientsRaw_(svc);
   ctx.cachedAt = loaded.fetchedAt;
   const needle = q.trim().toLowerCase();
-  const rows = loaded.rows.filter(function (r) {
+  const knownMonth = chartKnownMonth_(loaded.rows, month);
+  const rows = knownMonth === 'unknown' ? [] : loaded.rows.filter(function (r) {
     if (!chartInScope_(r, fy, month)) return false;
     if (status === 'overdue' && !r.isOverdue) return false;
     if (status === 'sent' && !r.isSent) return false;
@@ -158,7 +168,7 @@ function chartPatients_(params, ctx, svc) {
       statusText: chartStatusText_(r), state: chartState_(r), lateDays: r.lateDays,
     }, { name: 'name', cid: 'cid', hn: 'hn' }, ctx);
   });
-  audit_(svc, ctx, 'view.individual', 'chart', '-', { fy: fy, month: month, status: status, page: page, hasQuery: q !== '', unmasked: !!ctx.unmasked });
+  audit_(svc, ctx, 'view.individual', 'chart', '-', { fy: fy, month: knownMonth, status: status, page: page, hasQuery: q !== '', unmasked: !!ctx.unmasked });
   return { rows: out, total: rows.length, page: page, pageSize: CHART_PAGE_SIZE };
 }
 
@@ -168,14 +178,15 @@ function chartOverdue_(params, ctx, svc) {
   const month = chartParseMonth_(p.month);
   const loaded = chartPatientsRaw_(svc);
   ctx.cachedAt = loaded.fetchedAt;
-  const rows = loaded.rows.filter(function (r) { return r.isOverdue && chartInScope_(r, fy, month); });
+  const knownMonth = chartKnownMonth_(loaded.rows, month);
+  const rows = knownMonth === 'unknown' ? [] : loaded.rows.filter(function (r) { return r.isOverdue && chartInScope_(r, fy, month); });
   rows.sort(function (a, b) { return b.lateDays - a.lateDays; });
   const out = rows.map(function (r) {
     return maskPerson_({
       hn: r.hn, an: r.an, name: r.name, cid: r.cid, admitDate: r.admitDate, dcDate: r.dcDate, dueDate: r.dueDate, lateDays: r.lateDays,
     }, { name: 'name', cid: 'cid', hn: 'hn' }, ctx);
   });
-  audit_(svc, ctx, 'view.individual', 'chart', '-', { fy: fy, month: month, report: 'line' });
+  audit_(svc, ctx, 'view.individual', 'chart', '-', { fy: fy, month: knownMonth, report: 'line' });
   return { rows: out };
 }
 

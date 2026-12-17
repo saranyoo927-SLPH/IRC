@@ -175,3 +175,27 @@ test('chartHomeCard_: ok, nodata, error isolation in home.summary', () => {
   const bad = call('home.summary', undefined, { fy: 2570 });
   assert.equal(bad.ok, true); assert.equal(bad.data.cards.CHART.state, 'error');
 });
+
+test('unknown month: empty result, AUDIT records "unknown", never the caller text', () => {
+  for (const m of ['990002', 'นาย ทดสอบ หนึ่ง', 'AN6600001']) {
+    const p = call('chart.patients', tokens.aud, { fy: 2570, month: m });
+    assert.equal(p.ok, true); assert.equal(p.data.total, 0); assert.deepEqual(plain(p.data.rows), []);
+    const o = call('chart.overdue', tokens.aud, { fy: 2570, month: m });
+    assert.equal(o.ok, true); assert.deepEqual(plain(o.data.rows), []);
+  }
+  const dump = JSON.stringify(sheets.core.AUDIT);
+  ['990002', 'ทดสอบ', 'AN6600001'].forEach((s) => assert.ok(!dump.includes(s), s));
+  const last = sheets.core.AUDIT.filter((x) => x.action === 'view.individual').pop();
+  assert.equal(JSON.parse(last.detail).month, 'unknown');
+  call('chart.patients', tokens.aud, { fy: 2570, month: 'ต.ค.69' });
+  assert.equal(JSON.parse(sheets.core.AUDIT.filter((x) => x.action === 'view.individual').pop().detail).month, 'ต.ค.69');
+});
+
+test('upstream error body is not cached: recovers on the next call', () => {
+  let bad = true;
+  ({ svc } = makeFakeSvc({ fetch: () => reply(bad ? { status: 'error' } : stats) }));
+  assert.equal(call('chart.summary', undefined, { fy: 2570 }).error.code, 'UPSTREAM_FAILED');
+  assert.equal(call('home.summary', undefined, { fy: 2570 }).data.cards.CHART.state, 'error');
+  bad = false;
+  assert.equal(call('chart.summary', undefined, { fy: 2570 }).ok, true);
+});
