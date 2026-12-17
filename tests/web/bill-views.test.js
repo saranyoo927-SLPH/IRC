@@ -1,7 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { billBody } from '../fixtures/bill.js';
+import { billBody as rawBody } from '../fixtures/bill.js';
+import { loadGas, plain } from '../helpers/gas.js';
+
+const { ctx: G } = loadGas();
+const billBody = plain(G.billClean_(JSON.parse(JSON.stringify(rawBody)))); // hub-shaped, as erp.billing returns it
 
 globalThis.sessionStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
 globalThis.location ??= { hash: '#/bill', hostname: 'example.org' };
@@ -28,9 +32,9 @@ test('billHeroTiles: 7 tiles from codes', () => {
   assert.match(t[3].value, /ล้านบาท/);
   assert.equal(t[3].value, '4.50 ล้านบาท');
   assert.equal(t[4].value, '0.70 ล้านบาท');
-  assert.match(t[4].sub, /23\.3%/);
-  assert.match(t[5].sub, /66\.7%/);
-  assert.match(t[6].sub, /10\.0%/);
+  assert.match(t[4].sub, /23\.33%/);
+  assert.match(t[5].sub, /66\.67%/);
+  assert.match(t[6].sub, /10\.00%/);
 });
 
 test('billHeroTiles: OP/IP/PP fall back to pivot fund names when no code', () => {
@@ -64,14 +68,29 @@ test('billFundCards: names from pivotMap, pct sums to 100', () => {
 test('billFundMonthly: per-code sources', () => {
   const d = clone(billBody);
   assert.deepEqual(M.billFundMonthly(d, 'OP').values, [37, 37, 37]);
-  assert.deepEqual(M.billFundMonthly(d, 'IP'), { labels: ['ต.ค. 69', 'พ.ย. 69', 'ธ.ค. 69'], values: [90, 90, 90] });
-  assert.deepEqual(M.billFundMonthly(d, 'TTM'), { labels: ['ต.ค. 69'], values: [50] });
-  assert.deepEqual(M.billFundMonthly(d, 'RH'), { labels: ['ต.ค. 69'], values: [70] });
-  assert.deepEqual(M.billFundMonthly(d, 'LGO'), { labels: ['ต.ค. 69'], values: [6] });
+  assert.deepEqual(M.billFundMonthly(d, 'IP'), { labels: ['ต.ค. 69', 'พ.ย. 69', 'ธ.ค. 69'], values: [90, 90, 90], source: 'fund' });
+  assert.deepEqual(M.billFundMonthly(d, 'TTM'), { labels: ['ต.ค. 69'], values: [50], source: 'fund' });
+  assert.deepEqual(M.billFundMonthly(d, 'RH'), { labels: ['ต.ค. 69'], values: [70], source: 'fund' });
+  assert.deepEqual(M.billFundMonthly(d, 'LGO'), { labels: ['ต.ค. 69'], values: [6], source: 'fund' });
   assert.equal(M.billFundMonthly(d, 'HD'), null); // kidney.months empty, no byFund.HD
   assert.deepEqual(M.billFundMonthly(d, 'ZZ'), null);
   d.smt.byMonth.forEach((m) => { m.byFund.PP = 5; });
-  assert.deepEqual(M.billFundMonthly(d, 'PP'), { labels: ['ต.ค. 69', 'พ.ย. 69'], values: [5, 5] });
+  assert.deepEqual(M.billFundMonthly(d, 'PP'), { labels: ['ต.ค. 69', 'พ.ย. 69'], values: [5, 5], source: 'smt' });
+});
+
+test('billFundMonthly: IP falls back to compBeforeCut; all-zero SMT series is null', () => {
+  const d = clone(billBody);
+  d.ip.months[0].compAfterCut = 0; d.ip.months[0].compBeforeCut = 500;
+  assert.equal(M.billFundMonthly(d, 'IP').values[0], 500);
+  d.smt.byMonth.forEach((m) => { m.byFund.PP = 0; });
+  assert.equal(M.billFundMonthly(d, 'PP'), null);
+});
+
+test('modal subtitle names SMT transfers when the series comes from SMT', () => {
+  const smt = V.billFundModalHtml({ code: 'PP', monthly: { labels: ['a'], values: [1], source: 'smt' } }).toString();
+  assert.match(smt, /ยอดโอน SMT/);
+  const own = V.billFundModalHtml({ code: 'IP', monthly: { labels: ['a'], values: [1], source: 'fund' } }).toString();
+  assert.ok(!own.includes('ยอดโอน SMT'));
 });
 
 test('billFundMonthly: never estimates by proportion', () => {

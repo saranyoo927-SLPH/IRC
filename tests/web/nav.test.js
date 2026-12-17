@@ -33,7 +33,7 @@ test('matchRoute params and no match', () => {
 });
 
 test('modules', () => assert.deepEqual(MODULES.map(m => m.code), ['EXEC','BILL','FIN','FKPI','STRAT','DMIS','AR','CHART','TLM','INST']));
-test('only DMIS, AR, CHART, TLM and INST are live', () => {
+test('only BILL, DMIS, AR, CHART, TLM and INST are live', () => {
   assert.deepEqual(MODULES.filter((m) => m.live).map((m) => m.code), ['BILL', 'DMIS', 'AR', 'CHART', 'TLM', 'INST']);
   assert.deepEqual(MODULES.find((m) => m.code === 'TLM').routes, { dashboard: '#/tlm', individual: '#/tlm/patients' });
 });

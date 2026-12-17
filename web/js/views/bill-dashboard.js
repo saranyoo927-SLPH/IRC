@@ -25,7 +25,7 @@ export function billFundModalHtml({ code, monthly }) {
   const stats = monthly ? billFundStats(monthly.values) : null;
   if (!monthly || !stats) return html`<p class="muted">ยังไม่มีข้อมูลรายเดือนของกองทุนนี้</p>`;
   const at = (v) => monthly.labels[monthly.values.indexOf(v)];
-  return html`<p class="muted">${code} · ยอดรายเดือน (บาท)</p>
+  return html`<p class="muted">${code} · ${monthly.source === 'smt' ? 'ยอดโอน SMT รายเดือน (บาท)' : 'ยอดรายเดือน (บาท)'}</p>
     <div class="chart-box"><canvas id="bill-fund-canvas" role="img" aria-label="กราฟแท่งรายเดือน"></canvas></div>
     <div class="kpi-grid">
       <div class="card kpi-tile"><span class="l">ยอดรวม</span><strong class="v">${fmtBaht(stats.total)}</strong><small class="m muted">เฉลี่ย ${fmtBaht(stats.avg)}/เดือน</small></div>
@@ -54,15 +54,17 @@ function showFund(d, code) {
   });
 }
 
-function drawBody(body, d, fy, fyReturned) {
+const noteHtml = (notes) => html`${notes.filter(Boolean).map((n) => html`<p class="tlm-undated"><span class="badge badge-warn">${n}</span></p>`)}`;
+
+function drawBody(body, d, fyNote) {
   charts.destroyAll();
   const series = billSmtSeries(d);
-  const dq = billDqNote(d);
-  const fyNote = billFyNote(fy, fyReturned);
-  const notes = [fyNote, dq].filter(Boolean);
-  body.innerHTML = html`${notes.map((n) => html`<p class="tlm-undated"><span class="badge badge-warn">${n}</span></p>`)}
+  const cards = billFundCards(d);
+  body.innerHTML = html`${noteHtml([fyNote, billDqNote(d)])}
     ${billTilesHtml(billHeroTiles(d))}
-    <div class="card"><h2>กองทุน (ยอด SMT คงเหลือ)</h2><p class="muted">คลิกที่กองทุนเพื่อดูกราฟรายเดือน</p>${billFundCardsHtml(billFundCards(d))}</div>
+    <div class="card"><h2>กองทุน (ยอด SMT คงเหลือ)</h2>${cards.length
+      ? html`<p class="muted">คลิกที่กองทุนเพื่อดูกราฟรายเดือน</p>${billFundCardsHtml(cards)}`
+      : html`<p class="muted">ยังไม่มีข้อมูล</p>`}</div>
     <div class="card"><h2>แนวโน้ม SMT รายเดือน</h2>
       <div class="chart-box" id="bill-smt-box"><canvas id="bill-smt" role="img" aria-label="กราฟเส้นยอด SMT รายเดือน"></canvas></div></div>`.toString();
   createIcons(body);
@@ -76,13 +78,13 @@ function drawBody(body, d, fy, fyReturned) {
 
 export async function mount(root) {
   charts.destroyAll();
+  modalCharts.destroyAll();
   const fy = getFy() ?? currentFyBE();
   root.innerHTML = html`${pageHead({ eyebrow: 'รายได้-การเงิน', title: 'การเรียกเก็บ สปสช.', desc: `ปีงบ ${fy} · ยอดเรียกเก็บและเงินชดเชยจาก สปสช. แยกตามกองทุน`,
-    actions: html`<button class="btn" type="button" id="bill-refresh">รีเฟรช</button><a class="btn" href="#/bill/detail">ตารางรายกองทุน</a><a class="btn" href="#/bill/report">รายงานผู้บริหาร</a>` })}
+    })}
     <p class="muted" id="bill-asof" aria-live="polite"></p>
     <div id="bill-body">${skeleton()}</div>`.toString();
   const body = root.querySelector('#bill-body');
-  const refresh = root.querySelector('#bill-refresh');
   let current = null;
   body.addEventListener('click', (e) => {
     const el = e.target.closest('[data-code]');
@@ -90,28 +92,26 @@ export async function mount(root) {
   });
   const load = async () => {
     const mine = ++loadSeq;
-    refresh.disabled = true;
     try {
       const { data, meta } = await api('erp.billing', { fy }, { withMeta: true });
       if (mine !== loadSeq) return;
       const d = data && data.data;
-      const at = (meta && meta.cachedAt) || (d && d.timestamp);
-      root.querySelector('#bill-asof').textContent = at ? `ข้อมูลเมื่อ ${fmtDateTimeBE(at)} น.` : '';
+      const fyNote = billFyNote(fy, data && data.fyReturned);
+      root.querySelector('#bill-asof').textContent = [d && d.timestamp ? `ข้อมูล ณ ${fmtDateTimeBE(d.timestamp)} น.` : '', meta && meta.cachedAt ? `แคชเมื่อ ${fmtDateTimeBE(meta.cachedAt)} น.` : ''].filter(Boolean).join(' · ');
       if (!d || !d.smt || !Array.isArray(d.smt.byMonth) || d.smt.byMonth.length === 0) {
         current = null;
         charts.destroyAll();
-        body.innerHTML = html`${billFyNote(fy, data && data.fyReturned) ? html`<p class="tlm-undated"><span class="badge badge-warn">${billFyNote(fy, data.fyReturned)}</span></p>` : ''}<div class="card"><p class="muted">ยังไม่มีข้อมูล</p></div>`.toString();
+        body.innerHTML = html`${noteHtml([fyNote])}<div class="card"><p class="muted">ยังไม่มีข้อมูล</p></div>`.toString();
         return;
       }
       current = d;
-      drawBody(body, d, fy, data.fyReturned);
+      drawBody(body, d, fyNote);
     } catch (err) {
       if (mine !== loadSeq) return;
       current = null;
       charts.destroyAll();
       body.innerHTML = html`<div class="card error-box" role="alert"><h2>โหลดข้อมูลไม่สำเร็จ</h2><p class="muted">${(err && err.message) || ''}</p></div>`.toString();
-    } finally { if (mine === loadSeq) refresh.disabled = false; }
+    }
   };
-  refresh.addEventListener('click', load);
   await load();
 }

@@ -6,7 +6,7 @@ const arr = (v) => (Array.isArray(v) ? v : []);
 const n0 = (v) => (isNum(v) ? v : 0);
 const millions = (v) => (isNum(v) ? `${(v / 1e6).toFixed(2)} ล้านบาท` : '—');
 const pctOf = (part, base) => (isNum(part) && isNum(base) && base > 0 ? (part / base) * 100 : null);
-const pctText = (p) => (p === null ? 'ไม่มีข้อมูล' : `${p.toFixed(1)}% ของยอดคงเหลือรวม`);
+const pctText = (p) => (p === null ? 'ไม่มีข้อมูล' : `${p.toFixed(2)}% ของยอดคงเหลือรวม`);
 
 const smtFunds = (d) => arr(d && d.smt && d.smt.byFund);
 const smtMonths = (d) => arr(d && d.smt && d.smt.byMonth);
@@ -59,19 +59,22 @@ const rows = (section, valueOf, skipTotal) => {
 };
 
 // Monthly series for one fund code, from the same per-code source as the legacy chart; null when there is none (never estimated).
+// source: 'fund' = the fund's own section, 'smt' = smt.byMonth[].byFund (SMT transfers).
+// IP falls back to compBeforeCut per month (a real figure, as legacy). LGO reads `total` on purpose: the legacy chart read
+// fields LGO rows never carry. The hub sends no `amount` for HD/TTM/RH, so `comp` is the only field.
 export function billFundMonthly(d, code) {
   if (!d) return null;
   let own = null;
   if (code === 'OP') own = rows(d.op, (m) => OP_FIELDS.reduce((a, k) => a + n0(m[k]), 0));
-  else if (code === 'IP') own = rows(d.ip, (m) => n0(m.compAfterCut));
+  else if (code === 'IP') own = rows(d.ip, (m) => n0(m.compAfterCut) || n0(m.compBeforeCut));
   else if (code === 'HD') own = rows(d.kidney, (m) => n0(m.comp));
   else if (code === 'TTM') own = rows(d.telemed, (m) => n0(m.comp));
   else if (code === 'LGO') own = rows(d.lgo, (m) => n0(m.total), true);
   else if (code === 'RH') own = rows(d.rh, (m) => n0(m.comp));
-  if (own) return own;
+  if (own) return { ...own, source: 'fund' };
   const months = smtMonths(d);
-  if (!months.some((m) => m && m.byFund && isNum(m.byFund[code]))) return null;
-  return { labels: months.map((m) => m.month), values: months.map((m) => n0(m.byFund && m.byFund[code])) };
+  if (!months.some((m) => m && m.byFund && isNum(m.byFund[code]) && m.byFund[code] !== 0)) return null;
+  return { labels: months.map((m) => m.month), values: months.map((m) => n0(m.byFund && m.byFund[code])), source: 'smt' };
 }
 
 export function billFundStats(values) {

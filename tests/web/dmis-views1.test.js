@@ -44,7 +44,7 @@ test('nav: DMIS live routes + extras with locks', () => {
   assert.ok(all.items.every((i) => i.locked === false));
 });
 
-test('searchIndex: extras present and locked by cap; only DMIS, CHART and INST have extra', () => {
+test('searchIndex: extras present and locked by cap; only BILL, DMIS, CHART and INST have extra', () => {
   const idx = searchIndex(['view.summary']);
   const imp = idx.find((i) => i.label === 'นำเข้าไฟล์ REP');
   assert.equal(imp.href, '#/dmis/import'); assert.equal(imp.locked, true);
