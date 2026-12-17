@@ -202,6 +202,17 @@ test('inst.right: lookup, validation, no HN in audit or errors', () => {
   assert.ok(!JSON.stringify(sheets.core.AUDIT).includes('990001'));
 });
 
+test('inst.analyzeItems: missing or non-object upstream summary fails instead of showing zero totals', () => {
+  const t = tokensFor();
+  const items = [{ name: 'a', unit: 'ชิ้น', rightStr: 'UCS', qty: 1, unitPrice: 10, adpCode: 'A' }];
+  const row = { name: 'a', adpCode: 'A', rightUsed: 'UCS', qty: 1, unit: 'ชิ้น', unitPrice: 10, coveredUnitPrice: 10, totalPrice: 10, totalCovered: 10, excess: 0 };
+  for (const summary of [undefined, null, 'x', [1]]) {
+    mode.items = { data: [row], summary };
+    const r = callT('inst.analyzeItems', t.exec, { items });
+    assert.equal(r.error.code, 'UPSTREAM_FAILED'); assert.equal(r.error.message, 'วิเคราะห์รายการไม่สำเร็จ');
+  }
+});
+
 test('inst.analyzeItems: forwards validated items, trims reply, audit count', () => {
   const t = tokensFor();
   mode.items = { data: [{ name: 'a', adpCode: 'A', rightUsed: 'UCS', qty: 2, unit: 'ชิ้น', unitPrice: 100, coveredUnitPrice: 80, totalPrice: 200, totalCovered: 160, excess: 40, junk: 1 }], summary: { totalCost: 200, totalCovered: 160, totalExcess: 40, junk: 1 } };
@@ -284,7 +295,7 @@ test('inst.updatePrices: validation, upstream payload, cache cleared, audit', ()
   assert.equal(count('searchSheet1Data'), 2);
   const a = auditRows('inst.price.update');
   assert.equal(a.length, 1); assert.equal(a[0].module, 'inst');
-  assert.deepEqual(JSON.parse(a[0].detail), { count: 1, rights: ['ucs', 'ofc'], codes: ['1001'] });
+  assert.deepEqual(JSON.parse(a[0].detail), { count: 1, rights: ['ucs', 'ofc'], codes: ['1001'], prices: [2500.5] });
   const u = { code: '1001', newPrice: 10 };
   const bad = [
     { updates: [{ ...u, newPrice: 0 }], rights: ['ucs'] }, { updates: [{ ...u, newPrice: -1 }], rights: ['ucs'] },
@@ -297,7 +308,9 @@ test('inst.updatePrices: validation, upstream payload, cache cleared, audit', ()
   bad.forEach((b, i) => assert.equal(callT('inst.updatePrices', t.claim, b).error.code, 'INVALID_INPUT', 'case ' + i));
   assert.equal(count('updateSheet1Prices'), before);
   assert.equal(callT('inst.updatePrices', t.claim, { updates: Array.from({ length: 200 }, (_, i) => ({ code: 'C' + i, newPrice: 1 })), rights: ['ucs'] }).ok, true);
-  assert.equal(JSON.parse(auditRows('inst.price.update').pop().detail).codes.length, 50);
+  const last = JSON.parse(auditRows('inst.price.update').pop().detail);
+  assert.equal(last.codes.length, 50);
+  assert.deepEqual(last.prices, Array.from({ length: 50 }, () => 1));
 });
 
 test('inst.updatePrices failure: nothing cleared, no audit, text not relayed', () => {

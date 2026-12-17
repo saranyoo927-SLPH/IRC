@@ -223,7 +223,8 @@ function instAnalyzeItems_(params, ctx, svc) {
   });
   const res = instPost_(svc, 'analyzeUploadedData', { items: clean }, 'วิเคราะห์รายการไม่สำเร็จ');
   if (!Array.isArray(res.data)) throw apiError_('UPSTREAM_FAILED', 'วิเคราะห์รายการไม่สำเร็จ');
-  const sum = instIsObj_(res.summary) ? res.summary : {};
+  if (!instIsObj_(res.summary)) throw apiError_('UPSTREAM_FAILED', 'วิเคราะห์รายการไม่สำเร็จ');
+  const sum = res.summary;
   const rows = instRows_(res.data).map(function (r) {
     return {
       name: instStr_(r.name), adpCode: instStr_(r.adpCode), rightUsed: instStr_(r.rightUsed), qty: instNum_(r.qty),
@@ -315,6 +316,7 @@ function instUpdatePrices_(params, ctx, svc) {
   clearUpstreamCache_(svc, 'INST:table');
   audit_(svc, ctx, 'inst.price.update', 'inst', '-', {
     count: clean.length, rights: cleanRights, codes: clean.slice(0, 50).map(function (u) { return u.code; }),
+    prices: clean.slice(0, 50).map(function (u) { return u.newPrice; }),
   });
   return { updated: clean.length };
 }
