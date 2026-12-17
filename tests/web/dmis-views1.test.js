@@ -37,7 +37,12 @@ test('nav: DMIS live routes + extras with locks; guide and settings close the gr
   // daily work first, then the thalassemia pages, then help and admin settings at the bottom
   assert.deepEqual(whole.items.map((i) => i.href), ['#/dmis', '#/dmis/OVERVIEW/summary', '#/dmis/OVERVIEW/items',
     '#/dmis/cases', '#/dmis/compare', '#/dmis/import', '#/tlm', '#/tlm/patients', '#/dmis/DTDT/dashboard', '#/dmis/guide', '#/dmis/settings']);
-  assert.ok(whole.items.slice(-2).every((i) => !i.parent));
+  // the six DMIS work pages sit under one submenu; screening, guide and settings stay outside it
+  assert.deepEqual(whole.items.map((i) => [i.parent, i.short]).slice(0, 6), [
+    ['Seamless For DMIS', 'แดชบอร์ด'], ['Seamless For DMIS', 'สรุป'], ['Seamless For DMIS', 'รายชื่อผู้ป่วย'],
+    ['Seamless For DMIS', 'ติดตามรายการไม่ชดเชย'], ['Seamless For DMIS', 'เปรียบเทียบปีงบ'], ['Seamless For DMIS', 'นำเข้าไฟล์ REP']]);
+  assert.ok(whole.items.slice(0, 6).every((i) => i.parentIcon === 'file-check'));
+  assert.ok(whole.items.slice(-3).every((i) => !i.parent));
   const g = { items: whole.items.filter((i) => i.href.startsWith('#/dmis') && !i.href.includes('DTDT')) };
   assert.deepEqual(g.items.map((i) => [i.label, i.locked]), [
     ['Seamless For DMIS', false], ['Seamless For DMIS · สรุป', true], ['Seamless For DMIS · รายชื่อผู้ป่วย', true],

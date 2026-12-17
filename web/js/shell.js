@@ -103,13 +103,19 @@ export function menuHtmlFor(groups, activeHash, filter, subs = {}) {
   const active = activeHash || '#/';
   const icon = (i) => html`<i class="ic" data-lucide="${i.icon || 'circle'}"></i>`;
   const isActive = (i) => !i.soon && !i.external && (i.href === '#/' ? active === '#/' || active === '#' || active === '' : active.split('?')[0] === i.href);
+  // A page with no menu entry (a DMIS fund page) belongs to the menu page whose path is its longest prefix,
+  // so the submenu holding that page stays open there.
+  const links = groups.flatMap((g) => g.items).filter((i) => !i.soon && !i.external && i.href !== '#/');
+  const path = active.split('?')[0];
+  const owner = links.some(isActive) ? null
+    : links.filter((i) => path.startsWith(i.href + '/')).reduce((a, i) => (a && a.href.length >= i.href.length ? a : i), null);
   const item = (i, text = i.label) => {
     if (i.soon) return html`<span class="tab soon" title="${i.label}">${icon(i)}<span class="lbl">${text}</span><span class="badge badge-muted">ยังไม่เปิด</span></span>`;
     const on = isActive(i);
     return html`<a class="tab ${on ? 'active' : ''} ${i.locked ? 'locked' : ''}" href="${i.href}" title="${i.label}" data-locked="${i.locked ? '1' : ''}" ${i.external ? html`target="_blank" rel="noopener"` : ''} ${on ? html`aria-current="page"` : ''}>${icon(i)}<span class="lbl">${text}</span>${i.locked ? html`<i data-lucide="lock"></i>` : ''}${i.external ? html`<i data-lucide="external-link"></i>` : ''}</a>`;
   };
   const submenu = (r) => {
-    const current = r.items.some(isActive);
+    const current = r.items.some((i) => isActive(i) || i === owner);
     const open = Object.hasOwn(subs, r.parent) ? !!subs[r.parent] : current;
     return html`<div class="sub ${open ? 'open' : ''}"><button type="button" class="tab sub-head ${current ? 'has-active' : ''}" data-sub="${r.parent}" aria-expanded="${open ? 'true' : 'false'}" title="${r.parent}"><i class="ic" data-lucide="${r.icon || 'circle'}"></i><span class="lbl">${r.parent}</span><span class="caret" aria-hidden="true"></span></button>
       <div class="sub-items" ${open ? '' : html`hidden`}>${r.items.map((i) => item(i, i.short || i.label))}</div></div>`;
