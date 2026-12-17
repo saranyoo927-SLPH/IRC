@@ -63,6 +63,7 @@ function fetchUpstream_(svc, key) {
 }
 
 // GET with query parameters (values encoded). Never cached here; the caller caches what it keeps.
+// Unlike fetchUpstream_, a parsed { success:false, error } body is returned to the caller, so callers must check success and error themselves.
 function fetchUpstreamQuery_(svc, key, query) {
   let url = upstreamUrl_(svc, key);
   const q = query || {};

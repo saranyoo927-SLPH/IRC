@@ -49,9 +49,9 @@ function billSection_(src, sumNums, lists) {
 const BILL_MONTH_STR = ['month'];
 const BILL_ITEM_STR = ['code', 'name'];
 const BILL_OPIP_SUM = ['totalOpCnt', 'totalOpComp', 'totalIpCnt', 'totalIpComp', 'totalAll'];
-const BILL_OPIP_MONTH = { months: { nums: ['opCnt', 'opComp', 'ipCnt', 'ipComp', 'total'], strs: BILL_MONTH_STR } };
+const BILL_OPIP_MONTH = { months: { nums: ['opCnt', 'opComp', 'ipCnt', 'ipComp', 'total'], strs: ['month'] } };
 const BILL_CLAIM_SUM = ['totalComp', 'totalCount', 'totalItems'];
-const BILL_CLAIM_ITEMS = { items: { max: BILL_ROWS_MAX, nums: ['count', 'comp'], strs: BILL_ITEM_STR } };
+const BILL_CLAIM_ITEMS = { items: { max: 300, nums: ['count', 'comp'], strs: ['code', 'name'] } };
 
 function billByMonthFund_(v) {
   const out = {};
@@ -146,6 +146,13 @@ function billClean_(body) {
   out.otherFunds = billSection_(b.otherFunds, ['totalSso', 'totalPrb', 'totalBkk', 'totalBmta', 'totalTeacher', 'totalSrt', 'totalAll'], {
     months: { nums: ['sso', 'prb', 'bkk', 'bmta', 'teacher', 'srt', 'total'], strs: BILL_MONTH_STR },
   });
+  if (out.otherFunds && out.otherFunds.summary) {
+    // Same as totalTlm: the legacy Word report omits these when absent, so absence must stay visible.
+    ['totalTeacher', 'totalSrt'].forEach(function (k) {
+      const t = b.otherFunds.summary[k];
+      out.otherFunds.summary[k] = t === null || t === undefined ? null : billNum_(t);
+    });
+  }
   out.ktpClaim = billSection_(b.ktpClaim, BILL_CLAIM_SUM, BILL_CLAIM_ITEMS);
   out.mophClaim = billSection_(b.mophClaim, BILL_CLAIM_SUM, BILL_CLAIM_ITEMS);
   return out;
@@ -165,10 +172,13 @@ function billLoad_(svc, fy) {
   }
   if (body.error === 'forbidden') throw apiError_('UPSTREAM_FAILED', BILL_DENIED);
   if (body.success !== true) throw apiError_('UPSTREAM_FAILED', BILL_FAILED);
-  const fyNum = Number(body.fiscalYear);
+  const fyRaw = body.fiscalYear;
+  let fyRet = null;
+  if (typeof fyRaw === 'number' && Number.isFinite(fyRaw)) fyRet = fyRaw;
+  else if (typeof fyRaw === 'string' && /^\d{4}$/.test(fyRaw)) fyRet = Number(fyRaw);
   const out = {
     data: billClean_(body),
-    fyReturned: body.fiscalYear !== null && body.fiscalYear !== '' && Number.isFinite(fyNum) ? fyNum : null,
+    fyReturned: fyRet,
     fetchedAt: svc.clock.nowIso(),
   };
   try { cachePutJson_(svc, cacheKey, out, CONFIG.UPSTREAM_TTL_SEC); } catch (e) { /* caching is best effort */ }

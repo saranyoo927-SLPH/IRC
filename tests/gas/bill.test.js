@@ -33,7 +33,7 @@ test('erp.billing: GET with action=all and fy, public, whitelisted reply', () =>
   assert.equal(d.mophClaim.items[0].code, 'MORPROM_DM');
 });
 
-test('erp.billing: sends k= when UPSTREAM_KEY_BILL is set, after the query', () => {
+test('erp.billing: sends k= when UPSTREAM_KEY_BILL is set, as the only ? and before the query', () => {
   build({ UPSTREAM_KEY_BILL: 'sekrit' });
   call({ fy: 2570 });
   assert.match(fetchCalls[0], /[?&]k=sekrit(&|$)/);
@@ -99,6 +99,15 @@ test('erp.billing: upstream fiscalYear differing from the request is reported as
   assert.equal(call({ fy: 2570 }).data.fyReturned, 2569);
   reply = () => json({ ...billBody, fiscalYear: 'x' });
   assert.equal(call({ fy: 2571 }).data.fyReturned, null);
+  reply = () => json({ ...billBody, fiscalYear: '2568' });
+  assert.equal(call({ fy: 2572 }).data.fyReturned, 2568);
+});
+
+test('fyReturned: true, [2570] and blank string are null', () => {
+  [true, [2570], ' ', '', null, '25 70', 2570.5 / 0].forEach((v, i) => {
+    reply = () => json({ ...billBody, fiscalYear: v });
+    assert.equal(call({ fy: 2560 + i }).data.fyReturned, null, JSON.stringify(v));
+  });
 });
 
 test('whitelist: numbers coerced, strings capped, arrays capped, totalTlm stays null when absent', () => {
@@ -112,6 +121,16 @@ test('whitelist: numbers coerced, strings capped, arrays capped, totalTlm stays 
   assert.equal(d.op.months.length, 24); assert.equal(d.op.months[0].month, '1');
   assert.equal(d.op.summary.totalCases, 7); assert.equal(d.op.summary.totalTlm, null);
   assert.equal(d.smt, null);
+});
+
+test('whitelist: otherFunds totalTeacher/totalSrt stay null when absent, kept when present', () => {
+  reply = () => json({ success: true, otherFunds: { summary: { totalSso: '3' }, months: [] } });
+  let d = call({ fy: 2570 }).data.data;
+  assert.equal(d.otherFunds.summary.totalSso, 3);
+  assert.equal(d.otherFunds.summary.totalTeacher, null); assert.equal(d.otherFunds.summary.totalSrt, null);
+  reply = () => json({ success: true, otherFunds: { summary: { totalTeacher: 0, totalSrt: '5' }, months: [] } });
+  d = call({ fy: 2569 }).data.data;
+  assert.equal(d.otherFunds.summary.totalTeacher, 0); assert.equal(d.otherFunds.summary.totalSrt, 5);
 });
 
 test('smt.byMonth.byFund keeps at most 60 well-formed keys', () => {
@@ -152,9 +171,21 @@ test('home.summary: upstream failure makes only the BILL card an error', () => {
   const r = G.handle_({ action: 'home.summary', fy: 2570 }, svc);
   assert.equal(r.ok, true);
   assert.equal(r.data.cards.BILL.state, 'error'); assert.equal(r.data.cards.BILL.message, FAILED);
-  assert.notEqual(r.data.cards.TLM && r.data.cards.TLM.state, undefined);
+  Object.keys(r.data.cards).filter((k) => k !== 'BILL').forEach((k) => assert.notEqual(r.data.cards[k].state, 'error', k));
 });
 
-test('setup: makeUpstreamKeyBill and clearUpstreamCacheBill exist', () => {
-  assert.equal(typeof G.makeUpstreamKeyBill, 'function'); assert.equal(typeof G.clearUpstreamCacheBill, 'function');
+test('setup: clearUpstreamCacheBill with no fy clears the current and previous year only', () => {
+  const logs = []; G.Logger = { log: (m) => logs.push(String(m)) };
+  G.makeServices_ = () => svc;
+  try {
+    G.makeUpstreamKeyBill();
+    assert.ok(svc.props.get('UPSTREAM_KEY_BILL'));
+    call({ fy: 2570 }); call({ fy: 2569 }); call({ fy: 2568 });
+    assert.ok(cacheMap.has('up:BILL:2570:n')); assert.ok(cacheMap.has('up:BILL:2569:n'));
+    G.clearUpstreamCacheBill();
+    assert.ok(!cacheMap.has('up:BILL:2570:n')); assert.ok(!cacheMap.has('up:BILL:2569:n'));
+    assert.ok(cacheMap.has('up:BILL:2568:n'));
+    G.clearUpstreamCacheBill(2568);
+    assert.ok(!cacheMap.has('up:BILL:2568:n'));
+  } finally { delete G.Logger; delete G.makeServices_; }
 });
