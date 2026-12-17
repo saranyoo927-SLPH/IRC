@@ -5,7 +5,7 @@ import { getSession, hasCap } from '../session.js';
 import { pageHead } from '../ui/page.js';
 import { openModal } from '../ui/modal.js';
 import { loginBox, noteBox } from '../dmis/view-util.js';
-import { instReadRows, instParseAudit, instBatchPayload, instChunk, instJoinBatch, instAiDevices, maskHnWeb, instAssertDeviceCap } from '../inst/excel.js';
+import { instReadRows, instParseAudit, instBatchPayload, instChunk, instJoinBatch, instAiDevices, maskHnWeb, instAssertDeviceCap, instDateBE, instAuditCountText } from '../inst/excel.js';
 
 let seq = 0;
 
@@ -17,10 +17,16 @@ export const instAiBoxHtml = (label, text) => html`<div class="ai-box"><strong>$
 export const instDetailTitle = (p, canHn) => `รายละเอียดผู้ป่วย: AN ${p.an} | HN ${hnOf(p.hn, canHn)}${p.isPorRorBor ? ' (สิทธิ พรบ.)' : ''}`;
 
 export function instAuditRowsHtml(list, canHn) {
-  return html`${list.map((p, i) => html`<tr><td>${i + 1}</td><td>${p.an}</td><td>${hnOf(p.hn, canHn)}</td><td>${p.date}</td>
+  if (!list.length) return html`<tr><td colspan="8" class="muted">ไม่มีผลการตรวจ ระบบไม่ได้ส่งผลกลับมา กรุณาตรวจไฟล์แล้วลองใหม่</td></tr>`;
+  return html`${list.map((p, i) => html`<tr><td>${i + 1}</td><td>${p.an}</td><td>${hnOf(p.hn, canHn)}</td><td>${instDateBE(p.date)}</td>
     <td>${p.rightStr}<br><small class="muted">${p.mappedRight}</small></td><td class="num">${fmtNum(p.totalClaim)}</td>
     <td>${p.status === 'ปกติ' ? html`<span class="badge badge-ok">ปกติ</span>` : html`<span class="badge badge-error">ผิดปกติ (${p.mismatchCount})</span>`}</td>
     <td><button class="btn" type="button" data-view="${i}">ดู</button></td></tr>`)}`;
+}
+
+// Everything the result card shows for one run: count line, body rows, and whether the AI overview may be used.
+export function instAuditView(sent, results, canHn) {
+  return { count: instAuditCountText(sent, results.length), bodyHtml: instAuditRowsHtml(results, canHn), aiHidden: results.length === 0 };
 }
 
 export function instDetailBodyHtml(p) {
@@ -45,7 +51,7 @@ export async function mount(root) {
       <p class="muted" id="a-msg" role="status" aria-live="polite"></p></div>
     <div class="card" id="a-sec" hidden>
       <h2>ผลการตรวจ <span class="muted" id="a-count"></span></h2>
-      <p><button class="btn" type="button" id="a-ai">วิเคราะห์ AI ภาพรวม</button></p><div id="a-aiout" aria-live="polite"></div>
+      <p id="a-aibar"><button class="btn" type="button" id="a-ai">วิเคราะห์ AI ภาพรวม</button></p><div id="a-aiout" aria-live="polite"></div>
       <div class="table-wrap"><table><thead><tr><th>ลำดับ</th><th>AN</th><th>HN</th><th>วันที่</th><th>สิทธิ</th><th class="num">ยอดรวมเบิก</th><th>สถานะ</th><th><span class="sr-only">ดู</span></th></tr></thead>
       <tbody id="a-body"></tbody></table></div></div>`.toString();
   const $ = (s) => root.querySelector(s);
@@ -63,16 +69,20 @@ export async function mount(root) {
       instAssertDeviceCap(patients);
       const chunks = instChunk(instBatchPayload(patients), 300);
       const rows = [];
+      let sentCount = 0;
       for (const chunk of chunks) {
-        msgEl.textContent = `ตรวจแล้ว ${fmtNum(rows.length)} จาก ${fmtNum(patients.length)} ราย`;
+        msgEl.textContent = `ตรวจแล้ว ${fmtNum(sentCount)} จาก ${fmtNum(patients.length)} ราย`;
         const res = await api('inst.analyzeBatch', { patients: chunk });
         if (mine !== seq) return;
         rows.push(...(res?.rows || []));
+        sentCount += chunk.length;
       }
       results = instJoinBatch(patients, rows);
       msgEl.textContent = '';
-      $('#a-count').textContent = `${fmtNum(results.length)} ราย`;
-      $('#a-body').innerHTML = instAuditRowsHtml(results, canHn).toString();
+      const view = instAuditView(patients.length, results, canHn);
+      $('#a-count').textContent = view.count;
+      $('#a-body').innerHTML = view.bodyHtml.toString();
+      $('#a-aibar').hidden = view.aiHidden;
       secEl.hidden = false;
     } catch (err) {
       if (mine !== seq) return;

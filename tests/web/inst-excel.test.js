@@ -207,3 +207,20 @@ test('instAssertDeviceCap: 100 devices pass, 101 throw the Thai message', () => 
   assert.doesNotThrow(() => X.instAssertDeviceCap([{ devices: new Array(100).fill({}) }]));
   assert.throws(() => X.instAssertDeviceCap([{ devices: [] }, { devices: new Array(101).fill({}) }]), /เกิน 100 รายการในครั้งเดียว/);
 });
+
+test('instDateBE: Excel serial and ISO dates become BE dd/mm/yyyy, anything else is kept', () => {
+  assert.equal(X.instDateBE(45658), '01/01/2568');
+  assert.equal(X.instDateBE(45658.75), '01/01/2568');
+  assert.equal(X.instDateBE('2025-03-09'), '09/03/2568');
+  assert.equal(X.instDateBE('09/03/2568'), '09/03/2568');
+  assert.equal(X.instDateBE('2025-13-45'), '2025-13-45');
+  assert.equal(X.instDateBE('-'), '-');
+  assert.equal(X.instDateBE(null), '');
+  assert.equal(X.instDateBE(-5), '-5');
+});
+
+test('instAuditCountText: plain count, or "ตรวจได้ x จาก y ราย" when the hub returned fewer', () => {
+  assert.equal(X.instAuditCountText(10, 10), '10 ราย');
+  assert.equal(X.instAuditCountText(10, 7), 'ตรวจได้ 7 จาก 10 ราย');
+  assert.equal(X.instAuditCountText(1200, 0), 'ตรวจได้ 0 จาก 1,200 ราย');
+});

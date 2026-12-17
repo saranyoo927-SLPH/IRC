@@ -1,6 +1,8 @@
 // Pure parsers for the Smart Instruments Excel pages. `rows` = XLSX.utils.sheet_to_json(ws, { header: 1 }).
 // Payload builders make every value pass the hub's format checks (odd cells in real files must not fail a call).
 
+import { fmtDateBE } from '../format.js';
+
 export const INST_FILE_RIGHTS = ['UCS', 'OFC', 'LGO', 'BKK', 'BMT', 'NHS', 'SSS'];
 export const NO_02 = 'ไม่พบข้อมูลหมวด 02';
 export const INST_MAX_VERIFY_ITEMS = 500;
@@ -155,3 +157,19 @@ export async function instReadRows(file) {
     throw new Error('อ่านไฟล์ไม่ได้ ไฟล์อาจเสียหรือไม่ใช่ไฟล์ Excel');
   }
 }
+
+// Display only (the hub payload keeps the raw cell): Excel serial or 'yyyy-mm-dd' -> dd/mm/yyyy BE; anything else as-is.
+export function instDateBE(v) {
+  if (typeof v === 'number' && Number.isFinite(v) && v >= 1 && v < 2958466) {
+    const t = Date.UTC(1899, 11, 30) + Math.floor(v) * 86400000;
+    return fmtDateBE(new Date(t).toISOString().slice(0, 10));
+  }
+  if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v)) {
+    const out = fmtDateBE(v);
+    return out === '—' ? v : out;
+  }
+  return v === null || v === undefined ? '' : String(v);
+}
+
+// Count line for the audit result: "n ราย", or "ตรวจได้ x จาก y ราย" when the hub returned fewer than were sent.
+export const instAuditCountText = (sent, got) => (got < sent ? `ตรวจได้ ${got.toLocaleString('th-TH')} จาก ${sent.toLocaleString('th-TH')} ราย` : `${got.toLocaleString('th-TH')} ราย`);

@@ -5,7 +5,7 @@ import { getSession, hasCap } from '../session.js';
 import { pageHead } from '../ui/page.js';
 import { toast } from '../ui/toast.js';
 import { loginBox, noteBox } from '../dmis/view-util.js';
-import { instPdfPrices, instSheetPrices, instSyncDiff, INST_SYNC_GROUPS } from '../inst/sync.js';
+import { instPdfPrices, instSheetPrices, instSyncDiff, instSyncSkipped, INST_SYNC_GROUPS } from '../inst/sync.js';
 import { instReadRows } from '../inst/excel.js';
 
 const PDFJS_URL = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs';
@@ -41,9 +41,10 @@ async function readPdfText(file) {
 }
 
 // diffs = instSyncDiff output; done = Set of codes already updated. Every string is escaped.
-export function instSyncTableHtml(diffs, done) {
-  if (!diffs.length) return html`<p class="muted">ราคาในตารางตรงกับประกาศแล้ว</p>`;
-  return html`<div class="table-wrap"><table><thead><tr><th>รหัส</th><th>ชื่ออุปกรณ์</th><th class="num">ราคาเดิม</th><th class="num">ราคาใหม่</th><th></th></tr></thead>
+export function instSyncTableHtml(diffs, done, skipped = 0) {
+  const skipNote = skipped > 0 ? html`<p class="muted" role="status">ข้าม ${fmtNum(skipped)} รายการที่รหัสไม่ตรงรูปแบบ</p>` : '';
+  if (!diffs.length) return html`${skipped > 0 ? '' : html`<p class="muted">ราคาในตารางตรงกับประกาศแล้ว</p>`}${skipNote}`;
+  return html`${skipNote}<div class="table-wrap"><table><thead><tr><th>รหัส</th><th>ชื่ออุปกรณ์</th><th class="num">ราคาเดิม</th><th class="num">ราคาใหม่</th><th></th></tr></thead>
     <tbody>${diffs.map((d) => html`<tr><td>${d.code}</td><td>${d.name}</td><td class="num"><s>${fmtNum(d.oldPrice)}</s></td><td class="num"><strong>${fmtNum(d.newPrice)}</strong></td>
       <td>${done.has(d.code) ? html`<button class="btn" type="button" disabled>สำเร็จ</button>` : html`<button class="btn btn-primary" type="button" data-code="${d.code}">อัปเดต</button>`}</td></tr>`)}</tbody></table></div>
     <p class="muted">พบ ${fmtNum(diffs.length)} รายการที่ราคาต่างจากตาราง</p>`;
@@ -62,9 +63,9 @@ export async function mount(root) {
     <div id="s-out"></div>`.toString();
   const $ = (s) => root.querySelector(s);
   const msgEl = $('#s-msg'), outEl = $('#s-out'), goBtn = $('#s-go');
-  let diffs = [], rights = [];
+  let diffs = [], rights = [], skipped = 0;
   const done = new Set();
-  const render = () => { outEl.innerHTML = html`<div class="card">${instSyncTableHtml(diffs, done)}</div>`.toString(); };
+  const render = () => { outEl.innerHTML = html`<div class="card">${instSyncTableHtml(diffs, done, skipped)}</div>`.toString(); };
 
   goBtn.addEventListener('click', async () => {
     const file = $('#s-file').files[0];
@@ -78,7 +79,9 @@ export async function mount(root) {
       if (!prices.length) { msgEl.textContent = 'ไม่พบราคาในไฟล์'; return; }
       const data = await api('inst.table', {});
       if (mine !== seq) return;
-      diffs = instSyncDiff(prices, Array.isArray(data?.rows) ? data.rows : [], rights);
+      const table = Array.isArray(data?.rows) ? data.rows : [];
+      diffs = instSyncDiff(prices, table, rights);
+      skipped = instSyncSkipped(prices, table, rights);
       done.clear();
       msgEl.textContent = '';
       render();

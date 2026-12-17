@@ -90,3 +90,15 @@ test('inst-sync.js pins pdf.js 4.10.38 and disables eval', () => {
   assert.ok(!/^import .*pdf/m.test(src));
   assert.ok(src.includes('ไม่พบราคาในไฟล์'));
 });
+
+test('instSyncSkipped counts differing prices whose table code fails the code format; instSyncTableHtml says so', async () => {
+  const { instSyncSkipped } = await import('../../web/js/inst/sync.js');
+  const table = [{ code: 'A1', name: 'n', ofc: 1 }, { code: 'bad code!', name: 'n', ofc: 1 }, { code: 'same', name: 'n', ofc: 5 }];
+  const prices = [{ code: 'A1', price: 2 }, { code: 'bad code!', price: 2 }, { code: 'same', price: 5 }];
+  assert.equal(instSyncSkipped(prices, table, ['ofc']), 1);
+  assert.deepEqual(instSyncDiff(prices, table, ['ofc']).map((d) => d.code), ['A1']);
+  const onlyBad = instSyncTableHtml([], new Set(), 2).toString();
+  assert.ok(onlyBad.includes('ข้าม 2 รายการที่รหัสไม่ตรงรูปแบบ'));
+  assert.ok(!onlyBad.includes('ตรงกับประกาศแล้ว'));
+  assert.ok(instSyncTableHtml([], new Set(), 0).toString().includes('ตรงกับประกาศแล้ว'));
+});

@@ -6,10 +6,14 @@ import { loginBox, noteBox } from '../dmis/view-util.js';
 import { instReadRows, instAggregateUsage, instFilterUsage } from '../inst/excel.js';
 
 export function instReportRowsHtml(list) {
+  if (!list.length) return html`<tr><td colspan="6" class="muted">ไม่พบข้อมูลตามเงื่อนไขที่เลือก</td></tr>`;
   return html`${list.map((it, i) => html`<tr><td>${i + 1}</td><td>${it.code}</td><td>${it.name}</td><td class="num">${fmtNum(it.qty)}</td><td class="num">${fmtNum(it.unitPrice)}</td><td class="num">${fmtNum(it.total)}</td></tr>`)}`;
 }
 
-const grand = (list) => list.reduce((a, it) => ({ qty: a.qty + it.qty, total: a.total + it.total }), { qty: 0, total: 0 });
+// Blank (not 0) when nothing matches.
+export const instReportTotals = (list) => (list.length
+  ? { qty: fmtNum(list.reduce((a, it) => a + it.qty, 0)), total: fmtNum(list.reduce((a, it) => a + it.total, 0)) }
+  : { qty: '', total: '' });
 
 export async function mount(root) {
   if (!getSession()) { root.innerHTML = loginBox('#/inst/report'); return; }
@@ -33,10 +37,10 @@ export async function mount(root) {
   let data = [], seq = 0;
   const draw = () => {
     const list = instFilterUsage(data, $('#r-code').value, $('#r-name').value);
-    const g = grand(list);
+    const g = instReportTotals(list);
     $('#r-body').innerHTML = instReportRowsHtml(list).toString();
-    $('#r-gq').textContent = fmtNum(g.qty);
-    $('#r-gt').textContent = fmtNum(g.total);
+    $('#r-gq').textContent = g.qty;
+    $('#r-gt').textContent = g.total;
     $('#r-count').textContent = `${fmtNum(list.length)} รายการ`;
   };
   $('#r-go').addEventListener('click', async () => {

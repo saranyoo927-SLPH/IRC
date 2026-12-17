@@ -94,3 +94,24 @@ test('INST is live with the six extra pages', () => {
   assert.equal(items.find((i) => i.href === '#/inst/sync').locked, true);
   assert.equal(items.find((i) => i.href === '#/inst/calc').locked, false);
 });
+
+test('instReportRowsHtml / instReportTotals: empty result is a message row and blank totals, not zeros', async () => {
+  const { instReportRowsHtml, instReportTotals } = await import('../../web/js/views/inst-report.js');
+  assert.ok(instReportRowsHtml([]).toString().includes('ไม่พบข้อมูลตามเงื่อนไขที่เลือก'));
+  assert.deepEqual(instReportTotals([]), { qty: '', total: '' });
+  assert.deepEqual(instReportTotals([{ qty: 2, total: 100 }, { qty: 1, total: 50 }]), { qty: '3', total: '150' });
+});
+
+test('instAuditView: empty hub result shows a message and hides the AI button; partial result shows x of y; BE date', async () => {
+  const { instAuditView, instAuditRowsHtml } = await import('../../web/js/views/inst-audit.js');
+  const empty = instAuditView(5, [], false);
+  assert.equal(empty.aiHidden, true);
+  assert.equal(empty.count, 'ตรวจได้ 0 จาก 5 ราย');
+  assert.ok(empty.bodyHtml.toString().includes('ไม่มีผลการตรวจ'));
+  const p = { an: '990001', hn: '990002', date: 45658, rightStr: 'UCS', mappedRight: 'ucs', totalClaim: 10, status: 'ปกติ', mismatchCount: 0 };
+  const part = instAuditView(3, [p], true);
+  assert.equal(part.aiHidden, false);
+  assert.equal(part.count, 'ตรวจได้ 1 จาก 3 ราย');
+  assert.ok(instAuditRowsHtml([p], true).toString().includes('01/01/2568'));
+  assert.ok(!instAuditRowsHtml([p], true).toString().includes('45658'));
+});

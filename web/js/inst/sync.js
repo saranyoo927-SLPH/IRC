@@ -55,19 +55,25 @@ export function instSheetPrices(rows) {
   return [];
 }
 
-export function instSyncDiff(prices, table, rights) {
+function instSyncScan(prices, table, rights) {
   const right = rights?.[0];
   const byCode = new Map();
   for (const t of table || []) if (t && typeof t.code === 'string') byCode.set(t.code.toLowerCase(), t);
   const seen = new Set(), out = [];
+  let skipped = 0;
   for (const u of prices || []) {
     const key = String(u?.code ?? '').toLowerCase();
     const t = byCode.get(key);
-    if (!t || seen.has(key) || !CODE_RE.test(t.code)) continue;
+    if (!t || seen.has(key)) continue;
     if (!Number.isFinite(u.price) || u.price <= 0 || u.price > MAX_PRICE) continue;
     if (t[right] === u.price) continue;
     seen.add(key);
+    if (!CODE_RE.test(t.code)) { skipped++; continue; }
     out.push({ code: t.code, name: t.name, oldPrice: t[right], newPrice: u.price });
   }
-  return out;
+  return { diffs: out, skipped };
 }
+
+export const instSyncDiff = (prices, table, rights) => instSyncScan(prices, table, rights).diffs;
+// Table rows whose price differs but whose code the hub would refuse (not updatable here).
+export const instSyncSkipped = (prices, table, rights) => instSyncScan(prices, table, rights).skipped;
