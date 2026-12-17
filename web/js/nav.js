@@ -15,6 +15,7 @@ export const MODULES = [
   { code: 'STRAT', title: 'แผนยุทธศาสตร์', desc: 'ตัวชี้วัด KPI และการใช้งบตามแผนยุทธศาสตร์', icon: 'target', group: 'ยุทธศาสตร์', live: false, routes: {} },
   { code: 'DMIS', title: 'Seamless For DMIS', desc: 'ติดตามไฟล์ REP และเงินชดเชยรายกองทุนจาก DMIS', icon: 'file-check', group: 'Seamless DMIS', live: true,
     routes: { dashboard: '#/dmis', summary: '#/dmis/OVERVIEW/summary', individual: '#/dmis/OVERVIEW/items' },
+    sub: { label: 'Seamless For DMIS', icon: 'file-check' },
     extra: [
       { label: 'ติดตามรายการไม่ชดเชย', href: '#/dmis/cases', cap: 'view.individual', icon: 'list-checks' },
       { label: 'เปรียบเทียบปีงบ', href: '#/dmis/compare', cap: 'view.summary', icon: 'line-chart' },

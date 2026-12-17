@@ -257,7 +257,9 @@ test('navFor: submenu children carry parent, short label and keep the full label
   const opd = allItems(g).find((i) => i.label === 'ลูกหนี้ OPD');
   assert.deepEqual(opd, { label: 'ลูกหนี้ OPD', href: '', soon: true, locked: false, icon: 'landmark', parent: 'ลูกหนี้ค่ารักษาพยาบาล', parentIcon: 'landmark', short: 'OPD' });
   assert.ok(!searchIndex(EXEC).some((i) => i.label === 'ลูกหนี้ OPD'));
-  assert.ok(allItems(g).filter((i) => i.href.startsWith('#/dmis') || i.href === '#/').every((i) => !i.parent));
+  assert.ok(allItems(g).filter((i) => ['#/', '#/dmis/DTDT/dashboard', '#/dmis/guide', '#/dmis/settings'].includes(i.href)).every((i) => !i.parent));
+  assert.deepEqual(pick('#/dmis'), ['Seamless For DMIS', 'Seamless For DMIS', 'แดชบอร์ด']);
+  assert.deepEqual(pick('#/dmis/cases'), ['ติดตามรายการไม่ชดเชย', 'Seamless For DMIS', 'ติดตามรายการไม่ชดเชย']);
   // INST: dashboard and every work page sit under one parent row
   const inst = allItems(g).filter((i) => i.href.startsWith('#/inst'));
   assert.deepEqual(inst.map((i) => i.href), ['#/inst', '#/inst/calc', '#/inst/table', '#/inst/verify', '#/inst/audit', '#/inst/report', '#/inst/sync']);
@@ -274,7 +276,8 @@ test('menu markup: submenus open around the current page, follow the user choice
   assert.deepEqual(headOf(s, 'ลูกหนี้ค่ารักษาพยาบาล').slice(1), [undefined, undefined, 'false']);
   assert.deepEqual(headOf(s, 'รักษาธาลัสซีเมีย').slice(1), [undefined, undefined, 'false']);
   assert.deepEqual(headOf(s, 'อุปกรณ์/อวัยวะเทียม').slice(1), [undefined, undefined, 'false']);
-  assert.equal((s.match(/class="tab sub-head/g) || []).length, 4);
+  assert.deepEqual(headOf(s, 'Seamless For DMIS').slice(1), [undefined, undefined, 'false']);
+  assert.equal((s.match(/class="tab sub-head/g) || []).length, 5);
   // children show the short label, keep the full one as tooltip; one page is current
   assert.match(s, /<a class="tab active "[^>]*href="#\/chart\/patients" title="ติดตามชาร์ต IP · รายชื่อผู้ป่วย"[^>]*aria-current="page"[^>]*>.*?<span class="lbl">รายชื่อผู้ป่วย<\/span>/);
   assert.match(s, /<span class="tab soon" title="ลูกหนี้ OPD">.*?<span class="lbl">OPD<\/span>/);
@@ -288,4 +291,25 @@ test('menu markup: submenus open around the current page, follow the user choice
   const found = menuHtmlFor(groups, '#/', 'รายชื่อ').toString();
   assert.doesNotMatch(found, /sub-head/);
   assert.match(found, /<span class="lbl">ติดตามชาร์ต IP · รายชื่อผู้ป่วย<\/span>/);
+});
+test('menu markup: a page without a menu entry keeps the submenu of its closest menu page open', async () => {
+  globalThis.sessionStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
+  const { menuHtmlFor } = await import('../../web/js/shell.js');
+  const groups = navFor(EXEC);
+  const headOf = (s, name) => new RegExp('<div class="sub (open)?"><button type="button" class="tab sub-head (has-active)?" data-sub="' + name + '" aria-expanded="(true|false)"').exec(s);
+  // a fund page opened from the DMIS dashboard: the DMIS submenu stays open, no item claims to be the page
+  for (const h of ['#/dmis/DMTB/dashboard', '#/dmis/OVERVIEW/dashboard?scope=all', '#/dmis/DNAP/items?page=2']) {
+    const s = menuHtmlFor(groups, h, '').toString();
+    assert.deepEqual(headOf(s, 'Seamless For DMIS').slice(1), ['open', 'has-active', 'true'], h);
+    assert.deepEqual(headOf(s, 'รักษาธาลัสซีเมีย').slice(1), [undefined, undefined, 'false'], h);
+    assert.doesNotMatch(s, /aria-current="page"/, h);
+  }
+  // an exact menu entry wins: screening is its own flat item, so the DMIS submenu stays closed
+  const scr = menuHtmlFor(groups, '#/dmis/DTDT/dashboard', '').toString();
+  assert.deepEqual(headOf(scr, 'Seamless For DMIS').slice(1), [undefined, undefined, 'false']);
+  assert.match(scr, /<a class="tab active "[^>]*href="#\/dmis\/DTDT\/dashboard"[^>]*aria-current="page"/);
+  // a closed choice still wins; home and unknown pages open nothing
+  const shut = menuHtmlFor(groups, '#/dmis/DMTB/dashboard', '', { 'Seamless For DMIS': false }).toString();
+  assert.deepEqual(headOf(shut, 'Seamless For DMIS').slice(1), [undefined, 'has-active', 'false']);
+  for (const h of ['#/', '#/nope/x', '#/dmisx/y']) assert.doesNotMatch(menuHtmlFor(groups, h, '').toString(), /class="sub open"/, h);
 });
