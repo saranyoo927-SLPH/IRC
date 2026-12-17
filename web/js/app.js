@@ -21,6 +21,7 @@ const ROUTES = [
   { pattern: 'inst/verify', view: () => import('./views/inst-verify.js') },
   { pattern: 'inst/audit', view: () => import('./views/inst-audit.js') },
   { pattern: 'inst/report', view: () => import('./views/inst-report.js') },
+  { pattern: 'inst/sync', view: () => import('./views/inst-sync.js') },
   { pattern: 'dmis', view: () => import('./views/dmis-funds.js') },
   { pattern: 'dmis/compare', view: () => import('./views/dmis-compare.js') },
   { pattern: 'dmis/cases', view: () => import('./views/dmis-cases.js') },
