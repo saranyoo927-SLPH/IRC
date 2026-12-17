@@ -58,7 +58,7 @@ test('home.summary validates fy like tlm.summary', () => {
   assert.equal(call({ fy: 'all' }).data.fy, 'all');
   assert.equal(call({ fy: '2570' }).data.fy, 2570);
 });
-test('homeProviders_ is fresh each call and has TLM, DMIS and CHART', () => {
+test('homeProviders_ is fresh each call and has TLM, DMIS, CHART and AR', () => {
   const a = G.homeProviders_(); a.X = 1;
-  assert.deepEqual(Array.from(Object.keys(G.homeProviders_())), ['TLM', 'DMIS', 'CHART']);
+  assert.deepEqual(Array.from(Object.keys(G.homeProviders_())), ['TLM', 'DMIS', 'CHART', 'AR']);
 });

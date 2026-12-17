@@ -69,7 +69,7 @@ test('actionTable_ returns a fresh object each call', () => {
   const a = G.actionTable_(); a.x = 1;
   assert.equal(G.actionTable_().x, undefined);
   assert.deepEqual(Object.keys(plain(a)).filter((k) => k !== 'x').sort(),
-    ['admin.audit.list', 'admin.users.list', 'admin.users.resetPin', 'admin.users.save', 'audit.export',
+    ['admin.audit.list', 'admin.users.list', 'admin.users.resetPin', 'admin.users.save', 'ar.data', 'audit.export',
       'auth.changePin', 'auth.login', 'auth.logout', 'auth.me', 'auth.unmask', 'chart.overdue', 'chart.patients', 'chart.summary', 'dmis.assignees', 'dmis.cases.bulkUpdate',
       'dmis.cases.history', 'dmis.cases.list', 'dmis.cases.update', 'dmis.codes', 'dmis.compare', 'dmis.dashboard',
       'dmis.deleteRep', 'dmis.funds', 'dmis.importBegin', 'dmis.importChunk',

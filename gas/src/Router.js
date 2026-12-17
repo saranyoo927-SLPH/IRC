@@ -16,6 +16,7 @@ function actionTable_() {
     'home.summary': { fn: homeSummary_, cap: 'view.summary' },
     'tlm.summary': { fn: tlmSummary_, cap: 'view.summary' },
     'tlm.rows': { fn: tlmRows_, cap: 'view.individual' },
+    'ar.data': { fn: arData_, cap: 'view.summary' },
     'chart.summary': { fn: chartSummary_, cap: 'view.summary' },
     'chart.patients': { fn: chartPatients_, cap: 'view.individual' },
     'chart.overdue': { fn: chartOverdue_, cap: 'view.individual' },
