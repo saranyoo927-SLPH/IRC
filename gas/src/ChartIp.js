@@ -21,3 +21,179 @@ function chartPost_(svc, body) {
   if (res.status !== 'ok') throw apiError_('UPSTREAM_FAILED');
   return res;
 }
+
+// CHART actions: IP Dashboard summary (public stats GET), masked patient list and overdue report (service-user POST).
+
+const CHART_PAGE_SIZE = 100;
+const CHART_PATIENTS_KEY = 'up:CHART:patients';
+const CHART_STATUS_FILTERS = ['all', 'overdue', 'sent', 'waiting'];
+
+function chartNum_(v) {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : 0;
+}
+
+function chartBool_(v) {
+  return v === true || (typeof v === 'string' && v.trim().toLowerCase() === 'true');
+}
+
+function chartStat_(s) {
+  const src = s && typeof s === 'object' ? s : {};
+  const dist = {};
+  const raw = src.lateDaysDist && typeof src.lateDaysDist === 'object' ? src.lateDaysDist : {};
+  Object.keys(raw).forEach(function (k) { dist[k] = chartNum_(raw[k]); });
+  return {
+    patients: chartNum_(src.patients !== undefined && src.patients !== null ? src.patients : src.total),
+    due: chartNum_(src.due), notDue: chartNum_(src.notDue), insSent: chartNum_(src.insSent),
+    dueNotSent: chartNum_(src.dueNotSent), onTime: chartNum_(src.onTime), late: chartNum_(src.late),
+    lateDaysDist: dist,
+  };
+}
+
+// Legacy stats GET; an {status:'error'} body is a failed upstream, never an empty year.
+function chartLoadStats_(svc) {
+  const up = fetchUpstream_(svc, 'CHART');
+  const body = up.body;
+  if (!body || body.status === 'error' || Array.isArray(body)) throw apiError_('UPSTREAM_FAILED');
+  return { body: body, fetchedAt: up.fetchedAt };
+}
+
+function chartSummary_(params, ctx, svc) {
+  const fy = tlmParseFy_(params && params.fy);
+  const loaded = chartLoadStats_(svc);
+  ctx.cachedAt = loaded.fetchedAt;
+  const b = loaded.body;
+  const monthFY = b.monthFY && typeof b.monthFY === 'object' ? b.monthFY : {};
+  const details = b.monthlyDetails && typeof b.monthlyDetails === 'object' ? b.monthlyDetails : {};
+  const months = (Array.isArray(b.months) ? b.months : []).map(String).filter(function (m) {
+    return fy === 'all' || String(monthFY[m]) === String(fy);
+  });
+  const monthly = {};
+  months.forEach(function (m) {
+    if (Object.prototype.hasOwnProperty.call(details, m)) monthly[m] = chartStat_(details[m]);
+  });
+  const byFy = b.overallByFY && typeof b.overallByFY === 'object' ? b.overallByFY : {};
+  const src = fy === 'all' ? b.overall : (Object.prototype.hasOwnProperty.call(byFy, String(fy)) ? byFy[String(fy)] : null);
+  return { fy: fy, months: months, overall: src && typeof src === 'object' ? chartStat_(src) : null, monthly: monthly };
+}
+
+function chartTrimRow_(r) {
+  const s = function (v) { return v === null || v === undefined ? '' : String(v); };
+  return {
+    an: s(r.an), hn: s(r.hn), name: s(r.name), cid: s(r.cid),
+    admitDate: s(r.admitDate), dcDate: s(r.dcDate), dueDate: s(r.dueDate), status: s(r.status),
+    isSent: chartBool_(r.isSent), isOverdue: chartBool_(r.isOverdue), lateDays: chartNum_(r.lateDays),
+    month: s(r.month), fy: chartNum_(r.fy),
+  };
+}
+
+// Raw patient rows trimmed to 13 fields, cached for the upstream TTL. Callers must mask before replying.
+function chartPatientsRaw_(svc) {
+  const hit = cacheGetJson_(svc, CHART_PATIENTS_KEY);
+  if (hit && Array.isArray(hit.rows) && hit.fetchedAt) return hit;
+  const res = chartPost_(svc, { action: 'patients' });
+  if (!Array.isArray(res.rawData)) throw apiError_('UPSTREAM_FAILED');
+  const out = {
+    rows: res.rawData.filter(function (r) { return r && typeof r === 'object'; }).map(chartTrimRow_),
+    fetchedAt: svc.clock.nowIso(),
+  };
+  try { cachePutJson_(svc, CHART_PATIENTS_KEY, out, CONFIG.UPSTREAM_TTL_SEC); } catch (e) { /* caching is best effort */ }
+  return out;
+}
+
+function chartParseMonth_(v) {
+  const m = v === undefined ? 'all' : v;
+  if (typeof m !== 'string' || m === '' || m.length > 60) throw apiError_('INVALID_INPUT');
+  return m;
+}
+
+function chartState_(r) {
+  return r.isSent ? 'sent' : r.isOverdue ? 'overdue' : 'waiting';
+}
+
+function chartStatusText_(r) {
+  if (r.isSent) return 'ชาร์ทส่งแล้ว';
+  if (r.isOverdue) return 'ค้างส่ง';
+  return cleanVal_(r.status) !== '-' ? cleanVal_(r.status) : 'รอส่ง';
+}
+
+function chartInScope_(r, fy, month) {
+  return (fy === 'all' || r.fy === fy) && (month === 'all' || r.month === month);
+}
+
+// Search is HN/AN only (never name or CID). AN always substring; HN substring only when the caller sees full HN,
+// otherwise the whole value must match so a masked HN cannot be rebuilt piece by piece (PDPA).
+function chartMatchRow_(r, needle, ctx) {
+  if (String(r.an).toLowerCase().indexOf(needle) !== -1) return true;
+  const hn = String(r.hn).trim().toLowerCase();
+  if (ctx && (ctx.unmasked || can_(ctx.role, 'view.hn'))) return hn.indexOf(needle) !== -1;
+  return hn !== '' && hn === needle;
+}
+
+function chartPatients_(params, ctx, svc) {
+  const p = params || {};
+  const fy = tlmParseFy_(p.fy);
+  const month = chartParseMonth_(p.month);
+  const status = p.status === undefined ? 'all' : p.status;
+  if (CHART_STATUS_FILTERS.indexOf(status) === -1) throw apiError_('INVALID_INPUT');
+  const q = p.q === undefined ? '' : p.q;
+  if (typeof q !== 'string' || q.length > 40) throw apiError_('INVALID_INPUT');
+  const page = p.page === undefined ? 1 : p.page;
+  if (typeof page !== 'number' || !Number.isInteger(page) || page < 1) throw apiError_('INVALID_INPUT');
+
+  const loaded = chartPatientsRaw_(svc);
+  ctx.cachedAt = loaded.fetchedAt;
+  const needle = q.trim().toLowerCase();
+  const rows = loaded.rows.filter(function (r) {
+    if (!chartInScope_(r, fy, month)) return false;
+    if (status === 'overdue' && !r.isOverdue) return false;
+    if (status === 'sent' && !r.isSent) return false;
+    if (status === 'waiting' && (r.isOverdue || r.isSent)) return false;
+    return !needle || chartMatchRow_(r, needle, ctx);
+  });
+  const start = (page - 1) * CHART_PAGE_SIZE;
+  const out = rows.slice(start, start + CHART_PAGE_SIZE).map(function (r) {
+    return maskPerson_({
+      an: r.an, hn: r.hn, name: r.name, cid: r.cid, admitDate: r.admitDate, dcDate: r.dcDate, dueDate: r.dueDate,
+      statusText: chartStatusText_(r), state: chartState_(r), lateDays: r.lateDays,
+    }, { name: 'name', cid: 'cid', hn: 'hn' }, ctx);
+  });
+  audit_(svc, ctx, 'view.individual', 'chart', '-', { fy: fy, month: month, status: status, page: page, hasQuery: q !== '', unmasked: !!ctx.unmasked });
+  return { rows: out, total: rows.length, page: page, pageSize: CHART_PAGE_SIZE };
+}
+
+function chartOverdue_(params, ctx, svc) {
+  const p = params || {};
+  const fy = tlmParseFy_(p.fy);
+  const month = chartParseMonth_(p.month);
+  const loaded = chartPatientsRaw_(svc);
+  ctx.cachedAt = loaded.fetchedAt;
+  const rows = loaded.rows.filter(function (r) { return r.isOverdue && chartInScope_(r, fy, month); });
+  rows.sort(function (a, b) { return b.lateDays - a.lateDays; });
+  const out = rows.map(function (r) {
+    return maskPerson_({
+      hn: r.hn, an: r.an, name: r.name, cid: r.cid, admitDate: r.admitDate, dcDate: r.dcDate, dueDate: r.dueDate, lateDays: r.lateDays,
+    }, { name: 'name', cid: 'cid', hn: 'hn' }, ctx);
+  });
+  audit_(svc, ctx, 'view.individual', 'chart', '-', { fy: fy, month: month, report: 'line' });
+  return { rows: out };
+}
+
+// Lets api errors propagate; the home summary catches them per card.
+function chartHomeCard_(svc, fy) {
+  const b = chartLoadStats_(svc).body;
+  const byFy = b.overallByFY && typeof b.overallByFY === 'object' ? b.overallByFY : {};
+  const src = fy === 'all' ? b.overall : (Object.prototype.hasOwnProperty.call(byFy, String(fy)) ? byFy[String(fy)] : null);
+  if (!src || typeof src !== 'object') return { state: 'nodata' };
+  const s = chartStat_(src);
+  if (s.patients === 0) return { state: 'nodata' };
+  const sentTotal = s.onTime + s.late;
+  return {
+    state: 'ok',
+    badge: sentTotal > 0 ? { label: 'ส่งทันเวลา', value: (s.onTime / sentTotal) * 100, unit: '%' } : null,
+    metrics: [
+      { label: 'ค้างส่ง', value: s.dueNotSent, unit: 'ราย' },
+      { label: 'ส่งช้า', value: s.late, unit: 'ราย' },
+    ],
+  };
+}
