@@ -11,6 +11,7 @@ const ROUTES = [
   { pattern: 'account', view: () => import('./views/account.js') },
   { pattern: 'tlm', view: () => import('./views/tlm-dashboard.js') },
   { pattern: 'tlm/patients', view: () => import('./views/tlm-patients.js') },
+  { pattern: 'ar', view: () => import('./views/ar-dashboard.js') },
   { pattern: 'chart', view: () => import('./views/chart-dashboard.js') },
   { pattern: 'chart/patients', view: () => import('./views/chart-patients.js') },
   { pattern: 'chart/report', view: () => import('./views/chart-report.js') },

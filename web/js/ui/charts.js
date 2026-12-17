@@ -76,3 +76,16 @@ export function lineChart(canvas, { labels, series }) {
     options: baseOptions(),
   });
 }
+
+// Half-circle gauge for a percentage (0-100, clamped). Tooltip off; the number is drawn by the view over the canvas.
+export function gaugeChart(canvas, pct) {
+  const C = globalThis.Chart;
+  if (!C) return null;
+  C.getChart(canvas)?.destroy();
+  const val = Math.min(Math.max(Number(pct) || 0, 0), 100);
+  return new C(canvas, {
+    type: 'doughnut',
+    data: { datasets: [{ data: [val, 100 - val], backgroundColor: [CHART_COLORS[1], GRID], borderWidth: 0 }] },
+    options: { responsive: true, maintainAspectRatio: false, rotation: -90, circumference: 180, cutout: '75%', plugins: { tooltip: { enabled: false }, legend: { display: false } } },
+  });
+}
