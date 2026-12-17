@@ -58,7 +58,7 @@ test('searchIndex: extras present and locked by cap; only BILL, DMIS, CHART, TLM
   const imp = idx.find((i) => i.label === 'นำเข้าไฟล์ REP');
   assert.equal(imp.href, '#/dmis/import'); assert.equal(imp.locked, true);
   assert.equal(idx.find((i) => i.label === 'คู่มือ DMIS').locked, false);
-  assert.deepEqual(MODULES.filter((m) => m.extra).map((m) => m.code), ['BILL', 'DMIS', 'CHART', 'TLM', 'INST']);
+  assert.deepEqual(MODULES.filter((m) => m.extra).map((m) => m.code), ['BILL', 'FIN', 'DMIS', 'CHART', 'TLM', 'INST']);
 });
 
 test('buildFundCards: filters, DNAP lock, no fake numbers', () => {
