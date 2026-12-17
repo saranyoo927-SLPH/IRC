@@ -57,7 +57,7 @@ function adminAuditList_(params, ctx, svc) {
   if (p.to !== undefined && p.to !== '' && !ymd.test(String(p.to))) throw apiError_('INVALID_INPUT');
   const pageNum = Math.floor(Number(p.page));
   const page = pageNum >= 1 ? pageNum : 1;
-  const pageSize = 50;
+  const pageSize = 100;
   // On the wire the request's own "action" is the route, so the action filter arrives as "auditAction".
   const actionFilter = p.auditAction !== undefined ? p.auditAction : p.action;
   const rows = svc.store('core').read('AUDIT').filter(function (r) {

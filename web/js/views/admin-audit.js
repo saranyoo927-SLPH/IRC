@@ -65,7 +65,7 @@ export async function mount(root, { query = {} } = {}) {
   try {
     const d = await api('admin.audit.list', q);
     listEl.innerHTML = table(d.rows || []).toString();
-    const size = d.pageSize || 50;
+    const size = d.pageSize || 100;
     const pages = Math.max(1, Math.ceil((d.total || 0) / size));
     const page = d.page || q.page;
     pagerEl.innerHTML = html`<div class="pager">

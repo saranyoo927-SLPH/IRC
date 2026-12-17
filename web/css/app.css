@@ -298,6 +298,7 @@ select:disabled, input:disabled { opacity:.7; }
   .user, .top-actions > a.btn-primary { order:1; }
   .topbar::before { content:""; order:2; flex-basis:100%; height:0; }
   .top-actions > select, #cmdk, #online, #pdpa { order:3; }
+  .top-actions > select { flex:1 1 0; min-width:0; text-overflow:ellipsis; }
   #online { font-size:0; padding:7px; gap:0; }
   #online::before { display:block; width:8px; height:8px; }
   .topbar { gap:6px; }

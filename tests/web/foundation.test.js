@@ -237,3 +237,18 @@ test('api opts.withMeta resolves {data, meta}; default unchanged', async () => {
   assert.deepEqual(r, { data: { x: 1 }, meta: { masked: false, unmaskUntil: null } });
   assert.deepEqual(await api('tlm.rows', { fy: 2570 }), { x: 1 });
 });
+
+test('fyLabel, fyList and pageSlice', async () => {
+  const { fyLabel, fyList, currentFyBE } = await import('../../web/js/format.js');
+  const { pageSlice, pagerHtml } = await import('../../web/js/dmis/view-util.js');
+  assert.equal(fyLabel(2569), 'ปีงบ 2569 (ต.ค.68–ก.ย.69)');
+  assert.equal(fyLabel(2570), 'ปีงบ 2570 (ต.ค.69–ก.ย.70)');
+  assert.deepEqual(fyList(2570), [2570, 2569]);
+  assert.deepEqual(fyList(2568), [2569]);
+  assert.equal(currentFyBE(Date.parse('2026-12-17T05:00:00Z')), 2570);
+  const rows = Array.from({ length: 250 }, (_, i) => i);
+  assert.deepEqual([pageSlice(rows, 1).rows.length, pageSlice(rows, 3).rows.length, pageSlice(rows, 3).pages], [100, 50, 3]);
+  assert.equal(pageSlice(rows, 9).page, 3);
+  assert.equal(pageSlice([], 1).pages, 1);
+  assert.ok(pagerHtml(1, 3).includes('data-pg="-1" disabled') && !pagerHtml(1, 3).includes('data-pg="1" disabled'));
+});

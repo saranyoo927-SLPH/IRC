@@ -81,11 +81,18 @@ function chartSummary_(params, ctx, svc) {
   return { fy: fy, months: months, overall: src && typeof src === 'object' ? chartStat_(src) : null, monthly: monthly };
 }
 
+// Dates leave as dd/mm/yyyy in the Buddhist era; a value that is not a date passes through unchanged.
+function chartDate_(v) {
+  const raw = v === null || v === undefined ? '' : String(v).trim();
+  const p = parseDateLoose_(raw);
+  return p ? pad2_(p.d) + '/' + pad2_(p.m) + '/' + (p.y + 543) : raw;
+}
+
 function chartTrimRow_(r) {
   const s = function (v) { return v === null || v === undefined ? '' : String(v); };
   return {
     an: s(r.an), hn: s(r.hn), name: s(r.name), cid: s(r.cid),
-    admitDate: s(r.admitDate), dcDate: s(r.dcDate), dueDate: s(r.dueDate), status: s(r.status),
+    admitDate: chartDate_(r.admitDate), dcDate: chartDate_(r.dcDate), dueDate: chartDate_(r.dueDate), status: s(r.status),
     isSent: chartBool_(r.isSent), isOverdue: chartBool_(r.isOverdue), lateDays: chartNum_(r.lateDays),
     month: s(r.month), fy: chartNum_(r.fy),
   };
@@ -131,13 +138,9 @@ function chartInScope_(r, fy, month) {
   return (fy === 'all' || r.fy === fy) && (month === 'all' || r.month === month);
 }
 
-// Search is HN/AN only (never name or CID). AN always substring; HN substring only when the caller sees full HN,
-// otherwise the whole value must match so a masked HN cannot be rebuilt piece by piece (PDPA).
-function chartMatchRow_(r, needle, ctx) {
-  if (String(r.an).toLowerCase().indexOf(needle) !== -1) return true;
-  const hn = String(r.hn).trim().toLowerCase();
-  if (ctx && (ctx.unmasked || can_(ctx.role, 'view.hn'))) return hn.indexOf(needle) !== -1;
-  return hn !== '' && hn === needle;
+// Search is HN/AN only (never name or CID). Both are shown in full on these pages, so both match by substring.
+function chartMatchRow_(r, needle) {
+  return String(r.an).toLowerCase().indexOf(needle) !== -1 || String(r.hn).toLowerCase().indexOf(needle) !== -1;
 }
 
 function chartPatients_(params, ctx, svc) {
@@ -160,14 +163,15 @@ function chartPatients_(params, ctx, svc) {
     if (status === 'overdue' && !r.isOverdue) return false;
     if (status === 'sent' && !r.isSent) return false;
     if (status === 'waiting' && (r.isOverdue || r.isSent)) return false;
-    return !needle || chartMatchRow_(r, needle, ctx);
+    return !needle || chartMatchRow_(r, needle);
   });
   const start = (page - 1) * CHART_PAGE_SIZE;
+  // HN and AN are shown in full to every role that may open this page; only name and CID are masked.
   const out = rows.slice(start, start + CHART_PAGE_SIZE).map(function (r) {
     return maskPerson_({
       an: r.an, hn: r.hn, name: r.name, cid: r.cid, admitDate: r.admitDate, dcDate: r.dcDate, dueDate: r.dueDate,
       statusText: chartStatusText_(r), state: chartState_(r), lateDays: r.lateDays,
-    }, { name: 'name', cid: 'cid', hn: 'hn' }, ctx);
+    }, { name: 'name', cid: 'cid' }, ctx);
   });
   audit_(svc, ctx, 'view.individual', 'chart', '-', { fy: fy, month: knownMonth, status: status, page: page, hasQuery: q !== '', unmasked: !!ctx.unmasked });
   return { rows: out, total: rows.length, page: page, pageSize: CHART_PAGE_SIZE };
@@ -182,13 +186,13 @@ function chartOverdue_(params, ctx, svc) {
   const knownMonth = chartKnownMonth_(loaded.rows, month);
   const rows = knownMonth === 'unknown' ? [] : loaded.rows.filter(function (r) { return r.isOverdue && chartInScope_(r, fy, month); });
   rows.sort(function (a, b) { return b.lateDays - a.lateDays; });
-  // The report is pasted into an external LINE group: name and CID are masked even during an active unmask,
-  // and an unmask never reveals HN beyond what the role's view.hn allows.
+  // The report is pasted into an external LINE group: name and CID are masked even during an active unmask.
+  // HN and AN are in full so the ward can find the chart.
   const maskCtx = Object.assign({}, ctx, { unmasked: false });
   const out = rows.map(function (r) {
     return maskPerson_({
       hn: r.hn, an: r.an, name: r.name, cid: r.cid, admitDate: r.admitDate, dcDate: r.dcDate, dueDate: r.dueDate, lateDays: r.lateDays,
-    }, { name: 'name', cid: 'cid', hn: 'hn' }, maskCtx);
+    }, { name: 'name', cid: 'cid' }, maskCtx);
   });
   audit_(svc, ctx, 'view.individual', 'chart', '-', { fy: fy, month: knownMonth, report: 'line' });
   return { rows: out };

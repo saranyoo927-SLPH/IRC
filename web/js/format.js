@@ -59,6 +59,29 @@ export function fmtDateTimeBE(iso) {
   return `${p(d.getUTCDate())}/${p(d.getUTCMonth() + 1)}/${d.getUTCFullYear() + 543} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`;
 }
 
+// "ปีงบ 2570 (ต.ค.69–ก.ย.70)": the fiscal year runs 1 Oct of the year before to 30 Sep.
+export function fyLabel(fy) {
+  const y = Number(fy);
+  if (!Number.isInteger(y)) return DASH;
+  return `ปีงบ ${y} (ต.ค.${String(y - 1).slice(-2)}–ก.ย.${String(y).slice(-2)})`;
+}
+
+export const FIRST_FY = 2569;
+
+// Current Thai fiscal year (BE): 1 Oct - 30 Sep, Bangkok time (UTC+7).
+export function currentFyBE(nowMs = Date.now()) {
+  const d = new Date(nowMs + 7 * 3600 * 1000);
+  const y = d.getUTCFullYear();
+  return d.getUTCMonth() + 1 >= 10 ? y + 544 : y + 543;
+}
+
+// Fiscal years offered in a year filter, newest first, back to FIRST_FY.
+export function fyList(current = currentFyBE()) {
+  const out = [];
+  for (let fy = Math.max(current, FIRST_FY); fy >= FIRST_FY; fy--) out.push(fy);
+  return out;
+}
+
 export function monthLabelBE(monthKey) {
   if (typeof monthKey !== 'string') return DASH;
   const m = /^(\d{4})-(\d{2})$/.exec(monthKey);

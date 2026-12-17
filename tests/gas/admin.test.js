@@ -91,21 +91,21 @@ test('resetPin works, clears lock, audited without pin', () => {
   assert.equal(row.target, 'exec1'); assert.ok(!row.detail.includes('777777'));
 });
 
-test('audit.list filters, newest first, pageSize 50', () => {
+test('audit.list filters, newest first, pageSize 100', () => {
   sheets.core.AUDIT.length = 0;
   const mk = (ts, username, action) => ({ ts, username, role: 'ADMIN', action, module: 'm', target: '-', detail: '{}' });
   sheets.core.AUDIT.push(mk('2026-12-10T09:00:00+07:00', 'u1', 'a'), mk('2026-12-12T09:00:00+07:00', 'u1', 'a'),
     mk('2026-12-14T09:00:00+07:00', 'u1', 'b'), mk('2026-12-12T11:00:00+07:00', 'u2', 'a'), mk('2026-12-15T08:00:00+07:00', 'u1', 'a'));
   const r = call('admin.audit.list', adminToken, { username: 'u1', from: '2026-12-11', to: '2026-12-14' });
-  assert.equal(r.ok, true); assert.equal(r.data.pageSize, 50); assert.equal(r.data.page, 1); assert.equal(r.data.total, 2);
+  assert.equal(r.ok, true); assert.equal(r.data.pageSize, 100); assert.equal(r.data.page, 1); assert.equal(r.data.total, 2);
   assert.deepEqual(plain(r.data.rows).map((x) => x.ts), ['2026-12-14T09:00:00+07:00', '2026-12-12T09:00:00+07:00']);
   assert.equal(call('admin.audit.list', adminToken, { auditAction: 'b' }).data.total, 1);
   assert.equal(G.adminAuditList_({ action: 'b' }, null, svc).total, 1);
   const all = call('admin.audit.list', adminToken, {});
   assert.equal(all.data.rows[0].ts.slice(0, 10) >= all.data.rows[all.data.rows.length - 1].ts.slice(0, 10), true);
-  for (let i = 0; i < 60; i++) sheets.core.AUDIT.push(mk('2026-12-01T00:00:' + String(i).padStart(2, '0') + '+07:00', 'u3', 'z'));
+  for (let i = 0; i < 110; i++) sheets.core.AUDIT.push(mk('2026-12-01T00:' + String(Math.floor(i / 60)).padStart(2, '0') + ':' + String(i % 60).padStart(2, '0') + '+07:00', 'u3', 'z'));
   const p1 = call('admin.audit.list', adminToken, { username: 'u3' }); const p2 = call('admin.audit.list', adminToken, { username: 'u3', page: 2 });
-  assert.equal(p1.data.rows.length, 50); assert.equal(p2.data.rows.length, 10); assert.equal(p2.data.page, 2); assert.equal(p1.data.total, 60);
+  assert.equal(p1.data.rows.length, 100); assert.equal(p2.data.rows.length, 10); assert.equal(p2.data.page, 2); assert.equal(p1.data.total, 110);
   assert.equal(call('admin.audit.list', adminToken, { from: 'bad' }).error.code, 'INVALID_INPUT');
 });
 

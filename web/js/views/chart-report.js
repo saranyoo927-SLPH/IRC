@@ -4,12 +4,12 @@ import { getSession, hasCap, getFy } from '../session.js';
 import { currentFyBE } from './home.js';
 import { toast } from '../ui/toast.js';
 import { pageHead } from '../ui/page.js';
+import { fyLabel } from '../format.js';
 import { loginBox, noteBox } from '../dmis/view-util.js';
 
 const THAI_MONTHS = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
 const cv = (v) => (v === null || v === undefined || v === '' ? '-' : String(v));
 
-const fyLabel = (fy) => { const y = Number(fy); return `ปีงบ ${y} (ต.ค.${String(y - 1).slice(-2)}–ก.ย.${String(y).slice(-2)})`; };
 
 // "17 ธันวาคม 2569" in Bangkok time.
 function thaiToday(today) {
@@ -17,7 +17,7 @@ function thaiToday(today) {
   return `${d.getUTCDate()} ${THAI_MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear() + 543}`;
 }
 
-// Report text for the LINE group. Names and ID numbers are exactly what the backend sent (chart.overdue always masks them, even during an unmask).
+// Report text for the LINE group. Names and ID numbers are exactly what the backend sent (chart.overdue always masks them, even during an unmask); HN and AN are in full.
 export function lineReportText({ rows, fy, month, today }) {
   const list = Array.isArray(rows) ? rows : [];
   let t = `🚨 รายงานติดตามชาร์ทค้างส่ง (เกินกำหนด)\nประจำวันที่: ${thaiToday(today)}\n`;
@@ -28,7 +28,7 @@ export function lineReportText({ rows, fy, month, today }) {
   list.forEach((p, i) => {
     const late = Number(p.lateDays) || 0;
     t += `${i + 1}. HN: ${cv(p.hn)} | AN: ${cv(p.an)}\n`;
-    t += `   ชื่อ: ${cv(p.name)} | เลขบัตร: ${cv(p.cid)}\n`;
+    t += `   ชื่อ-สกุล: ${cv(p.name)} | เลขบัตร: ${cv(p.cid)}\n`;
     t += `   Admit: ${cv(p.admitDate)} | DC: ${cv(p.dcDate)} | กำหนดส่ง: ${cv(p.dueDate)}\n`;
     t += `   สถานะ: ค้างส่ง${late > 0 ? ` (เกินกำหนด ${late} วัน)` : ' (เกินกำหนด)'}\n\n`;
   });
@@ -54,7 +54,7 @@ export async function mount(root) {
   if (!getSession()) { root.innerHTML = loginBox('#/chart/report'); return; }
   if (!hasCap('view.individual')) { root.innerHTML = noteBox('บัญชีนี้ไม่มีสิทธิ์เข้าหน้านี้'); return; }
   const fy = getFy() ?? currentFyBE();
-  root.innerHTML = html`${pageHead({ eyebrow: 'เรียกเก็บ/ลูกหนี้', title: `รายงานส่งกลุ่ม LINE · ปีงบ ${fy}`, desc: 'ชาร์ตค้างส่งเรียงตามจำนวนวันที่เกินกำหนด',
+  root.innerHTML = html`${pageHead({ eyebrow: 'เรียกเก็บ/ลูกหนี้', title: `รายงานส่งกลุ่ม LINE · ปีงบ ${fy}`, desc: 'ชาร์ตค้างส่งเรียงตามจำนวนวันที่เกินกำหนด · ชื่อและเลขบัตรถูกปิดเสมอ แสดงเต็มเฉพาะ HN/AN',
     actions: html`<a class="btn" href="#/chart">← แดชบอร์ด</a>` })}
     <div class="card">
       <div class="filters">

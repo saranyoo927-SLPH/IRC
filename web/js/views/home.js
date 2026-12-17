@@ -2,17 +2,12 @@ import { html, raw } from '../html.js';
 import { api } from '../api.js';
 import { MODULES, isHttpUrl } from '../nav.js';
 import { LEGACY_URLS } from '../config.js';
-import { fmtPct, fmtBaht, fmtNum } from '../format.js';
+import { fmtPct, fmtBaht, fmtNum, currentFyBE } from '../format.js';
 import { getSession, hasCap, getFy } from '../session.js';
 import { pageHead } from '../ui/page.js';
 
 const FALLBACK_ERROR = 'ไม่มีข้อมูลจากเซิร์ฟเวอร์';
-// Current Thai fiscal year (BE): 1 Oct - 30 Sep, Bangkok time (UTC+7).
-export function currentFyBE(nowMs = Date.now()) {
-  const d = new Date(nowMs + 7 * 3600 * 1000);
-  const y = d.getUTCFullYear();
-  return d.getUTCMonth() + 1 >= 10 ? y + 544 : y + 543;
-}
+export { currentFyBE };
 
 function actionsOf(m, state, url, caps) {
   const has = (c) => Array.isArray(caps) && caps.includes(c);

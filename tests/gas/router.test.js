@@ -16,7 +16,7 @@ test('meta.config on 2026-12-15', () => {
   const r = G.handle_({ action: 'meta.config' }, svc);
   assert.equal(r.ok, true); assert.equal(r.data.currentFy, 2570);
   assert.equal(r.data.hospital, 'รพ.เสลภูมิ'); assert.equal(r.data.today, '2026-12-15');
-  assert.deepEqual(plain(r.data.fyOptions), [2570, 2569, 2568, 2567, 2566]);
+  assert.deepEqual(plain(r.data.fyOptions), [2570, 2569]);
   assert.deepEqual(plain(r.meta), { masked: true, cachedAt: null, unmaskUntil: null });
 });
 test('unknown action / bad request', () => {

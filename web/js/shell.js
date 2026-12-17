@@ -6,6 +6,7 @@ import { searchItems, openPalette } from './ui/cmdk.js';
 import { dmisPaletteItems, dmisRemoteResults } from './dmis/palette.js';
 import { openModal } from './ui/modal.js';
 import { toast } from './ui/toast.js';
+import { fyLabel, fyList, currentFyBE } from './format.js';
 import {
   getSession, clearSession, hasCap, getFy, setFy, getUnmaskUntil, setUnmaskUntil, unmaskRemainingSec,
 } from './session.js';
@@ -25,15 +26,14 @@ const caps = () => getSession()?.caps ?? ['view.summary'];
 
 function fyOptions() {
   if (cfg?.fyOptions?.length) return cfg.fyOptions;
-  const fy = getFy();
-  return fy ? [fy] : [];
+  return fyList(); // the backend did not answer: the filter still works from the device's date
 }
 
 function currentFy() {
   const opts = fyOptions();
   const stored = getFy();
   if (stored !== null && opts.includes(stored)) return stored;
-  return cfg?.currentFy ?? opts[0] ?? null;
+  return cfg?.currentFy ?? currentFyBE();
 }
 
 function pdpaText() {
@@ -78,7 +78,7 @@ function topbarHtml() {
   const sess = getSession();
   const opts = fyOptions();
   const fy = currentFy();
-  const fySel = html`<select id="fy" aria-label="ปีงบประมาณ" ${opts.length ? '' : 'disabled'}>${opts.map((o) => html`<option value="${o}" ${o === fy ? 'selected' : ''}>ปีงบ ${o}</option>`)}</select>`;
+  const fySel = html`<select id="fy" aria-label="ปีงบประมาณ" title="กรองข้อมูลตามปีงบประมาณ" ${opts.length ? '' : 'disabled'}>${opts.map((o) => html`<option value="${o}" ${o === fy ? 'selected' : ''}>${fyLabel(o)}</option>`)}</select>`;
   const who = sess?.user ? `${sess.user.displayName} · ${ROLE_TH[sess.user.role] ?? sess.user.role}` : '';
   const initial = Array.from(String(sess?.user?.displayName ?? '').trim())[0] || '?';
   const user = sess?.user

@@ -12,9 +12,10 @@ function fyOfYmd_(ymd) {
   return y + 543 + (m >= 10 ? 1 : 0);
 }
 
+// Newest first, back to the first fiscal year the system holds data for.
 function fyOptions_(currentFy) {
   const out = [];
-  for (let i = 0; i < 5; i++) out.push(currentFy - i);
+  for (let fy = Math.max(currentFy, CONFIG.FIRST_FY); fy >= CONFIG.FIRST_FY; fy--) out.push(fy);
   return out;
 }
 

@@ -6,6 +6,7 @@ import { currentFyBE } from './home.js';
 import { toast } from '../ui/toast.js';
 import { exportXlsx } from '../ui/export.js';
 import { skeletonRows } from '../auth-ui.js';
+import { pageSlice, pagerHtml } from '../dmis/view-util.js';
 import { SUMMARY_FIELDS } from '../dmis/rep-parse.js';
 import { pageHead } from '../ui/page.js';
 
@@ -77,12 +78,29 @@ export async function mount(root, { params = {}, query = {} } = {}) {
     <div class="card"><div class="filters">
       <div class="field"><label for="s-q">ค้นหาเลข REP / งวด</label><input id="s-q" type="search" maxlength="${Q_MAX}" value="${initial}" autocomplete="off"></div>
       <button class="btn" type="button" id="s-export" disabled>ส่งออก Excel</button></div>
-      <div id="s-list">${skeletonRows(6)}</div></div>`.toString();
+      <div id="s-list">${skeletonRows(6)}</div><div id="s-pager"></div></div>`.toString();
   const listEl = root.querySelector('#s-list'), qEl = root.querySelector('#s-q'), exportBtn = root.querySelector('#s-export');
   let all = null;
   const visible = () => filterReps(all || [], qEl.value);
-  const render = () => { if (all) { listEl.innerHTML = tableHtml(visible()); exportBtn.disabled = visible().length === 0; } };
-  qEl.addEventListener('input', render);
+  const pagerEl = root.querySelector('#s-pager');
+  let page = 1;
+  // The table shows 100 rows a page; the export still writes every row that matches the search.
+  const render = () => {
+    if (!all) return;
+    const rows = visible();
+    const cut = pageSlice(rows, page);
+    page = cut.page;
+    listEl.innerHTML = tableHtml(cut.rows);
+    pagerEl.innerHTML = cut.pages > 1 ? pagerHtml(cut.page, cut.pages) : '';
+    exportBtn.disabled = rows.length === 0;
+  };
+  qEl.addEventListener('input', () => { page = 1; render(); });
+  pagerEl.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-pg]');
+    if (!b || b.disabled) return;
+    page += Number(b.dataset.pg);
+    render();
+  });
 
   exportBtn.addEventListener('click', async () => {
     if (!all) return;
