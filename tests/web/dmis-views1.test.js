@@ -33,7 +33,9 @@ const fundsData = () => ({ fy: 2570, cards: [
 const cardOf = (m, code) => m.cards.find((c) => c.code === code);
 
 test('nav: DMIS live routes + extras with locks', () => {
-  const g = navFor(['view.summary']).find((x) => x.group === 'Seamless DMIS');
+  const whole = navFor(['view.summary']).find((x) => x.group === 'Seamless DMIS');
+  const g = { items: whole.items.filter((i) => i.href.startsWith('#/dmis') && !i.href.includes('DTDT')) };
+  assert.deepEqual(whole.items.slice(g.items.length).map((i) => i.href), ['#/tlm', '#/tlm/patients', '#/dmis/DTDT/dashboard']);
   assert.deepEqual(g.items.map((i) => [i.label, i.locked]), [
     ['Seamless For DMIS', false], ['Seamless For DMIS · สรุป', true], ['Seamless For DMIS · รายชื่อผู้ป่วย', true],
     ['เปรียบเทียบปีงบ', false], ['ติดตามรายการไม่ชดเชย', true], ['นำเข้าไฟล์ REP', true], ['ตั้งค่า DMIS', true], ['คู่มือ DMIS', false]]);
@@ -44,12 +46,12 @@ test('nav: DMIS live routes + extras with locks', () => {
   assert.ok(all.items.every((i) => i.locked === false));
 });
 
-test('searchIndex: extras present and locked by cap; only DMIS and CHART have extra', () => {
+test('searchIndex: extras present and locked by cap; only DMIS, CHART and TLM have extra', () => {
   const idx = searchIndex(['view.summary']);
   const imp = idx.find((i) => i.label === 'นำเข้าไฟล์ REP');
   assert.equal(imp.href, '#/dmis/import'); assert.equal(imp.locked, true);
   assert.equal(idx.find((i) => i.label === 'คู่มือ DMIS').locked, false);
-  assert.deepEqual(MODULES.filter((m) => m.extra).map((m) => m.code), ['DMIS', 'CHART']);
+  assert.deepEqual(MODULES.filter((m) => m.extra).map((m) => m.code), ['DMIS', 'CHART', 'TLM']);
 });
 
 test('buildFundCards: filters, DNAP lock, no fake numbers', () => {

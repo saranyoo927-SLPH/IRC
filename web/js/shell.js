@@ -18,6 +18,7 @@ const emit = (name, detail) => bus.dispatchEvent(new CustomEvent(name, { detail 
 let cfg = null; // meta.config result, or null when unavailable
 let online = true;
 let menuFilter = '';
+const subState = {}; // submenu label -> true/false once the user toggled it; untouched ones open only around the current page
 let rootEl = null;
 
 export function setShellConfig(c) { cfg = c; }
@@ -94,22 +95,41 @@ function topbarHtml() {
 }
 
 // Pure: the sidebar menu for these groups, the current hash and the menu-search text.
-export function menuHtmlFor(groups, activeHash, filter) {
+// Neighbouring items with the same `parent` fold into one submenu; `subs` holds the user's open/closed choices.
+export function menuHtmlFor(groups, activeHash, filter, subs = {}) {
   const visible = filter
     ? [{ group: 'ผลการค้นหา', items: searchItems(groups.flatMap((g) => g.items).map((i) => ({ ...i, keywords: [] })), filter) }]
     : groups;
   const active = activeHash || '#/';
   const icon = (i) => html`<i class="ic" data-lucide="${i.icon || 'circle'}"></i>`;
-  const item = (i) => {
-    if (i.soon) return html`<span class="tab soon" title="${i.label}">${icon(i)}<span class="lbl">${i.label}</span><span class="badge badge-muted">ยังไม่เปิด</span></span>`;
-    const isActive = !i.external && (i.href === '#/' ? active === '#/' || active === '#' || active === '' : active.split('?')[0] === i.href);
-    return html`<a class="tab ${isActive ? 'active' : ''} ${i.locked ? 'locked' : ''}" href="${i.href}" title="${i.label}" data-locked="${i.locked ? '1' : ''}" ${i.external ? html`target="_blank" rel="noopener"` : ''} ${isActive ? html`aria-current="page"` : ''}>${icon(i)}<span class="lbl">${i.label}</span>${i.locked ? html`<i data-lucide="lock"></i>` : ''}${i.external ? html`<i data-lucide="external-link"></i>` : ''}</a>`;
+  const isActive = (i) => !i.soon && !i.external && (i.href === '#/' ? active === '#/' || active === '#' || active === '' : active.split('?')[0] === i.href);
+  const item = (i, text = i.label) => {
+    if (i.soon) return html`<span class="tab soon" title="${i.label}">${icon(i)}<span class="lbl">${text}</span><span class="badge badge-muted">ยังไม่เปิด</span></span>`;
+    const on = isActive(i);
+    return html`<a class="tab ${on ? 'active' : ''} ${i.locked ? 'locked' : ''}" href="${i.href}" title="${i.label}" data-locked="${i.locked ? '1' : ''}" ${i.external ? html`target="_blank" rel="noopener"` : ''} ${on ? html`aria-current="page"` : ''}>${icon(i)}<span class="lbl">${text}</span>${i.locked ? html`<i data-lucide="lock"></i>` : ''}${i.external ? html`<i data-lucide="external-link"></i>` : ''}</a>`;
+  };
+  const submenu = (r) => {
+    const current = r.items.some(isActive);
+    const open = Object.hasOwn(subs, r.parent) ? !!subs[r.parent] : current;
+    return html`<div class="sub ${open ? 'open' : ''}"><button type="button" class="tab sub-head ${current ? 'has-active' : ''}" data-sub="${r.parent}" aria-expanded="${open ? 'true' : 'false'}" title="${r.parent}"><i class="ic" data-lucide="${r.icon || 'circle'}"></i><span class="lbl">${r.parent}</span><span class="caret" aria-hidden="true"></span></button>
+      <div class="sub-items" ${open ? '' : html`hidden`}>${r.items.map((i) => item(i, i.short || i.label))}</div></div>`;
+  };
+  // Search results stay a flat list with full labels.
+  const rowsOf = (items) => {
+    const rows = [];
+    for (const i of items) {
+      const last = rows[rows.length - 1];
+      if (!i.parent || filter) rows.push(i);
+      else if (last && last.items && last.parent === i.parent) last.items.push(i);
+      else rows.push({ parent: i.parent, icon: i.parentIcon, items: [i] });
+    }
+    return rows;
   };
   return html`<div class="side-search"><input id="menu-search" type="search" placeholder="ค้นหาเมนู" aria-label="ค้นหาเมนู" value="${filter}" autocomplete="off"></div>
-    ${visible.map((g) => html`<div class="grp">${g.group}</div>${g.items.length ? g.items.map(item) : html`<div class="nav-empty">ไม่พบเมนู</div>`}`)}`;
+    ${visible.map((g) => html`<div class="grp">${g.group}</div>${g.items.length ? rowsOf(g.items).map((r) => (r.items ? submenu(r) : item(r))) : html`<div class="nav-empty">ไม่พบเมนู</div>`}`)}`;
 }
 
-const menuHtml = () => menuHtmlFor(navFor(caps()), globalThis.location?.hash, menuFilter);
+const menuHtml = () => menuHtmlFor(navFor(caps()), globalThis.location?.hash, menuFilter, subState);
 const hasIcons = () => true; // the icon set ships with the app (icons.js)
 
 function setDrawer(open) {
@@ -213,6 +233,15 @@ function bindMenu() {
     again.setSelectionRange(pos, pos);
   });
   document.getElementById('menu')?.addEventListener('click', (e) => {
+    const head = e.target.closest('button.sub-head');
+    if (head) {
+      const open = head.getAttribute('aria-expanded') !== 'true';
+      subState[head.dataset.sub] = open;
+      head.setAttribute('aria-expanded', String(open));
+      head.parentElement.classList.toggle('open', open);
+      head.nextElementSibling.hidden = !open;
+      return;
+    }
     const a = e.target.closest('a.tab');
     if (!a) return;
     if (a.dataset.locked) { e.preventDefault(); lockedClick(a.getAttribute('href')); }
@@ -266,7 +295,10 @@ function initOnce() {
     toast('เซสชันหมดอายุ กรุณาเข้าสู่ระบบอีกครั้ง', 'error');
     refreshShell();
   });
-  globalThis.addEventListener('hashchange', () => { renderMenu(); syncLocation(); setDrawer(false); });
+  globalThis.addEventListener('hashchange', () => {
+    for (const k of Object.keys(subState)) if (!subState[k]) delete subState[k]; // a closed submenu reopens when its page is entered
+    renderMenu(); syncLocation(); setDrawer(false);
+  });
   document.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openCmdk(); }
     else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'b') { e.preventDefault(); toggleCollapsed(); }
