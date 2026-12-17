@@ -41,8 +41,9 @@ function showFund(d, code) {
   modalCharts.destroyAll();
   openModal({
     title: card.name,
-    bodyHtml: billFundModalHtml({ code, monthly }).toString(),
-    onMount: (box) => {
+    bodyHtml: billFundModalHtml({ code, monthly }).toString() + '<div class="modal-actions"><button type="button" class="btn btn-ghost" data-close>ปิด</button></div>',
+    onMount: (box, close) => {
+      box.querySelector('[data-close]').addEventListener('click', close);
       const canvas = box.querySelector('#bill-fund-canvas');
       if (!canvas || !monthly) return;
       const chart = modalCharts.track(barChart(canvas, { labels: monthly.labels, series: [{ label: card.name, data: monthly.values, color: CHART_COLORS[0] }] }));

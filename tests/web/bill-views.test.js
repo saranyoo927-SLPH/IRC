@@ -154,9 +154,10 @@ test('fund cards: data-code, no inline handlers', () => {
   assert.match(src, /closest\('\[data-code\]'\)/);
 });
 
-test('nav: BILL live with two extras', () => {
+test('nav: BILL live with two extras under one submenu', () => {
   const b = MODULES.find((m) => m.code === 'BILL');
   assert.equal(b.live, true);
+  assert.deepEqual(b.sub, { label: 'การเรียกเก็บ สปสช.', icon: 'receipt' });
   assert.deepEqual(b.routes, { dashboard: '#/bill' });
   assert.deepEqual(b.extra, [
     { label: 'ตารางรายกองทุน', href: '#/bill/detail', cap: 'view.summary', icon: 'list-checks' },
@@ -165,4 +166,29 @@ test('nav: BILL live with two extras', () => {
   const items = navFor(['view.summary']).flatMap((g) => g.items);
   assert.equal(items.find((i) => i.href === '#/bill').locked, false);
   assert.equal(items.find((i) => i.href === '#/bill/report').locked, true);
+  items.filter((i) => i.href.startsWith('#/bill')).forEach((i) => assert.equal(i.parent, 'การเรียกเก็บ สปสช.', i.href));
+});
+
+test('billHeroTiles: fund total tile carries the unit, no developer jargon', () => {
+  const t = M.billHeroTiles(clone(billBody));
+  assert.equal(t[3].label, 'ยอดรวมกองทุน (ล้านบาท)');
+  assert.ok(!t.some((x) => /node/i.test(x.label)));
+});
+
+test('billDqNote: released held amount shown only when non-zero', () => {
+  const d = clone(billBody);
+  assert.match(M.billDqNote(d), /ชะลอแล้วโอนภายหลัง 70 บาท/);
+  d.smt.summary.heldReleased = 0;
+  assert.ok(!M.billDqNote(d).includes('ชะลอแล้วโอนภายหลัง'));
+});
+
+test('views: no back link to the dashboard on the report page; fund modal has a data-close button; detail error path clears aria-busy', () => {
+  const rep = readFileSync(new URL('../../web/js/views/bill-report.js', import.meta.url), 'utf8');
+  assert.ok(!/actions\s*:/.test(rep) && !rep.includes('แดชบอร์ด'));
+  const dash = readFileSync(new URL('../../web/js/views/bill-dashboard.js', import.meta.url), 'utf8');
+  assert.match(dash, /data-close/);
+  assert.match(dash, /querySelector\('\[data-close\]'\)\.addEventListener\('click', close\)/);
+  const det = readFileSync(new URL('../../web/js/views/bill-detail.js', import.meta.url), 'utf8');
+  const catchPart = det.slice(det.indexOf('} catch (err) {'));
+  assert.match(catchPart, /removeAttribute\('aria-busy'\)/);
 });

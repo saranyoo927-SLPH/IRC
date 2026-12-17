@@ -6,8 +6,7 @@ import { pageHead } from '../ui/page.js';
 import { loginBox, noteBox } from '../dmis/view-util.js';
 import { createIcons } from '../icons.js';
 import { billFyNote } from '../bill/model.js';
-import { billTables, billHasData } from '../bill/tables.js';
-import { billReportModel, billChartSpecs, billReportFy, NO_DATA } from '../bill/report.js';
+import { billReportModel, billChartSpecs, billReportFy, billReportHasData, NO_DATA } from '../bill/report.js';
 import { loadDocx, buildBillDocx, renderChartPngs, downloadBlob } from '../bill/docx.js';
 
 let loadSeq = 0;
@@ -33,11 +32,11 @@ export async function mount(root) {
   let aiBusy = false;
   let wordBusy = false;
   const mountId = ++loadSeq; // a newer mount (page left and re-entered) makes this one stale
-  root.innerHTML = html`${pageHead({ eyebrow: 'รายได้-การเงิน', title: 'รายงานผู้บริหาร', desc: `ปีงบ ${fy} · รายงาน AI และรายงาน Word จากข้อมูลการเรียกเก็บ สปสช.`,
-    actions: html`<a class="btn" href="#/bill">← แดชบอร์ด</a>` })}
+  root.innerHTML = html`${pageHead({ eyebrow: 'รายได้-การเงิน', title: 'รายงานผู้บริหาร', desc: `ปีงบ ${fy} · รายงาน AI และรายงาน Word จากข้อมูลการเรียกเก็บ สปสช.` })}
     <div class="card"><h2>รายงานด้วย AI</h2>
       <div id="ai-modes">${billReportModesHtml(mode)}</div>
       <p><button class="btn btn-primary" type="button" id="ai-go"><i data-lucide="message-square"></i> สร้างรายงานด้วย AI</button></p>
+      <p class="muted" id="ai-fynote" aria-live="polite"></p>
       <p class="muted" id="ai-status" role="status" aria-live="polite"></p>
       <div id="ai-out" hidden>
         ${billReportAiHtml('')}
@@ -98,7 +97,7 @@ export async function mount(root) {
 
   $('#ai-txt').addEventListener('click', () => {
     if (!aiText) return;
-    downloadBlob(new Blob(['\uFEFF', aiText], { type: TEXT_MIME }), `รายงานAI_การเรียกเก็บ_ปีงบ${fy}.txt`);
+    downloadBlob(new Blob(['\uFEFF', aiText], { type: TEXT_MIME }), `รายงานAI_การเรียกเก็บ_ปีงบ${dataFy}.txt`);
   });
 
   const wordBtns = [$('#w-text'), $('#w-chart')];
@@ -130,11 +129,13 @@ export async function mount(root) {
     if (mountId !== loadSeq) return;
     const d = res && res.data;
     const info = $('#w-info');
-    if (!billHasData(billTables(d))) { info.textContent = NO_DATA; return; }
-    data = d;
+    const fyNote = billFyNote(fy, res && res.fyReturned);
     dataFy = billReportFy(fy, res && res.fyReturned);
+    $('#ai-fynote').textContent = fyNote;
+    if (!billReportHasData(d)) { info.textContent = NO_DATA; return; }
+    data = d;
     info.textContent = [
-      billFyNote(fy, res && res.fyReturned),
+      fyNote,
       d.timestamp ? `ข้อมูล ณ ${fmtDateTimeBE(d.timestamp)} น.` : '',
       meta && meta.cachedAt ? `แคชเมื่อ ${fmtDateTimeBE(meta.cachedAt)} น.` : '',
     ].filter(Boolean).join(' · ');

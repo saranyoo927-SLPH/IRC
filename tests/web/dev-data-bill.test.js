@@ -81,8 +81,16 @@ test('home.summary: BILL card ok for 2570, nodata for 2569', () => {
   assert.equal(call('home.summary', { fy: 2569 }).data.cards.BILL.state, 'nodata');
 });
 
-test('gemini fake: non-200 shape is not used; unknown shape still returns text parts', () => {
+test('gemini fake: any URL gets a 200 reply whose first part is the sample text', () => {
   const r = makeGeminiFake()('https://generativelanguage.googleapis.com/x', {});
   assert.equal(r.status, 200);
   assert.ok(JSON.parse(r.text).candidates[0].content.parts[0].text.startsWith('[ตัวอย่างจากระบบทดลอง]'));
+});
+
+test('bill upstream: seed reaches the generator; RH, INVS and PH names match the report labels', () => {
+  assert.notDeepEqual(makeBillUpstream({ seed: 2 }).smt.byMonth, makeBillUpstream({ seed: 1 }).smt.byMonth);
+  const f = makeLegacyFetch({ billUrl: 'https://bill.example/exec', seed: 3 });
+  assert.deepEqual(JSON.parse(f('https://bill.example/exec?action=all&fy=2570').text).smt.byMonth, makeBillUpstream({ seed: 3 }).smt.byMonth);
+  const names = Object.fromEntries(makeBillUpstream().smt.byFund.map((x) => [x.code, x.name]));
+  assert.match(names.RH, /ฟื้นฟูสมรรถภาพ/); assert.match(names.INVS, /งบลงทุน/); assert.match(names.PH, /ปฐมภูมิเพิ่มเติม/);
 });

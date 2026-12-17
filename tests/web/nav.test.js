@@ -277,7 +277,8 @@ test('menu markup: submenus open around the current page, follow the user choice
   assert.deepEqual(headOf(s, 'รักษาธาลัสซีเมีย').slice(1), [undefined, undefined, 'false']);
   assert.deepEqual(headOf(s, 'อุปกรณ์/อวัยวะเทียม').slice(1), [undefined, undefined, 'false']);
   assert.deepEqual(headOf(s, 'Seamless For DMIS').slice(1), [undefined, undefined, 'false']);
-  assert.equal((s.match(/class="tab sub-head/g) || []).length, 5);
+  assert.deepEqual(headOf(s, 'การเรียกเก็บ สปสช.').slice(1), [undefined, undefined, 'false']);
+  assert.equal((s.match(/class="tab sub-head/g) || []).length, 6);
   // children show the short label, keep the full one as tooltip; one page is current
   assert.match(s, /<a class="tab active "[^>]*href="#\/chart\/patients" title="ติดตามชาร์ต IP · รายชื่อผู้ป่วย"[^>]*aria-current="page"[^>]*>.*?<span class="lbl">รายชื่อผู้ป่วย<\/span>/);
   assert.match(s, /<span class="tab soon" title="ลูกหนี้ OPD">.*?<span class="lbl">OPD<\/span>/);

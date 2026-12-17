@@ -10,6 +10,7 @@ export const NAV_GROUPS = ['หน้าหลัก', 'ภาพรวม', '�
 export const MODULES = [
   { code: 'EXEC', title: 'ภาพรวมผู้บริหาร', desc: 'รายได้รวมและความคืบหน้าเทียบแผนของโรงพยาบาล', icon: 'layout-dashboard', group: 'ภาพรวม', live: false, routes: {} },
   { code: 'BILL', title: 'การเรียกเก็บ สปสช.', desc: 'ยอดเรียกเก็บและเงินชดเชยจาก สปสช. แยกตามกองทุน', icon: 'receipt', group: 'รายได้-การเงิน', live: true, routes: { dashboard: '#/bill' },
+    sub: { label: 'การเรียกเก็บ สปสช.', icon: 'receipt' },
     extra: [
       { label: 'ตารางรายกองทุน', href: '#/bill/detail', cap: 'view.summary', icon: 'list-checks' },
       { label: 'รายงานผู้บริหาร (AI/Word)', href: '#/bill/report', cap: 'view.reports', icon: 'file-text' },

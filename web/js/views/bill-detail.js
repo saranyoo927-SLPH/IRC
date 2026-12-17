@@ -74,6 +74,7 @@ export async function mount(root, { query } = {}) {
     draw();
   } catch (err) {
     if (mine !== loadSeq) return;
+    body.removeAttribute('aria-busy');
     body.innerHTML = html`<div class="card error-box" role="alert"><h2>โหลดข้อมูลไม่สำเร็จ</h2><p class="muted">${(err && err.message) || ''}</p></div>`.toString();
   }
 }

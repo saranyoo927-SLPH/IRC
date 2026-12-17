@@ -128,7 +128,9 @@ function smt(d) {
   const cols = [T('code', 'รหัสกองทุน'), I('count', 'จำนวนรายการ'), B('amount', 'ยอดเงิน (บาท)'), B('net', 'เงินโอนสุทธิ (บาท)'), P('pct', '% สุทธิ')];
   const total = totalOf(rows, cols, { skip: ['pct'], summary: s, sumMap: { count: 'totalRecords', amount: 'totalAmount', net: 'totalNet' } });
   total.pct = totalNet > 0 ? 100 : null;
-  return { id: 'smt', title: 'SMT รายกองทุน', columns: cols, rows, total };
+  const fig = (label, k) => ({ label, value: isNum(s && s[k]) ? s[k] : null });
+  const figures = s ? [fig('ยอดรวม SMT', 'totalAmount'), fig('ยอดโอนสุทธิ', 'totalNet'), fig('ชะลอการโอน', 'totalDeferred'), fig('หักคืน', 'totalDeducted')] : [];
+  return { id: 'smt', title: 'SMT รายกองทุน', columns: cols, rows, total, figures };
 }
 
 function pivotMap(d) {

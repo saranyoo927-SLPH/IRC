@@ -206,3 +206,12 @@ test('RH with only zero months and ipSum with only zeros are omitted', () => {
   const ts = billTables(d);
   assert.ok(!byId(ts, 'rh') && !byId(ts, 'ipSum'));
 });
+
+test('smt set carries the legacy summary figures (total, net, deferred, deducted); none when the summary is absent', () => {
+  const d = clone(billBody);
+  assert.deepEqual(byId(billTables(d), 'smt').figures, [
+    { label: 'ยอดรวม SMT', value: 4000 }, { label: 'ยอดโอนสุทธิ', value: 3000 }, { label: 'ชะลอการโอน', value: 200 }, { label: 'หักคืน', value: 100 },
+  ]);
+  d.smt.summary = null;
+  assert.deepEqual(byId(billTables(d), 'smt').figures, []);
+});

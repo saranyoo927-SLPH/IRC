@@ -343,3 +343,20 @@ test('view: AI text is set with textContent; BOM is an escape; docx loads before
   assert.ok(v.includes("'\\uFEFF'") && !v.includes('\uFEFF'));
   assert.ok(v.indexOf('await loadDocx()') < v.indexOf('await renderChartPngs'));
 });
+
+test('billReportHasData: false for null and zero-filled data, true when a table would print', () => {
+  assert.equal(R.billReportHasData(null), false);
+  const zero = clone(billBody);
+  ['op', 'ip', 'anc', 'ofc', 'lgo', 'telemed', 'kidney', 'rh', 'hcDrug', 'otherFunds', 'ktpClaim', 'mophClaim'].forEach((k) => { zero[k] = null; });
+  zero.opFixed = null; zero.ipSum = null; zero.pivotMap = null;
+  zero.smt = { summary: { totalAmount: 0, totalNet: 0, totalRecords: 0 }, byFund: [{ code: 'OP', name: 'x', count: 0, amount: 0, net: 0, remain: 0 }], byMonth: [] };
+  assert.equal(R.billReportHasData(zero), false);
+  assert.equal(R.billReportHasData(clone(billBody)), true);
+});
+
+test('view: AI card shows the fiscal-year note and the .txt is named with the data year; word buttons gated by billReportHasData', () => {
+  const v = read('web/js/views/bill-report.js');
+  assert.ok(v.includes('id="ai-fynote"') && v.includes("$('#ai-fynote').textContent = fyNote"));
+  assert.ok(v.includes('ปีงบ${dataFy}.txt') && !v.includes('ปีงบ${fy}.txt'));
+  assert.ok(v.includes('billReportHasData(d)'));
+});

@@ -358,8 +358,8 @@ export const BILL_DEV_GEMINI_KEY = 'dev-placeholder-not-a-key'; // dev server on
 const BILL_MONTHS = ['ต.ค. 69', 'พ.ย. 69', 'ธ.ค. 69', 'ม.ค. 70', 'ก.พ. 70', 'มี.ค. 70'];
 const BILL_FUNDS = [
   ['OP', 'ผู้ป่วยนอก (OP)'], ['IP', 'ผู้ป่วยใน (IP)'], ['PP', 'ส่งเสริมป้องกัน (PP)'], ['HD', 'ล้างไต (HD)'],
-  ['TTM', 'แพทย์แผนไทย (TTM)'], ['LGO', 'อปท. (LGO)'], ['RH', 'ไตวายเรื้อรัง RH'], ['CR', 'บริการเฉพาะ (CR)'],
-  ['INVS', 'อุปกรณ์อวัยวะเทียม (INVS)'], ['DMHT', 'เบาหวานความดัน (DMHT)'], ['PH', 'ยาเฉพาะ (PH)'], ['HIV', 'เอชไอวี (HIV)'],
+  ['TTM', 'แพทย์แผนไทย (TTM)'], ['LGO', 'อปท. (LGO)'], ['RH', 'ฟื้นฟูสมรรถภาพ (RH)'], ['CR', 'บริการเฉพาะ (CR)'],
+  ['INVS', 'งบลงทุน (INVS)'], ['DMHT', 'เบาหวานความดัน (DMHT)'], ['PH', 'ปฐมภูมิเพิ่มเติม (PH)'], ['HIV', 'เอชไอวี (HIV)'],
 ];
 const BILL_EMPTY_SUM = { totalAmount: 0, totalNet: 0, totalDeferred: 0, totalDeducted: 0, totalRecords: 0, heldPending: 0, heldPendingCount: 0, heldReleased: 0 };
 
@@ -495,12 +495,12 @@ export function makeGeminiFake() {
   return () => ({ status: 200, text: JSON.stringify({ candidates: [{ content: { parts: [{ text }] }, finishReason: 'STOP' }] }) });
 }
 
-function billFakeGet(url) {
+function billFakeGet(url, seed) {
   const q = url.indexOf('?') === -1 ? '' : url.slice(url.indexOf('?') + 1);
   const params = new URLSearchParams(q);
   if (params.get('action') !== 'all') return { success: false, error: 'bad action' };
   const fy = Number(params.get('fy'));
-  if (fy === 2570) return makeBillUpstream();
+  if (fy === 2570) return makeBillUpstream({ seed });
   return { success: true, fiscalYear: fy, smt: { summary: { ...BILL_EMPTY_SUM }, byFund: [], byMonth: [] } };
 }
 
@@ -526,7 +526,7 @@ export function makeLegacyFetch({ tlmUrl, chartUrl, arUrl, instUrl, billUrl, see
       if (b.action === 'patients') return tokens.has(b.token) ? json({ status: 'ok', rawData: chart.patients }) : json({ status: 'unauthorized' });
       return json({ status: 'error' });
     }
-    if (billUrl && (url === billUrl || url.startsWith(billUrl + '?'))) return json(billFakeGet(url));
+    if (billUrl && (url === billUrl || url.startsWith(billUrl + '?'))) return json(billFakeGet(url, seed));
     if (url === tlmUrl) return json(makeTlmUpstream({ seed }));
     if (url === chartUrl) return json(chart.summary);
     if (url === arUrl) return json(makeArUpstream({ seed }));
