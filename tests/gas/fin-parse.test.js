@@ -1,0 +1,106 @@
+import { test } from 'node:test'; import assert from 'node:assert/strict';
+import { loadGas, plain } from '../helpers/gas.js';
+import { finSource, pfSource, FIN_MONTHS } from '../fixtures/fin.js';
+const { ctx: G } = loadGas();
+const parse = (src) => plain(G.finParse_(src));
+const names = (list) => list.map((x) => x.name);
+const rowName = (i) => finSource().table.rows[i].c[2].v;
+
+test('finParse_: ok overview matches the legacy formulas', () => {
+  const o = parse(finSource());
+  assert.equal(o.state, 'ok'); assert.equal(o.fy, 2570); assert.equal(o.monthCount, 3);
+  assert.deepEqual(o.monthLabels, ['ต.ค.69', 'พ.ย.69', 'ธ.ค.69']);
+  assert.equal(o.lastMonthLabel, 'ธ.ค.69');
+  assert.equal(o.period, 'ต.ค. 69 – ธ.ค. 69');
+  assert.deepEqual(o.overview, { incTotal: 45.35, incPlanAccum: 43.35, incPlanYear: 173.4, incPctYear: 26.15, expTotal: 34.8, expPlanAccum: 29.1, expPlanYear: 116.4, expPctYear: 29.9, balTotal: 10.55, deficitMonths: 1, cashTotal: 29.25, cashSavings: 24.25, cashTreasury: 5, obligation: 30, netCash: -0.75 });
+});
+
+test('finParse_: charts and detail lists', () => {
+  const c = parse(finSource()).charts;
+  assert.deepEqual(c.incTotal, [16.5, 12.8, 16.05]);
+  assert.deepEqual(c.expTotal, [10.2, 13.2, 11.4]);
+  assert.deepEqual(c.balance, [6.3, -0.4, 4.65]);
+  assert.deepEqual(c.cashTotal, [25, 24.6, 29.25]);
+  assert.deepEqual(c.incUC, [12, 9, 11]); assert.deepEqual(c.incCBC, [3, 2.5, 3.5]); assert.deepEqual(c.incSVC, [1, 1, 1]);
+  assert.deepEqual(c.incOther, [0.5, 0.3, 0.55]);
+  assert.deepEqual(c.expPers, [3.5, 3.5, 3.7]); assert.deepEqual(c.expDrug, [5, 3, 6]); assert.deepEqual(c.expMed, [1, 1, 1]);
+  assert.deepEqual(c.expOther, [0.7, 5.7, 0.7]);
+  assert.equal(c.incPlanMonthly, 14.45); assert.deepEqual(c.incPlan, [14.45, 14.45, 14.45]);
+  assert.deepEqual(names(c.incOpsDetail), [2, 3, 4, 7].map(rowName));
+  assert.deepEqual(names(c.incOtherDetail), [5, 6].map(rowName));
+  assert.deepEqual(names(c.expPersDetail), [10, 11].map(rowName));
+  assert.deepEqual(names(c.expOpsDetail), [12, 13, 14].map(rowName));
+  assert.deepEqual(names(c.expInvestDetail), [15].map(rowName));
+  assert.deepEqual(names(c.expOtherDetail), [16].map(rowName));
+  assert.deepEqual(c.incOtherDetail[1].monthly, [0, 0, 0.15]);
+});
+
+test('finParse_: balanceCards', () => {
+  const b = parse(finSource()).balanceCards;
+  assert.equal(b.length, 4);
+  assert.deepEqual(b[0], { label: 'ต.ค.69', value: 6.3 });
+  assert.deepEqual(b[3], { label: 'รวม 3 เดือน', value: 10.55 });
+});
+
+test('finParse_: non-consecutive active months', () => {
+  const s = finSource(); s.table.rows[8].c[9] = { v: 0 };
+  const o = parse(s);
+  assert.equal(o.monthCount, 2); assert.deepEqual(o.monthLabels, ['ต.ค.69', 'ธ.ค.69']);
+});
+
+test('finParse_: states', () => {
+  assert.deepEqual(parse(null), { state: 'nodata', fy: null });
+  let s = finSource(); s.monthsFilled = 0;
+  let o = parse(s); assert.equal(o.state, 'nodata'); assert.ok('warnings' in o); assert.equal(o.fy, 2570);
+  s = finSource(); s.error = 'x';
+  o = parse(s); assert.equal(o.state, 'error'); assert.equal(o.message.includes('x'), false);
+  s = finSource(); delete s.table; assert.equal(parse(s).state, 'error');
+  s = finSource(); s.monthLabels = FIN_MONTHS.slice(0, 11);
+  o = parse(s); assert.equal(o.state, 'error'); assert.equal(o.message, 'ชีตแผนเงินบำรุงไม่มีชื่อเดือนครบ 12 เดือน');
+  s = finSource(); s.table.rows = s.table.rows.slice(0, 19);
+  o = parse(s); assert.equal(o.state, 'error'); assert.equal(o.message, 'ข้อมูลในชีตแผนเงินบำรุงไม่พอ');
+  s = finSource(); s.table.rows[8].c[2] = { v: 'รวมรับ' };
+  o = parse(s); assert.equal(o.state, 'error'); assert.equal(o.message, 'ไม่พบแถวรวมรายรับหรือรวมรายจ่ายในชีตแผนเงินบำรุง');
+  s = finSource(); for (let m = 0; m < 12; m++) s.table.rows[8].c[5 + 4 * m] = { v: 0 };
+  assert.equal(parse(s).state, 'nodata');
+});
+
+test('finParse_: missing rows give null', () => {
+  let s = finSource(); s.table.rows.pop();
+  let o = parse(s).overview; assert.equal(o.obligation, null); assert.equal(o.netCash, null);
+  s = finSource(); s.table.rows[8].c[3] = { v: 0 };
+  assert.equal(parse(s).overview.incPctYear, null);
+});
+
+test('finParse_: names are capped strings, not escaped', () => {
+  let s = finSource(); s.table.rows[2].c[2] = { v: '<img src=x onerror=alert(1)>UC' };
+  assert.equal(parse(s).charts.incOpsDetail[0].name, '<img src=x onerror=alert(1)>UC');
+  s = finSource(); s.table.rows[7].c[2] = { v: 'ก'.repeat(300) };
+  assert.equal(parse(s).charts.incOpsDetail.at(-1).name.length, 200);
+});
+
+test('pfClean_: ok', () => {
+  const o = plain(G.pfClean_(pfSource()));
+  assert.equal(o.state, 'ok'); assert.equal(o.fy, 2570); assert.equal(o.monthCount, 3); assert.equal(o.lastMonthLabel, 'ธ.ค.69');
+  assert.deepEqual(o.revenue, { planYear: 180, planMonth: 45, actual: 46.8 });
+  assert.deepEqual(o.expense, { planYear: 170, planMonth: 42.5, actual: 41 });
+  assert.equal(o.netIncome, 5.8); assert.equal(o.ebitda, 7.1); assert.equal(o.niMargin, 12.39); assert.equal(o.assessment, 'ผ่าน 2/3');
+  assert.equal(o.revItems[0].pct, 5); assert.equal(o.revItems[1].pct, null); assert.equal(o.expItems[0].pct, -6.67);
+  assert.deepEqual(o.niMonthly, [2.5, 1.5, 1.8]);
+  assert.deepEqual(o.trend.revAct, [16, 31, 46.8]); assert.deepEqual(o.pctDiff.exp, [-3.57, -4.59, -3.53]);
+  assert.equal('secretRows' in o, false);
+});
+
+test('pfClean_: fallbacks and states', () => {
+  let s = pfSource(); delete s.monthCount;
+  assert.equal(plain(G.pfClean_(s)).monthCount, 3);
+  s = pfSource(); s.status = 'error';
+  assert.equal(plain(G.pfClean_(s)).state, 'nodata');
+  s = pfSource(); s.error = 'SECRET';
+  let o = plain(G.pfClean_(s)); assert.equal(o.state, 'error'); assert.equal(o.message.includes('SECRET'), false);
+  s = pfSource(); delete s.ebitda;
+  assert.equal(plain(G.pfClean_(s)).ebitda, null);
+  assert.deepEqual(plain(G.pfClean_(5)), { state: 'nodata', fy: null });
+  s = pfSource(); s.trend.ni = [2.5, null, 5.8];
+  assert.deepEqual(plain(G.pfClean_(s)).niMonthly, [2.5, null, null]);
+});
