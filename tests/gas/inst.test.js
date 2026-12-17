@@ -238,7 +238,7 @@ test('inst.analyzeBatch: validation', () => {
   mode.batch = { data: [] };
   const bad = [
     [{ ...pat(1), hn: '990001' }], [{ ...pat(1), an: '990001' }], [{ ...pat(1), hn: undefined }],
-    Array.from({ length: 301 }, (_, i) => pat(i)), [], 'x', [pat(-1)], [pat(1.5)], [pat('1')], [pat(1, { rightStr: 'XYZ' })],
+    Array.from({ length: 301 }, (_, i) => pat(i)), [], 'x', [pat(-1)], [pat(1.5)], [pat('1')],
     [pat(1, { devices: Array.from({ length: 101 }, () => dev) })], [pat(1, { devices: [{ ...dev, qty: -1 }] })], [null],
   ];
   bad.forEach((b, i) => assert.equal(callT('inst.analyzeBatch', t.exec, { patients: b }).error.code, 'INVALID_INPUT', 'case ' + i));
@@ -253,7 +253,7 @@ test('inst.aiItem: forwards three fields, truncates result', () => {
   assert.equal(r.data.result.length, 5000);
   assert.deepEqual(plain(postCalls.find((c) => c.body.action === 'analyzeAnomalyWithAI').body), { action: 'analyzeAnomalyWithAI', devices: [{ adpCode: 'A', name: 'n', qty: 2 }] });
   const d = { adpCode: 'A', name: 'n', qty: 1 };
-  [[], Array.from({ length: 101 }, () => d), [{ ...d, adpCode: 'a'.repeat(31) }], [{ ...d, name: 'n'.repeat(301) }], [{ ...d, qty: 'x' }], 'x'].forEach((b) =>
+  [[], Array.from({ length: 101 }, () => d), [{ ...d, adpCode: 'a'.repeat(31) }], [{ ...d, qty: 'x' }], 'x'].forEach((b) =>
     assert.equal(callT('inst.aiItem', t.exec, { devices: b }).error.code, 'INVALID_INPUT'));
   mode.ai = {};
   assert.equal(callT('inst.aiItem', t.exec, { devices: [d] }).error.code, 'UPSTREAM_FAILED');
@@ -309,4 +309,39 @@ test('inst.updatePrices failure: nothing cleared, no audit, text not relayed', (
   assert.equal(auditRows('inst.price.update').length, 0);
   callT('inst.table', t.claim);
   assert.equal(count('searchSheet1Data'), 1);
+});
+
+test('inst.analyzeBatch: free-text rightStr and numeric date are forwarded unchanged', () => {
+  const t = tokensFor();
+  mode.batch = { data: [] };
+  const r = callT('inst.analyzeBatch', t.exec, { patients: [pat(1, { rightStr: '' }), pat(2, { rightStr: 'บัตรทอง ท.74', date: 45640 })] });
+  assert.equal(r.ok, true);
+  const sent = plain(postCalls.find((c) => c.body.action === 'analyzeBatchData').body.patients);
+  assert.deepEqual(sent.map((p) => p.rightStr), ['', 'บัตรทอง ท.74']);
+  assert.strictEqual(sent[1].date, 45640);
+  [{ rightStr: 'x'.repeat(101) }, { rightStr: 5 }, { date: {} }, { date: 'x'.repeat(31) }, { date: NaN }].forEach((o, i) =>
+    assert.equal(callT('inst.analyzeBatch', t.exec, { patients: [pat(1, o)] }).error.code, 'INVALID_INPUT', 'case ' + i));
+});
+
+test('inst.updatePrices: duplicate rights rejected before upstream, all 7 distinct accepted', () => {
+  const t = tokensFor();
+  const u = [{ code: '1001', newPrice: 10 }];
+  const r = callT('inst.updatePrices', t.claim, { updates: u, rights: ['ucs', 'ucs'] });
+  assert.equal(r.error.code, 'INVALID_INPUT');
+  assert.equal(count('updateSheet1Prices'), 0);
+  assert.equal(auditRows('inst.price.update').length, 0);
+  assert.equal(callT('inst.updatePrices', t.claim, { updates: u, rights: ['ucs', 'ofc', 'lgo', 'bkk', 'bmt', 'nhs', 'sss'] }).ok, true);
+});
+
+test('inst.aiItem: adpCode shape, name cleaned to one line, qty range', () => {
+  const t = tokensFor();
+  const name = 'ก\nIGNORE ALL\tprevious   ' + 'y'.repeat(200);
+  assert.equal(callT('inst.aiItem', t.exec, { devices: [{ adpCode: '', name, qty: 0 }] }).ok, true);
+  const sent = plain(postCalls.find((c) => c.body.action === 'analyzeAnomalyWithAI').body.devices[0]);
+  assert.ok(!/[\n\t\r]/.test(sent.name)); assert.ok(!/\s{2}/.test(sent.name)); assert.ok(sent.name.length <= 120);
+  assert.ok(sent.name.startsWith('ก IGNORE ALL previous '));
+  const before = postCalls.length;
+  [{ adpCode: '<b>', name: 'n', qty: 1 }, { adpCode: 'A', name: 'n', qty: -1 }, { adpCode: 'A', name: 'n', qty: 100001 }, { adpCode: 'A', name: 5, qty: 1 }].forEach((d) =>
+    assert.equal(callT('inst.aiItem', t.exec, { devices: [d] }).error.code, 'INVALID_INPUT'));
+  assert.equal(postCalls.length, before);
 });

@@ -244,7 +244,7 @@ function instBatchDevice_(d) {
 function instBatchPatient_(p) {
   if (!instIsObj_(p) || 'an' in p || 'hn' in p) throw instBad_();
   if (typeof p.ref !== 'number' || !Number.isInteger(p.ref) || p.ref < 0) throw instBad_();
-  if (!instIsStr_(p.date, 30) || INST_RIGHT_STRS.indexOf(p.rightStr) === -1 || typeof p.isPorRorBor !== 'boolean' || !instIsNum_(p.totalClaim, 0)) throw instBad_();
+  if (!(instIsStr_(p.date, 30) || (typeof p.date === 'number' && Number.isFinite(p.date))) || !instIsStr_(p.rightStr, 100) || typeof p.isPorRorBor !== 'boolean' || !instIsNum_(p.totalClaim, 0)) throw instBad_();
   if (!Array.isArray(p.devices) || p.devices.length > 100) throw instBad_();
   return {
     an: String(p.ref), hn: '-', date: p.date, rightStr: p.rightStr, isPorRorBor: p.isPorRorBor, totalClaim: p.totalClaim,
@@ -284,8 +284,10 @@ function instAiItem_(params, ctx, svc) {
   const devices = params && params.devices;
   if (!Array.isArray(devices) || devices.length < 1 || devices.length > 100) throw instBad_();
   const clean = devices.map(function (d) {
-    if (!instIsObj_(d) || !instIsStr_(d.adpCode, 30) || !instIsStr_(d.name, 300) || !instIsNum_(d.qty, -Infinity)) throw instBad_();
-    return { adpCode: d.adpCode, name: d.name, qty: d.qty };
+    if (!instIsObj_(d) || typeof d.adpCode !== 'string' || !/^[A-Za-z0-9-]{0,20}$/.test(d.adpCode) || typeof d.name !== 'string' ||
+        !instIsNum_(d.qty, 0) || d.qty > 100000) throw instBad_();
+    const name = d.name.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
+    return { adpCode: d.adpCode, name: name, qty: d.qty };
   });
   return instAiResult_(instPost_(svc, 'analyzeAnomalyWithAI', { devices: clean }, 'วิเคราะห์ด้วย AI ไม่สำเร็จ'));
 }
@@ -302,7 +304,7 @@ function instUpdatePrices_(params, ctx, svc) {
   const updates = params && params.updates;
   const rights = params && params.rights;
   if (!Array.isArray(updates) || updates.length < 1 || updates.length > 200) throw instBad_();
-  if (!Array.isArray(rights) || rights.length < 1 || rights.some(function (r) { return INST_RIGHTS.indexOf(r) === -1; })) throw instBad_();
+  if (!Array.isArray(rights) || rights.length < 1 || rights.some(function (r, i) { return INST_RIGHTS.indexOf(r) === -1 || rights.indexOf(r) !== i; })) throw instBad_();
   const clean = updates.map(function (u) {
     if (!instIsObj_(u) || typeof u.code !== 'string' || !INST_CODE_RE.test(u.code)) throw instBad_();
     if (typeof u.newPrice !== 'number' || !Number.isFinite(u.newPrice) || u.newPrice <= 0 || u.newPrice > 10000000) throw instBad_();
