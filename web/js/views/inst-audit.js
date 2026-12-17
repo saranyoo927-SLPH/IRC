@@ -5,7 +5,7 @@ import { getSession, hasCap } from '../session.js';
 import { pageHead } from '../ui/page.js';
 import { openModal } from '../ui/modal.js';
 import { loginBox, noteBox } from '../dmis/view-util.js';
-import { instReadRows, instParseAudit, instBatchPayload, instChunk, instJoinBatch, instAiDevices, maskHnWeb, INST_MAX_DEVICES } from '../inst/excel.js';
+import { instReadRows, instParseAudit, instBatchPayload, instChunk, instJoinBatch, instAiDevices, maskHnWeb, instAssertDeviceCap } from '../inst/excel.js';
 
 let seq = 0;
 
@@ -60,7 +60,7 @@ export async function mount(root) {
     msgEl.textContent = 'กำลังอ่านไฟล์...';
     try {
       const patients = instParseAudit(await instReadRows(file));
-      if (patients.some((p) => p.devices.length > INST_MAX_DEVICES)) throw new Error(`มีผู้ป่วยที่ใช้อุปกรณ์เกิน ${INST_MAX_DEVICES} รายการในครั้งเดียว ระบบตรวจรายนี้ไม่ได้ กรุณาแยกไฟล์แล้วตรวจใหม่`);
+      instAssertDeviceCap(patients);
       const chunks = instChunk(instBatchPayload(patients), 300);
       const rows = [];
       for (const chunk of chunks) {

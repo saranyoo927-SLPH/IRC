@@ -197,3 +197,13 @@ test('HTML escapes: audit table, HN masking, detail modal, AI box, report', () =
   const rep = instReportRowsHtml([{ code: BAD, name: BAD, rawName: BAD, qty: 1, unitPrice: 5, total: 5 }]).toString();
   assert.doesNotMatch(rep, /<img/);
 });
+
+test('instAssertVerifyCap: 500 items pass, 501 throw the Thai message', () => {
+  assert.doesNotThrow(() => X.instAssertVerifyCap(new Array(500).fill({})));
+  assert.throws(() => X.instAssertVerifyCap(new Array(501).fill({})), /เกินที่วิเคราะห์ได้ครั้งละ 500 รายการ/);
+});
+
+test('instAssertDeviceCap: 100 devices pass, 101 throw the Thai message', () => {
+  assert.doesNotThrow(() => X.instAssertDeviceCap([{ devices: new Array(100).fill({}) }]));
+  assert.throws(() => X.instAssertDeviceCap([{ devices: [] }, { devices: new Array(101).fill({}) }]), /เกิน 100 รายการในครั้งเดียว/);
+});

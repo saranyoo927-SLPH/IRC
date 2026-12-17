@@ -6,6 +6,14 @@ export const NO_02 = 'ไม่พบข้อมูลหมวด 02';
 export const INST_MAX_VERIFY_ITEMS = 500;
 export const INST_MAX_DEVICES = 100;
 
+// Throw the Thai message before any hub call when a payload would exceed the hub caps.
+export function instAssertVerifyCap(items) {
+  if (items.length > INST_MAX_VERIFY_ITEMS) throw new Error(`ไฟล์มีรายการอุปกรณ์ ${items.length.toLocaleString('th-TH')} รายการ เกินที่วิเคราะห์ได้ครั้งละ ${INST_MAX_VERIFY_ITEMS} รายการ`);
+}
+export function instAssertDeviceCap(patients) {
+  if (patients.some((p) => p.devices.length > INST_MAX_DEVICES)) throw new Error(`มีผู้ป่วยที่ใช้อุปกรณ์เกิน ${INST_MAX_DEVICES} รายการในครั้งเดียว ระบบตรวจรายนี้ไม่ได้ กรุณาแยกไฟล์แล้วตรวจใหม่`);
+}
+
 const text = (v) => (v === null || v === undefined ? '' : String(v));
 const clip = (v, n) => text(v).slice(0, n);
 const safeNum = (v) => { const x = Number(v); return Number.isFinite(x) && x >= 0 ? x : 0; };

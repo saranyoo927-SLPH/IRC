@@ -5,7 +5,7 @@ import { getSession, hasCap } from '../session.js';
 import { pageHead } from '../ui/page.js';
 import { loginBox, noteBox } from '../dmis/view-util.js';
 import { tlmKpiTileHtml } from './tlm-dashboard.js';
-import { instReadRows, instParseVerify, instRightFromFileName, INST_MAX_VERIFY_ITEMS } from '../inst/excel.js';
+import { instReadRows, instParseVerify, instRightFromFileName, instAssertVerifyCap } from '../inst/excel.js';
 
 let seq = 0;
 
@@ -46,7 +46,7 @@ export async function mount(root) {
     goBtn.disabled = true; outEl.innerHTML = ''; msgEl.textContent = 'กำลังวิเคราะห์...';
     try {
       const items = instParseVerify(await instReadRows(file), instRightFromFileName(file.name));
-      if (items.length > INST_MAX_VERIFY_ITEMS) throw new Error(`ไฟล์มีรายการอุปกรณ์ ${fmtNum(items.length)} รายการ เกินที่วิเคราะห์ได้ครั้งละ ${INST_MAX_VERIFY_ITEMS} รายการ`);
+      instAssertVerifyCap(items);
       const res = await api('inst.analyzeItems', { items });
       if (mine !== seq) return;
       msgEl.textContent = '';
