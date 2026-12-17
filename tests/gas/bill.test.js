@@ -168,7 +168,7 @@ test('home card: fy all or empty byMonth -> nodata (all makes no upstream call)'
 });
 
 test('home.summary: upstream failure makes only the BILL card an error', () => {
-  reply = (url) => (url.includes('action=all') ? json({ success: false }) : json({}));
+  reply = (url) => (url.includes('action=all') && url.includes('fy=') ? json({ success: false }) : url.includes('action=all') ? json({ success: true, fiscalYear: 2570 }) : json({}));
   const r = G.handle_({ action: 'home.summary', fy: 2570 }, svc);
   assert.equal(r.ok, true);
   assert.equal(r.data.cards.BILL.state, 'error'); assert.equal(r.data.cards.BILL.message, FAILED);
