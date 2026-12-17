@@ -247,14 +247,122 @@ export function makeArUpstream({ seed = 1, n = 180 } = {}) {
   return [['สรุปยอด', '', '', '', sum(4), sum(5), sum(6), sum(7), '', '', '', ''], AR_HEADER, ...rows];
 }
 
+// ---- Synthetic Smart Instruments (INST): reference price table, dashboard bodies, patients for the right lookup ----
+const INST_RIGHTS = ['ofc', 'ucs', 'lgo', 'bkk', 'bmt', 'nhs', 'sss'];
+const INST_FY_MONTHS = ['ต.ค.69', 'พ.ย.69', 'ธ.ค.69', 'ม.ค.70', 'ก.พ.70', 'มี.ค.70', 'เม.ย.70', 'พ.ค.70', 'มิ.ย.70', 'ก.ค.70', 'ส.ค.70', 'ก.ย.70'];
+const INST_KINDS = ['ข้อเข่าเทียม', 'สะโพกเทียม', 'ลิ้นหัวใจเทียม', 'สายสวนหลอดเลือด', 'เลนส์แก้วตาเทียม', 'แผ่นดามกระดูก', 'สกรูยึดกระดูก', 'ขดลวดถ่างหลอดเลือด', 'เครื่องกระตุ้นหัวใจ', 'ตาข่ายซ่อมผนังหน้าท้อง'];
+const INST_CATS = ['ก', 'ข', 'ค'];
+const INST_UNITS = ['ชิ้น', 'เส้น', 'ชุด'];
+
+export function makeInstUpstream({ seed = 1, n = 130 } = {}) {
+  const rnd = mulberry32(seed + 11000);
+  const pick = (a) => a[Math.floor(rnd() * a.length)];
+  const table = [];
+  for (let i = 0; i < n; i++) {
+    const base = (2 + Math.floor(rnd() * 400)) * 100;
+    const row = { code: String(1001 + i), name: `${INST_KINDS[i % INST_KINDS.length]}ทดสอบ รุ่น ${i + 1}`, cat: pick(INST_CATS), unit: pick(INST_UNITS) };
+    INST_RIGHTS.forEach((k, j) => { row[k] = Math.round(base * (1 + j * 0.05) / 10) * 10; });
+    table.push(row);
+  }
+  const monthly = INST_FY_MONTHS.map((m) => ({
+    'เดือน': m,
+    'OP(ครั้ง)': 40 + Math.floor(rnd() * 60), 'OP(ชดเชย)': (20 + Math.floor(rnd() * 80)) * 1000,
+    'IP(ครั้ง)': 10 + Math.floor(rnd() * 40), 'IP(ชดเชย)': (50 + Math.floor(rnd() * 150)) * 1000,
+  }));
+  const total = table.slice(0, 40).map((r) => ({ 'รายการ': r.name, 'OP-ชดเชย': Math.floor(rnd() * 90) * 500, 'IP-ชดเชย': Math.floor(rnd() * 90) * 700 }));
+  // Raw usage rows: HN plus one "[date | category | code | code name | qty | price]" detail. No patient name on purpose.
+  const usage = (rows, tag) => Array.from({ length: rows }, (_, i) => {
+    const d = pick(table);
+    const cat = rnd() < 0.85 ? '02' : '03';
+    const qty = 1 + Math.floor(rnd() * 3);
+    return { hn: '99' + pad(i + 1, 4), detail: `[2569-10-${pad(1 + (i % 28))} | ${cat} | 99${tag} | ${d.code} ${d.name} | ${qty} | ${d.ucs}]` };
+  });
+  const patients = Array.from({ length: 21 }, (_, i) => ({ hn: '99' + pad(i + 1, 4), right: INST_RIGHTS[i % INST_RIGHTS.length] }));
+  return { table, dash: { monthly, total, ipUsage: usage(260, 1), opUsage: usage(280, 2) }, patients };
+}
+
+// Fake of the legacy Smart Instruments POST endpoint. Prices are looked up in the live (editable) table.
+function makeInstPost(seed) {
+  const up = makeInstUpstream({ seed });
+  const table = up.table;
+  const byCode = new Map(table.map((r) => [r.code, r]));
+  const rightOf = (str) => {
+    const k = String(str || '').toLowerCase().slice(0, 3);
+    return INST_RIGHTS.includes(k) ? k : 'ucs';
+  };
+  const covered = (code, right) => (byCode.has(code) ? byCode.get(code)[right] : 0);
+  const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+  return (b) => {
+    switch (b.action) {
+      case 'getDashboardData': return JSON.parse(JSON.stringify(up.dash));
+      case 'searchSheet1Data': {
+        const c = String(b.code || '').toLowerCase();
+        const nm = String(b.name || '').toLowerCase();
+        return { data: table.filter((r) => (!c || r.code.toLowerCase().includes(c)) && (!nm || r.name.toLowerCase().includes(nm))).map((r) => ({ ...r })) };
+      }
+      case 'searchEquipmentData': {
+        const k = String(b.keyword || '').toLowerCase();
+        return { data: table.filter((r) => r.name.toLowerCase().includes(k) || r.code.includes(k)).slice(0, 50).map((r) => ({ code: r.code, name: r.name, unitcost: r.ucs, ...Object.fromEntries(INST_RIGHTS.map((x) => [x, r[x]])) })) };
+      }
+      case 'checkPatientRight': {
+        const p = up.patients.find((x) => x.hn === b.hn);
+        return { right: p ? p.right : '' };
+      }
+      case 'analyzeUploadedData': {
+        const data = (Array.isArray(b.items) ? b.items : []).map((it) => {
+          const right = rightOf(it.rightStr);
+          const cu = covered(it.adpCode, right);
+          const totalPrice = num(it.qty) * num(it.unitPrice);
+          const totalCovered = num(it.qty) * Math.min(num(it.unitPrice), cu);
+          return { name: it.name, adpCode: it.adpCode, rightUsed: right.toUpperCase(), qty: num(it.qty), unit: it.unit, unitPrice: num(it.unitPrice), coveredUnitPrice: cu, totalPrice, totalCovered, excess: totalPrice - totalCovered };
+        });
+        const sum = (k) => data.reduce((a, r) => a + r[k], 0);
+        return { data, summary: { totalCost: sum('totalPrice'), totalCovered: sum('totalCovered'), totalExcess: sum('excess') } };
+      }
+      case 'analyzeBatchData': {
+        const data = (Array.isArray(b.patients) ? b.patients : []).map((p) => {
+          const right = rightOf(p.rightStr);
+          const devices = (Array.isArray(p.devices) ? p.devices : []).map((d) => {
+            const cu = covered(d.adpCode, right);
+            const isMismatch = num(d.unitPrice) > cu;
+            const totalCovered = num(d.qty) * Math.min(num(d.unitPrice), cu);
+            return { name: d.name, adpCode: d.adpCode, qty: num(d.qty), unitPrice: num(d.unitPrice), totalPrice: num(d.totalPrice), coveredUnitPrice: cu, isMismatch, excess: num(d.totalPrice) - totalCovered };
+          });
+          const mismatchCount = devices.filter((d) => d.isMismatch).length;
+          const sum = (k) => devices.reduce((a, d) => a + d[k], 0);
+          return {
+            an: p.an, hn: p.hn, date: p.date, rightStr: p.rightStr, mappedRight: right.toUpperCase(), totalClaim: num(p.totalClaim),
+            status: mismatchCount > 0 ? 'ผิดปกติ' : 'ปกติ', mismatchCount, isPorRorBor: p.isPorRorBor === true, devices,
+            totalCost: sum('totalPrice'), totalCovered: sum('totalPrice') - sum('excess'), totalExcess: sum('excess'),
+          };
+        });
+        return { data };
+      }
+      case 'analyzeAnomalyWithAI': return { result: 'ผลวิเคราะห์ตัวอย่าง (ข้อมูลทดลอง)\n1. ราคาที่เบิกสูงกว่าราคาอ้างอิงของสิทธิ\n2. ควรตรวจรหัส ADP และจำนวนที่ใช้\n3. ตรวจเอกสารประกอบก่อนส่งเบิก' };
+      case 'generateAIResponse': return { result: 'สรุปการตรวจรายเดือน (ข้อมูลทดลอง)\n- รายที่ผิดปกติควรตรวจซ้ำก่อนส่งเบิก\n- ตรวจสิทธิและราคาอ้างอิงให้ตรงกัน' };
+      case 'updateSheet1Prices': {
+        const rights = (Array.isArray(b.rights) ? b.rights : []).filter((r) => INST_RIGHTS.includes(r));
+        for (const u of Array.isArray(b.updates) ? b.updates : []) {
+          const row = byCode.get(u.code);
+          if (row) for (const r of rights) row[r] = u.newPrice;
+        }
+        return { success: true };
+      }
+      default: return { error: 'unknown action' };
+    }
+  };
+}
+
 // Legacy-endpoint fake shared by the dev hub and the tests: GET stats / register, POST login + patients.
-export function makeLegacyFetch({ tlmUrl, chartUrl, arUrl, seed = 1 }) {
+export function makeLegacyFetch({ tlmUrl, chartUrl, arUrl, instUrl, seed = 1 }) {
+  const instPost = instUrl ? makeInstPost(seed) : null;
   const chart = makeChartUpstream({ seed });
   const json = (o) => ({ status: 200, text: JSON.stringify(o) });
   const tokens = new Set();
   let issued = 0;
   return (url, init) => {
     if (init && init.method === 'POST') {
+      if (instPost && url === instUrl) return json(instPost(init.body && typeof init.body === 'object' ? init.body : {}));
       if (url !== chartUrl) return { status: 404, text: '' };
       const b = init.body && typeof init.body === 'object' ? init.body : {};
       if (b.action === 'login') {

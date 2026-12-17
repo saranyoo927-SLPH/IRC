@@ -28,7 +28,7 @@ const fake = makeFakeSvc({
   now: 'real',
   // Dev-only IP Dashboard service user (matches the fake login below); never a real secret.
   props: { PIN_PEPPER: 'dev', CHART_SVC_USER: CHART_DEV_USER, CHART_SVC_PIN: CHART_DEV_PIN },
-  fetch: makeLegacyFetch({ tlmUrl: urlOf('TLM'), chartUrl: urlOf('CHART'), arUrl: urlOf('AR') }),
+  fetch: makeLegacyFetch({ tlmUrl: urlOf('TLM'), chartUrl: urlOf('CHART'), arUrl: urlOf('AR'), instUrl: urlOf('INST') }),
 });
 const { svc } = fake;
 const USERS = [['admin', 'ADMIN'], ['exec', 'EXECUTIVE'], ['audit', 'AUDITOR'], ['claim', 'CLAIM_STAFF'], ['viewer', 'VIEWER']];
