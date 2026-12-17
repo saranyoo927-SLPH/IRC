@@ -5,7 +5,8 @@ export const NAV_GROUPS = ['หน้าหลัก', 'ภาพรวม', '�
 // Words reserved for search: 'ลูกหนี้' only in AR, 'tlm' only in TLM (code, title, desc).
 // sub: the module's menu items sit under one collapsible parent row (modules with the same sub.label share it).
 // short: child labels inside that submenu, by route kind. planned: children not built yet (shown as "ยังไม่เปิด").
-// An extra with flat: true stays outside the submenu.
+// An extra with flat: true stays outside the submenu. tail: true puts it at the bottom of its group, below every
+// other module there and outside any submenu (help and settings pages).
 export const MODULES = [
   { code: 'EXEC', title: 'ภาพรวมผู้บริหาร', desc: 'รายได้รวมและความคืบหน้าเทียบแผนของโรงพยาบาล', icon: 'layout-dashboard', group: 'ภาพรวม', live: false, routes: {} },
   { code: 'BILL', title: 'การเรียกเก็บ สปสช.', desc: 'ยอดเรียกเก็บและเงินชดเชยจาก สปสช. แยกตามกองทุน', icon: 'receipt', group: 'รายได้-การเงิน', live: false, routes: {} },
@@ -15,11 +16,11 @@ export const MODULES = [
   { code: 'DMIS', title: 'Seamless For DMIS', desc: 'ติดตามไฟล์ REP และเงินชดเชยรายกองทุนจาก DMIS', icon: 'file-check', group: 'Seamless DMIS', live: true,
     routes: { dashboard: '#/dmis', summary: '#/dmis/OVERVIEW/summary', individual: '#/dmis/OVERVIEW/items' },
     extra: [
-      { label: 'เปรียบเทียบปีงบ', href: '#/dmis/compare', cap: 'view.summary', icon: 'line-chart' },
       { label: 'ติดตามรายการไม่ชดเชย', href: '#/dmis/cases', cap: 'view.individual', icon: 'list-checks' },
+      { label: 'เปรียบเทียบปีงบ', href: '#/dmis/compare', cap: 'view.summary', icon: 'line-chart' },
       { label: 'นำเข้าไฟล์ REP', href: '#/dmis/import', cap: 'dmis.import', icon: 'upload' },
-      { label: 'ตั้งค่า DMIS', href: '#/dmis/settings', cap: 'admin', icon: 'settings' },
-      { label: 'คู่มือ DMIS', href: '#/dmis/guide', cap: 'view.summary', icon: 'book-open' },
+      { label: 'คู่มือ DMIS', href: '#/dmis/guide', cap: 'view.summary', icon: 'book-open', tail: true },
+      { label: 'ตั้งค่า DMIS', href: '#/dmis/settings', cap: 'admin', icon: 'settings', tail: true },
     ] },
   { code: 'AR', title: 'ลูกหนี้ IPD', desc: 'ติดตามลูกหนี้ค่ารักษาผู้ป่วยในและการเก็บเงิน', icon: 'landmark', group: 'เรียกเก็บ/ลูกหนี้', live: true, routes: { dashboard: '#/ar' },
     sub: { label: 'ลูกหนี้ค่ารักษาพยาบาล', icon: 'landmark' }, short: { dashboard: 'IPD' },
@@ -32,6 +33,7 @@ export const MODULES = [
     // Screening is paid through the DMIS thalassemia fund, so it opens that fund's REP dashboard.
     extra: [{ label: 'คัดกรองธาลัสซีเมีย', href: '#/dmis/DTDT/dashboard', cap: 'view.summary', icon: 'test-tube', flat: true }] },
   { code: 'INST', title: 'อุปกรณ์/อวัยวะเทียม', desc: 'รายการเบิกอุปกรณ์และอวัยวะเทียมพร้อมราคา', icon: 'wrench', group: 'เรียกเก็บ/ลูกหนี้', live: true, routes: { dashboard: '#/inst' },
+    sub: { label: 'อุปกรณ์/อวัยวะเทียม', icon: 'wrench' },
     extra: [
       { label: 'ประมาณราคาตามสิทธิ', href: '#/inst/calc', cap: 'view.summary', icon: 'calculator' },
       { label: 'ตารางอ้างอิงราคา', href: '#/inst/table', cap: 'view.summary', icon: 'table' },
@@ -60,6 +62,7 @@ const ROUTE_KINDS = [
 
 export function navFor(caps, legacyUrls = LEGACY_URLS, modules = MODULES) {
   const byGroup = new Map(NAV_GROUPS.map((g) => [g, []]));
+  const tails = new Map(NAV_GROUPS.map((g) => [g, []]));
   byGroup.get('หน้าหลัก').push({ label: 'หน้าแรก', href: '#/', locked: false, icon: 'home' });
   for (const m of modules) {
     const list = byGroup.get(m.group);
@@ -71,7 +74,8 @@ export function navFor(caps, legacyUrls = LEGACY_URLS, modules = MODULES) {
       }
       for (const x of m.extra || []) {
         const item = { label: x.label, href: x.href, locked: !has(caps, x.cap), icon: x.icon };
-        list.push(x.flat ? item : child(item, x.label));
+        if (x.tail) tails.get(m.group).push(item);
+        else list.push(x.flat ? item : child(item, x.label));
       }
     } else {
       const url = legacyOf(m, legacyUrls);
@@ -81,6 +85,7 @@ export function navFor(caps, legacyUrls = LEGACY_URLS, modules = MODULES) {
     }
     for (const p of m.planned || []) list.push(child({ label: p.label, href: '', soon: true, locked: false, icon: p.icon || m.icon }, p.short || p.label));
   }
+  for (const [g, items] of tails) byGroup.get(g).push(...items);
   if (has(caps, 'admin')) {
     byGroup.get('ผู้ดูแลระบบ').push(
       { label: 'จัดการผู้ใช้', href: '#/admin/users', locked: false, icon: 'users' },
