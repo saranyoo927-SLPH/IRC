@@ -13,7 +13,8 @@ test('every icon name used by the app is in the bundled set', () => {
   for (const g of navFor(['admin', 'view.summary', 'view.individual', 'dmis.import'])) for (const i of g.items) names.add(i.icon);
   const files = ['web/js/shell.js', 'web/js/ui/cmdk.js', ...readdirSync(new URL('../../web/js/views/', import.meta.url)).map((f) => 'web/js/views/' + f),
     ...readdirSync(new URL('../../web/js/inst/', import.meta.url)).map((f) => 'web/js/inst/' + f),
-    ...readdirSync(new URL('../../web/js/bill/', import.meta.url)).map((f) => 'web/js/bill/' + f)];
+    ...readdirSync(new URL('../../web/js/bill/', import.meta.url)).map((f) => 'web/js/bill/' + f),
+    ...readdirSync(new URL('../../web/js/fin/', import.meta.url)).map((f) => 'web/js/fin/' + f)];
   for (const f of files) {
     const src = read(f);
     for (const m of src.matchAll(/data-lucide="([a-z0-9-]+)"/g)) names.add(m[1]);
