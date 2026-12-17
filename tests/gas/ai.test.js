@@ -8,13 +8,14 @@ const KEY = 'TESTKEY123';
 const NOKEY = 'ยังไม่ได้ตั้งค่า AI กรุณาติดต่อผู้ดูแลระบบ';
 const BUSY = 'AI ไม่ว่างชั่วคราว กรุณาลองใหม่ภายหลัง';
 const FAIL = 'AI ตอบไม่สำเร็จ';
-let svc, aiCalls, cacheMap, sheets, aiReply, tok;
+let svc, aiCalls, cacheMap, sheets, aiReply, tok, fetchCalls, billReply, now;
 const ok = (text) => ({ status: 200, text: JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] }) });
 const build = (props) => {
   aiReply = () => ok('รายงานทดสอบ');
-  ({ svc, aiCalls, cacheMap, sheets } = makeFakeSvc({
+  billReply = () => ({ status: 200, text: JSON.stringify(billBody) });
+  ({ svc, aiCalls, cacheMap, sheets, fetchCalls } = makeFakeSvc({
     props: { PIN_PEPPER: 'pep', ...(props || {}) },
-    fetch: () => ({ status: 200, text: JSON.stringify(billBody) }),
+    fetch: () => billReply(),
     ai: (url, body) => aiReply(url, body),
   }));
   G.createUser_(svc, { username: 'viewer1', displayName: 'viewer1', role: 'VIEWER', pin: '123456' });
@@ -28,7 +29,7 @@ test('erp.ai: no key -> fixed message and no network call', () => {
   build();
   const r = rep();
   assert.equal(r.error.code, 'UPSTREAM_FAILED'); assert.equal(r.error.message, NOKEY);
-  assert.equal(aiCalls.length, 0);
+  assert.equal(aiCalls.length, 0); assert.equal(fetchCalls.length, 0);
 });
 
 test('erp.ai: key only in a header; prompt carries FY and totals, never dropped keys', () => {
@@ -42,13 +43,13 @@ test('erp.ai: key only in a header; prompt carries FY and totals, never dropped 
   assert.equal(c.url, 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent');
   assert.ok(!c.url.includes(KEY)); assert.ok(!c.url.includes('?'));
   assert.deepEqual(c.headerNames, ['x-goog-api-key']);
-  assert.deepEqual(plain(c.body.generationConfig), { temperature: 0.4, topP: 0.95, maxOutputTokens: 8192 });
+  assert.deepEqual(plain(c.body.generationConfig), { temperature: 0.4, topP: 0.95, maxOutputTokens: 8192, thinkingConfig: { thinkingBudget: 0 } });
   assert.equal(c.body.contents[0].role, 'user');
   const prompt = c.body.contents[0].parts[0].text;
   assert.ok(prompt.includes('2570')); assert.ok(prompt.includes('"totalNet":3000')); assert.ok(prompt.includes('"totalNet":800'));
   ['pivotMap', 'quality', 'patients', 'debug', '990001', 'duplicate'].forEach((s) => assert.ok(!prompt.includes(s), s));
   const everything = JSON.stringify(plain(r)) + JSON.stringify(sheets.core.AUDIT) + logs.join('\n') + Array.from(cacheMap.entries()).map(([k, v]) => k + v.value).join('');
-  assert.ok(!everything.includes(KEY));
+  assert.ok(!everything.includes(KEY)); assert.ok(!JSON.stringify(aiCalls).includes(KEY));
   assert.ok(sheets.core.AUDIT.some((a) => a.module === 'ai'));
 });
 
@@ -82,7 +83,7 @@ test('erp.ai: Gemini 429/503 -> busy; 500, bad shape, throw -> fixed text withou
     const r = rep();
     assert.equal(r.error.code, 'UPSTREAM_FAILED'); assert.equal(r.error.message, FAIL);
     assert.ok(!JSON.stringify(plain(r)).includes('SECRETTEXT'));
-    assert.equal(cacheMap.size > 0 && Array.from(cacheMap.keys()).some((k) => k.startsWith('ai:')), false);
+    assert.ok(!Array.from(cacheMap.keys()).some((k) => k.startsWith('ai:')));
   });
 });
 
@@ -99,6 +100,43 @@ test('erp.ai: same mode again is served from cache; other mode or fy is not', ()
   rep({ mode: 'detailed' }); assert.equal(aiCalls.length, 2);
   rep({ fy: 2569 }); assert.equal(aiCalls.length, 3);
   assert.ok(Array.from(cacheMap.keys()).some((k) => /^ai:bill:2570:summary:/.test(k)));
+});
+
+test('erp.ai: result cached for 600 seconds', () => {
+  rep();
+  const e = Array.from(cacheMap.entries()).find(([k]) => /^ai:bill:2570:summary:.*:n$/.test(k));
+  assert.ok(e);
+  assert.equal(e[1].exp - Date.parse('2026-12-15T10:00:00+07:00'), 600 * 1000);
+});
+
+test('erp.ai: billing upstream failure -> fixed billing message, Gemini never called', () => {
+  billReply = () => ({ status: 200, text: JSON.stringify({ success: false, error: 'SECRETTEXT' }) });
+  const r = rep();
+  assert.equal(r.error.code, 'UPSTREAM_FAILED'); assert.equal(r.error.message, 'ดึงข้อมูลการเรียกเก็บไม่สำเร็จ');
+  assert.equal(aiCalls.length, 0);
+});
+
+test('erp.ai: thinking budget 0 only for gemini-2.5-flash models', () => {
+  rep();
+  assert.equal(aiCalls[0].body.generationConfig.thinkingConfig.thinkingBudget, 0);
+  build({ GEMINI_API_KEY: KEY, GEMINI_MODEL: 'gemini-2.5-flash-lite' }); rep();
+  assert.equal(aiCalls[0].body.generationConfig.thinkingConfig.thinkingBudget, 0);
+  build({ GEMINI_API_KEY: KEY, GEMINI_MODEL: 'gemini-2.5-pro' }); rep();
+  assert.ok(!('thinkingConfig' in aiCalls[0].body.generationConfig));
+});
+
+test('erp.ai: finishReason MAX_TOKENS appends the note after the capped text; without text it fails', () => {
+  const NOTE = '\n\n[หมายเหตุ: รายงานยาวเกินกำหนด ข้อความอาจไม่ครบ]';
+  aiReply = () => ({ status: 200, text: JSON.stringify({ candidates: [{ finishReason: 'MAX_TOKENS', content: { parts: [{ text: 'x'.repeat(30000) }] } }] }) });
+  let t = rep().data.text;
+  assert.equal(t.length, 20000 + NOTE.length); assert.ok(t.endsWith(NOTE));
+  build({ GEMINI_API_KEY: KEY });
+  aiReply = () => ({ status: 200, text: JSON.stringify({ candidates: [{ finishReason: 'MAX_TOKENS', content: {} }] }) });
+  const r = rep(); assert.equal(r.error.code, 'UPSTREAM_FAILED'); assert.equal(r.error.message, FAIL);
+});
+
+test('billAiPrompt_: unknown mode throws INVALID_INPUT', () => {
+  assert.throws(() => G.billAiPrompt_(2570, 'custom', {}), (e) => e.apiCode === 'INVALID_INPUT');
 });
 
 test('erp.ai: GEMINI_MODEL is validated, a good one is used', () => {

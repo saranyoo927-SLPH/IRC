@@ -33,11 +33,10 @@ test('erp.billing: GET with action=all and fy, public, whitelisted reply', () =>
   assert.equal(d.mophClaim.items[0].code, 'MORPROM_DM');
 });
 
-test('erp.billing: sends k= when UPSTREAM_KEY_BILL is set, as the only ? and before the query', () => {
+test('erp.billing: sends k= when UPSTREAM_KEY_BILL is set, as the first query parameter, before action', () => {
   build({ UPSTREAM_KEY_BILL: 'sekrit' });
   call({ fy: 2570 });
-  assert.match(fetchCalls[0], /[?&]k=sekrit(&|$)/);
-  assert.match(fetchCalls[0], /action=all/);
+  assert.match(fetchCalls[0], /\?k=sekrit&action=all/);
   assert.equal((fetchCalls[0].match(/\?/g) || []).length, 1);
 });
 
@@ -171,6 +170,7 @@ test('home.summary: upstream failure makes only the BILL card an error', () => {
   const r = G.handle_({ action: 'home.summary', fy: 2570 }, svc);
   assert.equal(r.ok, true);
   assert.equal(r.data.cards.BILL.state, 'error'); assert.equal(r.data.cards.BILL.message, FAILED);
+  assert.ok(Object.keys(r.data.cards).length > 1);
   Object.keys(r.data.cards).filter((k) => k !== 'BILL').forEach((k) => assert.notEqual(r.data.cards[k].state, 'error', k));
 });
 

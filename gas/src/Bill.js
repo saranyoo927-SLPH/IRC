@@ -51,7 +51,15 @@ const BILL_ITEM_STR = ['code', 'name'];
 const BILL_OPIP_SUM = ['totalOpCnt', 'totalOpComp', 'totalIpCnt', 'totalIpComp', 'totalAll'];
 const BILL_OPIP_MONTH = { months: { nums: ['opCnt', 'opComp', 'ipCnt', 'ipComp', 'total'], strs: ['month'] } };
 const BILL_CLAIM_SUM = ['totalComp', 'totalCount', 'totalItems'];
-const BILL_CLAIM_ITEMS = { items: { max: 300, nums: ['count', 'comp'], strs: ['code', 'name'] } };
+
+function billClaimItems_() {
+  return { items: { max: BILL_ROWS_MAX, nums: ['count', 'comp'], strs: BILL_ITEM_STR } };
+}
+
+// Absent stays null (never 0), so the UI can tell "not sent" from zero.
+function billNumOrNull_(v) {
+  return v === null || v === undefined ? null : billNum_(v);
+}
 
 function billByMonthFund_(v) {
   const out = {};
@@ -98,8 +106,7 @@ function billOp_(src) {
   });
   if (out && out.summary) {
     // The legacy table falls back to summing thalassemia when totalTlm is absent, so absence must stay visible.
-    const t = src.summary.totalTlm;
-    out.summary.totalTlm = t === null || t === undefined ? null : billNum_(t);
+    out.summary.totalTlm = billNumOrNull_(src.summary.totalTlm);
   }
   return out;
 }
@@ -149,12 +156,11 @@ function billClean_(body) {
   if (out.otherFunds && out.otherFunds.summary) {
     // Same as totalTlm: the legacy Word report omits these when absent, so absence must stay visible.
     ['totalTeacher', 'totalSrt'].forEach(function (k) {
-      const t = b.otherFunds.summary[k];
-      out.otherFunds.summary[k] = t === null || t === undefined ? null : billNum_(t);
+      out.otherFunds.summary[k] = billNumOrNull_(b.otherFunds.summary[k]);
     });
   }
-  out.ktpClaim = billSection_(b.ktpClaim, BILL_CLAIM_SUM, BILL_CLAIM_ITEMS);
-  out.mophClaim = billSection_(b.mophClaim, BILL_CLAIM_SUM, BILL_CLAIM_ITEMS);
+  out.ktpClaim = billSection_(b.ktpClaim, BILL_CLAIM_SUM, billClaimItems_());
+  out.mophClaim = billSection_(b.mophClaim, BILL_CLAIM_SUM, billClaimItems_());
   return out;
 }
 

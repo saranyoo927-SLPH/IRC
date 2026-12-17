@@ -8,6 +8,7 @@ const AI_CACHE_TTL_SEC = 600;
 const AI_NOKEY = 'ยังไม่ได้ตั้งค่า AI กรุณาติดต่อผู้ดูแลระบบ';
 const AI_BUSY = 'AI ไม่ว่างชั่วคราว กรุณาลองใหม่ภายหลัง';
 const AI_FAILED = 'AI ตอบไม่สำเร็จ';
+const AI_TRUNC_NOTE = '\n\n[หมายเหตุ: รายงานยาวเกินกำหนด ข้อความอาจไม่ครบ]';
 const AI_MODES = ['summary', 'detailed', 'compare'];
 
 function geminiModel_(svc) {
@@ -24,11 +25,14 @@ function geminiKey_(svc) {
 // Never relays Gemini's own text or error; every failure becomes one of the fixed Thai messages.
 function geminiGenerate_(svc, prompt) {
   const key = geminiKey_(svc);
-  const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + geminiModel_(svc) + ':generateContent';
+  const model = geminiModel_(svc);
+  const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent';
   const body = {
     contents: [{ role: 'user', parts: [{ text: String(prompt) }] }],
     generationConfig: { temperature: 0.4, topP: 0.95, maxOutputTokens: 8192 },
   };
+  // 2.5 flash counts thinking tokens against maxOutputTokens; pro rejects a zero budget, so only flash gets it.
+  if (/^gemini-2\.5-flash/.test(model)) body.generationConfig.thinkingConfig = { thinkingBudget: 0 };
   let res;
   try {
     res = svc.http.postJson(url, body, { 'x-goog-api-key': key });
@@ -38,14 +42,18 @@ function geminiGenerate_(svc, prompt) {
   if (res && (res.status === 429 || res.status === 503)) throw apiError_('UPSTREAM_FAILED', AI_BUSY);
   if (!res || res.status !== 200) throw apiError_('UPSTREAM_FAILED', AI_FAILED);
   let text = '';
+  let truncated = false;
   try {
-    const parts = JSON.parse(String(res.text || '')).candidates[0].content.parts;
+    const cand = JSON.parse(String(res.text || '')).candidates[0];
+    truncated = cand.finishReason === 'MAX_TOKENS';
+    const parts = cand.content.parts;
     parts.forEach(function (p) { if (p && typeof p.text === 'string') text += p.text; });
   } catch (e) {
     throw apiError_('UPSTREAM_FAILED', AI_FAILED);
   }
   if (text.trim() === '') throw apiError_('UPSTREAM_FAILED', AI_FAILED);
-  return text.slice(0, AI_TEXT_MAX);
+  text = text.slice(0, AI_TEXT_MAX);
+  return truncated ? text + AI_TRUNC_NOTE : text;
 }
 
 // The sections of the legacy collectNHSOData; pivot, pivotMap and quality are never sent.
@@ -80,6 +88,7 @@ function billAiPrompt_(fy, mode, aiData) {
   if (mode === 'detailed') {
     return base + 'จงเขียนรายงานผู้บริหารแบบเต็ม ภาษาไทย ครอบคลุมทั้ง 13 หมวด:\n1.ภาพรวม SMT 2.OP ผู้ป่วยนอก 3.IP ผู้ป่วยใน 4.หญิงตั้งครรภ์ ANC 5.KTP-Claim 6.Telemedicine 7.ไตวาย 8.HC-Drug 9.DMHT 10.OFC 11.LGO 12.กองทุนอื่นๆ 13.สรุปประเด็นสำคัญ\nแต่ละหมวดระบุ: ยอดสะสม, แนวโน้มรายเดือน, จุดสังเกต, ข้อเสนอแนะ\nรูปแบบ bullet-point headings ไม่ใช้ตาราง ภาษาราชการกึ่งทางการ';
   }
+  if (mode !== 'compare') throw apiError_('INVALID_INPUT');
   return base + 'จงวิเคราะห์เปรียบเทียบรายเดือน (ต.ค.' + String(fy - 1).slice(-2) + ' ถึงเดือนล่าสุดที่มีข้อมูล) ภาษาไทย:\n1. เปรียบเทียบยอด SMT รายเดือน หาแนวโน้ม\n2. กองทุนที่เติบโตมากที่สุด vs ลดลงมากที่สุด\n3. วิเคราะห์ seasonal pattern\n4. พยากรณ์แนวโน้ม 3 เดือนข้างหน้า\n5. ข้อเสนอแนะเชิงกลยุทธ์\nใช้ bullet-point ภาษาราชการกึ่งทางการ';
 }
 
