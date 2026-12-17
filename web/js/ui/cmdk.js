@@ -1,4 +1,5 @@
 import { html, esc } from '../html.js';
+import { createIcons } from '../icons.js';
 import { isHttpUrl } from '../nav.js';
 
 export function searchItems(items, q) {
@@ -85,7 +86,7 @@ export function openPalette(items, onPick, { remote } = {}) {
         return `<li role="option" data-i="${i}" class="cmdk-item${i === idx ? ' active' : ''}">${esc(r.item.label)}${r.item.locked ? ' <i data-lucide="lock"></i>' : ''}${r.item.external ? ' <i data-lucide="external-link"></i>' : ''}</li>`;
       }).join('')
       : '<li class="cmdk-empty">ไม่พบเมนูที่ค้นหา</li>';
-    globalThis.lucide?.createIcons();
+    createIcons();
   };
   const close = () => { ctl.dispose(); el.remove(); openEl = null; document.removeEventListener('keydown', onKey, true); };
   const pick = (r) => {

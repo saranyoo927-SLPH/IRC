@@ -1,4 +1,5 @@
 import { html } from './html.js';
+import { createIcons } from './icons.js';
 import { bus } from './bus.js';
 import { api } from './api.js';
 import { navFor, searchIndex, pageTitleFor, readCollapsed, writeCollapsed, shouldCollapse } from './nav.js';
@@ -109,7 +110,7 @@ export function menuHtmlFor(groups, activeHash, filter) {
 }
 
 const menuHtml = () => menuHtmlFor(navFor(caps()), globalThis.location?.hash, menuFilter);
-const hasIcons = () => !!globalThis.lucide;
+const hasIcons = () => true; // the icon set ships with the app (icons.js)
 
 function setDrawer(open) {
   document.body.classList.toggle('side-open', open);
@@ -222,12 +223,12 @@ function bindMenu() {
 function renderTopbar() {
   document.getElementById('topbar').innerHTML = topbarHtml().toString();
   bindTopbar();
-  globalThis.lucide?.createIcons();
+  createIcons();
 }
 function renderMenu() {
   document.getElementById('menu').innerHTML = menuHtml().toString();
   bindMenu();
-  globalThis.lucide?.createIcons();
+  createIcons();
 }
 
 export function refreshShell() {
@@ -284,7 +285,7 @@ export function renderShell(root) {
       <a class="side-brand" href="#/" title="Intelligence Revenue Center · รพ.เสลภูมิ"><img class="brand-logo" src="img/logo-mark.png" alt="" width="42" height="42">
         <div class="side-txt"><b>Intelligence Revenue Center</b><small>รพ.เสลภูมิ</small></div></a>
       <nav id="menu" class="side-nav" aria-label="เมนูหลัก"></nav>
-      <div class="side-foot"><button type="button" id="side-collapse" class="side-collapse" title="ย่อ/ขยายเมนู (Ctrl+B)" aria-label="ย่อหรือขยายเมนู"><i data-lucide="chevrons-left"></i><span class="side-txt">ย่อเมนู</span></button></div>
+      <div class="side-foot"><button type="button" id="side-collapse" class="side-collapse" title="ย่อ/ขยายเมนู (Ctrl+B)" aria-label="ย่อหรือขยายเมนู"><i data-lucide="chevrons-left"></i><span class="side-txt">ย่อเมนู</span></button><a class="side-credit side-txt" href="https://iconsaga.com" target="_blank" rel="noopener">Icons by IconSaga · iconsaga.com</a></div>
     </aside>
     <div id="side-scrim" class="side-scrim"></div>
     <main class="main"><header id="topbar" class="topbar"></header><div id="content" class="wrap" tabindex="-1"></div></main>`.toString();

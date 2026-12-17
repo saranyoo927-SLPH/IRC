@@ -1,4 +1,5 @@
 import { html, raw } from '../html.js';
+import { createIcons } from '../icons.js';
 import { api } from '../api.js';
 import { MODULES, isHttpUrl } from '../nav.js';
 import { LEGACY_URLS } from '../config.js';
@@ -141,7 +142,7 @@ export async function mount(root, { query } = {}) {
     chipsEl.innerHTML = chipsHtml(model.counts, state.filter).toString();
     gridEl.innerHTML = renderHome(model).toString();
     gridEl.removeAttribute('aria-busy');
-    globalThis.lucide?.createIcons();
+    createIcons();
   };
 
   qEl.addEventListener('input', () => { state.q = qEl.value; if (!gridEl.hasAttribute('aria-busy')) draw(); });

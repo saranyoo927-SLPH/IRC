@@ -23,7 +23,8 @@ h2 { font-size:17px; line-height:1.4; margin:0 0 10px; font-weight:700; }
 .muted { color:var(--muted); }
 [hidden] { display:none !important; } /* ให้ hidden ชนะ display ของ class เช่น .filters */
 :focus-visible { outline:3px solid var(--brand-ink); outline-offset:3px; }
-i[data-lucide] { display:none; } /* ไอคอนที่ lucide ยังไม่ได้แทนที่ (CDN ล่ม): ไม่กินที่ */
+i[data-lucide] { display:none; } /* ชื่อไอคอนที่ไม่มีในชุด (js/icons.js) และ lucide โหลดไม่ได้: ไม่กินที่ */
+svg.icon { --icon-accent:color-mix(in srgb, currentColor 24%, transparent); } /* ไอคอนสองสี IconSaga: เส้น = currentColor, พื้น = --icon-accent */
 .skip-link { position:fixed; z-index:100; top:8px; left:8px; transform:translateY(-160%); padding:10px 14px; border-radius:10px; background:var(--ink); color:#fff; font-weight:700; }
 .skip-link:focus { transform:none; }
 .app { display:flow-root; } /* flow-root: ระยะขอบของแผงเนื้อหาไม่ทะลุออกไปทำให้หน้ายาวเกินจอ */
@@ -46,9 +47,9 @@ i[data-lucide] { display:none; } /* ไอคอนที่ lucide ยังไ
 .side-nav .grp { font-size:12px; font-weight:700; letter-spacing:.2px; color:rgba(255,255,255,.92); padding:14px 12px 6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .side-nav .grp:first-child { padding-top:4px; }
 .side .tab { display:flex; align-items:center; gap:12px; width:calc(100% - 14px); padding:10px 12px; border-radius:13px; color:#fff; font-weight:600; font-size:14.5px; text-decoration:none; position:relative; transition:background .15s, color .15s; }
-.side .tab .ic { width:21px; height:21px; flex-shrink:0; color:var(--sun); stroke-width:1.9; }
+.side .tab .ic { width:23px; height:23px; flex-shrink:0; color:#fff; --icon-accent:var(--sun); stroke-width:1.5; }
 .side .tab .lbl { flex:1; min-width:0; text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.side .tab svg:not(.ic) { width:14px; height:14px; flex-shrink:0; }
+.side .tab svg:not(.ic) { width:14px; height:14px; flex-shrink:0; stroke-width:2; }
 .side a.tab:hover { background:rgba(0,0,0,.16); }
 .side .tab.soon { cursor:default; font-weight:500; color:rgba(255,255,255,.92); }
 .side .tab.soon .ic { opacity:.55; }
@@ -56,7 +57,7 @@ i[data-lucide] { display:none; } /* ไอคอนที่ lucide ยังไ
 .side .tab .badge::before { display:none; }
 .side .tab.active { background:var(--bg); color:var(--brand-ink); width:100%; border-radius:999px 0 0 999px; }
 .side a.tab.active:hover { background:var(--bg); }
-.side .tab.active .ic { color:var(--brand); }
+.side .tab.active .ic { color:var(--brand-ink); }
 .side .tab.active::before, .side .tab.active::after { content:""; position:absolute; right:0; top:-22px; width:22px; height:22px; background:radial-gradient(circle at 0 0, transparent 21.5px, var(--bg) 22px); pointer-events:none; }
 .side .tab.active::after { top:100%; background:radial-gradient(circle at 0 100%, transparent 21.5px, var(--bg) 22px); }
 .side .tab.locked .lbl { font-weight:500; }
@@ -65,7 +66,9 @@ i[data-lucide] { display:none; } /* ไอคอนที่ lucide ยังไ
 .side-collapse { display:flex; align-items:center; gap:12px; width:100%; border:0; background:transparent; border-radius:12px; padding:10px 12px; color:#fff; font-weight:600; font-size:13.5px; cursor:pointer; }
 .side-collapse:hover { background:rgba(0,0,0,.16); }
 body.no-icons .side-collapse { display:none; }
-.side-collapse svg { width:20px; height:20px; flex-shrink:0; }
+.side-collapse svg { width:20px; height:20px; flex-shrink:0; stroke-width:2; }
+.side-credit { display:block; margin-top:6px; padding:0 12px; font-size:11px; color:rgba(255,255,255,.92); text-decoration:none; }
+.side-credit:hover { text-decoration:underline; }
 .side-scrim { position:fixed; inset:0; background:rgba(29,35,64,.3); backdrop-filter:blur(2px); z-index:44; opacity:0; pointer-events:none; transition:opacity .2s; }
 
 /* ---------- แผงเนื้อหา + แถบบน ---------- */
@@ -73,7 +76,7 @@ body.no-icons .side-collapse { display:none; }
 .wrap { max-width:1480px; margin:0 auto; padding:0 28px 60px; outline:none; }
 .topbar { position:sticky; top:0; z-index:30; display:flex; align-items:center; gap:12px; padding:14px 28px; background:rgba(243,248,247,.88); backdrop-filter:saturate(1.6) blur(14px); -webkit-backdrop-filter:saturate(1.6) blur(14px); border-bottom:1px solid var(--line); border-radius:32px 32px 0 0; }
 .iconbtn { width:40px; height:40px; border-radius:12px; border:1px solid var(--line); background:#fff; display:none; place-items:center; cursor:pointer; color:var(--ink-2); flex-shrink:0; padding:0; }
-.iconbtn svg { width:20px; height:20px; }
+.iconbtn svg { width:20px; height:20px; stroke-width:2; }
 .iconbtn .fb { display:none; font-size:12px; font-weight:700; }
 body.no-icons .iconbtn { width:auto; padding:0 10px; }
 body.no-icons .iconbtn .fb { display:inline; }
@@ -122,7 +125,7 @@ kbd { font:inherit; font-size:11.5px; padding:0 6px; border:1px solid var(--line
 .btn { display:inline-flex; align-items:center; gap:8px; border:1px solid var(--line); border-radius:999px; padding:10px 16px; font-weight:600; cursor:pointer; white-space:nowrap; text-decoration:none; background:#fff; color:var(--ink-2); transition:transform .15s, box-shadow .15s, background .15s; }
 .btn:hover { background:var(--brand-bg); color:var(--brand-ink); border-color:#cde6e3; }
 .btn:active { transform:translateY(1px); }
-.btn svg { width:16px; height:16px; }
+.btn svg { width:16px; height:16px; stroke-width:2; }
 .btn-primary { background:var(--brand); border-color:var(--brand); color:#fff; box-shadow:0 6px 16px rgba(20,119,111,.25); }
 .btn-primary:hover { background:var(--brand-hover); border-color:var(--brand-hover); color:#fff; box-shadow:0 8px 20px rgba(20,119,111,.3); }
 .btn-ghost { background:transparent; border-color:transparent; }
@@ -143,7 +146,7 @@ kbd { font:inherit; font-size:11.5px; padding:0 6px; border:1px solid var(--line
 .kpi-tile { display:flex; flex-direction:column; gap:2px; transition:box-shadow .2s, transform .2s; }
 .kpi-tile:has(> .ico) { display:grid; grid-template-columns:52px minmax(0, 1fr); column-gap:14px; align-content:start; }
 .kpi-tile > .ico { grid-row:1 / span 4; width:52px; height:52px; border-radius:50%; display:grid; place-items:center; margin-top:2px; background:var(--st-c, var(--brand)); color:#fff; }
-.kpi-tile > .ico svg { width:23px; height:23px; }
+.kpi-tile > .ico svg { width:27px; height:27px; stroke-width:1.5; --icon-accent:rgba(255,255,255,.3); }
 .kpi-tile:has(> .ico) > :not(.ico) { grid-column:2; }
 .kpi-tile .l { font-size:14px; font-weight:600; color:var(--ink-2); }
 .kpi-tile strong, .kpi-tile .v { font-family:var(--num); font-size:30px; font-weight:800; letter-spacing:-1px; line-height:1.15; font-variant-numeric:tabular-nums; color:var(--st-ink, var(--ink)); }
@@ -204,7 +207,7 @@ select:disabled, input:disabled { opacity:.7; }
 .cmdk-list { list-style:none; margin:0; padding:8px; max-height:50vh; overflow-y:auto; }
 .cmdk-item { padding:10px 12px; border-radius:10px; cursor:pointer; display:flex; align-items:center; gap:6px; font-weight:500; }
 .cmdk-item.active, .cmdk-item:hover { background:var(--brand-bg); color:var(--brand-ink); }
-.cmdk-item svg { width:14px; height:14px; }
+.cmdk-item svg { width:14px; height:14px; stroke-width:2; }
 .cmdk-heading { padding:10px 12px 4px; font-size:12px; font-weight:700; color:var(--muted); }
 .cmdk-empty { padding:12px; color:var(--muted); }
 #toasts { position:fixed; right:24px; bottom:24px; display:flex; flex-direction:column; gap:8px; z-index:80; max-width:90vw; }
@@ -223,7 +226,7 @@ select:disabled, input:disabled { opacity:.7; }
 .home-card:hover { box-shadow:0 10px 26px rgba(16,60,58,.08); }
 .home-card h2 { font-size:16px; margin:12px 0 2px; }
 .home-card-head { display:flex; align-items:center; gap:8px; }
-.home-card-head > svg { width:38px; height:38px; padding:9px; border-radius:12px; background:var(--brand-bg); color:var(--brand-ink); flex-shrink:0; }
+.home-card-head > svg { width:44px; height:44px; padding:9px; border-radius:14px; background:var(--brand-bg); color:var(--brand-ink); --icon-accent:var(--sun); stroke-width:1.5; flex-shrink:0; }
 .home-card-head .badge-ok { margin-left:auto; }
 .home-desc { margin:0 0 10px; font-size:13.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .home-metrics { display:grid; grid-template-columns:1fr 1fr; gap:10px; }

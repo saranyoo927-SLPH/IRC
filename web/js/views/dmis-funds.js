@@ -1,4 +1,5 @@
 import { html, raw } from '../html.js';
+import { createIcons } from '../icons.js';
 import { api } from '../api.js';
 import { fmtBaht, fmtNum, fmtPct } from '../format.js';
 import { getSession, getFy, hasCap } from '../session.js';
@@ -105,7 +106,7 @@ export async function mount(root) {
     chipsEl.innerHTML = chipsHtml(model.counts, state.filter).toString();
     gridEl.innerHTML = renderFundCards(model).toString();
     gridEl.removeAttribute('aria-busy');
-    globalThis.lucide?.createIcons();
+    createIcons();
   };
   qEl.addEventListener('input', () => { state.q = qEl.value; if (state.data) draw(); });
   chipsEl.addEventListener('click', (e) => {
