@@ -203,14 +203,14 @@ test('menu markup: locked, soon, external, active and empty states', async () =>
   globalThis.sessionStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
   const { menuHtmlFor } = await import('../../web/js/shell.js');
   const groups = navFor(PUBLIC, { BILL: 'https://x.example/ar' });
-  const s = menuHtmlFor(groups, '#/tlm?scope=all', '').toString();
-  assert.match(s, /<a class="tab active "[^>]*href="#\/tlm"[^>]*aria-current="page"/);
-  assert.match(s, /<a class="tab  locked"[^>]*href="#\/tlm\/patients"[^>]*data-locked="1"/);
+  const s = menuHtmlFor(groups, '#/chart?scope=all', '').toString();
+  assert.match(s, /<a class="tab active "[^>]*href="#\/chart"[^>]*aria-current="page"/);
+  assert.match(s, /<a class="tab  locked"[^>]*href="#\/chart\/patients"[^>]*data-locked="1"/);
   assert.match(s, /<a class="tab  "[^>]*href="https:\/\/x\.example\/ar"[^>]*target="_blank" rel="noopener"/);
   assert.match(s, /<span class="tab soon" title="ภาพรวมผู้บริหาร">/);
   assert.doesNotMatch(s, /<a [^>]*href=""/);
   assert.equal((s.match(/aria-current="page"/g) || []).length, 1);
-  assert.match(s, /<i class="ic" data-lucide="stethoscope"><\/i><span class="lbl">รักษาธาลัสซีเมีย<\/span>/);
+  assert.match(s, /<i class="ic" data-lucide="clipboard-list"><\/i><span class="lbl">ติดตามชาร์ต IP<\/span>/);
   const empty = menuHtmlFor(groups, '#/', 'zzz-no-such').toString();
   assert.match(empty, /<div class="nav-empty">ไม่พบเมนู<\/div>/);
   assert.match(empty, /value="zzz-no-such"/);
@@ -247,12 +247,6 @@ test('navFor: submenu children carry parent, short label and keep the full label
   assert.deepEqual(pick('#/chart'), ['ติดตามชาร์ต IP', 'ติดตามชาร์ต IP', 'แดชบอร์ด']);
   assert.deepEqual(pick('#/chart/patients'), ['ติดตามชาร์ต IP · รายชื่อผู้ป่วย', 'ติดตามชาร์ต IP', 'รายชื่อผู้ป่วย']);
   assert.deepEqual(pick('#/chart/report'), ['รายงานส่งกลุ่ม LINE', 'ติดตามชาร์ต IP', 'รายงานส่งกลุ่ม LINE']);
-  assert.deepEqual(pick('#/tlm'), ['รักษาธาลัสซีเมีย', 'รักษาธาลัสซีเมีย', 'แดชบอร์ด']);
-  assert.deepEqual(pick('#/tlm/patients'), ['รักษาธาลัสซีเมีย · รายชื่อผู้ป่วย', 'รักษาธาลัสซีเมีย', 'รายชื่อผู้ป่วย']);
-  // screening sits beside the treatment submenu, not inside it, and opens the DMIS thalassemia fund
-  const scr = find(g, '#/dmis/DTDT/dashboard');
-  assert.deepEqual(scr, { label: 'คัดกรองธาลัสซีเมีย', href: '#/dmis/DTDT/dashboard', locked: false, icon: 'test-tube' });
-  assert.deepEqual(pageTitleFor('#/dmis/DTDT/dashboard', g), { group: 'Seamless DMIS', title: 'คัดกรองธาลัสซีเมีย' });
   // planned child: listed as not open yet, never a link, not in search
   const opd = allItems(g).find((i) => i.label === 'ลูกหนี้ OPD');
   assert.deepEqual(opd, { label: 'ลูกหนี้ OPD', href: '', soon: true, locked: false, icon: 'landmark', parent: 'ลูกหนี้ค่ารักษาพยาบาล', parentIcon: 'landmark', short: 'OPD' });
@@ -274,10 +268,10 @@ test('menu markup: submenus open around the current page, follow the user choice
   const s = menuHtmlFor(groups, '#/chart/patients?page=2', '').toString();
   assert.deepEqual(headOf(s, 'ติดตามชาร์ต IP').slice(1), ['open', 'has-active', 'true']);
   assert.deepEqual(headOf(s, 'ลูกหนี้ค่ารักษาพยาบาล').slice(1), [undefined, undefined, 'false']);
-  assert.deepEqual(headOf(s, 'รักษาธาลัสซีเมีย').slice(1), [undefined, undefined, 'false']);
+  assert.equal(headOf(s, 'รักษาธาลัสซีเมีย'), null);
   assert.deepEqual(headOf(s, 'อุปกรณ์/อวัยวะเทียม').slice(1), [undefined, undefined, 'false']);
   assert.deepEqual(headOf(s, 'Seamless For DMIS').slice(1), [undefined, undefined, 'false']);
-  assert.equal((s.match(/class="tab sub-head/g) || []).length, 5);
+  assert.equal((s.match(/class="tab sub-head/g) || []).length, 4);
   // children show the short label, keep the full one as tooltip; one page is current
   assert.match(s, /<a class="tab active "[^>]*href="#\/chart\/patients" title="ติดตามชาร์ต IP · รายชื่อผู้ป่วย"[^>]*aria-current="page"[^>]*>.*?<span class="lbl">รายชื่อผู้ป่วย<\/span>/);
   assert.match(s, /<span class="tab soon" title="ลูกหนี้ OPD">.*?<span class="lbl">OPD<\/span>/);
@@ -301,15 +295,50 @@ test('menu markup: a page without a menu entry keeps the submenu of its closest 
   for (const h of ['#/dmis/DMTB/dashboard', '#/dmis/OVERVIEW/dashboard?scope=all', '#/dmis/DNAP/items?page=2']) {
     const s = menuHtmlFor(groups, h, '').toString();
     assert.deepEqual(headOf(s, 'Seamless For DMIS').slice(1), ['open', 'has-active', 'true'], h);
-    assert.deepEqual(headOf(s, 'รักษาธาลัสซีเมีย').slice(1), [undefined, undefined, 'false'], h);
     assert.doesNotMatch(s, /aria-current="page"/, h);
   }
-  // an exact menu entry wins: screening is its own flat item, so the DMIS submenu stays closed
-  const scr = menuHtmlFor(groups, '#/dmis/DTDT/dashboard', '').toString();
-  assert.deepEqual(headOf(scr, 'Seamless For DMIS').slice(1), [undefined, undefined, 'false']);
-  assert.match(scr, /<a class="tab active "[^>]*href="#\/dmis\/DTDT\/dashboard"[^>]*aria-current="page"/);
+  // an exact menu entry wins: the DMIS dashboard is current itself
+  const dash = menuHtmlFor(groups, '#/dmis', '').toString();
+  assert.match(dash, /<a class="tab active "[^>]*href="#\/dmis"[^>]*aria-current="page"/);
   // a closed choice still wins; home and unknown pages open nothing
   const shut = menuHtmlFor(groups, '#/dmis/DMTB/dashboard', '', { 'Seamless For DMIS': false }).toString();
   assert.deepEqual(headOf(shut, 'Seamless For DMIS').slice(1), [undefined, 'has-active', 'false']);
   for (const h of ['#/', '#/nope/x', '#/dmisx/y']) assert.doesNotMatch(menuHtmlFor(groups, h, '').toString(), /class="sub open"/, h);
+});
+
+// ---- thalassemia: cards on the DMIS dashboard instead of menu entries ----
+test('navFor: thalassemia pages are hidden menu items reached from the DMIS dashboard', () => {
+  const g = navFor(EXEC);
+  const pages = [['#/tlm', 'รักษาธาลัสซีเมีย'], ['#/tlm/patients', 'รักษาธาลัสซีเมีย · รายชื่อผู้ป่วย'], ['#/dmis/DTDT/dashboard', 'คัดกรองธาลัสซีเมีย']];
+  for (const [href, title] of pages) {
+    const i = find(g, href);
+    assert.deepEqual([i.hidden, i.cardOn, i.parent], [true, '#/dmis', undefined], href);
+    // still listed, so the crumb names the page
+    assert.deepEqual(pageTitleFor(href + '?x=1', g), { group: 'Seamless DMIS', title }, href);
+  }
+  assert.equal(find(g, '#/tlm/patients').locked, false);
+  assert.equal(find(navFor(PUBLIC), '#/tlm/patients').locked, true);
+  // Ctrl+K search still finds them
+  const idx = searchIndex(EXEC);
+  for (const [href] of pages) assert.ok(idx.some((i) => i.href === href), href);
+});
+test('menu markup: thalassemia pages never show in the sidebar; on them the DMIS submenu stays open', async () => {
+  globalThis.sessionStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
+  const { menuHtmlFor } = await import('../../web/js/shell.js');
+  const groups = navFor(EXEC);
+  const headOf = (s, name) => new RegExp('<div class="sub (open)?"><button type="button" class="tab sub-head (has-active)?" data-sub="' + name + '" aria-expanded="(true|false)"').exec(s);
+  for (const h of ['#/', '#/tlm', '#/tlm/patients?month=2026-11', '#/dmis/DTDT/dashboard', '#/dmis/DMTB/dashboard']) {
+    const s = menuHtmlFor(groups, h, '').toString();
+    assert.doesNotMatch(s, /href="#\/tlm|href="#\/dmis\/DTDT|ธาลัสซีเมีย/, h);
+  }
+  for (const h of ['#/tlm', '#/tlm/patients?month=2026-11', '#/dmis/DTDT/dashboard']) {
+    const s = menuHtmlFor(groups, h, '').toString();
+    assert.deepEqual(headOf(s, 'Seamless For DMIS').slice(1), ['open', 'has-active', 'true'], h);
+    assert.doesNotMatch(s, /aria-current="page"/, h);
+  }
+  // menu search leaves them out too
+  assert.match(menuHtmlFor(groups, '#/', 'ธาลัส').toString(), /<div class="nav-empty">ไม่พบเมนู<\/div>/);
+  // a group holding nothing but hidden items is not drawn
+  const mods = [{ code: 'ZZ', title: 'ซีซี', desc: 'd', icon: 'z', group: 'ยุทธศาสตร์', live: true, routes: { dashboard: '#/zz' }, cardOn: '#/' }];
+  assert.doesNotMatch(menuHtmlFor(navFor(EXEC, {}, mods), '#/', '').toString(), /ยุทธศาสตร์/);
 });
