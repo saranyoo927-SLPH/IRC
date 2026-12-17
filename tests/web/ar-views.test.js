@@ -107,3 +107,10 @@ test('fmtDateTimeBE: Bangkok time with Buddhist year', async () => {
   assert.equal(fmtDateTimeBE('garbage'), '—');
   assert.equal(fmtDateTimeBE(undefined), '—');
 });
+
+test('arAsOfBE: CE year in d/m/yyyy becomes BE, BE and other text stay', async () => {
+  const { arAsOfBE } = await import('../../web/js/views/ar-dashboard.js');
+  assert.equal(arAsOfBE('17/12/2026 12:08'), '17/12/2569 12:08');
+  assert.equal(arAsOfBE('16/12/2569'), '16/12/2569');
+  assert.equal(arAsOfBE('x'), 'x');
+});

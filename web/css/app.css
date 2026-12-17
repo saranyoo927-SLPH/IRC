@@ -391,12 +391,14 @@ select:disabled, input:disabled { opacity:.7; }
 .funnel-row { display:flex; align-items:center; gap:14px; margin-bottom:12px; }
 .funnel-row:last-child { margin-bottom:0; }
 .f-label { width:110px; flex:none; text-align:right; font-size:13px; font-weight:600; color:var(--ink-2); }
-.f-track { flex:1; min-width:0; background:var(--surface-2); height:32px; border-radius:16px; overflow:hidden; }
-.f-bar { height:100%; border-radius:16px; display:flex; align-items:center; padding:0 14px; color:#fff; font-family:var(--num); font-size:13px; font-weight:700; white-space:nowrap; transition:width .6s ease; }
-.f-bill { background:var(--brand); }
-.f-comp { background:var(--sky-ink); }
-.f-paid { background:var(--mint-ink); }
-.f-out { background:var(--amber-ink); }
+.f-track { flex:1; min-width:0; background:var(--surface-2); height:24px; border-radius:12px; overflow:hidden; }
+.f-bar { height:100%; border-radius:12px; background:var(--f-c); transition:width .6s ease; }
+/* ตัวเลขอยู่นอกแท่ง: แท่งสั้น (เช่น คงเหลือ 12%) ก็ยังอ่านยอดได้ครบ */
+.f-val { flex:none; min-width:118px; text-align:right; font-family:var(--num); font-size:14px; font-weight:700; font-variant-numeric:tabular-nums; white-space:nowrap; color:var(--f-c); }
+.f-bill { --f-c:var(--brand); }
+.f-comp { --f-c:var(--sky-ink); }
+.f-paid { --f-c:var(--mint-ink); }
+.f-out { --f-c:var(--amber-ink); }
 .gauge-box { position:relative; height:180px; }
 .gauge-center { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; padding-bottom:8px; pointer-events:none; }
 .gauge-val { font-family:var(--num); font-size:34px; font-weight:800; line-height:1.1; color:var(--ink); }
@@ -405,5 +407,21 @@ select:disabled, input:disabled { opacity:.7; }
 .progress-bar i.full { background:var(--mint); }
 tfoot td { font-weight:700; background:var(--surface-2); border-bottom:0; }
 .ar-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap:16px; margin-bottom:16px; }
-.ar-grid > .card { margin:0; }
-.ar-count { margin-left:auto; align-self:center; }
+.ar-grid > .card, .ar-grid > .card + .card { margin:0; } /* ตัวหลังต้องชนะ .view .card + .card ไม่งั้นการ์ดขวาเยื้องลง 16px */
+/* การ์ดตัวเลข 4 ใบเต็มแถว · ตัวเลขย่อตามความกว้างการ์ด ยอดหลักร้อยล้านไม่ล้น */
+.ar-kpi { grid-template-columns:repeat(4, minmax(0, 1fr)); }
+.ar-kpi .kpi-tile { container-type:inline-size; }
+.ar-kpi .kpi-tile .v { font-size:clamp(16px, calc((100cqi - 66px) / 8.6), 30px); white-space:nowrap; }
+#ar-filters { margin-bottom:12px; }
+#ar-filters .field { flex:1 1 150px; min-width:0; }
+#ar-filters select { width:100%; min-width:0; text-overflow:ellipsis; }
+.ar-meta { display:flex; flex-wrap:wrap; justify-content:space-between; gap:2px 16px; font-size:13px; }
+@media (max-width:1400px) { .ar-kpi { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
+@media (max-width:560px) {
+  .ar-kpi { grid-template-columns:minmax(0, 1fr); }
+  .funnel-row { flex-wrap:wrap; gap:4px 12px; }
+  .f-label { width:auto; flex:1; text-align:left; }
+  .f-val { min-width:0; }
+  .f-track { order:3; flex-basis:100%; height:14px; }
+}
+#ar-body { margin-top:16px; }
