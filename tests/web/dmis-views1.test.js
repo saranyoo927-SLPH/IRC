@@ -44,12 +44,12 @@ test('nav: DMIS live routes + extras with locks', () => {
   assert.ok(all.items.every((i) => i.locked === false));
 });
 
-test('searchIndex: extras present and locked by cap; only DMIS and CHART have extra', () => {
+test('searchIndex: extras present and locked by cap; only DMIS, CHART and INST have extra', () => {
   const idx = searchIndex(['view.summary']);
   const imp = idx.find((i) => i.label === 'นำเข้าไฟล์ REP');
   assert.equal(imp.href, '#/dmis/import'); assert.equal(imp.locked, true);
   assert.equal(idx.find((i) => i.label === 'คู่มือ DMIS').locked, false);
-  assert.deepEqual(MODULES.filter((m) => m.extra).map((m) => m.code), ['DMIS', 'CHART']);
+  assert.deepEqual(MODULES.filter((m) => m.extra).map((m) => m.code), ['DMIS', 'CHART', 'INST']);
 });
 
 test('buildFundCards: filters, DNAP lock, no fake numbers', () => {

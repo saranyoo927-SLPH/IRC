@@ -354,3 +354,6 @@ tfoot td { font-weight:700; background:var(--surface-2); border-bottom:0; }
 .ar-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap:16px; margin-bottom:16px; }
 .ar-grid > .card { margin:0; }
 .ar-count { margin-left:auto; align-self:center; }
+
+/* INST: quantity box in the price-estimate cart */
+.qty-input { width:80px; padding:7px 10px; border:1px solid var(--line); border-radius:10px; font:inherit; }

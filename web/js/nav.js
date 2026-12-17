@@ -23,7 +23,15 @@ export const MODULES = [
     routes: { dashboard: '#/chart', individual: '#/chart/patients' },
     extra: [{ label: 'รายงานส่งกลุ่ม LINE', href: '#/chart/report', cap: 'view.individual', icon: 'message-square' }] },
   { code: 'TLM', title: 'TLM Claim', desc: 'ติดตามการเบิกและเงินชดเชยบริการ Telemedicine', icon: 'stethoscope', group: 'เรียกเก็บ/ลูกหนี้', live: true, routes: { dashboard: '#/tlm', individual: '#/tlm/patients' } },
-  { code: 'INST', title: 'อุปกรณ์/อวัยวะเทียม', desc: 'รายการเบิกอุปกรณ์และอวัยวะเทียมพร้อมราคา', icon: 'wrench', group: 'เรียกเก็บ/ลูกหนี้', live: false, routes: {} },
+  { code: 'INST', title: 'อุปกรณ์/อวัยวะเทียม', desc: 'รายการเบิกอุปกรณ์และอวัยวะเทียมพร้อมราคา', icon: 'wrench', group: 'เรียกเก็บ/ลูกหนี้', live: true, routes: { dashboard: '#/inst' },
+    extra: [
+      { label: 'ประมาณราคาตามสิทธิ', href: '#/inst/calc', cap: 'view.summary', icon: 'calculator' },
+      { label: 'ตารางอ้างอิงราคา', href: '#/inst/table', cap: 'view.summary', icon: 'table' },
+      { label: 'วิเคราะห์ Excel รายคน', href: '#/inst/verify', cap: 'view.individual', icon: 'file-search' },
+      { label: 'ตรวจกลุ่มรายเดือน', href: '#/inst/audit', cap: 'view.individual', icon: 'shield-check' },
+      { label: 'รายงานการใช้อุปกรณ์', href: '#/inst/report', cap: 'view.reports', icon: 'bar-chart-3' },
+      { label: 'ซิงก์ราคาตามประกาศ', href: '#/inst/sync', cap: 'inst.price.edit', icon: 'refresh-cw' },
+    ] },
 ];
 
 const has = (caps, cap) => Array.isArray(caps) && caps.includes(cap);
