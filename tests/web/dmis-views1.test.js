@@ -99,12 +99,12 @@ test('renderFundCards escapes admin-edited text', () => {
 });
 
 test('dashboardTiles / codeResultRows', () => {
-  const kpi = { claim: 420, pay: 320, deny: 100, pct: 76.190476, openCount: 1, openAmount: 100, recovered: 300 };
+  const kpi = { claim: 420, pay: 320, deny: 100, pct: 76.190476, netPay: 320, openCount: 1, openAmount: 100, recovered: 300 };
   const t = dashboardTiles(kpi);
-  assert.deepEqual(t.map((x) => x.label), ['เรียกเก็บ', 'ชดเชย', 'ไม่ชดเชย', '% ชดเชย', 'ค้างแก้', 'ได้คืน']);
+  assert.deepEqual(t.map((x) => x.label), ['เรียกเก็บ', 'ชดเชย', 'ไม่ชดเชย', '% ชดเชย', 'ชดเชยสุทธิ', 'ค้างแก้', 'ได้คืน']);
   assert.equal(t[0].value, '฿420'); assert.equal(t[3].value, '76.2%');
-  assert.equal(`${t[4].value} ${t[4].unit}`, '฿100 / 1 รายการ');
-  assert.equal(t[5].value, '฿300');
+  assert.equal(`${t[5].value} ${t[5].unit}`, '฿100 / 1 รายการ');
+  assert.equal(t[6].value, '฿300');
   assert.equal(dashboardTiles({ ...kpi, pct: null })[3].value, '—');
   const r = codeResultRows([
     { code: 'TB305', description: 'ไม่พบผลตรวจ', cases: 6, amount: 600, resubmitted: 5, paidAfter: 0, successPct: 0, warn: true },
@@ -198,24 +198,40 @@ test('I3: a fund card without FY data still shows ค้างแก้ (all yea
 });
 
 test('I3: dashboard is empty only with no FY REP and no open cases', () => {
-  const empty = { claim: 0, pay: 0, deny: 0, pct: null, openCount: 0, openAmount: 0, recovered: 0 };
+  const empty = { claim: 0, pay: 0, deny: 0, pct: null, netPay: 0, openCount: 0, openAmount: 0, recovered: 0 };
   const monthly = Array.from({ length: 12 }, () => ({ pay: null, deny: null }));
   assert.equal(dashboardNoData({ kpi: empty, monthly }), true);
   assert.equal(dashboardNoData({ kpi: { ...empty, openCount: 2, openAmount: 500 }, monthly }), false);
   assert.equal(dashboardNoData({ kpi: { ...empty, claim: 10, pct: 50 }, monthly }), false);
   const t = dashboardTiles({ ...empty, openCount: 2, openAmount: 500 }, false);
-  assert.deepEqual(t.slice(0, 4).map((x) => x.value), ['—', '—', '—', '—']);
-  assert.equal(t[4].value, '฿500'); assert.equal(t[4].unit, '/ 2 รายการ');
+  assert.deepEqual(t.slice(0, 5).map((x) => x.value), ['—', '—', '—', '—', '—']);
+  assert.equal(t[5].value, '฿500'); assert.equal(t[5].unit, '/ 2 รายการ');
 });
 
 test('dashboard KPI tiles carry icon and status; no FY data greys the FY tiles only', () => {
-  const kpi = { claim: 420, pay: 320, deny: 100, pct: 76.190476, openCount: 1, openAmount: 100, recovered: 300 };
+  const kpi = { claim: 420, pay: 320, deny: 100, pct: 76.190476, netPay: 320, openCount: 1, openAmount: 100, recovered: 300 };
   const t = dashboardTiles(kpi);
   assert.ok(t.every((x) => typeof x.icon === 'string' && x.icon));
-  assert.deepEqual(t.map((x) => x.st), ['info', 'ok', 'bad', 'ok', 'warn', 'ok']);
+  assert.deepEqual(t.map((x) => x.st), ['info', 'ok', 'bad', 'ok', 'ok', 'warn', 'ok']);
   const empty = dashboardTiles({ ...kpi, openCount: 0, recovered: 0 }, false);
-  assert.deepEqual(empty.map((x) => x.st), ['none', 'none', 'none', 'none', 'none', 'none']);
-  assert.deepEqual(dashboardTiles({ ...kpi, recovered: 0 }, false).map((x) => x.st), ['none', 'none', 'none', 'none', 'warn', 'none']);
+  assert.deepEqual(empty.map((x) => x.st), ['none', 'none', 'none', 'none', 'none', 'none', 'none']);
+  assert.deepEqual(dashboardTiles({ ...kpi, recovered: 0 }, false).map((x) => x.st), ['none', 'none', 'none', 'none', 'none', 'warn', 'none']);
+});
+
+test('ชดเชยสุทธิ tile: pay + appeal add − recall, the appeal change on its sub line only when there is one', () => {
+  const kpi = { claim: 420, pay: 320, deny: 100, pct: 76.190476, netPay: 370, openCount: 1, openAmount: 100, recovered: 300 };
+  const net = dashboardTiles(kpi)[4];
+  assert.deepEqual([net.label, net.value, net.unit, net.icon, net.st], ['ชดเชยสุทธิ', '฿370', 'อุทธรณ์ +฿50', 'wallet', 'ok']);
+  assert.equal(dashboardTiles({ ...kpi, netPay: 300 })[4].unit, 'อุทธรณ์ -฿20');
+  assert.equal(dashboardTiles({ ...kpi, netPay: 320 })[4].unit, '');
+  // Float noise from the two rounded sums must not show as satang (100.6 − 50.6 is 49.99999999999999 in JS).
+  assert.equal(dashboardTiles({ ...kpi, pay: 50.6, netPay: 100.6 })[4].unit, 'อุทธรณ์ +฿50');
+  assert.equal(dashboardTiles({ ...kpi, pay: 1505070.2, netPay: 1515660.3 })[4].unit, 'อุทธรณ์ +฿10,590.10');
+  // An answer without netPay (older hub) shows a dash, never a fake ฿0 or a sub line.
+  const { netPay: _drop, ...old } = kpi;
+  assert.deepEqual([dashboardTiles(old)[4].value, dashboardTiles(old)[4].unit], ['—', '']);
+  const noFy = dashboardTiles({ ...kpi, netPay: 0 }, false)[4];
+  assert.deepEqual([noFy.value, noFy.unit, noFy.st], ['—', 'ยังไม่มีข้อมูลปีงบนี้', 'none']);
 });
 
 test('dmisKpiTileHtml: Smart TB tile markup, escaped, sub line only when there is one', () => {
