@@ -1,10 +1,7 @@
 // Pure builder for the BILL per-fund detail tables (legacy tabs, index.html 4100-4632 and the OP/IP tables before them).
-// Input is the whitelisted erp.billing object; absent sections are null. Sets without rows are left out.
-import { billIsTotalMonth } from './model.js';
-
-const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
-const arr = (v) => (Array.isArray(v) ? v : []);
-const clampPct = (v) => (isNum(v) ? Math.min(100, Math.max(0, v)) : 0);
+// Input is the whitelisted erp.billing object; absent sections are null, but the hub turns missing numbers into 0.
+// Sets without rows are left out.
+import { billIsTotalMonth, isNum, arr, clampPct } from './model.js';
 
 // kind: text | int | baht | pct | bar (bar = 0-100 share drawn as a CSS width)
 const T = (key, label) => ({ key, label, num: false, kind: 'text' });
@@ -17,25 +14,34 @@ const sum = (rows, key) => {
   const v = rows.map((r) => r[key]).filter(isNum);
   return v.length ? v.reduce((a, x) => a + x, 0) : null;
 };
-const totalOf = (rows, cols, first, skip) => {
-  const t = { [cols[0].key]: first || 'รวม' };
-  for (const c of cols.slice(1)) if (c.num && !(skip || []).includes(c.key)) t[c.key] = sum(rows, c.key);
+// Legacy showed summary.* in the total row. The hub caps item lists, so a row sum can undercount: prefer a non-zero summary value.
+const pick = (s, key, rowSum) => (s && isNum(s[key]) && s[key] !== 0 ? s[key] : rowSum);
+
+// sumMap: column key -> summary key (preferred when non-zero). skip: columns with no total.
+const totalOf = (rows, cols, { first = 'รวม', skip = [], summary = null, sumMap = {} } = {}) => {
+  const t = { [cols[0].key]: first };
+  for (const c of cols.slice(1)) {
+    if (!c.num || skip.includes(c.key)) continue;
+    t[c.key] = sumMap[c.key] ? pick(summary, sumMap[c.key], sum(rows, c.key)) : sum(rows, c.key);
+  }
   return t;
 };
 const monthRows = (section, skipTotal) => arr(section && section.months).filter((m) => m && !(skipTotal && billIsTotalMonth(m)));
 
-function monthly(id, title, section, cols, opts) {
-  const rows = monthRows(section, opts && opts.skipTotal);
-  return rows.length ? { id, title, columns: cols, rows, total: totalOf(rows, cols, 'รวม', opts && opts.noTotal) } : null;
+function monthly(id, title, section, cols, opts = {}) {
+  const rows = monthRows(section, opts.skipTotal);
+  return rows.length ? { id, title, columns: cols, rows, total: totalOf(rows, cols, { skip: opts.noTotal, summary: section.summary, sumMap: opts.sumMap }) } : null;
 }
 
 const MONTH = T('month', 'เดือน');
 const OPIP_COLS = [MONTH, I('opCnt', 'OP (ครั้ง)'), B('opComp', 'OP ชดเชย'), I('ipCnt', 'IP (ครั้ง)'), B('ipComp', 'IP ชดเชย'), B('total', 'รวมชดเชย')];
+const OPIP_MAP = { opCnt: 'totalOpCnt', opComp: 'totalOpComp', ipCnt: 'totalIpCnt', ipComp: 'totalIpComp', total: 'totalAll' };
 
 function claim(id, title, section, withBar) {
   const items = arr(section && section.items).filter((r) => r && typeof r === 'object');
   if (!items.length) return null;
-  const totalComp = sum(items, 'comp');
+  const s = section.summary;
+  const totalComp = pick(s, 'totalComp', sum(items, 'comp'));
   const max = Math.max(0, ...items.map((r) => (isNum(r.comp) ? r.comp : 0)));
   const cols = [T('code', 'รหัส'), T('name', 'รายการ'), I('count', 'ครั้ง'), B('comp', 'ชดเชย (บาท)')];
   let rows = items;
@@ -48,8 +54,9 @@ function claim(id, title, section, withBar) {
       pct: totalComp > 0 && isNum(r.comp) ? (r.comp / totalComp) * 100 : null,
     }));
   }
-  const total = { code: `รวม ${items.length} รายการ`, name: '', count: sum(items, 'count'), comp: totalComp };
-  if (withBar) { total.pct = totalComp > 0 ? 100 : null; }
+  const n = pick(s, 'totalItems', items.length);
+  const total = { code: `รวม ${n} รายการ`, name: '', count: pick(s, 'totalCount', sum(items, 'count')), comp: totalComp };
+  if (withBar) total.pct = totalComp > 0 ? 100 : null;
   return { id, title, columns: cols, rows, total };
 }
 
@@ -57,44 +64,50 @@ function otherFunds(d) {
   const sec = d && d.otherFunds;
   const src = monthRows(sec);
   if (!src.length) return null;
-  const parts = ['sso', 'prb', 'bkk', 'bmta', 'teacher', 'srt'];
-  // The row/total sum is built from the parts, never from the upstream totalAll (legacy bug fixed in the v2 report).
-  const rows = src.map((r) => ({ ...r, total: parts.reduce((a, k) => a + (isNum(r[k]) ? r[k] : 0), 0) }));
-  const cols = [MONTH, B('sso', 'ประกันสังคม'), B('prb', 'พรบ.'), B('bkk', 'กทม.'), B('bmta', 'ขสมก.'), B('teacher', 'ครูเอกชน'), B('srt', 'รฟท.'), B('total', 'รวม')];
-  const total = totalOf(rows, cols);
   const s = sec.summary;
-  // Teacher/SRT totals absent upstream stay "—" rather than a made-up 0.
-  for (const k of ['teacher', 'srt']) if (!s || !isNum(s['total' + (k === 'teacher' ? 'Teacher' : 'Srt')])) total[k] = null;
-  return { id: 'other', title: 'กองทุนอื่น', columns: cols, rows, total };
+  // The hub turns an absent teacher/SRT figure into 0, so absent = summary null and every row 0 (v2 omits those lines too).
+  const absent = (rk, sk) => !(s && isNum(s[sk])) && src.every((r) => !r[rk]);
+  const parts = [['sso', 'ประกันสังคม'], ['prb', 'พรบ.'], ['bkk', 'กทม.'], ['bmta', 'ขสมก.'], ['teacher', 'ครูเอกชน', 'totalTeacher'], ['srt', 'รฟท.', 'totalSrt']]
+    .filter(([k, , sk]) => !(sk && absent(k, sk)));
+  // Row and grand totals are the sum of the visible parts, never upstream totalAll (legacy bug fixed in the v2 report).
+  const rows = src.map((r) => ({ ...r, total: parts.reduce((a, [k]) => a + (isNum(r[k]) ? r[k] : 0), 0) }));
+  const cols = [MONTH, ...parts.map(([k, label]) => B(k, label)), B('total', 'รวม')];
+  return { id: 'other', title: 'กองทุนอื่น', columns: cols, rows, total: totalOf(rows, cols) };
 }
 
 function rh(d) {
   const ms = monthRows(d && d.rh);
-  let last = 0;
+  let last = -1;
   ms.forEach((m, i) => { if (isNum(m.comp) && m.comp > 0) last = i; });
   const rows = ms.slice(0, last + 1);
   if (!rows.length) return null;
-  const label = d.rh.source === 'SMT' ? 'ยอดโอน SMT กองทุน RH (บาท)' : 'ชดเชย (บาท)';
-  const cols = [MONTH, B('comp', label)];
-  return { id: 'rh', title: 'RH', columns: cols, rows, total: totalOf(rows, cols) };
+  const cols = [MONTH, B('comp', d.rh.source === 'SMT' ? 'ยอดโอน SMT กองทุน RH (บาท)' : 'ชดเชย (บาท)')];
+  return { id: 'rh', title: 'RH', columns: cols, rows, total: totalOf(rows, cols, { summary: d.rh.summary, sumMap: { comp: 'totalComp' } }) };
 }
 
 function kidney(d) {
   const k = d && d.kidney;
+  const map = { count: 'totalCount', comp: 'totalComp' };
+  // Legacy: the month table; the item table only when there are no months (4243).
+  const m = monthly('kidney', 'ไตวาย', k, [MONTH, I('count', 'จำนวนรายการ'), B('comp', 'จำนวนเงิน (บาท)')], { sumMap: map });
+  if (m) return m;
   const items = arr(k && k.items).filter((r) => r && typeof r === 'object');
-  if (items.length) {
-    const cols = [T('code', 'รหัส'), T('name', 'รายการ (ชีตไต)'), I('count', 'ครั้ง'), B('comp', 'ชดเชย (บาท)')];
-    return { id: 'kidney', title: 'ไตวาย', columns: cols, rows: items, total: { code: 'รวม', name: '', count: sum(items, 'count'), comp: sum(items, 'comp') } };
-  }
-  return monthly('kidney', 'ไตวาย', k, [MONTH, I('count', 'ครั้ง'), B('comp', 'ชดเชย (บาท)')]);
+  if (!items.length) return null;
+  const cols = [T('code', 'รหัส'), T('name', 'รายการ (ชีตไต)'), I('count', 'ครั้ง'), B('comp', 'ชดเชย (บาท)')];
+  return { id: 'kidney', title: 'ไตวาย', columns: cols, rows: items, total: { ...totalOf(items, cols, { summary: k.summary, sumMap: map }), name: '' } };
 }
 
 function opFixed(d) {
   const f = d && d.opFixed;
-  const rows = arr(f && f.items).filter((r) => r && typeof r === 'object');
-  if (!rows.length) return null;
+  const items = arr(f && f.items).filter((r) => r && typeof r === 'object');
+  if (!items.length) return null;
+  const rows = items.map((r) => ({ ...r, month: r.month || '—', item: r.item || '—', note: r.note || '—' }));
   const cols = [MONTH, T('item', 'รายการ'), B('amount', 'ยอดเงิน (บาท)'), T('note', 'หมายเหตุ')];
-  return { id: 'opFixed', title: 'OP fixed-rate', columns: cols, rows, total: { month: 'รวม (สุทธิ)', item: '', amount: isNum(f.net) ? f.net : null, note: '' } };
+  return {
+    id: 'opFixed', title: 'OP เหมาจ่ายรายหัว', columns: cols, rows,
+    total: { month: 'ยอดสุทธิ', item: '', amount: isNum(f.net) ? f.net : null, note: '' },
+    figures: [{ label: 'รวมรับโอน', value: isNum(f.totalIn) ? f.totalIn : null }, { label: 'รวมหักคืน', value: isNum(f.totalOut) ? f.totalOut : null }],
+  };
 }
 
 function ipSum(d) {
@@ -102,17 +115,18 @@ function ipSum(d) {
   if (!s) return null;
   const rows = [['laborCut68', 'หักค่าแรง ปีงบ 68'], ['laborCutCum', 'หักค่าแรงสะสม'], ['laborCutRemain', 'หักค่าแรงคงเหลือ']]
     .map(([k, label]) => ({ item: label, amount: isNum(s[k]) ? s[k] : null }));
-  if (rows.every((r) => r.amount === null)) return null;
+  if (rows.every((r) => !r.amount)) return null; // null or the hub's 0 for an absent figure
   return { id: 'ipSum', title: 'IP ตัดค่าแรง', columns: [T('item', 'รายการ'), B('amount', 'ยอด (บาท)')], rows, total: null };
 }
 
 function smt(d) {
   const f = arr(d && d.smt && d.smt.byFund).filter((r) => r && typeof r.code === 'string');
   if (!f.length) return null;
-  const totalNet = sum(f, 'net');
+  const s = d.smt.summary;
+  const totalNet = pick(s, 'totalNet', sum(f, 'net'));
   const rows = f.map((r) => ({ ...r, pct: totalNet > 0 && isNum(r.net) ? (r.net / totalNet) * 100 : null }));
   const cols = [T('code', 'รหัสกองทุน'), I('count', 'จำนวนรายการ'), B('amount', 'ยอดเงิน (บาท)'), B('net', 'เงินโอนสุทธิ (บาท)'), P('pct', '% สุทธิ')];
-  const total = totalOf(rows, cols, 'รวม', ['pct']);
+  const total = totalOf(rows, cols, { skip: ['pct'], summary: s, sumMap: { count: 'totalRecords', amount: 'totalAmount', net: 'totalNet' } });
   total.pct = totalNet > 0 ? 100 : null;
   return { id: 'smt', title: 'SMT รายกองทุน', columns: cols, rows, total };
 }
@@ -129,17 +143,19 @@ export function billTables(d) {
     monthly('op', 'OP รายเดือน', d.op, [MONTH, I('totalCases', 'ทั้งหมด'), I('passed', 'ผ่าน'), I('notPassed', 'ไม่ผ่าน'), B('opaeComp', 'OPAE'), B('erComp', 'ER'), B('ucepTotal', 'UCEP'),
       B('ambulComp', 'พาหนะ'), B('walkinTotal', 'walkin'), B('ttmComp', 'TTM'), B('pcTotal', 'PC'), B('prosTotal', 'อวัยวะเทียม'), B('thalassemia', 'TLM')]),
     opFixed(d),
-    monthly('ip', 'IP รายเดือน', d.ip, [MONTH, I('totalCases', 'Admit ทั้งหมด'), I('passed', 'ผ่าน'), I('notPassed', 'ไม่ผ่าน'), P('pctNotPassed', '% ไม่ผ่าน'), { ...B('sumAdjRW', 'AdjRW') },
+    monthly('ip', 'IP รายเดือน', d.ip, [MONTH, I('totalCases', 'Admit ทั้งหมด'), I('passed', 'ผ่าน'), I('notPassed', 'ไม่ผ่าน'), P('pctNotPassed', '% ไม่ผ่าน'), I('sumAdjRW', 'AdjRW'),
       B('compBeforeCut', 'ชดเชยก่อนหัก'), B('laborCut', 'หักค่าแรง'), B('compAfterCut', 'ชดเชยหลังหัก'), B('baseRate', 'Base Rate')], { noTotal: ['pctNotPassed', 'baseRate'] }),
     ipSum(d),
     monthly('anc', 'ANC', d.anc, [MONTH, B('familyComp', 'วางแผน'), B('prtComp', 'PRT'), B('ironComp', 'ธาตุเหล็ก'), B('dentalComp', 'ทันตกรรม'), B('scanComp', 'อัลตราซาวด์'),
-      B('ancComp', 'ฝากครรภ์'), B('labComp', 'LAB'), B('postnatalComp', 'หลังคลอด'), B('totalAll', 'รวม')]),
-    monthly('ofc', 'OFC', d.ofc, OPIP_COLS, { skipTotal: true }),
-    monthly('lgo', 'LGO', d.lgo, OPIP_COLS, { skipTotal: true }),
-    monthly('telemed', 'Telemedicine', d.telemed, [MONTH, I('count', 'ครั้ง'), B('comp', 'ชดเชย')]),
+      B('ancComp', 'ฝากครรภ์'), B('labComp', 'LAB'), B('postnatalComp', 'หลังคลอด'), B('totalAll', 'รวม')],
+    { sumMap: { familyComp: 'totalFamily', prtComp: 'totalPrt', ironComp: 'totalIron', dentalComp: 'totalDental', scanComp: 'totalScan', ancComp: 'totalAnc', labComp: 'totalLab', postnatalComp: 'totalPostnatal', totalAll: 'totalAll' } }),
+    monthly('ofc', 'OFC', d.ofc, OPIP_COLS, { skipTotal: true, sumMap: OPIP_MAP }),
+    monthly('lgo', 'LGO', d.lgo, OPIP_COLS, { skipTotal: true }), // sum of the real months: the legacy "รวม" row bug fix
+    monthly('telemed', 'Telemedicine', d.telemed, [MONTH, I('count', 'ครั้ง'), B('comp', 'ชดเชย')], { sumMap: { count: 'totalCount', comp: 'totalComp' } }),
     kidney(d),
     rh(d),
-    monthly('hcDrug', 'HC-Drug', d.hcDrug, [MONTH, I('strokeCnt', 'Stroke (ครั้ง)'), B('strokeComp', 'Stroke ชดเชย'), I('stemiCnt', 'STEMI (ครั้ง)'), B('stemiComp', 'STEMI ชดเชย'), B('total', 'รวม')]),
+    monthly('hcDrug', 'HC-Drug', d.hcDrug, [MONTH, I('strokeCnt', 'Stroke (ครั้ง)'), B('strokeComp', 'Stroke ชดเชย'), I('stemiCnt', 'STEMI (ครั้ง)'), B('stemiComp', 'STEMI ชดเชย'), B('total', 'รวม')],
+    { sumMap: { strokeCnt: 'totalStrokeCnt', strokeComp: 'totalStrokeComp', stemiCnt: 'totalStemiCnt', stemiComp: 'totalStemiComp', total: 'totalAll' } }),
     otherFunds(d),
     claim('ktp', 'KTP-Claim', d.ktpClaim, false),
     claim('moph', 'MOPH-Claim', d.mophClaim, true),
@@ -147,6 +163,9 @@ export function billTables(d) {
     pivotMap(d),
   ].filter(Boolean);
 }
+
+// pivotMap is a reference mapping, not billing data: on its own it is an empty year.
+export const billHasData = (tables) => arr(tables).some((t) => t.id !== 'pivotMap');
 
 // Unknown or missing id selects the first table.
 export function billSelectTable(tables, id) {

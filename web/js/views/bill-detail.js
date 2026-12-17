@@ -1,21 +1,20 @@
-import { html, raw } from '../html.js';
+import { html } from '../html.js';
 import { api } from '../api.js';
 import { fmtNum, fmtPct, fmtDateTimeBE, currentFyBE } from '../format.js';
 import { getFy } from '../session.js';
 import { pageHead } from '../ui/page.js';
 import { createIcons } from '../icons.js';
-import { billFyNote } from '../bill/model.js';
-import { billTables, billSelectTable } from '../bill/tables.js';
+import { billFyNote, isNum, clampPct } from '../bill/model.js';
+import { billTables, billSelectTable, billHasData } from '../bill/tables.js';
 
 let loadSeq = 0;
-
-const clampPct = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(100, Math.max(0, v)) : 0);
 
 // One cell. `bar` draws a 0-100 width computed here from a number, never copied from upstream text.
 function cellHtml(col, v) {
   if (col.kind === 'bar') {
+    if (!isNum(v)) return html`<td></td>`;
     const w = clampPct(v).toFixed(1);
-    return html`<td><div class="bill-bar" role="img" aria-label="${w}%"><span style="width:${raw(w)}%"></span></div></td>`;
+    return html`<td><div class="bill-bar" role="img" aria-label="${w}%"><span style="width:${w}%"></span></div></td>`;
   }
   const text = col.kind === 'int' || col.kind === 'baht' ? fmtNum(v) : col.kind === 'pct' ? fmtPct(v) : (v === null || v === undefined || v === '' ? '' : v);
   return col.num ? html`<td class="num">${text}</td>` : html`<td>${text}</td>`;
@@ -23,7 +22,8 @@ function cellHtml(col, v) {
 
 export function billTableHtml(t) {
   const row = (r) => html`<tr>${t.columns.map((c) => cellHtml(c, r[c.key]))}</tr>`;
-  return html`<div class="table-wrap"><table>
+  const figs = (t.figures || []).map((f) => html`<span class="badge">${f.label} ${fmtNum(f.value)}</span> `);
+  return html`${figs.length ? html`<p>${figs}</p>` : ''}<div class="table-wrap"><table>
     <thead><tr>${t.columns.map((c) => (c.num ? html`<th class="num">${c.label}</th>` : html`<th>${c.label}</th>`))}</tr></thead>
     <tbody>${t.rows.map(row)}</tbody>
     ${t.total ? html`<tfoot>${row(t.total)}</tfoot>` : ''}
@@ -35,7 +35,7 @@ export const billTabsHtml = (tables, selId) => html`<div class="home-chips" role
 
 export function billDetailBodyHtml(tables, selId, fyNote) {
   const note = fyNote ? html`<p class="tlm-undated"><span class="badge badge-warn">${fyNote}</span></p>` : '';
-  if (!tables.length) return html`${note}<div class="card"><p class="muted">ยังไม่มีข้อมูล</p></div>`;
+  if (!billHasData(tables)) return html`${note}<div class="card"><p class="muted">ยังไม่มีข้อมูล</p></div>`;
   const sel = billSelectTable(tables, selId);
   return html`${note}<div class="card">${billTabsHtml(tables, sel.id)}<h2>${sel.title}</h2><div id="bill-table">${billTableHtml(sel)}</div></div>`;
 }
@@ -58,6 +58,8 @@ export async function mount(root, { query } = {}) {
     if (!b || !tables.length) return;
     selId = b.getAttribute('data-t');
     draw();
+    const again = [...body.querySelectorAll('[data-t]')].find((x) => x.getAttribute('data-t') === selId);
+    if (again) again.focus();
     try { globalThis.history.replaceState(null, '', `#/bill/detail?t=${encodeURIComponent(selId)}`); } catch { /* hash stays as is */ }
   });
   const mine = ++loadSeq;

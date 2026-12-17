@@ -1,8 +1,8 @@
 // Pure logic for the BILL dashboard. Input is the whitelisted billing object from erp.billing; absent sections are null.
 import { fmtNum, fmtBaht } from '../format.js';
 
-const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
-const arr = (v) => (Array.isArray(v) ? v : []);
+export const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+export const arr = (v) => (Array.isArray(v) ? v : []);
 const n0 = (v) => (isNum(v) ? v : 0);
 const millions = (v) => (isNum(v) ? `${(v / 1e6).toFixed(2)} ล้านบาท` : '—');
 const pctOf = (part, base) => (isNum(part) && isNum(base) && base > 0 ? (part / base) * 100 : null);
@@ -105,3 +105,5 @@ export function billDqNote(d) {
 export function billFyNote(fy, fyReturned) {
   return isNum(fyReturned) && fyReturned !== Number(fy) ? 'ข้อมูลที่ได้เป็นของปีงบ ' + fyReturned : '';
 }
+
+export const clampPct = (v) => (isNum(v) ? Math.min(100, Math.max(0, v)) : 0);
