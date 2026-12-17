@@ -15,7 +15,8 @@ function billNum_(v) {
 }
 
 function billStr_(v) {
-  return v === null || v === undefined ? '' : String(v).slice(0, BILL_STR_MAX);
+  // C0 controls (except tab, LF, CR) and DEL are illegal in XML 1.0 and would make the Word file unreadable.
+  return v === null || v === undefined ? '' : String(v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').slice(0, BILL_STR_MAX);
 }
 
 function billIsObj_(v) {
@@ -191,9 +192,20 @@ function billLoad_(svc, fy) {
   return out;
 }
 
+// Only fiscal years the system holds data for, so a public caller cannot drive one legacy fetch per year.
+function billFyInRange_(svc, fy) {
+  return typeof fy === 'number' && fy >= CONFIG.FIRST_FY && fy <= fyOfYmd_(svc.clock.today());
+}
+
+// Shared by erp.billing and erp.ai.
+function billParseFy_(svc, v) {
+  const fy = tlmParseFy_(v);
+  if (fy === 'all' || !billFyInRange_(svc, fy)) throw apiError_('INVALID_INPUT');
+  return fy;
+}
+
 function billErp_(params, ctx, svc) {
-  const fy = tlmParseFy_(params && params.fy);
-  if (fy === 'all') throw apiError_('INVALID_INPUT');
+  const fy = billParseFy_(svc, params && params.fy);
   const loaded = billLoad_(svc, fy);
   ctx.cachedAt = loaded.fetchedAt;
   return { data: loaded.data, fyReturned: loaded.fyReturned };
@@ -201,8 +213,11 @@ function billErp_(params, ctx, svc) {
 
 // Lets api errors propagate; the home summary catches them per card.
 function billHomeCard_(svc, fy) {
-  if (fy === 'all') return { state: 'nodata' };
-  const d = billLoad_(svc, fy).data;
+  if (!billFyInRange_(svc, fy)) return { state: 'nodata' };
+  const loaded = billLoad_(svc, fy);
+  // The legacy endpoint answers for its own deployed year; another year's figures must not pose as this one's.
+  if (typeof loaded.fyReturned === 'number' && loaded.fyReturned !== fy) return { state: 'nodata' };
+  const d = loaded.data;
   const smt = d.smt;
   if (!smt || smt.byMonth.length === 0 || !smt.summary) return { state: 'nodata' };
   const net = smt.summary.totalNet;

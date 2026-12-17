@@ -8,12 +8,12 @@ const KEY = 'TESTKEY123';
 const NOKEY = 'ยังไม่ได้ตั้งค่า AI กรุณาติดต่อผู้ดูแลระบบ';
 const BUSY = 'AI ไม่ว่างชั่วคราว กรุณาลองใหม่ภายหลัง';
 const FAIL = 'AI ตอบไม่สำเร็จ';
-let svc, aiCalls, cacheMap, sheets, aiReply, tok, fetchCalls, billReply, now;
+let svc, aiCalls, cacheMap, sheets, aiReply, tok, fetchCalls, billReply, setNow;
 const ok = (text) => ({ status: 200, text: JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] }) });
 const build = (props) => {
   aiReply = () => ok('รายงานทดสอบ');
   billReply = () => ({ status: 200, text: JSON.stringify(billBody) });
-  ({ svc, aiCalls, cacheMap, sheets, fetchCalls } = makeFakeSvc({
+  ({ svc, aiCalls, cacheMap, sheets, fetchCalls, setNow } = makeFakeSvc({
     props: { PIN_PEPPER: 'pep', ...(props || {}) },
     fetch: () => billReply(),
     ai: (url, body) => aiReply(url, body),
@@ -67,7 +67,10 @@ test('erp.ai: caller prompt/customText ignored; unknown kind or mode and fy all 
 });
 
 test('erp.ai: compare mode names the first month from the FY; modes differ', () => {
-  rep({ mode: 'compare' }); rep({ mode: 'compare', fy: 2569 }); rep({ mode: 'detailed' });
+  rep({ mode: 'compare' });
+  billReply = () => ({ status: 200, text: JSON.stringify({ ...billBody, fiscalYear: 2569 }) });
+  rep({ mode: 'compare', fy: 2569 });
+  rep({ mode: 'detailed' });
   const p = aiCalls.map((c) => c.body.contents[0].parts[0].text);
   assert.ok(p[0].includes('ต.ค.69')); assert.ok(p[1].includes('ต.ค.68'));
   assert.ok(p[2].includes('13 หมวด')); assert.ok(!p[2].includes('ต.ค.69 ถึง'));
@@ -171,4 +174,31 @@ test('setup: testGeminiConnection logs the model, never the key', () => {
     assert.deepEqual(logs, [NOKEY]);
   } finally { delete G.Logger; delete G.makeServices_; }
   assert.ok(!logs.join('').includes(KEY));
+});
+
+test('erp.ai: prompt uses the data year when the upstream answers another year; cache key stays on the requested fy', () => {
+  billReply = () => ({ status: 200, text: JSON.stringify({ ...billBody, fiscalYear: 2570 }) });
+  rep({ fy: 2569, mode: 'compare' });
+  const p = aiCalls[0].body.contents[0].parts[0].text;
+  assert.ok(p.includes('2570')); assert.ok(p.includes('ต.ค.69')); assert.ok(!p.includes('ปีงบประมาณ 2569')); assert.ok(!p.includes('ต.ค.68'));
+  assert.ok(Array.from(cacheMap.keys()).some((k) => /^ai:bill:2569:compare:/.test(k)));
+});
+
+test('erp.ai: fy outside [FIRST_FY, current FY] is INVALID_INPUT with no calls', () => {
+  [2568, 2571].forEach((fy) => assert.equal(rep({ fy }).error.code, 'INVALID_INPUT', String(fy)));
+  assert.equal(fetchCalls.length, 0); assert.equal(aiCalls.length, 0);
+});
+
+test('erp.ai: cache key follows the upstream timestamp, so a refetch with the same data is still a hit; capped at 40 chars', () => {
+  rep();
+  const keys = () => Array.from(cacheMap.keys()).filter((k) => /^ai:bill:.*:n$/.test(k));
+  setNow('2026-12-15T10:02:00+07:00');
+  Array.from(cacheMap.keys()).filter((k) => k.startsWith('up:BILL:')).forEach((k) => cacheMap.delete(k)); // the 5-minute data cache lapsed
+  rep();
+  assert.equal(aiCalls.length, 1); assert.equal(keys().length, 1);
+  build({ GEMINI_API_KEY: KEY });
+  billReply = () => ({ status: 200, text: JSON.stringify({ ...billBody, timestamp: 'T'.repeat(100) + '!<>' }) });
+  rep();
+  const k = keys()[0];
+  assert.ok(/^ai:bill:2570:summary:T{40}:n$/.test(k), k);
 });

@@ -8,9 +8,9 @@ const DENIED = 'ระบบต้นทางปฏิเสธการเข�
 const FAILED = 'ดึงข้อมูลการเรียกเก็บไม่สำเร็จ';
 let svc, fetchCalls, cacheMap, reply;
 const json = (o) => ({ status: 200, text: JSON.stringify(o) });
-const build = (props) => {
+const build = (props, now) => {
   reply = () => json(billBody);
-  ({ svc, fetchCalls, cacheMap } = makeFakeSvc({ props: { PIN_PEPPER: 'pep', ...(props || {}) }, fetch: (url) => reply(url) }));
+  ({ svc, fetchCalls, cacheMap } = makeFakeSvc({ ...(now ? { now } : {}), props: { PIN_PEPPER: 'pep', ...(props || {}) }, fetch: (url) => reply(url) }));
 };
 const call = (p) => G.handle_({ action: 'erp.billing', ...p }, svc);
 beforeEach(() => build());
@@ -97,15 +97,17 @@ test('erp.billing: upstream fiscalYear differing from the request is reported as
   reply = () => json({ ...billBody, fiscalYear: 2569 });
   assert.equal(call({ fy: 2570 }).data.fyReturned, 2569);
   reply = () => json({ ...billBody, fiscalYear: 'x' });
-  assert.equal(call({ fy: 2571 }).data.fyReturned, null);
+  assert.equal(call({ fy: 2569 }).data.fyReturned, null);
+  build(undefined, '2028-12-15T10:00:00+07:00'); // current FY 2572, so 2571 and 2572 are in range
   reply = () => json({ ...billBody, fiscalYear: '2568' });
   assert.equal(call({ fy: 2572 }).data.fyReturned, 2568);
 });
 
 test('fyReturned: true, [2570] and blank string are null', () => {
-  [true, [2570], ' ', '', null, '25 70', 2570.5 / 0].forEach((v, i) => {
+  [true, [2570], ' ', '', null, '25 70', 2570.5 / 0].forEach((v) => {
+    build();
     reply = () => json({ ...billBody, fiscalYear: v });
-    assert.equal(call({ fy: 2560 + i }).data.fyReturned, null, JSON.stringify(v));
+    assert.equal(call({ fy: 2570 }).data.fyReturned, null, JSON.stringify(v));
   });
 });
 
@@ -176,16 +178,39 @@ test('home.summary: upstream failure makes only the BILL card an error', () => {
 
 test('setup: clearUpstreamCacheBill with no fy clears the current and previous year only', () => {
   const logs = []; G.Logger = { log: (m) => logs.push(String(m)) };
+  build(undefined, '2027-12-15T10:00:00+07:00'); // current FY 2571
   G.makeServices_ = () => svc;
   try {
     G.makeUpstreamKeyBill();
     assert.ok(svc.props.get('UPSTREAM_KEY_BILL'));
-    call({ fy: 2570 }); call({ fy: 2569 }); call({ fy: 2568 });
-    assert.ok(cacheMap.has('up:BILL:2570:n')); assert.ok(cacheMap.has('up:BILL:2569:n'));
+    call({ fy: 2571 }); call({ fy: 2570 }); call({ fy: 2569 });
+    assert.ok(cacheMap.has('up:BILL:2571:n')); assert.ok(cacheMap.has('up:BILL:2570:n'));
     G.clearUpstreamCacheBill();
-    assert.ok(!cacheMap.has('up:BILL:2570:n')); assert.ok(!cacheMap.has('up:BILL:2569:n'));
-    assert.ok(cacheMap.has('up:BILL:2568:n'));
-    G.clearUpstreamCacheBill(2568);
-    assert.ok(!cacheMap.has('up:BILL:2568:n'));
+    assert.ok(!cacheMap.has('up:BILL:2571:n')); assert.ok(!cacheMap.has('up:BILL:2570:n'));
+    assert.ok(cacheMap.has('up:BILL:2569:n'));
+    G.clearUpstreamCacheBill(2569);
+    assert.ok(!cacheMap.has('up:BILL:2569:n'));
   } finally { delete G.Logger; delete G.makeServices_; }
+});
+
+test('home card: upstream answers another fiscal year -> nodata, loaded once', () => {
+  reply = () => json({ ...billBody, fiscalYear: 2569 });
+  assert.deepEqual(plain(G.billHomeCard_(svc, 2570)), { state: 'nodata' });
+  assert.equal(fetchCalls.length, 1);
+  build();
+  reply = () => json({ ...billBody, fiscalYear: null });
+  assert.equal(plain(G.billHomeCard_(svc, 2570)).state, 'ok'); // unknown data year is not a mismatch
+});
+
+test('erp.billing and home card: fy outside [FIRST_FY, current FY] -> INVALID_INPUT / nodata, no upstream call', () => {
+  [2568, 2571, 2600].forEach((fy) => assert.equal(call({ fy }).error.code, 'INVALID_INPUT', String(fy)));
+  assert.equal(call({ fy: 2569 }).ok, true); assert.equal(call({ fy: 2570 }).ok, true);
+  const n = fetchCalls.length;
+  [2568, 2571].forEach((fy) => assert.deepEqual(plain(G.billHomeCard_(svc, fy)), { state: 'nodata' }));
+  assert.equal(fetchCalls.length, n);
+});
+
+test('whitelist: control characters are stripped from strings, tab/LF/CR and Thai text stay', () => {
+  reply = () => json({ ...billBody, ktpClaim: { summary: {}, items: [{ code: 'K1', name: 'a\u0000b\u000Bc\u000Cd\u001Fe\u007Ff\u0008g\tห\nี\r', count: 1, comp: 2 }] } });
+  assert.equal(call({ fy: 2570 }).data.data.ktpClaim.items[0].name, 'abcdefg\tห\nี\r');
 });

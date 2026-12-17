@@ -97,14 +97,17 @@ function aiErp_(params, ctx, svc) {
   const p = params || {};
   if (p.kind !== 'billReport') throw apiError_('INVALID_INPUT');
   if (typeof p.mode !== 'string' || AI_MODES.indexOf(p.mode) === -1) throw apiError_('INVALID_INPUT');
-  const fy = tlmParseFy_(p.fy);
-  if (fy === 'all') throw apiError_('INVALID_INPUT');
+  const fy = billParseFy_(svc, p.fy);
   geminiKey_(svc);
   const loaded = billLoad_(svc, fy);
-  const cacheKey = 'ai:bill:' + fy + ':' + p.mode + ':' + loaded.fetchedAt;
+  // The prompt names the year the data belongs to; the cache stays keyed on the requested year.
+  const dataFy = typeof loaded.fyReturned === 'number' ? loaded.fyReturned : fy;
+  // The upstream timestamp changes only when its data does; fetchedAt changes with every 5-minute refetch.
+  const stamp = typeof loaded.data.timestamp === 'string' && loaded.data.timestamp !== '' ? loaded.data.timestamp : loaded.fetchedAt;
+  const cacheKey = 'ai:bill:' + fy + ':' + p.mode + ':' + String(stamp).replace(/[^A-Za-z0-9._+-]/g, '_').slice(0, 40);
   let out = cacheGetJson_(svc, cacheKey);
   if (!(out && typeof out.text === 'string')) {
-    const text = geminiGenerate_(svc, billAiPrompt_(fy, p.mode, billAiData_(loaded.data)));
+    const text = geminiGenerate_(svc, billAiPrompt_(dataFy, p.mode, billAiData_(loaded.data)));
     out = { text: text, model: geminiModel_(svc) };
     try { cachePutJson_(svc, cacheKey, out, AI_CACHE_TTL_SEC); } catch (e) { /* caching is best effort */ }
   }
