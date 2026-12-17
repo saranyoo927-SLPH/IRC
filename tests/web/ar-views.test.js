@@ -100,3 +100,10 @@ test('nav: AR is live with dashboard route', () => {
   const item = navFor(['view.summary']).flatMap((g) => g.items).find((i) => i.href === '#/ar');
   assert.equal(item.locked, false);
 });
+
+test('fmtDateTimeBE: Bangkok time with Buddhist year', async () => {
+  const { fmtDateTimeBE } = await import('../../web/js/format.js');
+  assert.equal(fmtDateTimeBE('2026-12-17T18:30:00.000Z'), '18/12/2569 01:30');
+  assert.equal(fmtDateTimeBE('garbage'), '—');
+  assert.equal(fmtDateTimeBE(undefined), '—');
+});

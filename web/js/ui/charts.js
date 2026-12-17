@@ -6,6 +6,16 @@ const FONT = "'IBM Plex Sans Thai', system-ui, sans-serif";
 const GRID = '#e2ebea';
 const INK = '#454c6b';
 
+// Chart.js keeps every chart in Chart.instances until destroy(); a page that redraws via innerHTML must destroy the old ones.
+// track() returns its argument (null passes through), destroyAll() destroys and forgets everything tracked.
+export function chartRegistry() {
+  let list = [];
+  return {
+    track(c) { if (c) list.push(c); return c; },
+    destroyAll() { const old = list; list = []; old.forEach((c) => { try { c.destroy(); } catch { /* already gone */ } }); },
+  };
+}
+
 const tooltip = { callbacks: { label: (c) => `${c.dataset.label}: ${fmtBaht(c.parsed.y)}` } };
 const colorOf = (s, i) => s.color ?? CHART_COLORS[i % CHART_COLORS.length];
 

@@ -50,6 +50,15 @@ export function fmtDateBE(ymd) {
   return `${m[3]}/${m[2]}/${y + 543}`;
 }
 
+// ISO instant -> "dd/mm/yyyy(BE) HH:mm" in Bangkok time (UTC+7); DASH when unparseable.
+export function fmtDateTimeBE(iso) {
+  const t = new Date(iso).getTime();
+  if (typeof iso !== 'string' || !Number.isFinite(t)) return DASH;
+  const d = new Date(t + 7 * 3600 * 1000);
+  const p = (v) => String(v).padStart(2, '0');
+  return `${p(d.getUTCDate())}/${p(d.getUTCMonth() + 1)}/${d.getUTCFullYear() + 543} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`;
+}
+
 export function monthLabelBE(monthKey) {
   if (typeof monthKey !== 'string') return DASH;
   const m = /^(\d{4})-(\d{2})$/.exec(monthKey);

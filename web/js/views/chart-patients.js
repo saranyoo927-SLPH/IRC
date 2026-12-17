@@ -6,13 +6,17 @@ import { currentFyBE } from './home.js';
 import { pageHead } from '../ui/page.js';
 import { loginBox, noteBox, PAGE_SIZE } from '../dmis/view-util.js';
 
-const Q_MAX = 100;
+export const CHART_Q_MAX = 40;
+const Q_MAX = CHART_Q_MAX;
 const STATUSES = [['all', 'ทั้งหมด'], ['overdue', 'เกินกำหนด'], ['sent', 'ส่งแล้ว'], ['waiting', 'รอส่ง']];
 const BADGE = { sent: 'badge-ok', overdue: 'badge-error', waiting: 'badge-warn' };
 const dash = (v) => (v === null || v === undefined || v === '' ? '-' : v);
 
 // Hint under the search box: the backend matches HN/AN only; a hidden HN needs the whole value.
 export const chartSearchHint = (masked) => (masked ? 'ค้นหาด้วย AN หรือ HN เต็ม (ขณะข้อมูลถูกปิด HN ต้องพิมพ์ให้ครบ)' : 'ค้นหาด้วย HN หรือ AN');
+
+// Empty-list text: a filter or search that matches nothing is not the same as no data at all.
+export const chartEmptyText = (s) => (s.q || s.status !== 'all' || s.month !== 'all' ? 'ไม่พบข้อมูลตามเงื่อนไขที่เลือก' : 'ยังไม่มีข้อมูล');
 
 export function chartRowsHtml(rows) {
   return html`${rows.map((r) => html`<tr>
@@ -73,11 +77,11 @@ export async function mount(root, { query = {} } = {}) {
       if (state.page > pages && !clamped) { state.page = pages; syncHash(); return load(true); }
       const masked = meta.masked !== false;
       maskEl.textContent = masked ? 'ข้อมูลถูกปิดบางส่วนตาม PDPA' : '';
-      hintEl.textContent = chartSearchHint(masked);
+      hintEl.textContent = chartSearchHint(masked && !hasCap('view.hn'));
       listEl.innerHTML = (data.rows || []).length
         ? html`<div class="table-wrap"><table><thead><tr><th>AN</th><th>HN</th><th>ชื่อ - นามสกุล</th><th>เลขบัตร</th><th>Admit</th><th>DC</th><th>กำหนดส่ง</th><th>สถานะ</th><th>วันเกินกำหนด</th></tr></thead><tbody>${chartRowsHtml(data.rows)}</tbody></table></div>
           <p class="muted">ทั้งหมด ${fmtNum(total)} ราย</p>`.toString()
-        : '<p class="muted">ยังไม่มีข้อมูล</p>';
+        : html`<p class="muted">${chartEmptyText(state)}</p>`.toString();
       pagerEl.innerHTML = html`<div class="pager"><button class="btn" type="button" data-pg="-1" ${state.page > 1 ? '' : raw('disabled')}>ก่อนหน้า</button>
         <span>หน้า ${fmtNum(state.page)} / ${fmtNum(pages)}</span>
         <button class="btn" type="button" data-pg="1" ${state.page < pages ? '' : raw('disabled')}>ถัดไป</button></div>`.toString();
@@ -106,6 +110,9 @@ export async function mount(root, { query = {} } = {}) {
     state.page = 1;
     syncHash(); load();
   });
+
+  monthEl.addEventListener('change', () => { if (!loading) { state.month = monthEl.value || 'all'; state.page = 1; syncHash(); load(); } });
+  statusEl.addEventListener('change', () => { if (!loading) { state.status = statusEl.value || 'all'; state.page = 1; syncHash(); load(); } });
 
   load();
   api('chart.summary', { fy }).then((s) => {

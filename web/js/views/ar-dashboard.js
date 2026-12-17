@@ -1,7 +1,7 @@
 import { html, raw } from '../html.js';
 import { api } from '../api.js';
-import { fmtNum, fmtPct } from '../format.js';
-import { barChart, doughnutChart, lineChart, gaugeChart, CHART_COLORS } from '../ui/charts.js';
+import { fmtNum, fmtPct, fmtDateTimeBE } from '../format.js';
+import { barChart, lineChart, gaugeChart, chartRegistry, CHART_COLORS } from '../ui/charts.js';
 import { pageHead } from '../ui/page.js';
 import { tlmKpiTileHtml } from './tlm-dashboard.js';
 
@@ -108,7 +108,10 @@ const skeleton = () => html`<div aria-busy="true"><div class="kpi-grid">${Array.
 const cut = (s, k) => (String(s).length > k ? String(s).slice(0, k) + '…' : String(s));
 const chartCard = (title, id, label) => html`<div class="card"><h2>${title}</h2><div class="chart-box" id="${id + '-box'}"><canvas id="${id}" role="img" aria-label="${label}"></canvas></div></div>`;
 
+const charts = chartRegistry();
+
 function drawBody(body, rows) {
+  charts.destroyAll();
   const t = arTotals(rows);
   const funnel = arFunnel(t);
   const rateTxt = t.pPaid === null ? '–' : fmtPct(t.pPaid);
@@ -129,7 +132,7 @@ function drawBody(body, rows) {
     <div class="card"><h2>ตารางสรุปรายกลุ่มสิทธิ</h2>${arFundTableHtml(arFundTable(rows))}</div>`.toString();
 
   const q = (id) => body.querySelector('#' + id);
-  const hide = (id, c) => { if (!c) body.querySelector('#' + id + '-box')?.remove(); };
+  const hide = (id, c) => { if (!c) body.querySelector('#' + id + '-box')?.remove(); else charts.track(c); };
   const fund = arAgg(rows, 'fn', 10);
   if (q('ar-gauge')) hide('ar-gauge', gaugeChart(q('ar-gauge'), t.pPaid));
   hide('ar-fund', barChart(q('ar-fund'), { labels: fund.map((d) => cut(d.name, 20)), series: [
@@ -155,6 +158,7 @@ let loadSeq = 0;
 
 export async function mount(root) {
   const seq = ++loadSeq;
+  charts.destroyAll();
   root.innerHTML = html`${pageHead({ eyebrow: 'เรียกเก็บ/ลูกหนี้', title: 'ลูกหนี้ค่ารักษาพยาบาลผู้ป่วยใน (IPD)', desc: 'ภาพรวมการเรียกเก็บและการรับชำระ แยกตามกลุ่มสิทธิ' })}
     <div class="card"><div class="filters" id="ar-filters">${FILTERS.map(([, label, id]) => html`<div class="field"><label for="${id}">${label}</label><select id="${id}" disabled><option value="">ทั้งหมด</option></select></div>`)}
       <button class="btn" type="button" id="ar-clear" disabled>ล้างตัวกรอง</button>
@@ -166,7 +170,7 @@ export async function mount(root) {
     const { data, meta } = await api('ar.data', {}, { withMeta: true });
     if (seq !== loadSeq) return;
     const rows = Array.isArray(data?.rows) ? data.rows : [];
-    const asOf = [data?.asOf ? `ข้อมูล ณ ${data.asOf}` : '', meta?.cachedAt ? `แคชเมื่อ ${meta.cachedAt}` : ''].filter(Boolean).join(' · ');
+    const asOf = [data?.asOf ? `ข้อมูล ณ ${data.asOf}` : '', meta?.cachedAt ? `แคชเมื่อ ${fmtDateTimeBE(meta.cachedAt)} น.` : ''].filter(Boolean).join(' · ');
     root.querySelector('#ar-asof').textContent = asOf;
     if (!rows.length) { body.innerHTML = html`<div class="card"><p class="muted">ยังไม่มีข้อมูล</p></div>`.toString(); return; }
     const opts = arFilterOptions(rows);
@@ -179,7 +183,7 @@ export async function mount(root) {
       const f = Object.fromEntries(FILTERS.map(([key]) => [key, els[key].value]));
       const shown = arApplyFilters(rows, f);
       countEl.textContent = `แสดง ${fmtNum(shown.length)} จาก ${fmtNum(rows.length)} รายการ`;
-      if (!shown.length) { body.innerHTML = html`<div class="card"><p class="muted">ไม่พบข้อมูลตามตัวกรอง</p></div>`.toString(); return; }
+      if (!shown.length) { charts.destroyAll(); body.innerHTML = html`<div class="card"><p class="muted">ไม่พบข้อมูลตามตัวกรอง</p></div>`.toString(); return; }
       drawBody(body, shown);
     };
     for (const [key] of FILTERS) els[key].addEventListener('change', draw);

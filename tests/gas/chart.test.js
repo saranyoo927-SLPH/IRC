@@ -199,3 +199,34 @@ test('upstream error body is not cached: recovers on the next call', () => {
   bad = false;
   assert.equal(call('chart.summary', undefined, { fy: 2570 }).ok, true);
 });
+
+test('chart.overdue always masks name and CID, even during an active unmask (LINE report)', () => {
+  assert.equal(call('auth.unmask', tokens.aud, { reason: 'ตรวจสอบ' }).ok, true);
+  const r = call('chart.overdue', tokens.aud, { fy: 'all' });
+  assert.equal(r.ok, true);
+  assert.ok(r.data.rows.length > 0);
+  const json = JSON.stringify(r);
+  assert.ok(!/\d{13}/.test(json), 'a 13-digit CID reached the LINE report');
+  ['9100000000011', '9100000000029', 'ทดสอบ หนึ่ง', 'ทดสอบ สอง'].forEach((s) => assert.ok(!json.includes(s), s));
+  assert.ok(r.data.rows.every((x) => x.name.includes('***') && x.cid.includes('*')));
+  assert.equal(r.data.rows[0].hn, '990004'); // AUDITOR has view.hn
+  const ex = build();
+  assert.equal(call('auth.unmask', ex.claim, { reason: 'ตรวจเคลม' }).ok, true);
+  const hn = call('chart.overdue', ex.claim, { fy: 'all' }).data.rows.map((x) => x.hn);
+  assert.ok(hn.every((h) => /\*/.test(h) || G.can_('CLAIM_STAFF', 'view.hn')));
+});
+
+test('legacy login reply with an error field maps to a fixed message, never upstream text', () => {
+  build();
+  const b = makeFakeSvc({
+    props: { PIN_PEPPER: 'pep', CHART_SVC_USER: 'svc.chart', CHART_SVC_PIN: '987654321' },
+    fetch: (url, opt) => (!opt ? reply(fx.stats) : reply({ error: 'forbidden SECRETTEXT' })),
+  });
+  svc = b.svc; sheets = b.sheets; postCalls = b.postCalls;
+  G.createUser_(svc, { username: 'exec2', displayName: 'exec2', role: 'EXECUTIVE', pin: '123456' });
+  const tok = login('exec2');
+  const e = call('chart.patients', tok, { fy: 2570 });
+  assert.equal(e.error.code, 'UPSTREAM_FAILED');
+  assert.ok(e.error.message.includes('ระบบต้นทางปฏิเสธการเข้าถึง'));
+  assert.ok(!JSON.stringify(e).includes('SECRETTEXT'));
+});

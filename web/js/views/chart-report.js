@@ -17,7 +17,7 @@ function thaiToday(today) {
   return `${d.getUTCDate()} ${THAI_MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear() + 543}`;
 }
 
-// Report text for the LINE group. Names and ID numbers are exactly what the backend sent (already masked).
+// Report text for the LINE group. Names and ID numbers are exactly what the backend sent (chart.overdue always masks them, even during an unmask).
 export function lineReportText({ rows, fy, month, today }) {
   const list = Array.isArray(rows) ? rows : [];
   let t = `🚨 รายงานติดตามชาร์ทค้างส่ง (เกินกำหนด)\nประจำวันที่: ${thaiToday(today)}\n`;

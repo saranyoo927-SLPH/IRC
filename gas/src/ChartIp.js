@@ -7,6 +7,7 @@ function chartToken_(svc) {
   const pin = svc.props.get('CHART_SVC_PIN');
   if (!username || !pin) throw apiError_('UPSTREAM_FAILED', 'ยังไม่ได้ตั้งผู้ใช้บริการของ IP Dashboard');
   const res = postUpstream_(svc, 'CHART', { action: 'login', username: username, pin: pin });
+  if (res && res.error) throw apiError_('UPSTREAM_FAILED', 'ระบบต้นทางปฏิเสธการเข้าถึง');
   if (res.status !== 'ok' || !res.token) throw apiError_('UPSTREAM_FAILED', 'ผู้ใช้บริการของ IP Dashboard เข้าสู่ระบบไม่ได้');
   svc.cache.put('chart:tok', String(res.token), 3000);
   return String(res.token);
@@ -181,10 +182,13 @@ function chartOverdue_(params, ctx, svc) {
   const knownMonth = chartKnownMonth_(loaded.rows, month);
   const rows = knownMonth === 'unknown' ? [] : loaded.rows.filter(function (r) { return r.isOverdue && chartInScope_(r, fy, month); });
   rows.sort(function (a, b) { return b.lateDays - a.lateDays; });
+  // The report is pasted into an external LINE group: name and CID are masked even during an active unmask,
+  // and an unmask never reveals HN beyond what the role's view.hn allows.
+  const maskCtx = Object.assign({}, ctx, { unmasked: false });
   const out = rows.map(function (r) {
     return maskPerson_({
       hn: r.hn, an: r.an, name: r.name, cid: r.cid, admitDate: r.admitDate, dcDate: r.dcDate, dueDate: r.dueDate, lateDays: r.lateDays,
-    }, { name: 'name', cid: 'cid', hn: 'hn' }, ctx);
+    }, { name: 'name', cid: 'cid', hn: 'hn' }, maskCtx);
   });
   audit_(svc, ctx, 'view.individual', 'chart', '-', { fy: fy, month: knownMonth, report: 'line' });
   return { rows: out };

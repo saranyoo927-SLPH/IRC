@@ -3,7 +3,7 @@ import { api } from '../api.js';
 import { fmtNum } from '../format.js';
 import { getFy } from '../session.js';
 import { currentFyBE } from './home.js';
-import { barChart, doughnutChart, CHART_COLORS } from '../ui/charts.js';
+import { barChart, doughnutChart, chartRegistry, CHART_COLORS } from '../ui/charts.js';
 import { pageHead } from '../ui/page.js';
 import { tlmKpiTileHtml } from './tlm-dashboard.js';
 
@@ -11,7 +11,7 @@ const n = (v) => Number(v) || 0;
 
 // Five tiles for one Stat. null (no data for the scope) gives no tiles: the page says "ยังไม่มีข้อมูล" instead of zeros.
 export function chartKpiTiles(stat) {
-  if (!stat) return [];
+  if (!stat || !(Number(stat.patients) > 0)) return [];
   return [
     { icon: 'users', st: 'info', label: 'ผู้ป่วยจำหน่าย', value: fmtNum(stat.patients), sub: 'ผู้ป่วยในที่จำหน่ายแล้ว' },
     { icon: 'calendar-check', st: 'info', label: 'ถึงกำหนดส่ง', value: fmtNum(stat.due), sub: 'ครบกำหนดส่งชาร์ต' },
@@ -53,7 +53,10 @@ const skeleton = () => html`<div aria-busy="true"><div class="kpi-grid">${Array.
 const noData = () => '<p class="muted">ยังไม่มีข้อมูล</p>';
 const chartCard = (title, id, label) => html`<div class="card"><h2>${title}</h2><div class="chart-box" id="${id + '-box'}"><canvas id="${id}" role="img" aria-label="${label}"></canvas></div></div>`;
 
+const charts = chartRegistry();
+
 function drawBody(body, s, month) {
+  charts.destroyAll();
   const stat = month === 'all' ? s.overall : (s.monthly || {})[month];
   const tiles = chartKpiTiles(stat);
   if (!tiles.length) { body.innerHTML = html`<div class="card">${raw(noData())}</div>`.toString(); return; }
@@ -69,20 +72,20 @@ function drawBody(body, s, month) {
   const hide = (id, c) => { if (!c) body.querySelector('#' + id + '-box')?.remove(); };
   const q = (id) => body.querySelector('#' + id);
   if (q('chart-bar')) {
-    hide('chart-bar', barChart(q('chart-bar'), { labels: ms.labels, stacked: true, series: [
+    hide('chart-bar', charts.track(barChart(q('chart-bar'), { labels: ms.labels, stacked: true, series: [
       { label: 'ส่งแล้ว', data: ms.sent, color: CHART_COLORS[1] },
       { label: 'รอส่ง (ยังไม่เกินกำหนด)', data: ms.waiting, color: CHART_COLORS[2] },
       { label: 'ค้างส่ง', data: ms.overdue, color: CHART_COLORS[3] },
-    ], yUnit: '' }));
+    ], yUnit: '' })));
   }
-  if (q('chart-pie')) hide('chart-pie', doughnutChart(q('chart-pie'), { labels: ['ส่งทันเวลา', 'ชาร์ตช้า'], values: [n(stat.onTime), n(stat.late)], colors: [CHART_COLORS[0], CHART_COLORS[3]] }));
+  if (q('chart-pie')) hide('chart-pie', charts.track(doughnutChart(q('chart-pie'), { labels: ['ส่งทันเวลา', 'ชาร์ตช้า'], values: [n(stat.onTime), n(stat.late)], colors: [CHART_COLORS[0], CHART_COLORS[3]] })));
   if (q('chart-pct')) {
-    hide('chart-pct', barChart(q('chart-pct'), { labels: ms.labels, stacked: true, yMax: 100, yUnit: '%', series: [
+    hide('chart-pct', charts.track(barChart(q('chart-pct'), { labels: ms.labels, stacked: true, yMax: 100, yUnit: '%', series: [
       { label: 'ส่งทันเวลา (%)', data: ms.onTimePct, color: CHART_COLORS[0] },
       { label: 'ชาร์ตช้า (%)', data: ms.latePct, color: CHART_COLORS[3] },
-    ] }));
+    ] })));
   }
-  if (q('chart-hist')) hide('chart-hist', barChart(q('chart-hist'), { labels: hist.labels, yUnit: '', series: [{ label: 'จำนวนชาร์ต', data: hist.values, color: CHART_COLORS[4] }] }));
+  if (q('chart-hist')) hide('chart-hist', charts.track(barChart(q('chart-hist'), { labels: hist.labels, yUnit: '', series: [{ label: 'จำนวนชาร์ต', data: hist.values, color: CHART_COLORS[4] }] })));
 }
 
 let loadSeq = 0;
@@ -90,6 +93,7 @@ let loadSeq = 0;
 export async function mount(root) {
   const fy = getFy() ?? currentFyBE();
   const seq = ++loadSeq;
+  charts.destroyAll();
   root.innerHTML = html`${pageHead({ eyebrow: 'เรียกเก็บ/ลูกหนี้', title: `ติดตามชาร์ต IP · ปีงบ ${fy}`, desc: 'ติดตามการส่งชาร์ตผู้ป่วยในให้ทันเวลา',
     actions: html`<a class="btn btn-primary" href="#/chart/patients">รายชื่อผู้ป่วย →</a>` })}
     <div class="card"><div class="filters"><div class="field"><label for="c-month">เดือน</label><select id="c-month" disabled><option value="all">ทุกเดือน</option></select></div></div></div>

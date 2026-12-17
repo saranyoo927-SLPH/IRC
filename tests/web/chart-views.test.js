@@ -113,3 +113,29 @@ test('doughnut and bar options', () => {
     assert.equal(cfg.options.plugins.tooltip.callbacks.label({ dataset: { label: 'x' }, parsed: { y: 5, x: 5 } }), 'x: 5%');
   } finally { delete globalThis.Chart; }
 });
+
+test('chartKpiTiles: patients 0 is no data', () => {
+  assert.deepEqual(chartKpiTiles({ ...stat, patients: 0 }), []);
+});
+
+test('chartSearchHint / chartEmptyText / Q_MAX', async () => {
+  const m = await import('../../web/js/views/chart-patients.js');
+  assert.equal(m.CHART_Q_MAX, 40);
+  assert.equal(m.chartEmptyText({ q: '', status: 'all', month: 'all' }), 'ยังไม่มีข้อมูล');
+  assert.equal(m.chartEmptyText({ q: 'x', status: 'all', month: 'all' }), 'ไม่พบข้อมูลตามเงื่อนไขที่เลือก');
+  assert.equal(m.chartEmptyText({ q: '', status: 'sent', month: 'all' }), 'ไม่พบข้อมูลตามเงื่อนไขที่เลือก');
+  assert.equal(m.chartEmptyText({ q: '', status: 'all', month: 'ต.ค.69' }), 'ไม่พบข้อมูลตามเงื่อนไขที่เลือก');
+});
+
+test('chart registry destroys previous instances', async () => {
+  const { chartRegistry } = await import('../../web/js/ui/charts.js');
+  const reg = chartRegistry();
+  const log = [];
+  const mk = (n) => ({ destroy: () => log.push(n) });
+  assert.equal(reg.track(null), null);
+  reg.track(mk('a')); reg.track(mk('b'));
+  reg.destroyAll();
+  assert.deepEqual(log, ['a', 'b']);
+  reg.destroyAll();
+  assert.deepEqual(log, ['a', 'b']);
+});
