@@ -11,6 +11,7 @@ globalThis.sessionStorage ??= { getItem: () => null, setItem() {}, removeItem() 
 globalThis.location ??= { hash: '#/bill/report', hostname: 'example.org' };
 
 const { billReportModel, billChartSpecs } = await import('../../web/js/bill/report.js');
+const R = await import('../../web/js/bill/report.js');
 const X = await import('../../web/js/bill/docx.js');
 const V = await import('../../web/js/views/bill-report.js');
 const { hasIcon } = await import('../../web/js/icons.js');
@@ -271,4 +272,74 @@ test('billChartConfig: fixed size, no animation, every spec type maps to a Chart
   assert.equal(hbar.options.indexAxis, 'y');
   const combo = X.billChartConfig(billChartSpecs(billBody).find((s) => s.id === 'ipCombo'));
   assert.deepEqual(combo.data.datasets.map((x) => x.type), ['bar', 'line']);
+});
+
+// ---- review fixes: absent vs hub-coerced zero ----
+const cleaned = (mut) => { const raw = clone(rawBody); mut(raw); return plain(G.billClean_(raw)); };
+
+test('TLM: summary figure, else month sum, else no line (never 0 for absent)', () => {
+  const opText = (d) => text(billReportModel(d, 2570, NOW).sections[1]);
+  assert.match(opText(billBody), /ธาลัสซีเมีย \(TLM\): 9 บาท/); // summary.totalTlm wins over the month sum 27
+  const noSummary = cleaned((r) => { delete r.op.summary.totalTlm; });
+  assert.match(opText(noSummary), /ธาลัสซีเมีย \(TLM\): 27 บาท/); // legacy fallback: sum of months
+  const absent = cleaned((r) => { delete r.op.summary.totalTlm; r.op.months.forEach((m) => { delete m.thalassemia; }); });
+  assert.ok(!opText(absent).includes('TLM'));
+  assert.ok(!opText(absent).includes('ธาลัสซีเมีย'));
+  assert.match(opText(absent), /RH|ฟื้นฟูสภาพ/); // RH (fixture rh=1 per month) is listed as in v1
+});
+
+test('sections and charts whose figures are all hub-coerced 0 are "no data"', () => {
+  const empty = cleaned((r) => {
+    r.ip = { months: [{ month: 'ต.ค. 69' }, { month: 'พ.ย. 69' }] };
+    r.telemed = { months: [{ month: 'ต.ค. 69' }] };
+    r.ktpClaim = { items: [{ code: 'S04', name: 'x' }] };
+    r.smt.byMonth = [{ month: 'ต.ค. 69' }, { month: 'พ.ย. 69' }];
+    r.smt.byFund = [];
+  });
+  assert.equal(empty.ip.months[0].totalCases, 0); // the hub really did turn them into 0
+  const m = billReportModel(empty, 2570, NOW);
+  for (const i of [2, 4, 5]) { assert.deepEqual(m.sections[i].paragraphs, ['ยังไม่มีข้อมูล'], m.sections[i].heading); assert.equal(m.sections[i].table, null); }
+  const ids = billChartSpecs(empty).map((s) => s.id);
+  for (const id of ['smtMonthly', 'ipCombo', 'ipChart', 'ktp', 'funds']) assert.ok(!ids.includes(id), id);
+});
+
+test('negative SMT remain still shows in the text lines', () => {
+  const d = clone(billBody);
+  d.smt.byFund.push({ code: 'LGO', name: 'x', remain: -500 });
+  assert.match(text(billReportModel(d, 2570, NOW).sections[10]), /LGO \(SMT คงเหลือ\): -0\.00M/);
+});
+
+test('billReportFy: data year wins over the requested one', () => {
+  assert.equal(R.billReportFy(2570, 2569), 2569);
+  assert.equal(R.billReportFy(2570, undefined), 2570);
+  assert.equal(R.billReportFy(2570, null), 2570);
+  assert.equal(billReportModel(billBody, R.billReportFy(2570, 2569), NOW).fileName, 'รายงานการเรียกเก็บ_NHSO_ปีงบ2569.docx');
+});
+
+test('chart specs carry the section they follow; UCEP OP and IP are split', () => {
+  const specs = billChartSpecs(billBody);
+  assert.deepEqual(specs.map((s) => s.section), [0, 0, 1, 2, 2, 4]);
+  const op = specs.find((s) => s.id === 'opSub');
+  assert.ok(op.labels.includes('UCEP ภาครัฐ OP') && op.labels.includes('UCEP ภาครัฐ IP'));
+});
+
+test('buildBillDocx: an image follows its own section', async () => {
+  const D = fakeDocx();
+  const model = billReportModel(billBody, 2570, NOW);
+  const im = (section, caption) => ({ section, caption, png: new Uint8Array([1]), width: 10, height: 10 });
+  const { doc } = await X.buildBillDocx(model, [im(1, 'หลังหัวข้อ 2'), im(undefined, 'ท้ายเล่ม')], D);
+  const order = [];
+  for (const c of doc.o.sections[0].children) {
+    walk(c, (n) => { if (n.name === 'TextRun') order.push(n.o.text); });
+  }
+  const at = (t) => order.indexOf(t);
+  assert.ok(at('2. กองทุนผู้ป่วยนอก (OP)') < at('หลังหัวข้อ 2') && at('หลังหัวข้อ 2') < at('3. กองทุนผู้ป่วยใน (IP)'));
+  assert.ok(at('ท้ายเล่ม') > at('12. กองทุนอื่นๆ'));
+});
+
+test('view: AI text is set with textContent; BOM is an escape; docx loads before the charts render', () => {
+  const v = read('web/js/views/bill-report.js');
+  assert.ok(v.includes("$('#ai-text').textContent = text"));
+  assert.ok(v.includes("'\\uFEFF'") && !v.includes('\uFEFF'));
+  assert.ok(v.indexOf('await loadDocx()') < v.indexOf('await renderChartPngs'));
 });

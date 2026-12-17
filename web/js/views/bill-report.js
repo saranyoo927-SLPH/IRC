@@ -7,7 +7,7 @@ import { loginBox, noteBox } from '../dmis/view-util.js';
 import { createIcons } from '../icons.js';
 import { billFyNote } from '../bill/model.js';
 import { billTables, billHasData } from '../bill/tables.js';
-import { billReportModel, billChartSpecs, NO_DATA } from '../bill/report.js';
+import { billReportModel, billChartSpecs, billReportFy, NO_DATA } from '../bill/report.js';
 import { loadDocx, buildBillDocx, renderChartPngs, downloadBlob } from '../bill/docx.js';
 
 let loadSeq = 0;
@@ -29,6 +29,7 @@ export async function mount(root) {
   let mode = 'summary';
   let aiText = '';
   let data = null;
+  let dataFy = fy; // the year the data is for; names the report and its files
   let aiBusy = false;
   let wordBusy = false;
   const mountId = ++loadSeq; // a newer mount (page left and re-entered) makes this one stale
@@ -39,7 +40,7 @@ export async function mount(root) {
       <p><button class="btn btn-primary" type="button" id="ai-go"><i data-lucide="message-square"></i> สร้างรายงานด้วย AI</button></p>
       <p class="muted" id="ai-status" role="status" aria-live="polite"></p>
       <div id="ai-out" hidden>
-        <div id="ai-box"></div>
+        ${billReportAiHtml('')}
         <p><button class="btn" type="button" id="ai-copy"><i data-lucide="clipboard-check"></i> คัดลอก</button>
         <button class="btn" type="button" id="ai-txt"><i data-lucide="file-text"></i> ดาวน์โหลด .txt</button></p>
       </div></div>
@@ -72,7 +73,7 @@ export async function mount(root) {
       const text = res && typeof res.text === 'string' ? res.text : '';
       if (!text.trim()) throw new Error('AI ไม่ส่งข้อความกลับมา กรุณาลองใหม่');
       aiText = text;
-      $('#ai-box').innerHTML = billReportAiHtml(text).toString();
+      $('#ai-text').textContent = text;
       $('#ai-out').hidden = false;
       $('#ai-status').textContent = '';
     } catch (err) {
@@ -97,7 +98,7 @@ export async function mount(root) {
 
   $('#ai-txt').addEventListener('click', () => {
     if (!aiText) return;
-    downloadBlob(new Blob(['﻿', aiText], { type: TEXT_MIME }), `รายงานAI_การเรียกเก็บ_ปีงบ${fy}.txt`);
+    downloadBlob(new Blob(['\uFEFF', aiText], { type: TEXT_MIME }), `รายงานAI_การเรียกเก็บ_ปีงบ${fy}.txt`);
   });
 
   const wordBtns = [$('#w-text'), $('#w-chart')];
@@ -108,9 +109,9 @@ export async function mount(root) {
     const status = $('#w-status');
     try {
       status.textContent = 'กำลังสร้างไฟล์ Word…';
-      const model = billReportModel(data, fy);
+      const model = billReportModel(data, dataFy);
+      const D = await loadDocx(); // before the charts, so a failed load wastes no work
       const images = withCharts ? await renderChartPngs(billChartSpecs(data)) : [];
-      const D = await loadDocx();
       const blob = await buildBillDocx(model, images, D);
       downloadBlob(blob, withCharts ? model.fileNameCharts : model.fileName);
       status.textContent = 'สร้างไฟล์ Word เรียบร้อย';
@@ -131,7 +132,12 @@ export async function mount(root) {
     const info = $('#w-info');
     if (!billHasData(billTables(d))) { info.textContent = NO_DATA; return; }
     data = d;
-    info.textContent = [billFyNote(fy, res && res.fyReturned), d.timestamp ? `ข้อมูล ณ ${fmtDateTimeBE(d.timestamp)} น.` : '', meta && meta.cachedAt ? `แคชเมื่อ ${fmtDateTimeBE(meta.cachedAt)} น.` : ''].filter(Boolean).join(' · ');
+    dataFy = billReportFy(fy, res && res.fyReturned);
+    info.textContent = [
+      billFyNote(fy, res && res.fyReturned),
+      d.timestamp ? `ข้อมูล ณ ${fmtDateTimeBE(d.timestamp)} น.` : '',
+      meta && meta.cachedAt ? `แคชเมื่อ ${fmtDateTimeBE(meta.cachedAt)} น.` : '',
+    ].filter(Boolean).join(' · ');
     wordBtns.forEach((b) => { b.disabled = false; });
   } catch (err) {
     if (mountId !== loadSeq) return;

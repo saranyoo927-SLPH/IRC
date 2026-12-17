@@ -17,7 +17,7 @@ export function loadDocx() {
   pending = new Promise((resolve, reject) => {
     const s = document.createElement('script');
     const fail = () => { try { s.remove(); } catch { /* already gone */ } pending = null; reject(new Error(LOAD_ERROR)); };
-    s.onload = () => (globalThis.docx ? resolve(globalThis.docx) : fail());
+    s.onload = () => (globalThis.docx && globalThis.docx.Packer ? resolve(globalThis.docx) : fail());
     s.onerror = fail;
     s.src = DOCX_URL;
     s.async = true;
@@ -31,7 +31,13 @@ const NAVY = '#12335b', TEAL = '#2ca6a4', SKY = '#4c9be8', AMBER = '#e6a532';
 const PAL = [NAVY, TEAL, SKY, AMBER, '#4caf7d', '#7d6bb0', '#d76a6a', '#9aa7b4'];
 const fmtVal = (kind) => (kind === 'm1' ? (v) => Number(v).toFixed(1) : (v) => Number(v).toLocaleString('th-TH', { maximumFractionDigits: 0 }));
 
-const whiteBg = { id: 'whiteBg', beforeDraw(ch) { const c = ch.ctx; c.save(); c.globalCompositeOperation = 'destination-over'; c.fillStyle = '#fff'; c.fillRect(0, 0, ch.width, ch.height); c.restore(); } };
+const whiteBg = {
+  id: 'whiteBg',
+  beforeDraw(ch) {
+    const c = ch.ctx;
+    c.save(); c.globalCompositeOperation = 'destination-over'; c.fillStyle = '#fff'; c.fillRect(0, 0, ch.width, ch.height); c.restore();
+  },
+};
 const valueLabels = (fmt) => ({
   id: 'valueLabels',
   afterDatasetsDraw(ch) {
@@ -62,6 +68,8 @@ const centerText = (lines) => ({
 });
 
 // Chart.js config for one billChartSpecs() entry: fixed size, no animation, white background (so the PNG reads on any page).
+// The shared barChart/doughnutChart helpers of ui/charts.js are not used here on purpose: they are responsive, in-page helpers
+// (animated, no value labels, centre text or combo axes), while an off-screen PNG needs a fixed size and a synchronous draw.
 export function billChartConfig(spec) {
   const title = { display: true, text: spec.title, color: NAVY, font: { size: 19, weight: 'bold', family: FONT_UI } };
   const options = { responsive: false, maintainAspectRatio: false, animation: false, devicePixelRatio: 1, font: { family: FONT_UI }, plugins: { title, legend: { display: false } } };
@@ -75,7 +83,10 @@ export function billChartConfig(spec) {
   }
   if (spec.type === 'combo') {
     options.plugins.legend = { display: true, position: 'top', labels: { font: { size: 14, family: FONT_UI } } };
-    options.scales = { y: { position: 'left', title: { display: true, text: 'ล้านบาท' }, grid: { color: '#eee' } }, y1: { position: 'right', title: { display: true, text: 'ราย' }, grid: { drawOnChartArea: false } } };
+    options.scales = {
+      y: { position: 'left', title: { display: true, text: 'ล้านบาท' }, grid: { color: '#eee' } },
+      y1: { position: 'right', title: { display: true, text: 'ราย' }, grid: { drawOnChartArea: false } },
+    };
     return {
       type: 'bar',
       data: { labels: spec.labels, datasets: spec.datasets.map((s) => (s.kind === 'line'
@@ -119,7 +130,7 @@ export async function renderChartPngs(specs) {
     let chart = null;
     try {
       chart = new C(canvas, billChartConfig(spec));
-      out.push({ caption: spec.caption, png: pngBytes(canvas.toDataURL('image/png')), width: spec.docWidth, height: Math.round(spec.docWidth * spec.height / spec.width) });
+      out.push({ section: spec.section, caption: spec.caption, png: pngBytes(canvas.toDataURL('image/png')), width: spec.docWidth, height: Math.round(spec.docWidth * spec.height / spec.width) });
     } catch { /* this chart is skipped */ } finally {
       try { chart?.destroy(); } catch { /* already gone */ }
     }
@@ -165,17 +176,22 @@ export async function buildBillDocx(model, images = [], D = globalThis.docx) {
   };
 
   const K = [para(model.title, { bold: true, size: 40, color: '064e3b', align: AlignmentType.CENTER, after: 240 })];
-  for (const s of model.sections) {
+  const imageBlock = (im) => [
+    new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 80, after: 60 },
+      children: [new ImageRun({ data: im.png, transformation: { width: im.width, height: im.height } })] }),
+    para(im.caption, { size: 26, color: '555555', align: AlignmentType.CENTER, after: 160 }),
+  ];
+  for (const [i, s] of model.sections.entries()) {
     K.push(heading(s.heading));
     for (const p of s.paragraphs) K.push(bullet(p));
     if (s.table) { K.push(tableOf(s.table)); K.push(para('', { after: 60 })); }
+    images.filter((im) => im.section === i).forEach((im) => K.push(...imageBlock(im)));
   }
-  if (images.length) {
+  // Images that name no section (or one that does not exist) go in a block of their own at the end.
+  const loose = images.filter((im) => !(Number.isInteger(im.section) && im.section >= 0 && im.section < model.sections.length));
+  if (loose.length) {
     K.push(heading('แผนภูมิประกอบรายงาน'));
-    for (const im of images) {
-      K.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 80, after: 60 }, children: [new ImageRun({ data: im.png, transformation: { width: im.width, height: im.height } })] }));
-      K.push(para(im.caption, { size: 26, color: '555555', align: AlignmentType.CENTER, after: 160 }));
-    }
+    loose.forEach((im) => K.push(...imageBlock(im)));
   }
   if (model.notes.length) {
     K.push(para('หมายเหตุการตรวจสอบความถูกต้องของข้อมูล', { bold: true, before: 240, after: 80, border: { top: { style: BorderStyle.SINGLE, size: 6, color: '888888', space: 6 } } }));
