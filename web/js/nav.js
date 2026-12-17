@@ -19,7 +19,9 @@ export const MODULES = [
       { label: 'คู่มือ DMIS', href: '#/dmis/guide', cap: 'view.summary', icon: 'book-open' },
     ] },
   { code: 'AR', title: 'ลูกหนี้ IPD', desc: 'ติดตามลูกหนี้ค่ารักษาผู้ป่วยในและการเก็บเงิน', icon: 'landmark', group: 'เรียกเก็บ/ลูกหนี้', live: false, routes: {} },
-  { code: 'CHART', title: 'ติดตามชาร์ต IP', desc: 'ติดตามการส่งชาร์ตผู้ป่วยในให้ทันเวลา', icon: 'clipboard-list', group: 'เรียกเก็บ/ลูกหนี้', live: false, routes: {} },
+  { code: 'CHART', title: 'ติดตามชาร์ต IP', desc: 'ติดตามการส่งชาร์ตผู้ป่วยในให้ทันเวลา', icon: 'clipboard-list', group: 'เรียกเก็บ/ลูกหนี้', live: true,
+    routes: { dashboard: '#/chart', individual: '#/chart/patients' },
+    extra: [{ label: 'รายงานส่งกลุ่ม LINE', href: '#/chart/report', cap: 'view.individual', icon: 'message-square' }] },
   { code: 'TLM', title: 'TLM Claim', desc: 'ติดตามการเบิกและเงินชดเชยบริการ Telemedicine', icon: 'stethoscope', group: 'เรียกเก็บ/ลูกหนี้', live: true, routes: { dashboard: '#/tlm', individual: '#/tlm/patients' } },
   { code: 'INST', title: 'อุปกรณ์/อวัยวะเทียม', desc: 'รายการเบิกอุปกรณ์และอวัยวะเทียมพร้อมราคา', icon: 'wrench', group: 'เรียกเก็บ/ลูกหนี้', live: false, routes: {} },
 ];
@@ -102,7 +104,7 @@ const EXTRA_TITLES = { '#/login': 'เข้าสู่ระบบ', '#/accoun
 // A menu entry with the exact path (e.g. #/dmis/OVERVIEW/summary) still wins.
 const DMIS_FUND_PAGES = { dashboard: 'แดชบอร์ด', summary: 'Summary', items: 'รายบุคคล' };
 const PATTERN_TITLES = [
-  [/^#\/dmis\/(OVERVIEW|[A-Z]{2,8})\/(dashboard|summary|items)$/, 'Seamless For DMIS',
+  [/^#\/dmis\/(OVERVIEW|[A-Z]{2,8})\/(dashboard|summary|items)$/, 'Seamless DMIS',
     (m) => `${DMIS_FUND_PAGES[m[2]]} · ${m[1] === 'OVERVIEW' ? 'ภาพรวม' : m[1]}`],
 ];
 

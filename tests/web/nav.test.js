@@ -33,8 +33,8 @@ test('matchRoute params and no match', () => {
 });
 
 test('modules', () => assert.deepEqual(MODULES.map(m => m.code), ['EXEC','BILL','FIN','FKPI','STRAT','DMIS','AR','CHART','TLM','INST']));
-test('only DMIS and TLM are live', () => {
-  assert.deepEqual(MODULES.filter((m) => m.live).map((m) => m.code), ['DMIS', 'TLM']);
+test('only DMIS, CHART and TLM are live', () => {
+  assert.deepEqual(MODULES.filter((m) => m.live).map((m) => m.code), ['DMIS', 'CHART', 'TLM']);
   assert.deepEqual(MODULES.find((m) => m.code === 'TLM').routes, { dashboard: '#/tlm', individual: '#/tlm/patients' });
 });
 test('reserved words stay unique', () => {
@@ -109,12 +109,12 @@ test('MODULES exact code/title/group/icon/live', () => {
     ['STRAT', 'แผนยุทธศาสตร์', 'ยุทธศาสตร์', 'target', false],
     ['DMIS', 'Seamless For DMIS', 'Seamless DMIS', 'file-check', true],
     ['AR', 'ลูกหนี้ IPD', 'เรียกเก็บ/ลูกหนี้', 'landmark', false],
-    ['CHART', 'ติดตามชาร์ต IP', 'เรียกเก็บ/ลูกหนี้', 'clipboard-list', false],
+    ['CHART', 'ติดตามชาร์ต IP', 'เรียกเก็บ/ลูกหนี้', 'clipboard-list', true],
     ['TLM', 'TLM Claim', 'เรียกเก็บ/ลูกหนี้', 'stethoscope', true],
     ['INST', 'อุปกรณ์/อวัยวะเทียม', 'เรียกเก็บ/ลูกหนี้', 'wrench', false],
   ];
   assert.deepEqual(MODULES.map((m) => [m.code, m.title, m.group, m.icon, m.live]), want);
-  assert.ok(MODULES.every((m) => m.desc && (m.live || Object.keys(m.routes).length === 0) && (m.code === 'DMIS' || !m.extra)));
+  assert.ok(MODULES.every((m) => m.desc && (m.live || Object.keys(m.routes).length === 0) && (m.code === 'DMIS' || m.code === 'CHART' || !m.extra)));
 });
 
 test('navFor and searchIndex cover dashboard, summary and individual routes', () => {
@@ -205,7 +205,7 @@ test('menu markup: locked, soon, external, active and empty states', async () =>
 
 test('pageTitleFor: DMIS fund pages get a crumb from the path; menu entries still win', () => {
   const g = navFor(PUBLIC);
-  const dmis = { group: 'Seamless For DMIS' };
+  const dmis = { group: 'Seamless DMIS' };
   assert.deepEqual(pageTitleFor('#/dmis/DMTB/dashboard', g), { ...dmis, title: 'แดชบอร์ด · DMTB' });
   assert.deepEqual(pageTitleFor('#/dmis/OVERVIEW/dashboard', g), { ...dmis, title: 'แดชบอร์ด · ภาพรวม' });
   assert.deepEqual(pageTitleFor('#/dmis/DMTB/summary?rep=DMTB69103100902', g), { ...dmis, title: 'Summary · DMTB' });

@@ -23,14 +23,42 @@ function baseOptions(stacked = false) {
 }
 
 // Chart.js (global Chart) is loaded from the CDN; returns null when it is missing so the view can show the table only.
-export function barChart(canvas, { labels, series, stacked = false }) {
+// horizontal: bars run sideways (value axis = x). yMax caps the value axis; yUnit (e.g. '%') suffixes ticks and tooltips
+// and replaces the baht tooltip, so counts and percentages are not shown as money.
+export function barChart(canvas, { labels, series, stacked = false, horizontal = false, yMax, yUnit }) {
+  const C = globalThis.Chart;
+  if (!C) return null;
+  C.getChart(canvas)?.destroy();
+  const options = baseOptions(stacked);
+  const v = horizontal ? 'x' : 'y';
+  if (horizontal) options.indexAxis = 'y';
+  if (typeof yMax === 'number') options.scales[v].max = yMax;
+  if (yUnit !== undefined) {
+    options.scales[v].ticks.callback = (value) => value + yUnit;
+    options.plugins.tooltip = { callbacks: { label: (c) => `${c.dataset.label}: ${horizontal ? c.parsed.x : c.parsed.y}${yUnit}` } };
+  }
+  return new C(canvas, {
+    type: 'bar',
+    data: { labels, datasets: series.map((s, i) => ({ label: s.label, data: s.data, backgroundColor: colorOf(s, i), borderRadius: 6 })) },
+    options,
+  });
+}
+
+// Share chart (e.g. on time vs late). Tooltip shows the plain count.
+export function doughnutChart(canvas, { labels, values, colors }) {
   const C = globalThis.Chart;
   if (!C) return null;
   C.getChart(canvas)?.destroy();
   return new C(canvas, {
-    type: 'bar',
-    data: { labels, datasets: series.map((s, i) => ({ label: s.label, data: s.data, backgroundColor: colorOf(s, i), borderRadius: 6 })) },
-    options: baseOptions(stacked),
+    type: 'doughnut',
+    data: { labels, datasets: [{ data: values, backgroundColor: colors ?? CHART_COLORS, borderWidth: 2, borderColor: '#fff' }] },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      font: { family: FONT },
+      color: INK,
+      plugins: { legend: { position: 'bottom', labels: { color: INK, font: { family: FONT } } } },
+    },
   });
 }
 
