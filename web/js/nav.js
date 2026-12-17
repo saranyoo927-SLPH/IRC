@@ -5,7 +5,11 @@ export const NAV_GROUPS = ['หน้าหลัก', 'ภาพรวม', '�
 // Words reserved for search: 'ลูกหนี้' only in AR, 'tlm' only in TLM (code, title, desc).
 export const MODULES = [
   { code: 'EXEC', title: 'ภาพรวมผู้บริหาร', desc: 'รายได้รวมและความคืบหน้าเทียบแผนของโรงพยาบาล', icon: 'layout-dashboard', group: 'ภาพรวม', live: false, routes: {} },
-  { code: 'BILL', title: 'การเรียกเก็บ สปสช.', desc: 'ยอดเรียกเก็บและเงินชดเชยจาก สปสช. แยกตามกองทุน', icon: 'receipt', group: 'รายได้-การเงิน', live: false, routes: {} },
+  { code: 'BILL', title: 'การเรียกเก็บ สปสช.', desc: 'ยอดเรียกเก็บและเงินชดเชยจาก สปสช. แยกตามกองทุน', icon: 'receipt', group: 'รายได้-การเงิน', live: true, routes: { dashboard: '#/bill' },
+    extra: [
+      { label: 'ตารางรายกองทุน', href: '#/bill/detail', cap: 'view.summary', icon: 'list-checks' },
+      { label: 'รายงานผู้บริหาร (AI/Word)', href: '#/bill/report', cap: 'view.reports', icon: 'file-text' },
+    ] },
   { code: 'FIN', title: 'การเงินการคลัง', desc: 'รายรับ รายจ่าย และแผนการเงินการคลังประจำปี', icon: 'wallet', group: 'รายได้-การเงิน', live: false, routes: {} },
   { code: 'FKPI', title: 'ตัวชี้วัดการเงิน', desc: 'คะแนน TPS, Risk Score และต้นทุนต่อหน่วย', icon: 'gauge', group: 'ตัวชี้วัดการเงิน', live: false, routes: {} },
   { code: 'STRAT', title: 'แผนยุทธศาสตร์', desc: 'ตัวชี้วัด KPI และการใช้งบตามแผนยุทธศาสตร์', icon: 'target', group: 'ยุทธศาสตร์', live: false, routes: {} },

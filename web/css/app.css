@@ -265,6 +265,9 @@ select:disabled, input:disabled { opacity:.7; }
 .status-item strong { font-family:var(--num); font-size:17px; font-variant-numeric:tabular-nums; }
 .chart-box { position:relative; height:290px; margin-bottom:16px; }
 .tlm-undated { margin:0 0 14px; }
+.bill-fund { font:inherit; text-align:left; cursor:pointer; width:100%; }
+.bill-fund:hover { border-color:var(--brand); }
+.bill-fund .v { font-size:16px; white-space:normal; }
 
 /* ---------- DMIS ---------- */
 .code-hl { background:var(--amber-bg); outline:2px solid var(--amber); outline-offset:-2px; }

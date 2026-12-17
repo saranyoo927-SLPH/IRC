@@ -1,0 +1,149 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { billBody } from '../fixtures/bill.js';
+
+globalThis.sessionStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
+globalThis.location ??= { hash: '#/bill', hostname: 'example.org' };
+
+const M = await import('../../web/js/bill/model.js');
+const V = await import('../../web/js/views/bill-dashboard.js');
+const { MODULES, navFor } = await import('../../web/js/nav.js');
+
+const clone = (o) => JSON.parse(JSON.stringify(o));
+const XSS = '<img src=x onerror=alert(1)>';
+const noRaw = (s) => { assert.ok(!s.includes('<img'), 'raw <img'); assert.ok(s.includes('&lt;img'), 'escaped'); };
+
+test('billHeroTiles: 7 tiles from codes', () => {
+  const d = clone(billBody);
+  d.smt.byFund.push({ code: 'PP', name: 'x', remain: 300 }); // total remain 3000
+  d.smt.byFund.forEach((f) => { f.remain *= 1000; });
+  d.pivot.totalAmount = 4500000;
+  const t = M.billHeroTiles(d);
+  assert.equal(t.length, 7);
+  assert.match(t[0].label, /SMT/);
+  assert.equal(t[0].value, '฿3,000');
+  assert.equal(t[1].value, '2');
+  assert.equal(t[2].value, '30');
+  assert.match(t[3].value, /ล้านบาท/);
+  assert.equal(t[3].value, '4.50 ล้านบาท');
+  assert.equal(t[4].value, '0.70 ล้านบาท');
+  assert.match(t[4].sub, /23\.3%/);
+  assert.match(t[5].sub, /66\.7%/);
+  assert.match(t[6].sub, /10\.0%/);
+});
+
+test('billHeroTiles: OP/IP/PP fall back to pivot fund names when no code', () => {
+  const d = clone(billBody);
+  d.smt.byFund = [{ code: 'ZZ', name: 'z', remain: 1000 }];
+  d.pivot.funds.push({ name: 'กองทุนสร้างเสริมสุขภาพ', amount: 500000, count: 1 });
+  d.pivot.funds[0].amount = 1000000; d.pivot.funds[1].amount = 3000000;
+  const t = M.billHeroTiles(d);
+  assert.equal(t[4].value, '1.00 ล้านบาท'); // OP from pivot name
+  assert.equal(t[5].value, '3.00 ล้านบาท');
+  assert.equal(t[6].value, '0.50 ล้านบาท');
+});
+
+test('billHeroTiles: absent sections show dash, never 0', () => {
+  const t = M.billHeroTiles({ pivot: null, pivotMap: null, smt: { summary: null, byFund: [], byMonth: [] } });
+  assert.equal(t.length, 7);
+  for (const x of t) { assert.ok(!/^0$|^฿0$/.test(x.value), x.label); }
+  assert.equal(t[0].value, '—');
+});
+
+test('billFundCards: names from pivotMap, pct sums to 100', () => {
+  const d = clone(billBody);
+  const c = M.billFundCards(d);
+  assert.deepEqual(c.map((x) => x.code), ['OP', 'IP']);
+  assert.equal(c[0].name, 'กองทุนผู้ป่วยนอก');
+  assert.equal(c[1].name, 'IP');
+  assert.ok(Math.abs(c.reduce((a, x) => a + x.pct, 0) - 100) <= 0.1);
+  assert.deepEqual(M.billFundCards({ smt: null }), []);
+});
+
+test('billFundMonthly: per-code sources', () => {
+  const d = clone(billBody);
+  assert.deepEqual(M.billFundMonthly(d, 'OP').values, [37, 37, 37]);
+  assert.deepEqual(M.billFundMonthly(d, 'IP'), { labels: ['ต.ค. 69', 'พ.ย. 69', 'ธ.ค. 69'], values: [90, 90, 90] });
+  assert.deepEqual(M.billFundMonthly(d, 'TTM'), { labels: ['ต.ค. 69'], values: [50] });
+  assert.deepEqual(M.billFundMonthly(d, 'RH'), { labels: ['ต.ค. 69'], values: [70] });
+  assert.deepEqual(M.billFundMonthly(d, 'LGO'), { labels: ['ต.ค. 69'], values: [6] });
+  assert.equal(M.billFundMonthly(d, 'HD'), null); // kidney.months empty, no byFund.HD
+  assert.deepEqual(M.billFundMonthly(d, 'ZZ'), null);
+  d.smt.byMonth.forEach((m) => { m.byFund.PP = 5; });
+  assert.deepEqual(M.billFundMonthly(d, 'PP'), { labels: ['ต.ค. 69', 'พ.ย. 69'], values: [5, 5] });
+});
+
+test('billFundMonthly: never estimates by proportion', () => {
+  const d = clone(billBody);
+  d.smt.byMonth.forEach((m) => { delete m.byFund; });
+  assert.equal(M.billFundMonthly(d, 'PP'), null);
+  assert.equal(M.billFundMonthly(d, 'OP').values.length, 3);
+  d.op = null;
+  assert.equal(M.billFundMonthly(d, 'OP'), null);
+  assert.equal(M.billFundMonthly({}, 'IP'), null);
+});
+
+test('billFundStats and billSmtSeries', () => {
+  assert.deepEqual(M.billFundStats([10, 30, 20]), { total: 60, max: 30, min: 10, avg: 20 });
+  assert.equal(M.billFundStats([]), null);
+  assert.deepEqual(M.billSmtSeries(clone(billBody)), {
+    labels: ['ต.ค. 69', 'พ.ย. 69'], amount: [1000, 3000], deferred: [100, 100], deducted: [50, 50], remain: [850, 2150],
+  });
+  assert.deepEqual(M.billSmtSeries({}).labels, []);
+});
+
+test('billDqNote and billFyNote', () => {
+  const d = clone(billBody);
+  d.smt.quality = { duplicateCount: 2, duplicateNet: 123.45, codeFixedCount: 3 };
+  const n = M.billDqNote(d);
+  assert.match(n, /แถวซ้ำ 2 แถว/);
+  assert.match(n, /123\.45 บาท/);
+  assert.match(n, /แก้รหัส 3 รายการ/);
+  assert.match(n, /รอดำเนินการ 2 รายการ/);
+  assert.equal(M.billDqNote({ smt: { quality: { duplicateCount: 0, duplicateNet: 0, codeFixedCount: 0 }, summary: { heldPendingCount: 0 } } }), '');
+  assert.equal(M.billDqNote({}), '');
+  assert.equal(M.billFyNote(2570, 2570), '');
+  assert.equal(M.billFyNote(2570, null), '');
+  assert.equal(M.billFyNote(2570, 2569), 'ข้อมูลที่ได้เป็นของปีงบ 2569');
+});
+
+test('html: hostile fund names are escaped in tiles, cards and modal', () => {
+  const d = clone(billBody);
+  d.pivotMap.mappings[0].mainFund = XSS;
+  d.pivot.funds[0].name = XSS;
+  d.smt.byFund[0].name = XSS;
+  d.smt.byFund[0].code = XSS;
+  noRaw(V.billFundCardsHtml(M.billFundCards(d)).toString());
+  assert.ok(!V.billTilesHtml(M.billHeroTiles(d)).toString().includes('<img')); // tiles carry no upstream text
+  noRaw(V.billFundModalHtml({ code: 'OP', name: XSS, monthly: { labels: [XSS], values: [1] } }).toString());
+});
+
+test('modal without data says so', () => {
+  const s = V.billFundModalHtml({ code: 'OP', name: 'x', monthly: null }).toString();
+  assert.match(s, /ยังไม่มีข้อมูลรายเดือนของกองทุนนี้/);
+  assert.ok(!s.includes('<canvas'));
+});
+
+test('fund cards: data-code, no inline handlers', () => {
+  const s = V.billFundCardsHtml(M.billFundCards(clone(billBody))).toString();
+  assert.match(s, /data-code="OP"/);
+  assert.ok(!/onclick|onerror=|javascript:/i.test(s));
+  const src = readFileSync(new URL('../../web/js/views/bill-dashboard.js', import.meta.url), 'utf8');
+  assert.ok(!/onclick\s*=/.test(src));
+  assert.match(src, /addEventListener\('click'/);
+  assert.match(src, /closest\('\[data-code\]'\)/);
+});
+
+test('nav: BILL live with two extras', () => {
+  const b = MODULES.find((m) => m.code === 'BILL');
+  assert.equal(b.live, true);
+  assert.deepEqual(b.routes, { dashboard: '#/bill' });
+  assert.deepEqual(b.extra, [
+    { label: 'ตารางรายกองทุน', href: '#/bill/detail', cap: 'view.summary', icon: 'list-checks' },
+    { label: 'รายงานผู้บริหาร (AI/Word)', href: '#/bill/report', cap: 'view.reports', icon: 'file-text' },
+  ]);
+  const items = navFor(['view.summary']).flatMap((g) => g.items);
+  assert.equal(items.find((i) => i.href === '#/bill').locked, false);
+  assert.equal(items.find((i) => i.href === '#/bill/report').locked, true);
+});
