@@ -5,12 +5,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadGas } from '../tests/helpers/gas.js';
 import { makeFakeSvc } from '../tests/helpers/fakes.js';
-import { makeTlmUpstream, makeDmisReps } from './dev-data.mjs';
+import { makeDmisReps, makeLegacyFetch, CHART_DEV_USER, CHART_DEV_PIN } from './dev-data.mjs';
 import { importRep } from '../tests/helpers/dmis.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../web');
 const HOST = '127.0.0.1';
-const PORT = 5173;
+const PORT = Number(process.env.PORT) || 5173;
 const MAX_BODY = 1024 * 1024;
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -23,13 +23,12 @@ const MIME = {
 };
 
 const { ctx, ev } = loadGas();
-const tlmUrl = ev("upstreamUrl_({ props: { get: function () { return null; } } }, 'TLM')");
+const urlOf = (key) => ev(`upstreamUrl_({ props: { get: function () { return null; } } }, '${key}')`);
 const fake = makeFakeSvc({
   now: 'real',
-  props: { PIN_PEPPER: 'dev' },
-  fetch: (url) => (url === tlmUrl
-    ? { status: 200, text: JSON.stringify(makeTlmUpstream()) }
-    : { status: 404, text: '' }),
+  // Dev-only IP Dashboard service user (matches the fake login below); never a real secret.
+  props: { PIN_PEPPER: 'dev', CHART_SVC_USER: CHART_DEV_USER, CHART_SVC_PIN: CHART_DEV_PIN },
+  fetch: makeLegacyFetch({ tlmUrl: urlOf('TLM'), chartUrl: urlOf('CHART'), arUrl: urlOf('AR') }),
 });
 const { svc } = fake;
 const USERS = [['admin', 'ADMIN'], ['exec', 'EXECUTIVE'], ['audit', 'AUDITOR'], ['claim', 'CLAIM_STAFF'], ['viewer', 'VIEWER']];
