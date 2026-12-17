@@ -19,6 +19,7 @@
 4. [04 เปิดใช้ Seamless For DMIS](docs/setup/04-DMIS.md)
 5. [05 เปิดใช้ CHART และ AR](docs/setup/05-CHART-AR.md)
 6. [06 เปิดใช้ INST (Smart Instruments)](docs/setup/06-INST.md)
+7. [07 เปิดใช้ BILL (การเรียกเก็บ สปสช. และรายงาน AI)](docs/setup/07-BILL.md)
 
 ## พัฒนาในเครื่อง
 
@@ -30,4 +31,4 @@ npm run dev
 แล้วเปิด `http://127.0.0.1:5173` ข้อมูลตอนพัฒนาเป็นข้อมูลสมมติทั้งหมด
 ผู้ใช้สำหรับทดลองมี `admin`, `exec`, `audit`, `claim` และ `viewer` ทุกคนใช้ PIN `123456`
 ผู้ใช้เหล่านี้มีเฉพาะใน dev server ในเครื่องเท่านั้น ไม่มีในระบบจริง
-ถ้าพอร์ต 5173 ถูกใช้อยู่ ให้เลือกพอร์ตอื่นด้วย `PORT=5174 npm run dev` (PowerShell ใช้ `$env:PORT=5174; npm run dev`) (ข้อมูล CHART, AR และ INST ในเครื่องเป็นข้อมูลสมมติทั้งหมด)
+ถ้าพอร์ต 5173 ถูกใช้อยู่ ให้เลือกพอร์ตอื่นด้วย `PORT=5174 npm run dev` (PowerShell ใช้ `$env:PORT=5174; npm run dev`) (ข้อมูล CHART, AR, INST และ BILL รวมถึง AI ตัวอย่างในเครื่องเป็นข้อมูลสมมติทั้งหมด)

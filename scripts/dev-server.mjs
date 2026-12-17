@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadGas } from '../tests/helpers/gas.js';
 import { makeFakeSvc } from '../tests/helpers/fakes.js';
-import { makeDmisReps, makeLegacyFetch, CHART_DEV_USER, CHART_DEV_PIN } from './dev-data.mjs';
+import { makeDmisReps, makeLegacyFetch, makeGeminiFake, CHART_DEV_USER, CHART_DEV_PIN, BILL_DEV_GEMINI_KEY } from './dev-data.mjs';
 import { importRep } from '../tests/helpers/dmis.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../web');
@@ -27,8 +27,9 @@ const urlOf = (key) => ev(`upstreamUrl_({ props: { get: function () { return nul
 const fake = makeFakeSvc({
   now: 'real',
   // Dev-only IP Dashboard service user (matches the fake login below); never a real secret.
-  props: { PIN_PEPPER: 'dev', CHART_SVC_USER: CHART_DEV_USER, CHART_SVC_PIN: CHART_DEV_PIN },
-  fetch: makeLegacyFetch({ tlmUrl: urlOf('TLM'), chartUrl: urlOf('CHART'), arUrl: urlOf('AR'), instUrl: urlOf('INST') }),
+  props: { PIN_PEPPER: 'dev', CHART_SVC_USER: CHART_DEV_USER, CHART_SVC_PIN: CHART_DEV_PIN, GEMINI_API_KEY: BILL_DEV_GEMINI_KEY },
+  fetch: makeLegacyFetch({ tlmUrl: urlOf('TLM'), chartUrl: urlOf('CHART'), arUrl: urlOf('AR'), instUrl: urlOf('INST'), billUrl: urlOf('BILL') }),
+  ai: makeGeminiFake(),
 });
 const { svc } = fake;
 const USERS = [['admin', 'ADMIN'], ['exec', 'EXECUTIVE'], ['audit', 'AUDITOR'], ['claim', 'CLAIM_STAFF'], ['viewer', 'VIEWER']];
