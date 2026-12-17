@@ -125,3 +125,14 @@ function clearUpstreamCacheBill(fy) {
   years.forEach(function (y) { clearUpstreamCache_(svc, 'BILL:' + y); });
   Logger.log('ล้างแคชของ BILL แล้ว ปีงบ ' + years.join(', '));
 }
+
+// Sends a fixed one-word prompt; logs only the model name or the Thai error text, never the key.
+function testGeminiConnection() {
+  const svc = makeServices_();
+  try {
+    geminiGenerate_(svc, 'ตอบว่า OK เท่านั้น');
+    Logger.log('AI ใช้งานได้ (รุ่น ' + geminiModel_(svc) + ')');
+  } catch (e) {
+    Logger.log(isApiError_(e) ? e.apiMessage : 'AI ตอบไม่สำเร็จ');
+  }
+}
