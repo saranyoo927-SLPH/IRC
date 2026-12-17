@@ -17,6 +17,7 @@ const ROUTES = [
   { pattern: 'chart/patients', view: () => import('./views/chart-patients.js') },
   { pattern: 'chart/report', view: () => import('./views/chart-report.js') },
   { pattern: 'bill', view: () => import('./views/bill-dashboard.js') },
+  { pattern: 'bill/detail', view: () => import('./views/bill-detail.js') },
   { pattern: 'inst', view: () => import('./views/inst-dashboard.js') },
   { pattern: 'inst/table', view: () => import('./views/inst-table.js') },
   { pattern: 'inst/calc', view: () => import('./views/inst-calc.js') },

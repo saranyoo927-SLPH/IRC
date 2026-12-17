@@ -391,3 +391,8 @@ tfoot td { font-weight:700; background:var(--surface-2); border-bottom:0; }
 /* INST Excel pages */
 tr.row-warn td { background:var(--amber-bg); }
 .ai-box { white-space:pre-wrap; margin-top:12px; padding:14px 16px; border:1px solid var(--line); border-radius:14px; background:var(--surface-2); line-height:1.6; }
+
+/* BILL detail: share bar (width is set inline from a clamped number) */
+.bill-bar { height:8px; min-width:80px; background:var(--surface-2); border-radius:4px; overflow:hidden; }
+.bill-bar span { display:block; height:100%; background:var(--brand); border-radius:4px; }
+#bill-table { margin-top:12px; }

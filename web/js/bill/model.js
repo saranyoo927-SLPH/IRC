@@ -53,8 +53,10 @@ export function billFundCards(d) {
 }
 
 const OP_FIELDS = ['opaeComp', 'erComp', 'ucepTotal', 'ambulComp', 'walkinTotal', 'ttmComp', 'pcTotal', 'prosTotal', 'rh'];
+// LGO/OFC sheets carry a "รวม" month row; counting it again would double the total.
+export const billIsTotalMonth = (m) => !!m && typeof m.month === 'string' && m.month.trim() === 'รวม';
 const rows = (section, valueOf, skipTotal) => {
-  const ms = arr(section && section.months).filter((m) => m && typeof m.month === 'string' && !(skipTotal && m.month.trim() === 'รวม'));
+  const ms = arr(section && section.months).filter((m) => m && typeof m.month === 'string' && !(skipTotal && billIsTotalMonth(m)));
   return ms.length ? { labels: ms.map((m) => m.month), values: ms.map(valueOf) } : null;
 };
 
