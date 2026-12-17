@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { fmtDateTimeBE } from '../format.js';
 import { barChart, chartRegistry, CHART_COLORS } from '../ui/charts.js';
 import { pageHead } from '../ui/page.js';
+import { createIcons } from '../icons.js';
 import { tlmKpiTileHtml } from './tlm-dashboard.js';
 import { instDashTiles, instShortLabel } from '../inst/calc.js';
 
@@ -31,6 +32,7 @@ function drawBody(body, s) {
   body.innerHTML = html`<div class="kpi-grid">${instDashTiles(s).map(tlmKpiTileHtml)}</div>
     ${card('แนวโน้มยอดชดเชยรายเดือน OP / IP', 'inst-month', 'กราฟแท่งยอดชดเชยรายเดือน OP และ IP', monthOk)}
     <div class="ar-grid">${TOPS.map(([key, id, title]) => card(title, id, 'กราฟแท่งแนวนอน ' + title, hasData(s[key])))}</div>`.toString();
+  createIcons(body);
   const q = (id) => body.querySelector('#' + id);
   if (monthOk) {
     charts.track(barChart(q('inst-month'), { labels: m.labels, series: [

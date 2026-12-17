@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { fmtNum } from '../format.js';
 import { getSession, hasCap } from '../session.js';
 import { pageHead } from '../ui/page.js';
+import { createIcons } from '../icons.js';
 import { loginBox, noteBox } from '../dmis/view-util.js';
 import { tlmKpiTileHtml } from './tlm-dashboard.js';
 import { instReadRows, instParseVerify, instRightFromFileName, instAssertVerifyCap } from '../inst/excel.js';
@@ -51,6 +52,7 @@ export async function mount(root) {
       if (mine !== seq) return;
       msgEl.textContent = '';
       outEl.innerHTML = instVerifyTableHtml(res?.rows || [], res?.summary || {}).toString();
+      createIcons(outEl);
     } catch (err) {
       if (mine !== seq) return;
       msgEl.textContent = '';

@@ -57,6 +57,13 @@ const SHAPES = {
   wind: '<path d="M3 8H17.5C21.5 8 21.5 3 18.5 3C16.5 3 15.5 4.5 16 5.5"/><path d="M3 12.5H17C21 12.5 22 16 19.5 17.8"/><path %a d="M4.5 15.5C8 14.5 11 16.5 10.5 20.5C7 21 4 19 4.5 15.5Z"/><path d="M4.8 15.9L9 19.2"/>',
   'ecg-monitor': '<rect %a x="3" y="4" width="18" height="14" rx="2"/><path d="M12 18v3M8 21h8"/><path d="M6 11h3l2-4 3 8 2-4h2"/>',
   heart: '<path %a d="M12 20.5C12 20.5 3.5 15.4 3.5 9.4 3.5 6.6 5.6 4.5 8.2 4.5c1.6 0 3 .8 3.8 2.1.8-1.3 2.2-2.1 3.8-2.1 2.6 0 4.7 2.1 4.7 4.9 0 6-8.5 11.1-8.5 11.1z"/>',
+  calculator: '<rect x="5.5" y="2.5" width="13" height="19" rx="2"/><rect %a x="8" y="6" width="8" height="4.5" rx=".9"/><rect %f x="7.75" y="12.25" width="1.5" height="1.5" rx=".3"/><rect %f x="7.75" y="16.75" width="1.5" height="1.5" rx=".3"/><rect %f x="11.25" y="12.25" width="1.5" height="1.5" rx=".3"/><rect %f x="11.25" y="16.75" width="1.5" height="1.5" rx=".3"/><rect %f x="14.75" y="12.25" width="1.5" height="1.5" rx=".3"/><rect %f x="14.75" y="16.75" width="1.5" height="1.5" rx=".3"/>',
+  'data-table': '<rect %n x="3" y="4" width="18" height="5" rx="2"/><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/><path d="M3 14.5h18M9 9v11M15 9v11"/>',
+  'search-in-page': '<path d="M16 21.5H7a2 2 0 0 1-2-2v-15a2 2 0 0 1 2-2h7l5 5"/><path d="M14 2.5v4a1 1 0 0 0 1 1h4"/><path d="M8.5 10.5h3M8.5 14h2M8.5 17.5h3"/><circle %a cx="17.5" cy="14.5" r="4.3"/><path d="M20.6 17.6 22 19"/>',
+  'shield-check': '<path %a d="M4 5.5l7.3-2.74q.7-.26 1.4 0L20 5.5V12c0 4.25-3.1 7.15-7.5 9.25q-.5.25-1 0C7.1 19.15 4 16.25 4 12z"/><path d="M8 12.4l2.8 2.8 5.4-5.6"/>',
+  'bar-chart': '<rect x="4" y="3.5" width="10" height="3.5" rx="1"/><rect %a x="4" y="10.25" width="16" height="3.5" rx="1"/><rect x="4" y="17" width="6" height="3.5" rx="1"/>',
+  refresh: '<path d="M20 15.5a8.5 8.5 0 1 1-1-8"/><path d="M14.5 7.5H19V3"/>',
+  bed: '<path d="M3 6v15M21 11v10"/><rect %a x="3" y="13" width="18" height="5" rx="1.2"/><rect x="6.5" y="9" width="5" height="4" rx="1"/>',
 };
 
 // Name used in the markup (lucide naming) -> IconSaga icon id, where the two differ.
@@ -68,6 +75,7 @@ const ALIAS = {
   'calendar-check': 'availability-booked', clock: 'wall-clock', 'alert-triangle': 'warning', 'x-circle': 'close-circle',
   'rotate-ccw': 'undo', user: 'person', droplet: 'water-drop', monitor: 'desktop-monitor', activity: 'ecg-monitor',
   'heart-pulse': 'heart',
+  table: 'data-table', 'file-search': 'search-in-page', 'bar-chart-3': 'bar-chart', 'refresh-cw': 'refresh',
 };
 
 const ACCENT = 'style="fill:var(--icon-accent,#f7c948)"';
