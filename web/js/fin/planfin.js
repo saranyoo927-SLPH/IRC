@@ -71,12 +71,13 @@ export function pfInsight(p) {
 
 const statusOf = (pct) => (!isNum(pct) ? '—' : pct >= 0 ? 'สูงกว่า' : pct >= -5 ? 'ใกล้เคียง' : 'ต่ำกว่า');
 // Status -> state colour used by tiles and badges ('bad' maps to badge-error in the view).
-export const pfStOf = (pct) => (!isNum(pct) ? 'none' : pct >= -5 ? 'ok' : 'bad');
+const pfStOf = (pct) => (!isNum(pct) ? 'none' : pct >= 0 ? 'ok' : pct >= -5 ? 'warn' : 'bad');
 
 export function pfRevKpis(p) {
   const items = arr(p && p.revItems);
   if (!items.length) return [];
   const rev = sec(p, 'revenue');
+  const revPct = pfDerived(p).revPct;
   let top = null;
   let low = null;
   for (const it of items) {
@@ -84,7 +85,7 @@ export function pfRevKpis(p) {
     if (isNum(it.pct) && (!low || it.pct < low.pct)) low = it;
   }
   return [
-    { icon: 'wallet', label: 'รวมรายได้ทั้งหมด', value: mv(rev.actual), st: 'info', sub: 'แผนสะสม ' + ml(rev.planMonth) },
+    { icon: 'wallet', label: 'รวมรายได้ทั้งหมด', value: mv(rev.actual), st: pfStOf(revPct), sub: [ 'แผนสะสม ' + ml(rev.planMonth), dirText(revPct, 2)].filter(Boolean).join(' · ') },
     { icon: 'banknote', label: 'รายได้สูงสุด', value: top ? mv(top.actual) : '—', st: top ? 'ok' : 'none', sub: top ? top.name : '—' },
     { icon: 'activity', label: 'ต่ำกว่าแผนมากสุด', value: low ? low.pct.toFixed(2) + '%' : '—', st: low ? (low.pct >= -5 ? 'warn' : 'bad') : 'none', sub: low ? low.name : '—' },
   ];
@@ -95,14 +96,15 @@ export const pfItemRows = (items) => arr(items).map((it) => ({
   diff: sub(it.actual, it.planMonth), pct: isNum(it.pct) ? it.pct : null, status: statusOf(it.pct),
 }));
 
-// Total row from the item sums (million baht). Null values are skipped; no items = null.
+// Total row from the item sums (million baht). Null values are skipped in the sums, but diff and pct are null when any plan or actual is missing; no items = null.
 export function pfTotalRow(items) {
   const list = arr(items);
   if (!list.length) return null;
   const sum = (k) => { const v = list.filter((i) => isNum(i[k])); return v.length ? round2(v.reduce((s, i) => s + i[k], 0)) : null; };
   const planYear = sum('planYear'); const planMonth = sum('planMonth'); const actual = sum('actual');
-  const pct = pctVs(actual, planMonth);
-  return { name: 'รวม', planYear, planMonth, actual, diff: sub(actual, planMonth), pct, status: statusOf(pct) };
+  const whole = list.every((i) => isNum(i.planMonth) && isNum(i.actual));
+  const pct = whole ? pctVs(actual, planMonth) : null;
+  return { name: 'รวม', planYear, planMonth, actual, diff: whole ? sub(actual, planMonth) : null, pct, status: statusOf(pct) };
 }
 
 export const pfFundCards = (items) => arr(items).map((it) => {
@@ -115,11 +117,15 @@ export const pfFundCards = (items) => arr(items).map((it) => {
 const GREEN = '#10b981', RED = '#f43f5e', BAD = '#ef4444', INDIGO = '#6366f1', AMBER = '#f59e0b', SLATE = '#94a3b8';
 const PIE = ['#14776f', '#34b26a', '#ffb340', '#ff6f8b', '#5bb8d6', '#6366f1', '#8b5cf6', '#f97316', '#64748b', '#0d9488'];
 const UNIT = ' ลบ.';
-const nums = (a) => arr(a).map((v) => (isNum(v) ? v : null));
+const numsAll = (a) => arr(a).map((v) => (isNum(v) ? v : null));
 
 // What to draw per canvas id for a tab: { type, labels, series | values/colors, options }. Null values stay null (never drawn).
 export function pfChartSpecs(p, tab) {
-  const labels = arr(p && p.monthLabels);
+  const mcRaw = p && p.monthCount;
+  const all = arr(p && p.monthLabels);
+  const mc = Number.isInteger(mcRaw) && mcRaw >= 1 && mcRaw <= 12 ? mcRaw : all.length;
+  const labels = all.slice(0, mc);
+  const nums = (a) => numsAll(a).slice(0, mc);
   const t = (p && p.trend) || {};
   const specs = {};
   if (tab === 'ov') {
@@ -141,9 +147,14 @@ export function pfChartSpecs(p, tab) {
     const pd = (p && p.pctDiff) || {};
     const th = (v) => labels.map(() => v);
     specs.pf_revpct = { type: 'line', labels, options: { yUnit: '%' }, series: [
-      { label: 'รายได้ต่างจากแผน', data: nums(pd.rev), color: GREEN }, { label: 'เกณฑ์ −5%', data: th(-5), color: AMBER, dash: [6, 3] }] };
+      { label: 'รายได้ต่างจากแผน', data: nums(pd.rev), color: GREEN }, { label: 'เกณฑ์ −5%', data: th(-5), color: AMBER, dash: [6, 3], ref: true }] };
     specs.pf_exppct = { type: 'line', labels, options: { yUnit: '%' }, series: [
-      { label: 'ค่าใช้จ่ายต่างจากแผน', data: nums(pd.exp), color: RED }, { label: 'เกณฑ์ +5%', data: th(5), color: SLATE, dash: [6, 3] }] };
+      { label: 'ค่าใช้จ่ายต่างจากแผน', data: nums(pd.exp), color: RED }, { label: 'เกณฑ์ +5%', data: th(5), color: SLATE, dash: [6, 3], ref: true }] };
   }
   return specs;
 }
+
+// True when a chart spec has at least one numeric value to draw (threshold reference lines do not count).
+export const pfSpecHasData = (spec) => !!spec && (spec.type === 'doughnut'
+  ? arr(spec.values).some(isNum)
+  : arr(spec.series).some((x) => !x.ref && arr(x.data).some(isNum)));

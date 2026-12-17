@@ -78,9 +78,35 @@ test('pfItemRows, pfTotalRow, pfFundCards', () => {
   const c = M.pfFundCards(pf().revItems);
   assert.equal(c[0].barPct, 100);
   assert.equal(c[1].barPct, null);
-  const e = M.pfFundCards(pf().expItems);
-  assert.equal(e[0].st, 'bad');
-  assert.ok(Math.abs(e[0].barPct - 93.33) < 0.01);
+  const q = pf(); q.revItems = [{ name: 'a', planMonth: 100, actual: 103, pct: 3 }, { name: 'b', planMonth: 100, actual: 97, pct: -3 }, { name: 'c', planMonth: 100, actual: 90, pct: -10 }];
+  const t3 = M.pfFundCards(q.revItems);
+  assert.deepEqual(t3.map((x) => x.st), ['ok', 'warn', 'bad']);
+  assert.equal(t3[2].barPct, 90);
+  assert.deepEqual(M.pfItemRows(q.revItems).map((x) => x.status), ['สูงกว่า', 'ใกล้เคียง', 'ต่ำกว่า']);
+  const part = pf(); part.revItems[0].planMonth = null;
+  const pt = M.pfTotalRow(part.revItems);
+  assert.equal(pt.diff, null);
+  assert.equal(pt.pct, null);
+  assert.equal(pt.status, '—');
+});
+
+test('pfTiles: tile 1 tiers, NI direction, total tile comparison', () => {
+  const lo = pf(); lo.revenue.actual = 42;
+  assert.equal(M.pfTiles(lo)[0].st, 'warn');
+  assert.ok(M.pfTiles(lo)[0].sub.includes('▼ 6.67% vs แผน'));
+  assert.equal(M.pfRevKpis(lo)[0].st, 'bad');
+  const mid = pf(); mid.revenue.actual = 44;
+  assert.equal(M.pfRevKpis(mid)[0].st, 'warn');
+  const bad = pf(); bad.revenue.actual = 40;
+  assert.equal(M.pfRevKpis(bad)[0].st, 'bad');
+  const k = M.pfRevKpis(pf())[0];
+  assert.equal(k.st, 'ok');
+  assert.ok(k.sub.includes('▲ +4.00% vs แผน'));
+  const n = pf(); n.revenue.planMonth = null;
+  assert.equal(M.pfRevKpis(n)[0].st, 'none');
+  assert.ok(M.pfTiles(pf())[2].sub.includes('▲ +132.0% vs แผน'));
+  const d = pf(); d.netIncome = 1;
+  assert.ok(M.pfTiles(d)[2].sub.includes('▼ 60.0% vs แผน'));
 });
 
 test('pfTabOf', () => {
@@ -92,6 +118,7 @@ test('pfTabOf', () => {
 
 test('pfBodyHtml escapes sheet text everywhere', () => {
   const p = pf();
+  p.lastMonthLabel = XSS; p.monthLabels = [XSS, XSS, XSS];
   p.revItems[0].name = XSS; p.expItems[0].name = XSS; p.assessment = XSS; p.period = XSS;
   for (const tab of ['ov', 'rev', 'exp', 'assess']) {
     const s = V.pfBodyHtml(p, tab, 2570).toString();
@@ -139,6 +166,38 @@ test('pfChartSpecs', () => {
   assert.equal(as.pf_revpct.options.yUnit, '%');
   const z = pf(); z.revItems = [{ name: 'a', actual: 0, planMonth: 1 }];
   assert.deepEqual(M.pfChartSpecs(z, 'rev').pf_pie.values, []);
+});
+
+test('fund card without plan or pct: no bar, neutral dash; positive pct has plus', () => {
+  const p = pf();
+  const s = V.pfBodyHtml(p, 'rev', 2570).toString();
+  assert.ok(s.includes('+5.00%'));
+  const card = s.split('class="card kpi-tile" data-st="none"')[1].split('</div></div>')[0];
+  assert.ok(!card.includes('fund-bar') && !card.includes('badge'));
+  const n = pf(); n.revItems[1].actual = null;
+  assert.ok(V.pfBodyHtml(n, 'rev', 2570).toString().includes('<strong class="v">—</strong>'));
+});
+
+test('charts without data show the empty note; month limit slices series', () => {
+  const p = pf(); p.pctDiff = { rev: [], exp: [null, null, null] };
+  const s = V.pfBodyHtml(p, 'assess', 2570).toString();
+  assert.ok(!s.includes('id="pf_revpct"') && !s.includes('id="pf_exppct"') && s.includes('ยังไม่มีข้อมูล'));
+  const z = pf(); z.revItems = [{ name: 'a', actual: 0, planMonth: 1 }];
+  assert.ok(!V.pfBodyHtml(z, 'rev', 2570).toString().includes('id="pf_pie"'));
+  const e = pf(); e.expItems = [];
+  assert.ok(!V.pfBodyHtml(e, 'exp', 2570).toString().includes('id="pf_exp"'));
+  assert.ok(V.pfBodyHtml(pf(), 'ov', 2570).toString().includes('id="pf_trend"'));
+  const long = pf();
+  long.monthLabels = Array.from({ length: 12 }, (_, i) => 'm' + i);
+  for (const k of ['revPlan', 'revAct', 'expPlan', 'expAct', 'ni']) long.trend[k] = Array.from({ length: 12 }, (_, i) => i);
+  long.niMonthly = long.pctDiff.rev = long.pctDiff.exp = Array.from({ length: 12 }, () => 1);
+  const ov = M.pfChartSpecs(long, 'ov');
+  assert.equal(ov.pf_trend.labels.length, 3);
+  assert.ok(ov.pf_trend.series.every((x) => x.data.length === 3));
+  assert.equal(ov.pf_ni.series[0].data.length, 3);
+  assert.equal(ov.pf_ni.series[0].colors.length, 3);
+  const as = M.pfChartSpecs(long, 'assess');
+  assert.ok(as.pf_revpct.series.every((x) => x.data.length === 3) && as.pf_exppct.series.every((x) => x.data.length === 3));
 });
 
 test('route registered', async () => {
