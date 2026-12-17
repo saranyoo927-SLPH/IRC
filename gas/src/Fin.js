@@ -59,12 +59,12 @@ function finFy_(v) {
 }
 
 function finWarnings_(w) {
-  const list = Array.isArray(w) ? w : (w ? [w] : []);
-  return list.slice(0, FIN_WARN_MAX).map(billStr_);
+  if (!Array.isArray(w)) return [];
+  return w.filter((x) => typeof x === 'string' || typeof x === 'number').map(billStr_).filter((x) => x !== '').slice(0, FIN_WARN_MAX);
 }
 
-function finSum_(arrs) {
-  return finRound2_(arrs.reduce((a, b) => a + b, 0));
+function finSum_(nums) {
+  return finRound2_(nums.reduce((a, b) => a + b, 0));
 }
 
 function finParse_(src) {
@@ -127,41 +127,35 @@ function finParse_(src) {
     let has = finCell_(rows, r, FIN_YEAR_COL) > 0;
     for (let m = 0; m < 12 && !has; m++) if (finCell_(rows, r, FIN_RESULT_COLS[m]) > 0) has = true;
     if (!has) continue;
-    const item = { name: billStr_(n), test: n, monthly: resOf(r) };
+    const item = { name: billStr_(n), rawName: n, monthly: resOf(r) };
     if (r < iInc) incRows.push(item);
     else if (r > iInc && r < iExp) expRows.push(item);
   }
   // Stacked-chart groups: first match wins, in the order UC, CBC, SVC.
   const pick = (list, order, idx) => list.filter((it) => {
-    for (let k = 0; k < order.length; k++) if (order[k].test(it.test)) return k === idx;
+    for (let k = 0; k < order.length; k++) if (order[k].test(it.rawName)) return k === idx;
     return false;
   });
-  const sumList = (list) => active.map((m, i) => finRound2_(list.reduce((a, it) => a + it.monthly[i], 0)));
+  const sumList = (list) => active.map((_, i) => finRound2_(list.reduce((a, it) => a + it.monthly[i], 0)));
   const incOrder = [FIN_RE_UC, FIN_RE_CBC, FIN_RE_SVC];
   const expOrder = [FIN_RE_PERS, FIN_RE_DRUG, FIN_RE_MED];
   const incUC = sumList(pick(incRows, incOrder, 0)), incCBC = sumList(pick(incRows, incOrder, 1)), incSVC = sumList(pick(incRows, incOrder, 2));
   const expPers = sumList(pick(expRows, expOrder, 0)), expDrug = sumList(pick(expRows, expOrder, 1)), expMed = sumList(pick(expRows, expOrder, 2));
   const rest = (total, parts) => total.map((v, i) => finRound2_(v - parts.reduce((a, p) => a + p[i], 0)));
 
-  // Detail groups: first match wins; keep rows with a positive value in an active month.
-  const detail = (list, groups) => {
-    const out = groups.map(() => []);
+  // Detail groups: first regex that matches wins, else the fallback group; keep rows with a positive active-month value.
+  const detail = (list, res, fallback) => {
+    const out = Array.from({ length: Math.max(res.length, fallback + 1) }, () => []);
     list.forEach((it) => {
       if (!it.monthly.some((v) => v > 0)) return;
-      let g = groups.length - 1;
-      for (let k = 0; k < groups.length - 1; k++) if (groups[k] && groups[k].test(it.test)) { g = k; break; }
-      if (out[g].length < FIN_DETAIL_MAX) out[g].push({ name: it.name, monthly: it.monthly });
+      const k = res.findIndex((re) => re.test(it.rawName));
+      const g = out[k >= 0 ? k : fallback];
+      if (g.length < FIN_DETAIL_MAX) g.push({ name: it.name, monthly: it.monthly });
     });
     return out;
   };
-  // Income: operating (default) vs other. Operating wins when both match.
-  const incDet = { ops: [], oth: [] };
-  incRows.forEach((it) => {
-    if (!it.monthly.some((v) => v > 0)) return;
-    const g = FIN_RE_INC_OPS.test(it.test) ? incDet.ops : FIN_RE_INC_OTH.test(it.test) ? incDet.oth : incDet.ops;
-    if (g.length < FIN_DETAIL_MAX) g.push({ name: it.name, monthly: it.monthly });
-  });
-  const [expPersD, expOpsD, expInvD, expOthD] = detail(expRows, [FIN_RE_EXP_PERS, FIN_RE_EXP_OPS, FIN_RE_EXP_INV, null]);
+  const [incOpsD, incOthD] = detail(incRows, [FIN_RE_INC_OPS, FIN_RE_INC_OTH], 0);
+  const [expPersD, expOpsD, expInvD, expOthD] = detail(expRows, [FIN_RE_EXP_PERS, FIN_RE_EXP_OPS, FIN_RE_EXP_INV], 3);
 
   const monthLabels = active.map((m) => billStr_(src.monthLabels[m]));
   const charts = {
@@ -171,7 +165,7 @@ function finParse_(src) {
     incUC, incCBC, incSVC, incOther: rest(incTotal, [incUC, incCBC, incSVC]),
     expPers, expDrug, expMed, expOther: rest(expTotal, [expPers, expDrug, expMed]),
     incPlanMonthly: finRound2_(incPlanAccum / mc),
-    incOpsDetail: incDet.ops, incOtherDetail: incDet.oth,
+    incOpsDetail: incOpsD, incOtherDetail: incOthD,
     expPersDetail: expPersD, expOpsDetail: expOpsD, expInvestDetail: expInvD, expOtherDetail: expOthD,
   };
   const balTotal = finRound2_(incTot - expTot);
@@ -193,9 +187,7 @@ function finParse_(src) {
 // ---- PlanFin ----
 
 function pfNum_(v) {
-  if (v === null || v === undefined || v === '' || typeof v === 'boolean') return null;
-  const n = Number(v);
-  return isFinite(n) ? n : null;
+  return typeof v === 'number' && Number.isFinite(v) ? v : null;
 }
 
 function pfRound_(v) {
@@ -246,7 +238,7 @@ function pfClean_(src) {
   const lastLabel = billStr_(src.lastMonthLabel);
   return {
     state: 'ok', fy, period: billStr_(src.period), monthCount, monthLabels,
-    lastMonthLabel: lastLabel || (monthLabels.length ? monthLabels[monthLabels.length - 1] : ''),
+    lastMonthLabel: lastLabel || monthLabels[monthCount - 1] || '',
     revenue: pfTotals_(src.revenue), expense: pfTotals_(src.expense),
     netIncome: pfMoney_(src.netIncome, 'actual'), ebitda: pfMoney_(src.ebitda, 'actual'),
     niMargin: pfRound_(src.niMargin), assessment: label || null,

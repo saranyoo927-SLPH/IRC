@@ -51,9 +51,10 @@ test('finParse_: non-consecutive active months', () => {
 test('finParse_: states', () => {
   assert.deepEqual(parse(null), { state: 'nodata', fy: null });
   let s = finSource(); s.monthsFilled = 0;
-  let o = parse(s); assert.equal(o.state, 'nodata'); assert.ok('warnings' in o); assert.equal(o.fy, 2570);
+  s.warnings = ['w1', '', 'w2'];
+  let o = parse(s); assert.equal(o.state, 'nodata'); assert.deepEqual(o.warnings, ['w1', 'w2']); assert.equal(o.fy, 2570);
   s = finSource(); s.error = 'x';
-  o = parse(s); assert.equal(o.state, 'error'); assert.equal(o.message.includes('x'), false);
+  o = parse(s); assert.equal(o.state, 'error'); assert.equal(o.message, 'อ่านชีตแผนเงินบำรุงไม่สำเร็จ'); assert.equal(o.message.includes('x'), false);
   s = finSource(); delete s.table; assert.equal(parse(s).state, 'error');
   s = finSource(); s.monthLabels = FIN_MONTHS.slice(0, 11);
   o = parse(s); assert.equal(o.state, 'error'); assert.equal(o.message, 'ชีตแผนเงินบำรุงไม่มีชื่อเดือนครบ 12 เดือน');
@@ -97,10 +98,65 @@ test('pfClean_: fallbacks and states', () => {
   s = pfSource(); s.status = 'error';
   assert.equal(plain(G.pfClean_(s)).state, 'nodata');
   s = pfSource(); s.error = 'SECRET';
-  let o = plain(G.pfClean_(s)); assert.equal(o.state, 'error'); assert.equal(o.message.includes('SECRET'), false);
+  let o = plain(G.pfClean_(s)); assert.equal(o.state, 'error'); assert.equal(o.message, 'อ่านชีต PlanFin ไม่สำเร็จ'); assert.equal(o.message.includes('SECRET'), false);
   s = pfSource(); delete s.ebitda;
   assert.equal(plain(G.pfClean_(s)).ebitda, null);
   assert.deepEqual(plain(G.pfClean_(5)), { state: 'nodata', fy: null });
   s = pfSource(); s.trend.ni = [2.5, null, 5.8];
   assert.deepEqual(plain(G.pfClean_(s)).niMonthly, [2.5, null, null]);
+});
+
+test('pfClean_: only finite numbers count (no fake zeros)', () => {
+  let s = pfSource(); s.niMargin = ' ';
+  assert.equal(plain(G.pfClean_(s)).niMargin, null);
+  s = pfSource(); s.trend.ni = [2.5, ' ', 5.8];
+  assert.deepEqual(plain(G.pfClean_(s)).niMonthly, [2.5, null, null]);
+  s = pfSource(); s.ebitda = { actualM: [] };
+  assert.equal(plain(G.pfClean_(s)).ebitda, null);
+});
+
+test('pfClean_: *M wins over raw; lastMonthLabel fallback uses monthCount', () => {
+  let s = pfSource(); s.revenue.planYearM = 180; s.revenue.planYear = 999e6;
+  assert.equal(plain(G.pfClean_(s)).revenue.planYear, 180);
+  s = pfSource(); delete s.lastMonthLabel; s.monthLabels = FIN_MONTHS.slice();
+  assert.equal(plain(G.pfClean_(s)).lastMonthLabel, 'ธ.ค.69');
+});
+
+test('pfClean_: caps', () => {
+  const s = pfSource();
+  s.revItems = Array.from({ length: 70 }, (_, i) => ({ name: 'r' + i, planMonth: 1e6, actual: 1e6 }));
+  s.monthLabels = FIN_MONTHS.concat(['x']); s.trend.ni = Array.from({ length: 15 }, (_, i) => i);
+  const o = plain(G.pfClean_(s));
+  assert.equal(o.revItems.length, 60); assert.equal(o.monthLabels.length, 12); assert.equal(o.trend.ni.length, 12);
+});
+
+test('finParse_: later total row wins; treasury before expense total is ignored', () => {
+  let s = finSource();
+  s.table.rows[1].c[2] = { v: 'รวมรายรับ' }; // earlier duplicate, no numbers
+  assert.equal(parse(s).overview.incTotal, 45.35);
+  s = finSource();
+  s.table.rows[9].c[2] = { v: 'เงินฝากคลัง' }; // before the expense total
+  s.table.rows[9].c[5] = { v: 99e6 };
+  assert.equal(parse(s).overview.cashTreasury, 5);
+});
+
+test('finParse_: ค่ายาและเวชภัณฑ์ is not the drug series', () => {
+  const s = finSource(); s.table.rows[12].c[2] = { v: 'ค่ายาและเวชภัณฑ์' };
+  assert.deepEqual(parse(s).charts.expDrug, [0, 0, 0]);
+});
+
+test('finParse_: control characters stripped, caps on details and warnings', () => {
+  let s = finSource(); s.table.rows[2].c[2] = { v: 'UC\u0001ทดสอบ' };
+  assert.equal(parse(s).charts.incOpsDetail[0].name, 'UCทดสอบ');
+  s = finSource();
+  const extra = Array.from({ length: 45 }, (_, i) => {
+    const c = Array.from({ length: 50 }, () => ({ v: null }));
+    c[2] = { v: 'รายรับUC' + i }; c[5] = { v: 1e6 }; c[3] = { v: 1e6 };
+    return { c };
+  });
+  s.table.rows.splice(2, 0, ...extra);
+  s.warnings = Array.from({ length: 15 }, (_, i) => 'w' + i);
+  const o = parse(s);
+  assert.equal(o.charts.incOpsDetail.length, 40); assert.equal(o.warnings.length, 10);
+  assert.deepEqual(parse({ ...finSource(), warnings: 'text' }).warnings, []);
 });
