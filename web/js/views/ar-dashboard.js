@@ -92,6 +92,9 @@ export const arFundTableHtml = (t) => html`<div class="table-wrap"><table><thead
   <tbody>${t.rows.map((d) => html`<tr><td>${d.name}</td><td class="num">${fmtNum(d.count)}</td><td class="num">${fmtNum(d.db)}</td><td class="num">${fmtNum(d.cp)}</td><td class="num">${fmtNum(d.pd)}</td><td class="num">${fmtNum(d.ou)}</td><td>${rateCell(d.rate)}</td></tr>`)}</tbody>
   <tfoot><tr><td>${t.total.name}</td><td class="num">${fmtNum(t.total.count)}</td><td class="num">${fmtNum(t.total.db)}</td><td class="num">${fmtNum(t.total.cp)}</td><td class="num">${fmtNum(t.total.pd)}</td><td class="num">${fmtNum(t.total.ou)}</td><td>${t.total.rate === null ? '–' : fmtPct(t.total.rate)}</td></tr></tfoot></table></div>`;
 
+// The legacy endpoint stamps asOf as free text; a d/m/yyyy date with a CE year is shown in BE like every other date here.
+export const arAsOfBE = (s) => String(s ?? '').replace(/\b(\d{1,2}\/\d{1,2}\/)(\d{4})\b/g, (m, dm, y) => (Number(y) < 2400 ? dm + (Number(y) + 543) : m));
+
 const ctx = (p, tail) => (p === null ? 'ยังคำนวณไม่ได้' : html`คิดเป็น ${fmtPct(p)} ${tail}`);
 export function arTiles(t) {
   return [
@@ -102,7 +105,7 @@ export function arTiles(t) {
   ];
 }
 
-const skeleton = () => html`<div aria-busy="true"><div class="kpi-grid">${Array.from({ length: 4 }, () =>
+const skeleton = () => html`<div aria-busy="true"><div class="kpi-grid ar-kpi">${Array.from({ length: 4 }, () =>
   html`<div class="card kpi-tile"><div class="skeleton" style="height:1rem;width:60%"></div><div class="skeleton" style="height:1.8rem;margin:.5rem 0"></div><div class="skeleton" style="height:.9rem"></div></div>`)}</div></div>`;
 
 const cut = (s, k) => (String(s).length > k ? String(s).slice(0, k) + '…' : String(s));
@@ -118,9 +121,9 @@ function drawBody(body, rows) {
   body.innerHTML = html`<div class="insight-bar">
       <div class="ins-card ins-rate">อัตราการจัดเก็บรวมเทียบประมาณการชดเชย: <b>${rateTxt}</b></div>
       <div class="ins-card ins-warn">ยอดลูกหนี้คงเหลือรวมทั้งหมด: <b>${fmtNum(t.ou)} บาท</b></div></div>
-    <div class="kpi-grid">${arTiles(t).map(tlmKpiTileHtml)}</div>
+    <div class="kpi-grid ar-kpi">${arTiles(t).map(tlmKpiTileHtml)}</div>
     <div class="ar-grid">
-      <div class="card"><h2>เส้นทางเงิน</h2>${funnel.map((f) => html`<div class="funnel-row"><div class="f-label">${f.label}</div><div class="f-track"><div class="f-bar f-${f.key}" style="width:${f.width}%">${fmtNum(f.value)}</div></div></div>`)}</div>
+      <div class="card"><h2>เส้นทางเงิน</h2>${funnel.map((f) => html`<div class="funnel-row"><div class="f-label">${f.label}</div><div class="f-track"><div class="f-bar f-${f.key}" style="width:${f.width}%"></div></div><div class="f-val f-${f.key}">${fmtNum(f.value)}</div></div>`)}</div>
       <div class="card"><h2>อัตราการจัดเก็บรวม</h2><p class="muted">รับชำระแล้ว ÷ ประมาณการชดเชย</p>${t.pPaid === null ? raw('<p class="muted">ยังไม่มีข้อมูล</p>')
         : html`<div class="gauge-box" id="ar-gauge-box"><canvas id="ar-gauge" role="img" aria-label="${'อัตราจัดเก็บรวม ' + rateTxt}"></canvas><div class="gauge-center"><span class="gauge-val">${rateTxt}</span></div></div>`}</div>
     </div>
@@ -160,17 +163,16 @@ export async function mount(root) {
   const seq = ++loadSeq;
   charts.destroyAll();
   root.innerHTML = html`${pageHead({ eyebrow: 'เรียกเก็บ/ลูกหนี้', title: 'ลูกหนี้ค่ารักษาพยาบาลผู้ป่วยใน (IPD)', desc: 'ภาพรวมการเรียกเก็บและการรับชำระ แยกตามกลุ่มสิทธิ' })}
-    <div class="card"><div class="filters" id="ar-filters">${FILTERS.map(([, label, id]) => html`<div class="field"><label for="${id}">${label}</label><select id="${id}" disabled><option value="">ทั้งหมด</option></select></div>`)}
-      <button class="btn" type="button" id="ar-clear" disabled>ล้างตัวกรอง</button>
-      <span class="muted ar-count" id="ar-count" aria-live="polite"></span></div>
-      <p class="muted" id="ar-asof"></p></div>
+    <div class="card"><div class="filters filters-bar" id="ar-filters">${FILTERS.map(([, label, id]) => html`<div class="field"><label for="${id}">${label}</label><select id="${id}" disabled><option value="">ทั้งหมด</option></select></div>`)}
+      <button class="btn" type="button" id="ar-clear" disabled>ล้างตัวกรอง</button></div>
+      <div class="ar-meta muted"><span id="ar-asof"></span><span id="ar-count" aria-live="polite"></span></div></div>
     <div id="ar-body">${skeleton()}</div>`.toString();
   const body = root.querySelector('#ar-body');
   try {
     const { data, meta } = await api('ar.data', {}, { withMeta: true });
     if (seq !== loadSeq) return;
     const rows = Array.isArray(data?.rows) ? data.rows : [];
-    const asOf = [data?.asOf ? `ข้อมูล ณ ${data.asOf}` : '', meta?.cachedAt ? `แคชเมื่อ ${fmtDateTimeBE(meta.cachedAt)} น.` : ''].filter(Boolean).join(' · ');
+    const asOf = [data?.asOf ? `ข้อมูล ณ ${arAsOfBE(data.asOf)}` : '', meta?.cachedAt ? `แคชเมื่อ ${fmtDateTimeBE(meta.cachedAt)} น.` : ''].filter(Boolean).join(' · ');
     root.querySelector('#ar-asof').textContent = asOf;
     if (!rows.length) { body.innerHTML = html`<div class="card"><p class="muted">ยังไม่มีข้อมูล</p></div>`.toString(); return; }
     const opts = arFilterOptions(rows);

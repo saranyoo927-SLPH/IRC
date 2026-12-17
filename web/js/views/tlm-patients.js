@@ -75,14 +75,14 @@ export async function mount(root, { query = {} } = {}) {
   // q lives only here: it may be a full national ID and must never reach the hash/URL/history.
   const state = { month: /^\d{4}-\d{2}$/.test(query.month || '') ? query.month : 'all', page: Math.max(1, Math.floor(Number(query.page)) || 1), q: '', total: 0, masked: true };
 
-  root.innerHTML = html`${pageHead({ eyebrow: 'เรียกเก็บ/ลูกหนี้', title: 'ตรวจสอบรายชื่อผู้ป่วย TLM', actions: html`<a class="btn" href="#/tlm">← แดชบอร์ด</a>` })}
+  root.innerHTML = html`${pageHead({ eyebrow: 'Seamless DMIS', title: 'รักษาธาลัสซีเมีย · รายชื่อผู้ป่วย' })}
     <div class="card">
-      <form id="p-form" class="filters">
+      <form id="p-form" class="filters filters-bar">
+        <div class="field field-grow"><label for="p-q">ค้นหา</label><input id="p-q" type="search" maxlength="${Q_MAX}" placeholder="CID / HN / ชื่อ" autocomplete="off" aria-describedby="p-q-hint"></div>
         <div class="field"><label for="p-month">เดือน</label><select id="p-month"><option value="all">ทุกเดือน</option></select></div>
-        <div class="field"><label for="p-q">ค้นหา</label><input id="p-q" type="search" maxlength="${Q_MAX}" placeholder="ค้นหา CID / HN / ชื่อ" autocomplete="off" aria-describedby="p-q-hint">
-          <small id="p-q-hint" class="muted">${searchHintText(true)}</small></div>
         <button class="btn btn-primary" type="submit">ค้นหา</button>
         <button class="btn" type="button" id="p-export">ส่งออก Excel</button>
+        <small id="p-q-hint" class="muted filters-hint">${searchHintText(true)}</small>
       </form>
       <p id="p-mask" class="muted"></p>
       <div id="p-list" aria-busy="true"><div class="skeleton" style="height:1.4rem;margin:.5rem 0"></div><div class="skeleton" style="height:1.4rem;margin:.5rem 0"></div></div>

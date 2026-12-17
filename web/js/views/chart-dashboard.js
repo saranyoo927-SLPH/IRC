@@ -94,8 +94,7 @@ export async function mount(root) {
   const fy = getFy() ?? currentFyBE();
   const seq = ++loadSeq;
   charts.destroyAll();
-  root.innerHTML = html`${pageHead({ eyebrow: 'เรียกเก็บ/ลูกหนี้', title: `ติดตามชาร์ต IP · ปีงบ ${fy}`, desc: 'ติดตามการส่งชาร์ตผู้ป่วยในให้ทันเวลา',
-    actions: html`<a class="btn btn-primary" href="#/chart/patients">รายชื่อผู้ป่วย →</a>` })}
+  root.innerHTML = html`${pageHead({ eyebrow: 'เรียกเก็บ/ลูกหนี้', title: `ติดตามชาร์ต IP · ปีงบ ${fy}`, desc: 'ติดตามการส่งชาร์ตผู้ป่วยในให้ทันเวลา' })}
     <div class="card"><div class="filters"><div class="field"><label for="c-month">เดือน</label><select id="c-month" disabled><option value="all">ทุกเดือน</option></select></div></div></div>
     <div id="chart-body">${skeleton()}</div>`.toString();
   const body = root.querySelector('#chart-body');
