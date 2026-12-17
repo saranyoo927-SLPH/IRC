@@ -137,7 +137,9 @@ test('finParse_: later total row wins; treasury before expense total is ignored'
   s = finSource();
   s.table.rows[9].c[2] = { v: 'เงินฝากคลัง' }; // before the expense total
   s.table.rows[9].c[5] = { v: 99e6 };
-  assert.equal(parse(s).overview.cashTreasury, 5);
+  s.table.rows[20].c[2] = { v: '' }; // the real treasury row, so only the early one is labelled
+  const o = parse(s);
+  assert.equal(o.overview.cashTreasury, null); assert.deepEqual(o.charts.cashTreasury, []);
 });
 
 test('finParse_: ค่ายาและเวชภัณฑ์ is not the drug series', () => {
