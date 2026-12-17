@@ -127,6 +127,21 @@ test('navFor and searchIndex cover dashboard, summary and individual routes', ()
   assert.deepEqual(idx.map((i) => [i.href, i.locked]), [['#/zz', false], ['#/zz/sum', false], ['#/zz/ind', true]]);
 });
 
+test('navFor: tail extras go to the bottom of their group, below later modules and outside any submenu', () => {
+  const mods = [
+    { code: 'AA', title: 'เอ', desc: 'd', icon: 'a', group: 'ภาพรวม', live: true, routes: { dashboard: '#/aa' }, sub: { label: 'กลุ่มเอ', icon: 'a' },
+      extra: [{ label: 'ตั้งค่าเอ', href: '#/aa/settings', cap: 'admin', icon: 's', tail: true }, { label: 'งานเอ', href: '#/aa/work', cap: 'view.summary', icon: 'w' }] },
+    { code: 'BB', title: 'บี', desc: 'd', icon: 'b', group: 'ภาพรวม', live: true, routes: { dashboard: '#/bb' } },
+    { code: 'CC', title: 'ซี', desc: 'd', icon: 'c', group: 'ยุทธศาสตร์', live: true, routes: { dashboard: '#/cc' } },
+  ];
+  const g = navFor(['view.summary'], {}, mods);
+  assert.deepEqual(g.find((x) => x.group === 'ภาพรวม').items.map((i) => [i.href, i.parent]), [
+    ['#/aa', 'กลุ่มเอ'], ['#/aa/work', 'กลุ่มเอ'], ['#/bb', undefined], ['#/aa/settings', undefined]]);
+  assert.deepEqual(g.find((x) => x.group === 'ยุทธศาสตร์').items.map((i) => i.href), ['#/cc']);
+  assert.equal(find(g, '#/aa/settings').locked, true);
+  assert.ok(searchIndex(['view.summary'], {}, mods).some((i) => i.href === '#/aa/settings'));
+});
+
 test('M5 non-http(s) legacy URLs become soon in nav and search, never external', async () => {
   const { isHttpUrl } = await import('../../web/js/nav.js');
   for (const bad of ['javascript:alert(1)', 'JavaScript:alert(1)', 'data:text/html,x', '//evil.example/ar', ' https://x.example', 'ftp://x.example']) {
@@ -242,7 +257,12 @@ test('navFor: submenu children carry parent, short label and keep the full label
   const opd = allItems(g).find((i) => i.label === 'ลูกหนี้ OPD');
   assert.deepEqual(opd, { label: 'ลูกหนี้ OPD', href: '', soon: true, locked: false, icon: 'landmark', parent: 'ลูกหนี้ค่ารักษาพยาบาล', parentIcon: 'landmark', short: 'OPD' });
   assert.ok(!searchIndex(EXEC).some((i) => i.label === 'ลูกหนี้ OPD'));
-  assert.ok(allItems(g).filter((i) => i.href.startsWith('#/dmis') || i.href === '#/' || i.label === 'อุปกรณ์/อวัยวะเทียม').every((i) => !i.parent));
+  assert.ok(allItems(g).filter((i) => i.href.startsWith('#/dmis') || i.href === '#/').every((i) => !i.parent));
+  // INST: dashboard and every work page sit under one parent row
+  const inst = allItems(g).filter((i) => i.href.startsWith('#/inst'));
+  assert.deepEqual(inst.map((i) => i.href), ['#/inst', '#/inst/calc', '#/inst/table', '#/inst/verify', '#/inst/audit', '#/inst/report', '#/inst/sync']);
+  assert.ok(inst.every((i) => i.parent === 'อุปกรณ์/อวัยวะเทียม' && i.parentIcon === 'wrench'));
+  assert.deepEqual(inst.slice(0, 2).map((i) => [i.label, i.short]), [['อุปกรณ์/อวัยวะเทียม', 'แดชบอร์ด'], ['ประมาณราคาตามสิทธิ', 'ประมาณราคาตามสิทธิ']]);
 });
 test('menu markup: submenus open around the current page, follow the user choice, flatten in search', async () => {
   globalThis.sessionStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
@@ -253,7 +273,8 @@ test('menu markup: submenus open around the current page, follow the user choice
   assert.deepEqual(headOf(s, 'ติดตามชาร์ต IP').slice(1), ['open', 'has-active', 'true']);
   assert.deepEqual(headOf(s, 'ลูกหนี้ค่ารักษาพยาบาล').slice(1), [undefined, undefined, 'false']);
   assert.deepEqual(headOf(s, 'รักษาธาลัสซีเมีย').slice(1), [undefined, undefined, 'false']);
-  assert.equal((s.match(/class="tab sub-head/g) || []).length, 3);
+  assert.deepEqual(headOf(s, 'อุปกรณ์/อวัยวะเทียม').slice(1), [undefined, undefined, 'false']);
+  assert.equal((s.match(/class="tab sub-head/g) || []).length, 4);
   // children show the short label, keep the full one as tooltip; one page is current
   assert.match(s, /<a class="tab active "[^>]*href="#\/chart\/patients" title="ติดตามชาร์ต IP · รายชื่อผู้ป่วย"[^>]*aria-current="page"[^>]*>.*?<span class="lbl">รายชื่อผู้ป่วย<\/span>/);
   assert.match(s, /<span class="tab soon" title="ลูกหนี้ OPD">.*?<span class="lbl">OPD<\/span>/);
