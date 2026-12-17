@@ -1,6 +1,6 @@
 import { html, raw } from '../html.js';
 import { api } from '../api.js';
-import { fmtNum, fmtBaht, fmtDateBE } from '../format.js';
+import { fmtNum, fmtBaht, fmtDateBE, fyLabel, fyList } from '../format.js';
 import { getSession, hasCap } from '../session.js';
 import { toast } from '../ui/toast.js';
 import { exportXlsx } from '../ui/export.js';
@@ -115,7 +115,7 @@ export async function mount(root, { query = {} } = {}) {
         <div class="field"><label for="c-code">รหัส</label><select id="c-code"><option value="">ทั้งหมด</option></select></div>
         <div class="field"><label for="c-state">สถานะ</label><select id="c-state"><option value="">ทั้งหมด</option>${Object.keys(STATE_LABEL).map((s) => html`<option value="${s}" ${s === 'TODO' ? raw('selected') : ''}>${STATE_LABEL[s]}</option>`)}</select></div>
         <div class="field"><label for="c-assignee">ผู้รับผิดชอบ</label><input id="c-assignee" maxlength="32" autocomplete="off"></div>
-        <div class="field"><label for="c-fy">ปีงบ</label><input id="c-fy" inputmode="numeric" maxlength="4" placeholder="ทุกปี" autocomplete="off"></div>
+        <div class="field"><label for="c-fy">ปีงบ</label><select id="c-fy"><option value="">ทุกปี</option>${fyList().map((y) => html`<option value="${y}">${fyLabel(y)}</option>`)}</select></div>
         <div class="field"><label><input type="checkbox" id="c-failed"> ส่งใหม่ไม่ผ่าน</label></div>
         <div class="field"><label for="c-q">ค้นหา PID / Trans ID</label><input id="c-q" type="search" maxlength="${Q_MAX}" autocomplete="off"></div>
         <button class="btn btn-primary" type="submit">ค้นหา</button>

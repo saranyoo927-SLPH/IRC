@@ -38,7 +38,8 @@ test('chart.patients: row shape, masking per role, AN full, extra fields dropped
   assert.equal(e.data.total, 4); assert.equal(e.data.pageSize, 100); assert.equal(e.data.page, 1);
   const r = e.data.rows[0];
   assert.deepEqual(Object.keys(plain(r)).sort(), ['admitDate', 'an', 'cid', 'dcDate', 'dueDate', 'hn', 'lateDays', 'name', 'state', 'statusText']);
-  assert.equal(r.an, 'AN6600001'); assert.equal(r.hn, '99**01'); assert.equal(r.cid, '910******0011');
+  assert.equal(r.an, 'AN6600001'); assert.equal(r.hn, '990001'); assert.equal(r.cid, '910******0011');
+  assert.equal(r.admitDate, '01/10/2569'); assert.equal(r.dcDate, '05/10/2569'); assert.equal(r.dueDate, '04/11/2569');
   assert.notEqual(r.name, 'นาย ทดสอบ หนึ่ง'); assert.ok(r.name.includes('***'));
   assert.deepEqual(plain(e.data.rows.map((x) => [x.state, x.statusText])),
     [['sent', 'ชาร์ทส่งแล้ว'], ['overdue', 'ค้างส่ง'], ['waiting', 'ตรวจสอบเอกสาร'], ['overdue', 'ค้างส่ง']]);
@@ -57,10 +58,10 @@ test('chart.patients: waiting default text and overdue beats sent text', () => {
   assert.deepEqual(rows.map((x) => x.statusText), ['รอส่ง', 'รอส่ง']);
 });
 
-test('chart.patients: search HN/AN only; masked HN needs the whole value', () => {
+test('chart.patients: search HN/AN only, by substring for every role', () => {
   const n = (t, q) => { const r = call('chart.patients', t, { fy: 2570, q }); assert.equal(r.ok, true, q); return r.data.total; };
-  assert.equal(n(tokens.exec, '9900'), 0);
-  assert.equal(n(tokens.exec, '99000'), 0);
+  assert.equal(n(tokens.exec, '9900'), 4);
+  assert.equal(n(tokens.exec, '99000'), 4);
   assert.equal(n(tokens.exec, '990002'), 1);
   assert.equal(n(tokens.exec, ' 990002 '), 1);
   assert.equal(n(tokens.exec, 'AN66000'), 4);
@@ -94,7 +95,8 @@ test('chart.overdue: overdue only, sorted by lateDays desc, masked, month filter
   assert.equal(r.ok, true);
   assert.deepEqual(plain(r.data.rows.map((x) => x.lateDays)), [50, 30]);
   assert.deepEqual(Object.keys(plain(r.data.rows[0])).sort(), ['admitDate', 'an', 'cid', 'dcDate', 'dueDate', 'hn', 'lateDays', 'name']);
-  assert.equal(r.data.rows[0].an, 'AN6600004'); assert.equal(r.data.rows[0].hn, '99**04'); assert.equal(r.data.rows[0].cid, '910******0045');
+  assert.equal(r.data.rows[0].an, 'AN6600004'); assert.equal(r.data.rows[0].hn, '990004'); assert.equal(r.data.rows[0].cid, '910******0045');
+  assert.equal(r.data.rows[0].admitDate, '01/10/2569');
   assert.ok(r.data.rows[0].name.includes('***'));
   assert.equal(call('chart.overdue', tokens.exec, { fy: 2570, month: 'ต.ค.69' }).data.rows.length, 1);
   assert.equal(call('chart.overdue', tokens.aud, { fy: 2570 }).data.rows[0].hn, '990004');
@@ -115,7 +117,8 @@ test('AUDIT holds the agreed detail and no name, CID, HN or AN', () => {
 
 test('masked responses and upstream failure carry no raw identifiers', () => {
   const json = JSON.stringify([call('chart.patients', tokens.exec, { fy: 'all' }), call('chart.overdue', tokens.exec, { fy: 'all' })]);
-  ['9100000000011', '9100000000029', 'ทดสอบ หนึ่ง', 'ทดสอบ สอง', '990001', '990002'].forEach((s) => assert.ok(!json.includes(s), s));
+  ['9100000000011', '9100000000029', 'ทดสอบ หนึ่ง', 'ทดสอบ สอง'].forEach((s) => assert.ok(!json.includes(s), s));
+  ['990001', '990002', 'AN6600001'].forEach((s) => assert.ok(json.includes(s), 'HN/AN are shown in full: ' + s));
   assert.ok(!/\d{13}/.test(json));
   const t = build({ patients: undefined });
   const e = call('chart.patients', t.exec, { fy: 2570 });
@@ -209,11 +212,11 @@ test('chart.overdue always masks name and CID, even during an active unmask (LIN
   assert.ok(!/\d{13}/.test(json), 'a 13-digit CID reached the LINE report');
   ['9100000000011', '9100000000029', 'ทดสอบ หนึ่ง', 'ทดสอบ สอง'].forEach((s) => assert.ok(!json.includes(s), s));
   assert.ok(r.data.rows.every((x) => x.name.includes('***') && x.cid.includes('*')));
-  assert.equal(r.data.rows[0].hn, '990004'); // AUDITOR has view.hn
+  assert.equal(r.data.rows[0].hn, '990004');
   const ex = build();
   assert.equal(call('auth.unmask', ex.claim, { reason: 'ตรวจเคลม' }).ok, true);
   const hn = call('chart.overdue', ex.claim, { fy: 'all' }).data.rows.map((x) => x.hn);
-  assert.ok(hn.every((h) => /\*/.test(h) || G.can_('CLAIM_STAFF', 'view.hn')));
+  assert.ok(hn.every((h) => /^99000\d$/.test(h)), 'HN is shown in full');
 });
 
 test('legacy login reply with an error field maps to a fixed message, never upstream text', () => {

@@ -1,18 +1,14 @@
 import { html, raw } from '../html.js';
+import { createIcons } from '../icons.js';
 import { api } from '../api.js';
 import { MODULES, isHttpUrl } from '../nav.js';
 import { LEGACY_URLS } from '../config.js';
-import { fmtPct, fmtBaht, fmtNum } from '../format.js';
+import { fmtPct, fmtBaht, fmtNum, currentFyBE } from '../format.js';
 import { getSession, hasCap, getFy } from '../session.js';
 import { pageHead } from '../ui/page.js';
 
 const FALLBACK_ERROR = 'ไม่มีข้อมูลจากเซิร์ฟเวอร์';
-// Current Thai fiscal year (BE): 1 Oct - 30 Sep, Bangkok time (UTC+7).
-export function currentFyBE(nowMs = Date.now()) {
-  const d = new Date(nowMs + 7 * 3600 * 1000);
-  const y = d.getUTCFullYear();
-  return d.getUTCMonth() + 1 >= 10 ? y + 544 : y + 543;
-}
+export { currentFyBE };
 
 function actionsOf(m, state, url, caps) {
   const has = (c) => Array.isArray(caps) && caps.includes(c);
@@ -60,11 +56,6 @@ function oneMetric(value, unit) {
   return fmtNum(value) + (unit ? ' ' + unit : '');
 }
 
-function metricText(x) {
-  const first = oneMetric(x.value, x.unit);
-  return x.value2 === undefined || x.value2 === null ? first : first + ' · ' + oneMetric(x.value2, x.unit2);
-}
-
 function badgeText(b) {
   if (!b) return '';
   return b.unit === '%' ? fmtPct(b.value) : fmtNum(b.value) + (b.unit ? ' ' + b.unit : '');
@@ -82,26 +73,42 @@ function actionHtml(a, loggedIn) {
     : html`<a class="btn btn-primary" href="${a.href}">${a.label}</a>`;
 }
 
+const EMPTY = {
+  nodata: ['folder', 'ยังไม่มีข้อมูล'],
+  legacy: ['external-link', 'ระบบเดิม'],
+  soon: ['wall-clock', 'เร็ว ๆ นี้'],
+};
+
+function figHtml(x) {
+  const sub = x.value2 === undefined || x.value2 === null ? '' : html`<small>${oneMetric(x.value2, x.unit2)}</small>`;
+  return html`<div class="fund-fig"><span>${x.label}</span><strong>${oneMetric(x.value, x.unit)}</strong>${sub}</div>`;
+}
+
+function rateHtml(b) {
+  if (!b) return '';
+  const isPct = b.unit === '%' && Number.isFinite(b.value);
+  const p = isPct ? Math.max(0, Math.min(100, b.value)) : 0;
+  return html`${isPct ? html`<div class="fund-bar" aria-hidden="true"><i style="width:${p.toFixed(1)}%"></i></div>` : ''}
+    <p class="fund-pct"><span>${b.label}</span><strong>${badgeText(b)}</strong></p>`;
+}
+
 function bodyHtml(c) {
   if (c.state === 'ok') {
-    return html`<div class="home-metrics">${(c.metrics || []).slice(0, 2).map((x) =>
-      html`<div class="home-metric"><span class="muted">${x.label}</span><strong>${metricText(x)}</strong></div>`)}</div>`;
+    return html`<div class="fund-hero"><div class="fund-pair">${(c.metrics || []).slice(0, 2).map(figHtml)}</div>${rateHtml(c.badge)}</div>`;
   }
-  if (c.state === 'nodata') return html`<p class="muted">ยังไม่มีข้อมูล</p>`;
   if (c.state === 'error') {
-    return html`<p class="home-error">โหลดไม่สำเร็จ</p>${c.message ? html`<p class="muted">${c.message}</p>` : ''}`;
+    return html`<div class="fund-hero fund-hero-empty home-error"><i data-lucide="alert-circle"></i><span>โหลดไม่สำเร็จ</span>${
+      c.message ? html`<small>${c.message}</small>` : ''}</div>`;
   }
-  if (c.state === 'legacy') return html`<p><span class="badge badge-muted">ระบบเดิม</span></p>`;
-  return html`<p class="muted">เร็ว ๆ นี้</p>`;
+  const [icon, text] = EMPTY[c.state] || EMPTY.soon;
+  return html`<div class="fund-hero fund-hero-empty"><i data-lucide="${icon}"></i><span>${text}</span></div>`;
 }
 
 function cardHtml(c, loggedIn) {
-  const badge = c.state === 'ok' && c.badge
-    ? html`<span class="badge badge-ok" title="${c.badge.label}">${badgeText(c.badge)}</span>` : '';
-  return html`<article class="card home-card" data-code="${c.code}">
-    <header class="home-card-head"><i data-lucide="${c.icon}"></i><span class="badge badge-muted">${c.code}</span>${badge}</header>
-    <h2>${c.title}</h2>
-    <p class="muted home-desc">${c.desc}</p>
+  return html`<article class="card home-card${c.state === 'ok' ? '' : ' is-empty'}" data-code="${c.code}">
+    <header class="home-card-head"><i data-lucide="${c.icon}"></i>
+      <div class="fund-title"><h2>${c.title}</h2><p class="muted home-desc" title="${c.desc}">${c.desc}</p></div>
+      <span class="badge badge-muted">${c.code}</span></header>
     ${bodyHtml(c)}
     <footer class="home-actions">${c.actions.map((a) => actionHtml(a, loggedIn))}</footer>
   </article>`;
@@ -146,7 +153,7 @@ export async function mount(root, { query } = {}) {
     chipsEl.innerHTML = chipsHtml(model.counts, state.filter).toString();
     gridEl.innerHTML = renderHome(model).toString();
     gridEl.removeAttribute('aria-busy');
-    globalThis.lucide?.createIcons();
+    createIcons();
   };
 
   qEl.addEventListener('input', () => { state.q = qEl.value; if (!gridEl.hasAttribute('aria-busy')) draw(); });

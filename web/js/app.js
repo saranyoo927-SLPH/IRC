@@ -1,4 +1,5 @@
 import { html } from './html.js';
+import { createIcons } from './icons.js';
 import { bus } from './bus.js';
 import { api } from './api.js';
 import { startRouter, matchRoute, parseHash } from './router.js';
@@ -58,7 +59,7 @@ async function mountRoute(loc) {
   } catch (err) {
     box.innerHTML = errorBox(err);
   }
-  globalThis.lucide?.createIcons();
+  createIcons();
 }
 
 async function start() {

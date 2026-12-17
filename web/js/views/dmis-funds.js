@@ -1,4 +1,5 @@
 import { html, raw } from '../html.js';
+import { createIcons } from '../icons.js';
 import { api } from '../api.js';
 import { fmtBaht, fmtNum, fmtPct } from '../format.js';
 import { getSession, getFy, hasCap } from '../session.js';
@@ -46,34 +47,40 @@ const NO_FY = 'ยังไม่มีข้อมูลปีงบนี้';
 
 // ค้างแก้ is not filtered by fiscal year (spec 8.5): it shows even when the selected year has no REP, but never as a fake ฿0.
 function openLine(c) {
-  if (!c.hasData && !c.openCount) return html`<strong>ไม่มี</strong>`;
+  if (!c.hasData && !c.openCount) return html`<strong class="fund-nil">ไม่มี</strong>`;
   return html`<strong>${fmtNum(c.openCount)} รายการ · ${fmtBaht(c.openAmount)}</strong>`;
 }
 
+const row = (label, value) => html`<div class="fund-row-kv"><dt>${label}</dt><dd>${value}</dd></div>`;
+const NIL = html`<strong class="fund-nil">—</strong>`;
+
+function heroHtml(c) {
+  if (!c.hasData) return html`<div class="fund-hero fund-hero-empty"><i data-lucide="folder"></i><span>${NO_FY}</span></div>`;
+  const p = Number.isFinite(c.pct) ? Math.max(0, Math.min(100, c.pct)) : 0;
+  return html`<div class="fund-hero">
+    <div class="fund-pair">
+      <div class="fund-fig"><span>เรียกเก็บ</span><strong>${fmtBaht(c.claim)}</strong></div>
+      <div class="fund-fig"><span>ชดเชย</span><strong>${fmtBaht(c.pay)}</strong></div>
+    </div>
+    <div class="fund-bar" aria-hidden="true"><i style="width:${p.toFixed(1)}%"></i></div>
+    <p class="fund-pct"><span>อัตราชดเชย</span><strong>${fmtPct(c.pct)}</strong></p>
+  </div>`;
+}
+
 function bodyHtml(c) {
-  if (!c.hasData) {
-    return html`<div class="home-metrics">
-    <div class="home-metric"><span class="muted">เรียกเก็บ · ชดเชย</span><strong class="muted">${NO_FY}</strong></div>
-    <div class="home-metric"><span class="muted">ค้างแก้</span>${openLine(c)}</div>
-    <div class="home-metric"><span class="muted">ได้คืน</span><strong>${c.recovered > 0 ? fmtBaht(c.recovered) : '—'}</strong></div>
-  </div>`;
-  }
-  return html`<div class="home-metrics">
-    <div class="home-metric"><span class="muted">เรียกเก็บ</span><strong>${fmtBaht(c.claim)}</strong></div>
-    <div class="home-metric"><span class="muted">ชดเชย</span><strong>${fmtBaht(c.pay)} · ${fmtPct(c.pct)}</strong></div>
-    <div class="home-metric"><span class="muted">ค้างแก้</span>${openLine(c)}</div>
-    <div class="home-metric"><span class="muted">ได้คืน</span><strong>${fmtBaht(c.recovered)}</strong></div>
-    <div class="home-metric"><span class="muted">REP · รายการ</span><strong>${fmtNum(c.repCount)} REP · ${fmtNum(c.itemCount)} รายการ</strong></div>
-  </div>`;
+  const recovered = c.hasData || c.recovered > 0 ? html`<strong>${fmtBaht(c.recovered)}</strong>` : NIL;
+  const rep = c.hasData ? html`<strong>${fmtNum(c.repCount)} REP · ${fmtNum(c.itemCount)} รายการ</strong>` : NIL;
+  return html`${heroHtml(c)}
+  <dl class="fund-rows">${row('ค้างแก้', openLine(c))}${row('ได้คืน', recovered)}${row('REP', rep)}</dl>`;
 }
 
 export function renderFundCards(model, { loggedIn } = {}) {
   const li = loggedIn === undefined ? !!getSession() : loggedIn;
   if (!model.cards.length) return html`<p class="muted">ไม่พบกองทุนที่ค้นหา</p>`;
-  return html`${model.cards.map((c) => html`<article class="card home-card" data-code="${c.code}">
-    <header class="home-card-head"><i data-lucide="${c.icon || 'file-check'}"></i><span class="badge badge-muted">${c.code}</span></header>
-    <h2>${c.name}</h2>
-    <p class="muted home-desc">${c.description}</p>
+  return html`${model.cards.map((c) => html`<article class="card home-card${c.hasData ? '' : ' is-empty'}" data-code="${c.code}">
+    <header class="home-card-head"><i data-lucide="${c.icon || 'file-check'}"></i>
+      <div class="fund-title"><h2>${c.name}</h2><p class="muted home-desc" title="${c.description}">${c.description}</p></div>
+      <span class="badge badge-muted">${c.code}</span></header>
     ${bodyHtml(c)}
     <footer class="home-actions">${c.actions.map((a) => actionHtml(a, li))}</footer>
   </article>`)}`;
@@ -105,7 +112,7 @@ export async function mount(root) {
     chipsEl.innerHTML = chipsHtml(model.counts, state.filter).toString();
     gridEl.innerHTML = renderFundCards(model).toString();
     gridEl.removeAttribute('aria-busy');
-    globalThis.lucide?.createIcons();
+    createIcons();
   };
   qEl.addEventListener('input', () => { state.q = qEl.value; if (state.data) draw(); });
   chipsEl.addEventListener('click', (e) => {

@@ -11,7 +11,11 @@ test('fyOfYmd_ boundary', () => {
   assert.equal(G.fyOfYmd_('2026-10-01'), 2570);
   assert.equal(G.fyOfYmd_('2026-12-15'), 2570);
 });
-test('fyOptions_', () => assert.deepEqual(Array.from(G.fyOptions_(2570)), [2570, 2569, 2568, 2567, 2566]));
+test('fyOptions_: newest first, back to FIRST_FY', () => {
+  assert.deepEqual(Array.from(G.fyOptions_(2570)), [2570, 2569]);
+  assert.deepEqual(Array.from(G.fyOptions_(2572)), [2572, 2571, 2570, 2569]);
+  assert.deepEqual(Array.from(G.fyOptions_(2568)), [2569]);
+});
 test('parseDateLoose_ formats', () => {
   assert.equal(G.parseDateLoose_('31/10/2026').ymd, '2026-10-31');
   assert.equal(G.parseDateLoose_('31/10/2569').ymd, '2026-10-31');        // พ.ศ. > 2500 ลบ 543

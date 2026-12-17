@@ -1,6 +1,7 @@
 const CONFIG = {
   VERSION: '1.0.0',
   HOSPITAL_NAME: 'รพ.เสลภูมิ',
+  FIRST_FY: 2569, // earliest fiscal year offered in the year filter
   TIMEZONE: 'Asia/Bangkok',
   SESSION_TTL_SEC: 21600,
   SESSION_RECHECK_SEC: 300,

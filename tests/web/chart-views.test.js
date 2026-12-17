@@ -68,7 +68,7 @@ test('lineReportText: header, order, masked values only', () => {
   assert.equal(lines[1], 'ประจำวันที่: 17 ธันวาคม 2569');
   assert.equal(lines[2], 'ปีงบ 2570 (ต.ค.69–ก.ย.70)');
   assert.ok(t.includes('📌 จำนวนที่ค้างส่ง: 2 ราย'));
-  assert.ok(t.includes('1. HN: 99*****01 | AN: 6900001\n   ชื่อ: สมมติ ท*** | เลขบัตร: 9*********123\n   Admit: 01/10/2569 | DC: 05/10/2569 | กำหนดส่ง: 20/10/2569\n   สถานะ: ค้างส่ง (เกินกำหนด 12 วัน)'));
+  assert.ok(t.includes('1. HN: 99*****01 | AN: 6900001\n   ชื่อ-สกุล: สมมติ ท*** | เลขบัตร: 9*********123\n   Admit: 01/10/2569 | DC: 05/10/2569 | กำหนดส่ง: 20/10/2569\n   สถานะ: ค้างส่ง (เกินกำหนด 12 วัน)'));
   assert.ok(t.includes('สถานะ: ค้างส่ง (เกินกำหนด)\n'));
   assert.ok(t.indexOf('99*****01') < t.indexOf('99*****02'));
   assert.ok(!/\d{13}/.test(t));
@@ -121,6 +121,7 @@ test('chartKpiTiles: patients 0 is no data', () => {
 test('chartSearchHint / chartEmptyText / Q_MAX', async () => {
   const m = await import('../../web/js/views/chart-patients.js');
   assert.equal(m.CHART_Q_MAX, 40);
+  assert.equal(m.chartSearchHint(), 'ค้นหาด้วย HN หรือ AN (พิมพ์บางส่วนได้)');
   assert.equal(m.chartEmptyText({ q: '', status: 'all', month: 'all' }), 'ยังไม่มีข้อมูล');
   assert.equal(m.chartEmptyText({ q: 'x', status: 'all', month: 'all' }), 'ไม่พบข้อมูลตามเงื่อนไขที่เลือก');
   assert.equal(m.chartEmptyText({ q: '', status: 'sent', month: 'all' }), 'ไม่พบข้อมูลตามเงื่อนไขที่เลือก');

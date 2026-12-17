@@ -12,8 +12,8 @@ const STATUSES = [['all', 'ทั้งหมด'], ['overdue', 'เกินก
 const BADGE = { sent: 'badge-ok', overdue: 'badge-error', waiting: 'badge-warn' };
 const dash = (v) => (v === null || v === undefined || v === '' ? '-' : v);
 
-// Hint under the search box: the backend matches HN/AN only; a hidden HN needs the whole value.
-export const chartSearchHint = (masked) => (masked ? 'ค้นหาด้วย AN หรือ HN เต็ม (ขณะข้อมูลถูกปิด HN ต้องพิมพ์ให้ครบ)' : 'ค้นหาด้วย HN หรือ AN');
+// Hint under the search box: the backend matches HN/AN only (both are shown in full), never name or CID.
+export const chartSearchHint = () => 'ค้นหาด้วย HN หรือ AN (พิมพ์บางส่วนได้)';
 
 // Empty-list text: a filter or search that matches nothing is not the same as no data at all.
 export const chartEmptyText = (s) => (s.q || s.status !== 'all' || s.month !== 'all' ? 'ไม่พบข้อมูลตามเงื่อนไขที่เลือก' : 'ยังไม่มีข้อมูล');
@@ -42,7 +42,7 @@ export async function mount(root, { query = {} } = {}) {
         <div class="field"><label for="p-month">เดือน</label><select id="p-month"><option value="all">ทุกเดือน</option></select></div>
         <div class="field"><label for="p-status">สถานะ</label><select id="p-status">${STATUSES.map(([k, l]) => html`<option value="${k}" ${k === state.status ? raw('selected') : ''}>${l}</option>`)}</select></div>
         <div class="field"><label for="p-q">ค้นหา</label><input id="p-q" type="search" maxlength="${Q_MAX}" placeholder="ค้นหา HN / AN" autocomplete="off" aria-describedby="p-q-hint">
-          <small id="p-q-hint" class="muted">${chartSearchHint(true)}</small></div>
+          <small id="p-q-hint" class="muted">${chartSearchHint()}</small></div>
         <button class="btn btn-primary" type="submit">ค้นหา</button>
       </form>
       <p id="p-mask" class="muted"></p>
@@ -50,7 +50,7 @@ export async function mount(root, { query = {} } = {}) {
       <div id="p-pager"></div>
     </div>`.toString();
   const $ = (id) => root.querySelector(id);
-  const listEl = $('#p-list'), pagerEl = $('#p-pager'), maskEl = $('#p-mask'), monthEl = $('#p-month'), statusEl = $('#p-status'), qEl = $('#p-q'), hintEl = $('#p-q-hint');
+  const listEl = $('#p-list'), pagerEl = $('#p-pager'), maskEl = $('#p-mask'), monthEl = $('#p-month'), statusEl = $('#p-status'), qEl = $('#p-q');
   const form = $('#p-form'), submitBtn = form.querySelector('button[type=submit]');
   let loadSeq = 0;
   let loading = false;
@@ -76,8 +76,7 @@ export async function mount(root, { query = {} } = {}) {
       const pages = Math.max(1, Math.ceil(total / (data.pageSize || PAGE_SIZE)));
       if (state.page > pages && !clamped) { state.page = pages; syncHash(); return load(true); }
       const masked = meta.masked !== false;
-      maskEl.textContent = masked ? 'ข้อมูลถูกปิดบางส่วนตาม PDPA' : '';
-      hintEl.textContent = chartSearchHint(masked && !hasCap('view.hn'));
+      maskEl.textContent = masked ? 'ชื่อและเลขบัตรถูกปิดตาม PDPA · แสดงเต็มเฉพาะ HN/AN' : '';
       listEl.innerHTML = (data.rows || []).length
         ? html`<div class="table-wrap"><table><thead><tr><th>AN</th><th>HN</th><th>ชื่อ - นามสกุล</th><th>เลขบัตร</th><th>Admit</th><th>DC</th><th>กำหนดส่ง</th><th>สถานะ</th><th>วันเกินกำหนด</th></tr></thead><tbody>${chartRowsHtml(data.rows)}</tbody></table></div>
           <p class="muted">ทั้งหมด ${fmtNum(total)} ราย</p>`.toString()
