@@ -110,11 +110,11 @@ test('MODULES exact code/title/group/icon/live', () => {
     ['DMIS', 'Seamless For DMIS', 'Seamless DMIS', 'file-check', true],
     ['AR', 'ลูกหนี้ IPD', 'เรียกเก็บ/ลูกหนี้', 'landmark', true],
     ['CHART', 'ติดตามชาร์ต IP', 'เรียกเก็บ/ลูกหนี้', 'clipboard-list', true],
-    ['TLM', 'TLM Claim', 'เรียกเก็บ/ลูกหนี้', 'stethoscope', true],
+    ['TLM', 'รักษาธาลัสซีเมีย', 'Seamless DMIS', 'stethoscope', true],
     ['INST', 'อุปกรณ์/อวัยวะเทียม', 'เรียกเก็บ/ลูกหนี้', 'wrench', true],
   ];
   assert.deepEqual(MODULES.map((m) => [m.code, m.title, m.group, m.icon, m.live]), want);
-  assert.ok(MODULES.every((m) => m.desc && (m.live || Object.keys(m.routes).length === 0) && (m.code === 'DMIS' || m.code === 'CHART' || m.code === 'INST' || !m.extra)));
+  assert.ok(MODULES.every((m) => m.desc && (m.live || Object.keys(m.routes).length === 0) && (['DMIS', 'CHART', 'TLM', 'INST'].includes(m.code) || !m.extra)));
 });
 
 test('navFor and searchIndex cover dashboard, summary and individual routes', () => {
@@ -155,7 +155,7 @@ test('navFor items carry icons', () => {
 });
 test('pageTitleFor', () => {
   const g = navFor(['view.summary', 'view.individual', 'admin']);
-  assert.deepEqual(pageTitleFor('#/tlm/patients?month=2026-11', g), { group: 'เรียกเก็บ/ลูกหนี้', title: 'TLM Claim · รายชื่อผู้ป่วย' });
+  assert.deepEqual(pageTitleFor('#/tlm/patients?month=2026-11', g), { group: 'Seamless DMIS', title: 'รักษาธาลัสซีเมีย · รายชื่อผู้ป่วย' });
   for (const h of ['', '#', '#/']) assert.deepEqual(pageTitleFor(h, g), { group: 'หน้าหลัก', title: 'หน้าแรก' });
   assert.deepEqual(pageTitleFor('#/login?returnTo=%23%2Ftlm', g), { group: '', title: 'เข้าสู่ระบบ' });
   assert.deepEqual(pageTitleFor('#/account', g), { group: '', title: 'บัญชีของฉัน' });
@@ -195,7 +195,7 @@ test('menu markup: locked, soon, external, active and empty states', async () =>
   assert.match(s, /<span class="tab soon" title="ภาพรวมผู้บริหาร">/);
   assert.doesNotMatch(s, /<a [^>]*href=""/);
   assert.equal((s.match(/aria-current="page"/g) || []).length, 1);
-  assert.match(s, /<i class="ic" data-lucide="stethoscope"><\/i><span class="lbl">TLM Claim<\/span>/);
+  assert.match(s, /<i class="ic" data-lucide="stethoscope"><\/i><span class="lbl">รักษาธาลัสซีเมีย<\/span>/);
   const empty = menuHtmlFor(groups, '#/', 'zzz-no-such').toString();
   assert.match(empty, /<div class="nav-empty">ไม่พบเมนู<\/div>/);
   assert.match(empty, /value="zzz-no-such"/);
@@ -222,4 +222,49 @@ test('pageTitleFor: DMIS fund pages get a crumb from the path; menu entries stil
   }
   // exact-match extras are unchanged
   assert.deepEqual(pageTitleFor('#/account', g), { group: '', title: 'บัญชีของฉัน' });
+});
+
+// ---- submenus ----
+test('navFor: submenu children carry parent, short label and keep the full label', () => {
+  const g = navFor(EXEC);
+  const pick = (href) => { const i = find(g, href); return [i.label, i.parent, i.short]; };
+  assert.deepEqual(pick('#/ar'), ['ลูกหนี้ IPD', 'ลูกหนี้ค่ารักษาพยาบาล', 'IPD']);
+  assert.deepEqual(pick('#/chart'), ['ติดตามชาร์ต IP', 'ติดตามชาร์ต IP', 'แดชบอร์ด']);
+  assert.deepEqual(pick('#/chart/patients'), ['ติดตามชาร์ต IP · รายชื่อผู้ป่วย', 'ติดตามชาร์ต IP', 'รายชื่อผู้ป่วย']);
+  assert.deepEqual(pick('#/chart/report'), ['รายงานส่งกลุ่ม LINE', 'ติดตามชาร์ต IP', 'รายงานส่งกลุ่ม LINE']);
+  assert.deepEqual(pick('#/tlm'), ['รักษาธาลัสซีเมีย', 'รักษาธาลัสซีเมีย', 'แดชบอร์ด']);
+  assert.deepEqual(pick('#/tlm/patients'), ['รักษาธาลัสซีเมีย · รายชื่อผู้ป่วย', 'รักษาธาลัสซีเมีย', 'รายชื่อผู้ป่วย']);
+  // screening sits beside the treatment submenu, not inside it, and opens the DMIS thalassemia fund
+  const scr = find(g, '#/dmis/DTDT/dashboard');
+  assert.deepEqual(scr, { label: 'คัดกรองธาลัสซีเมีย', href: '#/dmis/DTDT/dashboard', locked: false, icon: 'test-tube' });
+  assert.deepEqual(pageTitleFor('#/dmis/DTDT/dashboard', g), { group: 'Seamless DMIS', title: 'คัดกรองธาลัสซีเมีย' });
+  // planned child: listed as not open yet, never a link, not in search
+  const opd = allItems(g).find((i) => i.label === 'ลูกหนี้ OPD');
+  assert.deepEqual(opd, { label: 'ลูกหนี้ OPD', href: '', soon: true, locked: false, icon: 'landmark', parent: 'ลูกหนี้ค่ารักษาพยาบาล', parentIcon: 'landmark', short: 'OPD' });
+  assert.ok(!searchIndex(EXEC).some((i) => i.label === 'ลูกหนี้ OPD'));
+  assert.ok(allItems(g).filter((i) => i.href.startsWith('#/dmis') || i.href === '#/' || i.label === 'อุปกรณ์/อวัยวะเทียม').every((i) => !i.parent));
+});
+test('menu markup: submenus open around the current page, follow the user choice, flatten in search', async () => {
+  globalThis.sessionStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
+  const { menuHtmlFor } = await import('../../web/js/shell.js');
+  const groups = navFor(EXEC);
+  const headOf = (s, name) => new RegExp('<div class="sub (open)?"><button type="button" class="tab sub-head (has-active)?" data-sub="' + name + '" aria-expanded="(true|false)"').exec(s);
+  const s = menuHtmlFor(groups, '#/chart/patients?page=2', '').toString();
+  assert.deepEqual(headOf(s, 'ติดตามชาร์ต IP').slice(1), ['open', 'has-active', 'true']);
+  assert.deepEqual(headOf(s, 'ลูกหนี้ค่ารักษาพยาบาล').slice(1), [undefined, undefined, 'false']);
+  assert.deepEqual(headOf(s, 'รักษาธาลัสซีเมีย').slice(1), [undefined, undefined, 'false']);
+  assert.equal((s.match(/class="tab sub-head/g) || []).length, 3);
+  // children show the short label, keep the full one as tooltip; one page is current
+  assert.match(s, /<a class="tab active "[^>]*href="#\/chart\/patients" title="ติดตามชาร์ต IP · รายชื่อผู้ป่วย"[^>]*aria-current="page"[^>]*>.*?<span class="lbl">รายชื่อผู้ป่วย<\/span>/);
+  assert.match(s, /<span class="tab soon" title="ลูกหนี้ OPD">.*?<span class="lbl">OPD<\/span>/);
+  assert.equal((s.match(/aria-current="page"/g) || []).length, 1);
+  assert.match(s, /<div class="sub-items" hidden>/);
+  // the user's choice wins both ways
+  const forced = menuHtmlFor(groups, '#/chart', '', { 'ติดตามชาร์ต IP': false, 'ลูกหนี้ค่ารักษาพยาบาล': true }).toString();
+  assert.deepEqual(headOf(forced, 'ติดตามชาร์ต IP').slice(1), [undefined, 'has-active', 'false']);
+  assert.deepEqual(headOf(forced, 'ลูกหนี้ค่ารักษาพยาบาล').slice(1), ['open', undefined, 'true']);
+  // menu search: flat list, full labels, no submenu rows
+  const found = menuHtmlFor(groups, '#/', 'รายชื่อ').toString();
+  assert.doesNotMatch(found, /sub-head/);
+  assert.match(found, /<span class="lbl">ติดตามชาร์ต IP · รายชื่อผู้ป่วย<\/span>/);
 });

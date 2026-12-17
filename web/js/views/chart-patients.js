@@ -35,15 +35,14 @@ export async function mount(root, { query = {} } = {}) {
   // q lives only here (never the hash/URL/history): it may be a full HN.
   const state = { month: 'all', status: STATUSES.some(([k]) => k === query.status) ? query.status : 'all', page: Math.max(1, Math.floor(Number(query.page)) || 1), q: '' };
 
-  root.innerHTML = html`${pageHead({ eyebrow: 'เรียกเก็บ/ลูกหนี้', title: `รายชื่อผู้ป่วย IP · ปีงบ ${fy}`, desc: 'สถานะการส่งชาร์ตรายราย',
-    actions: html`<a class="btn" href="#/chart">← แดชบอร์ด</a><a class="btn" href="#/chart/report">รายงานส่งกลุ่ม LINE</a>` })}
+  root.innerHTML = html`${pageHead({ eyebrow: 'เรียกเก็บ/ลูกหนี้', title: `รายชื่อผู้ป่วย IP · ปีงบ ${fy}`, desc: 'สถานะการส่งชาร์ตรายราย' })}
     <div class="card">
-      <form id="p-form" class="filters">
+      <form id="p-form" class="filters filters-bar">
+        <div class="field field-grow"><label for="p-q">ค้นหา</label><input id="p-q" type="search" maxlength="${Q_MAX}" placeholder="HN หรือ AN" autocomplete="off" aria-describedby="p-q-hint"></div>
         <div class="field"><label for="p-month">เดือน</label><select id="p-month"><option value="all">ทุกเดือน</option></select></div>
         <div class="field"><label for="p-status">สถานะ</label><select id="p-status">${STATUSES.map(([k, l]) => html`<option value="${k}" ${k === state.status ? raw('selected') : ''}>${l}</option>`)}</select></div>
-        <div class="field"><label for="p-q">ค้นหา</label><input id="p-q" type="search" maxlength="${Q_MAX}" placeholder="ค้นหา HN / AN" autocomplete="off" aria-describedby="p-q-hint">
-          <small id="p-q-hint" class="muted">${chartSearchHint()}</small></div>
         <button class="btn btn-primary" type="submit">ค้นหา</button>
+        <small id="p-q-hint" class="muted filters-hint">${chartSearchHint()}</small>
       </form>
       <p id="p-mask" class="muted"></p>
       <div id="p-list" aria-busy="true"><div class="skeleton" style="height:1.4rem;margin:.5rem 0"></div><div class="skeleton" style="height:1.4rem;margin:.5rem 0"></div></div>

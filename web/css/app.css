@@ -62,6 +62,16 @@ svg.icon { --icon-accent:color-mix(in srgb, currentColor 24%, transparent); } /*
 .side .tab.active::after { top:100%; background:radial-gradient(circle at 0 100%, transparent 21.5px, var(--bg) 22px); }
 .side .tab.locked .lbl { font-weight:500; }
 .nav-empty { padding:10px 12px; color:#fff; }
+/* เมนูย่อย: หัวข้อกดพับ/กางได้ รายการลูกเยื้องเข้า */
+.side .sub, .side .sub-items { display:flex; flex-direction:column; gap:3px; }
+.side button.tab { border:0; background:none; font-family:inherit; cursor:pointer; text-align:left; }
+.side button.tab:hover { background:rgba(0,0,0,.16); }
+.side .sub:not(.open) > .sub-head.has-active { background:rgba(255,255,255,.16); }
+.side .sub-head .caret { width:7px; height:7px; margin:0 5px 3px 0; flex-shrink:0; border-right:2px solid currentColor; border-bottom:2px solid currentColor; transform:rotate(-45deg); transition:transform .15s; }
+.side .sub.open > .sub-head .caret { transform:rotate(45deg); }
+.side .sub-items .tab { padding-left:30px; font-size:14px; font-weight:500; }
+.side .sub-items .tab.active { font-weight:600; }
+.side .sub-items .tab .ic { width:19px; height:19px; }
 .side-foot { border-top:1px solid rgba(255,255,255,.2); padding-top:10px; margin:8px 14px 0 0; }
 .side-collapse { display:flex; align-items:center; gap:12px; width:100%; border:0; background:transparent; border-radius:12px; padding:10px 12px; color:#fff; font-weight:600; font-size:13.5px; cursor:pointer; }
 .side-collapse:hover { background:rgba(0,0,0,.16); }
@@ -98,7 +108,7 @@ kbd { font:inherit; font-size:11.5px; padding:0 6px; border:1px solid var(--line
 @media (min-width:981px) {
   body.collapsed .side { width:var(--side-wc); }
   body.collapsed .main { margin-left:var(--side-wc); }
-  body.collapsed .side-txt, body.collapsed .side .tab .lbl, body.collapsed .side .tab .badge, body.collapsed .side .tab svg:not(.ic), body.collapsed .side-search { display:none; }
+  body.collapsed .side-txt, body.collapsed .side .tab .lbl, body.collapsed .side .tab .badge, body.collapsed .side .tab svg:not(.ic), body.collapsed .side .caret, body.collapsed .side-search { display:none; }
   body.collapsed .side-nav .grp { height:10px; padding:0; color:transparent; }
   body.collapsed .side .tab, body.collapsed .side-collapse, body.collapsed .side-brand { justify-content:center; padding-left:0; padding-right:0; gap:0; }
   body.collapsed .side .tab.active { padding-right:14px; }
@@ -194,6 +204,22 @@ select:disabled, input:disabled { opacity:.7; }
 .form-error { color:var(--coral-ink); min-height:1.4em; margin:4px 0 0; font-size:13px; }
 .filters { display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end; margin-bottom:14px; }
 .filters .field { margin-bottom:0; }
+/* แถบตัวกรองแบบจัดแถว: ช่องค้นหายืดได้ · ทุกช่องสูงเท่ากัน · คำแนะนำอยู่บรรทัดล่าง ไม่ดันปุ่มให้เหลื่อม */
+.filters-bar { gap:12px; padding-bottom:14px; border-bottom:1px solid var(--line); }
+.filters-bar .field-grow { flex:1 1 260px; max-width:440px; }
+.filters-bar input, .filters-bar select, .filters-bar .btn { box-sizing:border-box; height:44px; }
+.filters-bar .btn { padding:0 24px; justify-content:center; }
+.filters-bar input[type=search] { width:100%; padding-left:40px; background-repeat:no-repeat; background-position:14px center; background-size:16px;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23626984' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E"); }
+.filters-bar select { min-width:150px; appearance:none; -webkit-appearance:none; padding-right:38px; cursor:pointer; background-repeat:no-repeat; background-position:right 14px center; background-size:14px;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23626984' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
+.filters-hint { flex-basis:100%; margin-top:-4px; font-size:12.5px; line-height:1.45; }
+@media (max-width:760px) {
+  .filters-bar .field { flex:1 1 140px; }
+  .filters-bar .field-grow { flex-basis:100%; max-width:none; }
+  .filters-bar select { width:100%; min-width:0; }
+  .filters-bar .btn { flex:1 1 100%; }
+}
 
 /* ---------- กล่องโต้ตอบ · ค้นหา · แจ้งเตือน ---------- */
 .overlay { position:fixed; inset:0; z-index:70; display:flex; align-items:flex-start; justify-content:center; padding:12vh 16px 16px; background:rgba(29,35,64,.35); backdrop-filter:blur(4px); }
@@ -365,12 +391,14 @@ select:disabled, input:disabled { opacity:.7; }
 .funnel-row { display:flex; align-items:center; gap:14px; margin-bottom:12px; }
 .funnel-row:last-child { margin-bottom:0; }
 .f-label { width:110px; flex:none; text-align:right; font-size:13px; font-weight:600; color:var(--ink-2); }
-.f-track { flex:1; min-width:0; background:var(--surface-2); height:32px; border-radius:16px; overflow:hidden; }
-.f-bar { height:100%; border-radius:16px; display:flex; align-items:center; padding:0 14px; color:#fff; font-family:var(--num); font-size:13px; font-weight:700; white-space:nowrap; transition:width .6s ease; }
-.f-bill { background:var(--brand); }
-.f-comp { background:var(--sky-ink); }
-.f-paid { background:var(--mint-ink); }
-.f-out { background:var(--amber-ink); }
+.f-track { flex:1; min-width:0; background:var(--surface-2); height:24px; border-radius:12px; overflow:hidden; }
+.f-bar { height:100%; border-radius:12px; background:var(--f-c); transition:width .6s ease; }
+/* ตัวเลขอยู่นอกแท่ง: แท่งสั้น (เช่น คงเหลือ 12%) ก็ยังอ่านยอดได้ครบ */
+.f-val { flex:none; min-width:118px; text-align:right; font-family:var(--num); font-size:14px; font-weight:700; font-variant-numeric:tabular-nums; white-space:nowrap; color:var(--f-c); }
+.f-bill { --f-c:var(--brand); }
+.f-comp { --f-c:var(--sky-ink); }
+.f-paid { --f-c:var(--mint-ink); }
+.f-out { --f-c:var(--amber-ink); }
 .gauge-box { position:relative; height:180px; }
 .gauge-center { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; padding-bottom:8px; pointer-events:none; }
 .gauge-val { font-family:var(--num); font-size:34px; font-weight:800; line-height:1.1; color:var(--ink); }
@@ -379,8 +407,24 @@ select:disabled, input:disabled { opacity:.7; }
 .progress-bar i.full { background:var(--mint); }
 tfoot td { font-weight:700; background:var(--surface-2); border-bottom:0; }
 .ar-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap:16px; margin-bottom:16px; }
-.ar-grid > .card { margin:0; }
-.ar-count { margin-left:auto; align-self:center; }
+.ar-grid > .card, .ar-grid > .card + .card { margin:0; } /* ตัวหลังต้องชนะ .view .card + .card ไม่งั้นการ์ดขวาเยื้องลง 16px */
+/* การ์ดตัวเลข 4 ใบเต็มแถว · ตัวเลขย่อตามความกว้างการ์ด ยอดหลักร้อยล้านไม่ล้น */
+.ar-kpi { grid-template-columns:repeat(4, minmax(0, 1fr)); }
+.ar-kpi .kpi-tile { container-type:inline-size; }
+.ar-kpi .kpi-tile .v { font-size:clamp(16px, calc((100cqi - 66px) / 8.6), 30px); white-space:nowrap; }
+#ar-filters { margin-bottom:12px; }
+#ar-filters .field { flex:1 1 150px; min-width:0; }
+#ar-filters select { width:100%; min-width:0; text-overflow:ellipsis; }
+.ar-meta { display:flex; flex-wrap:wrap; justify-content:space-between; gap:2px 16px; font-size:13px; }
+@media (max-width:1400px) { .ar-kpi { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
+@media (max-width:560px) {
+  .ar-kpi { grid-template-columns:minmax(0, 1fr); }
+  .funnel-row { flex-wrap:wrap; gap:4px 12px; }
+  .f-label { width:auto; flex:1; text-align:left; }
+  .f-val { min-width:0; }
+  .f-track { order:3; flex-basis:100%; height:14px; }
+}
+#ar-body { margin-top:16px; }
 
 /* INST: quantity box in the price-estimate cart */
 .qty-input { width:80px; padding:7px 10px; border:1px solid var(--line); border-radius:10px; font:inherit; }
