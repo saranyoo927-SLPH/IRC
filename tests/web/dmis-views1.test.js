@@ -32,24 +32,32 @@ const fundsData = () => ({ fy: 2570, cards: [
 ] });
 const cardOf = (m, code) => m.cards.find((c) => c.code === code);
 
-test('nav: DMIS live routes + extras with locks', () => {
-  const g = navFor(['view.summary']).find((x) => x.group === 'Seamless DMIS');
+test('nav: DMIS live routes + extras with locks; guide and settings close the group', () => {
+  const whole = navFor(['view.summary']).find((x) => x.group === 'Seamless DMIS');
+  // daily work first, then the thalassemia pages, then help and admin settings at the bottom
+  assert.deepEqual(whole.items.map((i) => i.href), ['#/dmis', '#/dmis/OVERVIEW/summary', '#/dmis/OVERVIEW/items',
+    '#/dmis/cases', '#/dmis/compare', '#/dmis/import', '#/tlm', '#/tlm/patients', '#/dmis/DTDT/dashboard', '#/dmis/guide', '#/dmis/settings']);
+  // the six DMIS work pages sit under one submenu; screening, guide and settings stay outside it
+  assert.deepEqual(whole.items.map((i) => [i.parent, i.short]).slice(0, 6), [
+    ['Seamless For DMIS', 'แดชบอร์ด'], ['Seamless For DMIS', 'สรุป'], ['Seamless For DMIS', 'รายชื่อผู้ป่วย'],
+    ['Seamless For DMIS', 'ติดตามรายการไม่ชดเชย'], ['Seamless For DMIS', 'เปรียบเทียบปีงบ'], ['Seamless For DMIS', 'นำเข้าไฟล์ REP']]);
+  assert.ok(whole.items.slice(0, 6).every((i) => i.parentIcon === 'file-check'));
+  assert.ok(whole.items.slice(-3).every((i) => !i.parent));
+  const g = { items: whole.items.filter((i) => i.href.startsWith('#/dmis') && !i.href.includes('DTDT')) };
   assert.deepEqual(g.items.map((i) => [i.label, i.locked]), [
     ['Seamless For DMIS', false], ['Seamless For DMIS · สรุป', true], ['Seamless For DMIS · รายชื่อผู้ป่วย', true],
-    ['เปรียบเทียบปีงบ', false], ['ติดตามรายการไม่ชดเชย', true], ['นำเข้าไฟล์ REP', true], ['ตั้งค่า DMIS', true], ['คู่มือ DMIS', false]]);
-  assert.deepEqual(g.items.map((i) => i.href), ['#/dmis', '#/dmis/OVERVIEW/summary', '#/dmis/OVERVIEW/items',
-    '#/dmis/compare', '#/dmis/cases', '#/dmis/import', '#/dmis/settings', '#/dmis/guide']);
-  assert.deepEqual(g.items.map((i) => i.icon), ['file-check', 'file-check', 'file-check', 'line-chart', 'list-checks', 'upload', 'settings', 'book-open']);
+    ['ติดตามรายการไม่ชดเชย', true], ['เปรียบเทียบปีงบ', false], ['นำเข้าไฟล์ REP', true], ['คู่มือ DMIS', false], ['ตั้งค่า DMIS', true]]);
+  assert.deepEqual(g.items.map((i) => i.icon), ['file-check', 'file-check', 'file-check', 'list-checks', 'line-chart', 'upload', 'book-open', 'settings']);
   const all = navFor(['view.summary', 'view.reports', 'view.individual', 'dmis.import', 'admin']).find((x) => x.group === 'Seamless DMIS');
   assert.ok(all.items.every((i) => i.locked === false));
 });
 
-test('searchIndex: extras present and locked by cap; only BILL, DMIS, CHART and INST have extra', () => {
+test('searchIndex: extras present and locked by cap; only BILL, DMIS, CHART, TLM and INST have extra', () => {
   const idx = searchIndex(['view.summary']);
   const imp = idx.find((i) => i.label === 'นำเข้าไฟล์ REP');
   assert.equal(imp.href, '#/dmis/import'); assert.equal(imp.locked, true);
   assert.equal(idx.find((i) => i.label === 'คู่มือ DMIS').locked, false);
-  assert.deepEqual(MODULES.filter((m) => m.extra).map((m) => m.code), ['BILL', 'DMIS', 'CHART', 'INST']);
+  assert.deepEqual(MODULES.filter((m) => m.extra).map((m) => m.code), ['BILL', 'DMIS', 'CHART', 'TLM', 'INST']);
 });
 
 test('buildFundCards: filters, DNAP lock, no fake numbers', () => {

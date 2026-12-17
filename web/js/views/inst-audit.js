@@ -43,8 +43,7 @@ export async function mount(root) {
   if (!getSession()) { root.innerHTML = loginBox('#/inst/audit'); return; }
   if (!hasCap('view.individual')) { root.innerHTML = noteBox('บัญชีนี้ไม่มีสิทธิ์เข้าหน้านี้'); return; }
   const canHn = hasCap('view.hn');
-  root.innerHTML = html`${pageHead({ eyebrow: 'เรียกเก็บ/ลูกหนี้', title: 'ตรวจกลุ่มรายเดือน', desc: 'เลือกไฟล์รายงานรายเดือน ระบบอ่านในเบราว์เซอร์และส่งเฉพาะรายการอุปกรณ์กับเลขอ้างอิงไปตรวจ ไม่ส่ง AN/HN',
-    actions: html`<a class="btn" href="#/inst">← แดชบอร์ด</a>` })}
+  root.innerHTML = html`${pageHead({ eyebrow: 'เรียกเก็บ/ลูกหนี้', title: 'ตรวจกลุ่มรายเดือน', desc: 'เลือกไฟล์รายงานรายเดือน ระบบอ่านในเบราว์เซอร์และส่งเฉพาะรายการอุปกรณ์กับเลขอ้างอิงไปตรวจ ไม่ส่ง AN/HN' })}
     <div class="card"><div class="filters">
       <div class="field"><label for="a-file">ไฟล์ Excel รายเดือน</label><input id="a-file" type="file" accept=".xlsx,.xls"></div>
       <button class="btn btn-primary" type="button" id="a-go">เริ่มตรวจ</button></div>

@@ -3,6 +3,10 @@ import { LEGACY_URLS } from './config.js';
 export const NAV_GROUPS = ['หน้าหลัก', 'ภาพรวม', 'รายได้-การเงิน', 'เรียกเก็บ/ลูกหนี้', 'Seamless DMIS', 'ยุทธศาสตร์', 'ตัวชี้วัดการเงิน', 'ผู้ดูแลระบบ'];
 
 // Words reserved for search: 'ลูกหนี้' only in AR, 'tlm' only in TLM (code, title, desc).
+// sub: the module's menu items sit under one collapsible parent row (modules with the same sub.label share it).
+// short: child labels inside that submenu, by route kind. planned: children not built yet (shown as "ยังไม่เปิด").
+// An extra with flat: true stays outside the submenu. tail: true puts it at the bottom of its group, below every
+// other module there and outside any submenu (help and settings pages).
 export const MODULES = [
   { code: 'EXEC', title: 'ภาพรวมผู้บริหาร', desc: 'รายได้รวมและความคืบหน้าเทียบแผนของโรงพยาบาล', icon: 'layout-dashboard', group: 'ภาพรวม', live: false, routes: {} },
   { code: 'BILL', title: 'การเรียกเก็บ สปสช.', desc: 'ยอดเรียกเก็บและเงินชดเชยจาก สปสช. แยกตามกองทุน', icon: 'receipt', group: 'รายได้-การเงิน', live: true, routes: { dashboard: '#/bill' },
@@ -15,19 +19,26 @@ export const MODULES = [
   { code: 'STRAT', title: 'แผนยุทธศาสตร์', desc: 'ตัวชี้วัด KPI และการใช้งบตามแผนยุทธศาสตร์', icon: 'target', group: 'ยุทธศาสตร์', live: false, routes: {} },
   { code: 'DMIS', title: 'Seamless For DMIS', desc: 'ติดตามไฟล์ REP และเงินชดเชยรายกองทุนจาก DMIS', icon: 'file-check', group: 'Seamless DMIS', live: true,
     routes: { dashboard: '#/dmis', summary: '#/dmis/OVERVIEW/summary', individual: '#/dmis/OVERVIEW/items' },
+    sub: { label: 'Seamless For DMIS', icon: 'file-check' },
     extra: [
-      { label: 'เปรียบเทียบปีงบ', href: '#/dmis/compare', cap: 'view.summary', icon: 'line-chart' },
       { label: 'ติดตามรายการไม่ชดเชย', href: '#/dmis/cases', cap: 'view.individual', icon: 'list-checks' },
+      { label: 'เปรียบเทียบปีงบ', href: '#/dmis/compare', cap: 'view.summary', icon: 'line-chart' },
       { label: 'นำเข้าไฟล์ REP', href: '#/dmis/import', cap: 'dmis.import', icon: 'upload' },
-      { label: 'ตั้งค่า DMIS', href: '#/dmis/settings', cap: 'admin', icon: 'settings' },
-      { label: 'คู่มือ DMIS', href: '#/dmis/guide', cap: 'view.summary', icon: 'book-open' },
+      { label: 'คู่มือ DMIS', href: '#/dmis/guide', cap: 'view.summary', icon: 'book-open', tail: true },
+      { label: 'ตั้งค่า DMIS', href: '#/dmis/settings', cap: 'admin', icon: 'settings', tail: true },
     ] },
-  { code: 'AR', title: 'ลูกหนี้ IPD', desc: 'ติดตามลูกหนี้ค่ารักษาผู้ป่วยในและการเก็บเงิน', icon: 'landmark', group: 'เรียกเก็บ/ลูกหนี้', live: true, routes: { dashboard: '#/ar' } },
+  { code: 'AR', title: 'ลูกหนี้ IPD', desc: 'ติดตามลูกหนี้ค่ารักษาผู้ป่วยในและการเก็บเงิน', icon: 'landmark', group: 'เรียกเก็บ/ลูกหนี้', live: true, routes: { dashboard: '#/ar' },
+    sub: { label: 'ลูกหนี้ค่ารักษาพยาบาล', icon: 'landmark' }, short: { dashboard: 'IPD' },
+    planned: [{ label: 'ลูกหนี้ OPD', short: 'OPD' }] },
   { code: 'CHART', title: 'ติดตามชาร์ต IP', desc: 'ติดตามการส่งชาร์ตผู้ป่วยในให้ทันเวลา', icon: 'clipboard-list', group: 'เรียกเก็บ/ลูกหนี้', live: true,
-    routes: { dashboard: '#/chart', individual: '#/chart/patients' },
+    routes: { dashboard: '#/chart', individual: '#/chart/patients' }, sub: { label: 'ติดตามชาร์ต IP', icon: 'clipboard-list' },
     extra: [{ label: 'รายงานส่งกลุ่ม LINE', href: '#/chart/report', cap: 'view.individual', icon: 'message-square' }] },
-  { code: 'TLM', title: 'TLM Claim', desc: 'ติดตามการเบิกและเงินชดเชยบริการ Telemedicine', icon: 'stethoscope', group: 'เรียกเก็บ/ลูกหนี้', live: true, routes: { dashboard: '#/tlm', individual: '#/tlm/patients' } },
+  { code: 'TLM', title: 'รักษาธาลัสซีเมีย', desc: 'ติดตามการเบิกและเงินชดเชยการรักษาผู้ป่วยธาลัสซีเมีย', icon: 'stethoscope', group: 'Seamless DMIS', live: true,
+    routes: { dashboard: '#/tlm', individual: '#/tlm/patients' }, sub: { label: 'รักษาธาลัสซีเมีย', icon: 'stethoscope' },
+    // Screening is paid through the DMIS thalassemia fund, so it opens that fund's REP dashboard.
+    extra: [{ label: 'คัดกรองธาลัสซีเมีย', href: '#/dmis/DTDT/dashboard', cap: 'view.summary', icon: 'test-tube', flat: true }] },
   { code: 'INST', title: 'อุปกรณ์/อวัยวะเทียม', desc: 'รายการเบิกอุปกรณ์และอวัยวะเทียมพร้อมราคา', icon: 'wrench', group: 'เรียกเก็บ/ลูกหนี้', live: true, routes: { dashboard: '#/inst' },
+    sub: { label: 'อุปกรณ์/อวัยวะเทียม', icon: 'wrench' },
     extra: [
       { label: 'ประมาณราคาตามสิทธิ', href: '#/inst/calc', cap: 'view.summary', icon: 'calculator' },
       { label: 'ตารางอ้างอิงราคา', href: '#/inst/table', cap: 'view.summary', icon: 'table' },
@@ -49,28 +60,37 @@ const legacyOf = (m, urls) => {
 
 // Live routes in display order: key, capability, label suffix.
 const ROUTE_KINDS = [
-  ['dashboard', 'view.summary', ''],
-  ['summary', 'view.reports', ' · สรุป'],
-  ['individual', 'view.individual', ' · รายชื่อผู้ป่วย'],
+  ['dashboard', 'view.summary', '', 'แดชบอร์ด'],
+  ['summary', 'view.reports', ' · สรุป', 'สรุป'],
+  ['individual', 'view.individual', ' · รายชื่อผู้ป่วย', 'รายชื่อผู้ป่วย'],
 ];
 
 export function navFor(caps, legacyUrls = LEGACY_URLS, modules = MODULES) {
   const byGroup = new Map(NAV_GROUPS.map((g) => [g, []]));
+  const tails = new Map(NAV_GROUPS.map((g) => [g, []]));
   byGroup.get('หน้าหลัก').push({ label: 'หน้าแรก', href: '#/', locked: false, icon: 'home' });
   for (const m of modules) {
     const list = byGroup.get(m.group);
+    // Items keep their full label (crumb, search); inside a submenu the menu shows `short` under `parent`.
+    const child = (item, short) => (m.sub ? { ...item, parent: m.sub.label, parentIcon: m.sub.icon, short } : item);
     if (m.live) {
-      for (const [key, cap, suffix] of ROUTE_KINDS) {
-        if (m.routes[key]) list.push({ label: m.title + suffix, href: m.routes[key], locked: !has(caps, cap), icon: m.icon });
+      for (const [key, cap, suffix, short] of ROUTE_KINDS) {
+        if (m.routes[key]) list.push(child({ label: m.title + suffix, href: m.routes[key], locked: !has(caps, cap), icon: m.icon }, (m.short && m.short[key]) || short));
       }
-      for (const x of m.extra || []) list.push({ label: x.label, href: x.href, locked: !has(caps, x.cap), icon: x.icon });
+      for (const x of m.extra || []) {
+        const item = { label: x.label, href: x.href, locked: !has(caps, x.cap), icon: x.icon };
+        if (x.tail) tails.get(m.group).push(item);
+        else list.push(x.flat ? item : child(item, x.label));
+      }
     } else {
       const url = legacyOf(m, legacyUrls);
-      list.push(url
+      list.push(child(url
         ? { label: m.title, href: url, external: true, locked: false, icon: m.icon }
-        : { label: m.title, href: '', soon: true, locked: false, icon: m.icon });
+        : { label: m.title, href: '', soon: true, locked: false, icon: m.icon }, m.title));
     }
+    for (const p of m.planned || []) list.push(child({ label: p.label, href: '', soon: true, locked: false, icon: p.icon || m.icon }, p.short || p.label));
   }
+  for (const [g, items] of tails) byGroup.get(g).push(...items);
   if (has(caps, 'admin')) {
     byGroup.get('ผู้ดูแลระบบ').push(
       { label: 'จัดการผู้ใช้', href: '#/admin/users', locked: false, icon: 'users' },
