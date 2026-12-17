@@ -154,7 +154,7 @@ test('lineChart and stacked barChart take the palette in order when a series has
 test('home metric with value2', () => {
   const s = { cards: { DMIS: { state: 'ok', badge: null, metrics: [{ label: 'REP · รายการ', value: 2, unit: 'REP', value2: 5, unit2: 'รายการ' }] } } };
   const out = renderHome(buildHomeModel(MODULES, s, {}, ['view.summary'], {}), { loggedIn: true }).toString();
-  assert.ok(out.includes('2 REP · 5 รายการ'));
+  assert.ok(out.includes('<strong>2 REP</strong><small>5 รายการ</small>'), out);
 });
 
 test('guide: load failure shows only the error, not an empty state', () => {
