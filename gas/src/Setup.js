@@ -100,3 +100,15 @@ function clearUpstreamCache(key) {
   clearUpstreamCache_(makeServices_(), name);
   Logger.log('ล้างแคชของ ' + name + ' แล้ว');
 }
+
+function makeUpstreamKeyInst() {
+  const secret = newUpstreamKey_(makeServices_(), 'INST');
+  Logger.log('คัดลอกรหัสบรรทัดล่างนี้ไปใส่ HUB_KEY ในระบบเดิม (ห้ามส่งในกลุ่มแชต)\n' + secret);
+}
+
+function clearUpstreamCacheInst() {
+  const svc = makeServices_();
+  clearUpstreamCache_(svc, 'INST:dash');
+  clearUpstreamCache_(svc, 'INST:table');
+  Logger.log('ล้างแคชของ INST แล้ว');
+}
