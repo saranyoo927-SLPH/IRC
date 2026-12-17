@@ -5,8 +5,10 @@ export const NAV_GROUPS = ['หน้าหลัก', 'ภาพรวม', '�
 // Words reserved for search: 'ลูกหนี้' only in AR, 'tlm' only in TLM (code, title, desc).
 // sub: the module's menu items sit under one collapsible parent row (modules with the same sub.label share it).
 // short: child labels inside that submenu, by route kind. planned: children not built yet (shown as "ยังไม่เปิด").
-// An extra with flat: true stays outside the submenu. tail: true puts it at the bottom of its group, below every
-// other module there and outside any submenu (help and settings pages).
+// An extra with tail: true goes to the bottom of its group, below every other module there and outside any
+// submenu (help and settings pages).
+// cardOn: the module has no sidebar entry; its pages open from cards on that page. They stay in navFor as hidden
+// items, so the crumb still names them and the sidebar opens the submenu holding that page while on them.
 export const MODULES = [
   { code: 'EXEC', title: 'ภาพรวมผู้บริหาร', desc: 'รายได้รวมและความคืบหน้าเทียบแผนของโรงพยาบาล', icon: 'layout-dashboard', group: 'ภาพรวม', live: false, routes: {} },
   { code: 'BILL', title: 'การเรียกเก็บ สปสช.', desc: 'ยอดเรียกเก็บและเงินชดเชยจาก สปสช. แยกตามกองทุน', icon: 'receipt', group: 'รายได้-การเงิน', live: false, routes: {} },
@@ -30,9 +32,9 @@ export const MODULES = [
     routes: { dashboard: '#/chart', individual: '#/chart/patients' }, sub: { label: 'ติดตามชาร์ต IP', icon: 'clipboard-list' },
     extra: [{ label: 'รายงานส่งกลุ่ม LINE', href: '#/chart/report', cap: 'view.individual', icon: 'message-square' }] },
   { code: 'TLM', title: 'รักษาธาลัสซีเมีย', desc: 'ติดตามการเบิกและเงินชดเชยการรักษาผู้ป่วยธาลัสซีเมีย', icon: 'stethoscope', group: 'Seamless DMIS', live: true,
-    routes: { dashboard: '#/tlm', individual: '#/tlm/patients' }, sub: { label: 'รักษาธาลัสซีเมีย', icon: 'stethoscope' },
+    routes: { dashboard: '#/tlm', individual: '#/tlm/patients' }, cardOn: '#/dmis',
     // Screening is paid through the DMIS thalassemia fund, so it opens that fund's REP dashboard.
-    extra: [{ label: 'คัดกรองธาลัสซีเมีย', href: '#/dmis/DTDT/dashboard', cap: 'view.summary', icon: 'test-tube', flat: true }] },
+    extra: [{ label: 'คัดกรองธาลัสซีเมีย', href: '#/dmis/DTDT/dashboard', cap: 'view.summary', icon: 'test-tube' }] },
   { code: 'INST', title: 'อุปกรณ์/อวัยวะเทียม', desc: 'รายการเบิกอุปกรณ์และอวัยวะเทียมพร้อมราคา', icon: 'wrench', group: 'เรียกเก็บ/ลูกหนี้', live: true, routes: { dashboard: '#/inst' },
     sub: { label: 'อุปกรณ์/อวัยวะเทียม', icon: 'wrench' },
     extra: [
@@ -68,7 +70,8 @@ export function navFor(caps, legacyUrls = LEGACY_URLS, modules = MODULES) {
   for (const m of modules) {
     const list = byGroup.get(m.group);
     // Items keep their full label (crumb, search); inside a submenu the menu shows `short` under `parent`.
-    const child = (item, short) => (m.sub ? { ...item, parent: m.sub.label, parentIcon: m.sub.icon, short } : item);
+    const child = (item, short) => (m.cardOn ? { ...item, hidden: true, cardOn: m.cardOn }
+      : m.sub ? { ...item, parent: m.sub.label, parentIcon: m.sub.icon, short } : item);
     if (m.live) {
       for (const [key, cap, suffix, short] of ROUTE_KINDS) {
         if (m.routes[key]) list.push(child({ label: m.title + suffix, href: m.routes[key], locked: !has(caps, cap), icon: m.icon }, (m.short && m.short[key]) || short));
@@ -76,7 +79,7 @@ export function navFor(caps, legacyUrls = LEGACY_URLS, modules = MODULES) {
       for (const x of m.extra || []) {
         const item = { label: x.label, href: x.href, locked: !has(caps, x.cap), icon: x.icon };
         if (x.tail) tails.get(m.group).push(item);
-        else list.push(x.flat ? item : child(item, x.label));
+        else list.push(child(item, x.label));
       }
     } else {
       const url = legacyOf(m, legacyUrls);

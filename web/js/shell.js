@@ -97,18 +97,22 @@ function topbarHtml() {
 // Pure: the sidebar menu for these groups, the current hash and the menu-search text.
 // Neighbouring items with the same `parent` fold into one submenu; `subs` holds the user's open/closed choices.
 export function menuHtmlFor(groups, activeHash, filter, subs = {}) {
+  // Hidden items (pages opened from cards on another page) are never drawn, not even in menu search.
+  const shown = groups.map((g) => ({ ...g, items: g.items.filter((i) => !i.hidden) })).filter((g) => g.items.length);
   const visible = filter
-    ? [{ group: 'ผลการค้นหา', items: searchItems(groups.flatMap((g) => g.items).map((i) => ({ ...i, keywords: [] })), filter) }]
-    : groups;
+    ? [{ group: 'ผลการค้นหา', items: searchItems(shown.flatMap((g) => g.items).map((i) => ({ ...i, keywords: [] })), filter) }]
+    : shown;
   const active = activeHash || '#/';
   const icon = (i) => html`<i class="ic" data-lucide="${i.icon || 'circle'}"></i>`;
   const isActive = (i) => !i.soon && !i.external && (i.href === '#/' ? active === '#/' || active === '#' || active === '' : active.split('?')[0] === i.href);
   // A page with no menu entry (a DMIS fund page) belongs to the menu page whose path is its longest prefix,
-  // so the submenu holding that page stays open there.
+  // and a hidden page to the menu page its card is on, so the submenu holding that page stays open there.
   const links = groups.flatMap((g) => g.items).filter((i) => !i.soon && !i.external && i.href !== '#/');
   const path = active.split('?')[0];
-  const owner = links.some(isActive) ? null
-    : links.filter((i) => path.startsWith(i.href + '/')).reduce((a, i) => (a && a.href.length >= i.href.length ? a : i), null);
+  const near = links.find(isActive)
+    || links.filter((i) => path.startsWith(i.href + '/')).reduce((a, i) => (a && a.href.length >= i.href.length ? a : i), null);
+  const owner = near?.hidden ? links.find((i) => !i.hidden && i.href === near.cardOn) || null
+    : near && !isActive(near) ? near : null;
   const item = (i, text = i.label) => {
     if (i.soon) return html`<span class="tab soon" title="${i.label}">${icon(i)}<span class="lbl">${text}</span><span class="badge badge-muted">ยังไม่เปิด</span></span>`;
     const on = isActive(i);
