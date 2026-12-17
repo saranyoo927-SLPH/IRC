@@ -179,3 +179,140 @@ function instHomeCard_(svc) {
     ],
   };
 }
+
+// ---- patient-level analysis, AI proxy and price updates ----
+// AN/HN never arrive here: the browser sends a reference number (ref) and the legacy system only ever sees that.
+
+const INST_HN_RE = /^[0-9A-Za-z-]{1,20}$/;
+const INST_CODE_RE = /^[A-Za-z0-9-]{1,20}$/;
+const INST_RIGHT_STRS = ['UCS', 'OFC', 'LGO', 'BKK', 'BMT', 'NHS', 'SSS'];
+const INST_AI_MAX = 5000;
+
+function instIsObj_(v) {
+  return v !== null && typeof v === 'object' && !Array.isArray(v);
+}
+
+function instIsNum_(v, min) {
+  return typeof v === 'number' && Number.isFinite(v) && v >= min;
+}
+
+function instIsStr_(v, max) {
+  return typeof v === 'string' && v.length <= max;
+}
+
+function instBad_() {
+  return apiError_('INVALID_INPUT');
+}
+
+function instRight_(params, ctx, svc) {
+  const hn = params && params.hn;
+  if (typeof hn !== 'string' || !INST_HN_RE.test(hn)) throw instBad_();
+  const res = instPost_(svc, 'checkPatientRight', { hn: hn }, 'ตรวจสิทธิไม่สำเร็จ');
+  const r = typeof res.right === 'string' ? res.right.trim().toLowerCase() : '';
+  audit_(svc, ctx, 'view.individual', 'inst', '-', { page: 'calc', lookup: 'right' });
+  return { right: INST_RIGHTS.indexOf(r) !== -1 ? r : null };
+}
+
+function instAnalyzeItems_(params, ctx, svc) {
+  const items = params && params.items;
+  if (!Array.isArray(items) || items.length < 1 || items.length > 500) throw instBad_();
+  const clean = items.map(function (it) {
+    if (!instIsObj_(it) || !instIsStr_(it.name, 300) || !instIsStr_(it.unit, 50) || !instIsStr_(it.adpCode, 30) ||
+        INST_RIGHT_STRS.indexOf(it.rightStr) === -1 || !instIsNum_(it.qty, 0) || !instIsNum_(it.unitPrice, 0)) throw instBad_();
+    return { name: it.name, unit: it.unit, rightStr: it.rightStr, qty: it.qty, unitPrice: it.unitPrice, adpCode: it.adpCode };
+  });
+  const res = instPost_(svc, 'analyzeUploadedData', { items: clean }, 'วิเคราะห์รายการไม่สำเร็จ');
+  if (!Array.isArray(res.data)) throw apiError_('UPSTREAM_FAILED', 'วิเคราะห์รายการไม่สำเร็จ');
+  const sum = instIsObj_(res.summary) ? res.summary : {};
+  const rows = instRows_(res.data).map(function (r) {
+    return {
+      name: instStr_(r.name), adpCode: instStr_(r.adpCode), rightUsed: instStr_(r.rightUsed), qty: instNum_(r.qty),
+      unit: instStr_(r.unit), unitPrice: instNum_(r.unitPrice), coveredUnitPrice: instNum_(r.coveredUnitPrice),
+      totalPrice: instNum_(r.totalPrice), totalCovered: instNum_(r.totalCovered), excess: instNum_(r.excess),
+    };
+  });
+  audit_(svc, ctx, 'view.individual', 'inst', '-', { page: 'verify', count: clean.length });
+  return { rows: rows, summary: { totalCost: instNum_(sum.totalCost), totalCovered: instNum_(sum.totalCovered), totalExcess: instNum_(sum.totalExcess) } };
+}
+
+function instBatchDevice_(d) {
+  if (!instIsObj_(d) || !instIsStr_(d.name, 300) || !instIsStr_(d.adpCode, 30) ||
+      !instIsNum_(d.qty, 0) || !instIsNum_(d.unitPrice, 0) || !instIsNum_(d.totalPrice, 0)) throw instBad_();
+  return { name: d.name, adpCode: d.adpCode, qty: d.qty, unitPrice: d.unitPrice, totalPrice: d.totalPrice };
+}
+
+function instBatchPatient_(p) {
+  if (!instIsObj_(p) || 'an' in p || 'hn' in p) throw instBad_();
+  if (typeof p.ref !== 'number' || !Number.isInteger(p.ref) || p.ref < 0) throw instBad_();
+  if (!instIsStr_(p.date, 30) || INST_RIGHT_STRS.indexOf(p.rightStr) === -1 || typeof p.isPorRorBor !== 'boolean' || !instIsNum_(p.totalClaim, 0)) throw instBad_();
+  if (!Array.isArray(p.devices) || p.devices.length > 100) throw instBad_();
+  return {
+    an: String(p.ref), hn: '-', date: p.date, rightStr: p.rightStr, isPorRorBor: p.isPorRorBor, totalClaim: p.totalClaim,
+    devices: p.devices.map(instBatchDevice_),
+  };
+}
+
+function instAnalyzeBatch_(params, ctx, svc) {
+  const patients = params && params.patients;
+  if (!Array.isArray(patients) || patients.length < 1 || patients.length > 300) throw instBad_();
+  const clean = patients.map(instBatchPatient_);
+  const res = instPost_(svc, 'analyzeBatchData', { patients: clean }, 'ตรวจสอบรายเดือนไม่สำเร็จ');
+  if (!Array.isArray(res.data)) throw apiError_('UPSTREAM_FAILED', 'ตรวจสอบรายเดือนไม่สำเร็จ');
+  const rows = instRows_(res.data).filter(function (r) { return /^[0-9]+$/.test(instStr_(r.an)); }).map(function (r) {
+    return {
+      ref: Number(instStr_(r.an)), mappedRight: instStr_(r.mappedRight), status: instStr_(r.status), mismatchCount: instNum_(r.mismatchCount),
+      isPorRorBor: r.isPorRorBor === true, totalClaim: instNum_(r.totalClaim), totalCost: instNum_(r.totalCost),
+      totalCovered: instNum_(r.totalCovered), totalExcess: instNum_(r.totalExcess),
+      devices: instRows_(r.devices).map(function (d) {
+        return {
+          name: instStr_(d.name), adpCode: instStr_(d.adpCode), qty: instNum_(d.qty), unitPrice: instNum_(d.unitPrice),
+          totalPrice: instNum_(d.totalPrice), coveredUnitPrice: instNum_(d.coveredUnitPrice), isMismatch: d.isMismatch === true, excess: instNum_(d.excess),
+        };
+      }),
+    };
+  });
+  audit_(svc, ctx, 'view.individual', 'inst', '-', { page: 'audit', count: clean.length });
+  return { rows: rows };
+}
+
+function instAiResult_(res) {
+  if (typeof res.result !== 'string') throw apiError_('UPSTREAM_FAILED', 'วิเคราะห์ด้วย AI ไม่สำเร็จ');
+  return { result: res.result.slice(0, INST_AI_MAX) };
+}
+
+function instAiItem_(params, ctx, svc) {
+  const devices = params && params.devices;
+  if (!Array.isArray(devices) || devices.length < 1 || devices.length > 100) throw instBad_();
+  const clean = devices.map(function (d) {
+    if (!instIsObj_(d) || !instIsStr_(d.adpCode, 30) || !instIsStr_(d.name, 300) || !instIsNum_(d.qty, -Infinity)) throw instBad_();
+    return { adpCode: d.adpCode, name: d.name, qty: d.qty };
+  });
+  return instAiResult_(instPost_(svc, 'analyzeAnomalyWithAI', { devices: clean }, 'วิเคราะห์ด้วย AI ไม่สำเร็จ'));
+}
+
+// The prompt is built here from two checked integers; nothing free-form from the caller reaches the AI.
+function instAiBatch_(params, ctx, svc) {
+  const total = params && params.total;
+  const abnormal = params && params.abnormal;
+  if (!Number.isInteger(total) || !Number.isInteger(abnormal) || abnormal < 0 || abnormal > total || total > 100000) throw instBad_();
+  return instAiResult_(instPost_(svc, 'generateAIResponse', { prompt: 'วิเคราะห์ ' + total + ' ราย ผิดปกติ ' + abnormal + ' ราย' }, 'วิเคราะห์ด้วย AI ไม่สำเร็จ'));
+}
+
+function instUpdatePrices_(params, ctx, svc) {
+  const updates = params && params.updates;
+  const rights = params && params.rights;
+  if (!Array.isArray(updates) || updates.length < 1 || updates.length > 200) throw instBad_();
+  if (!Array.isArray(rights) || rights.length < 1 || rights.some(function (r) { return INST_RIGHTS.indexOf(r) === -1; })) throw instBad_();
+  const clean = updates.map(function (u) {
+    if (!instIsObj_(u) || typeof u.code !== 'string' || !INST_CODE_RE.test(u.code)) throw instBad_();
+    if (typeof u.newPrice !== 'number' || !Number.isFinite(u.newPrice) || u.newPrice <= 0 || u.newPrice > 10000000) throw instBad_();
+    return { code: u.code, newPrice: u.newPrice };
+  });
+  const cleanRights = rights.slice();
+  instPost_(svc, 'updateSheet1Prices', { updates: clean, rights: cleanRights }, 'แก้ไขราคาไม่สำเร็จ');
+  clearUpstreamCache_(svc, 'INST:table');
+  audit_(svc, ctx, 'inst.price.update', 'inst', '-', {
+    count: clean.length, rights: cleanRights, codes: clean.slice(0, 50).map(function (u) { return u.code; }),
+  });
+  return { updated: clean.length };
+}
