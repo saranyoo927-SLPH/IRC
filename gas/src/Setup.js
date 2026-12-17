@@ -112,3 +112,16 @@ function clearUpstreamCacheInst() {
   clearUpstreamCache_(svc, 'INST:table');
   Logger.log('ล้างแคชของ INST แล้ว');
 }
+
+function makeUpstreamKeyBill() {
+  const secret = newUpstreamKey_(makeServices_(), 'BILL');
+  Logger.log('คัดลอกรหัสบรรทัดล่างนี้ไปใส่ HUB_KEY ในระบบเดิม (ห้ามส่งในกลุ่มแชต)\n' + secret);
+}
+
+// With no fiscal year, clears the current and the previous one.
+function clearUpstreamCacheBill(fy) {
+  const svc = makeServices_();
+  const years = fy ? [fy] : [fyOfYmd_(svc.clock.today()), fyOfYmd_(svc.clock.today()) - 1];
+  years.forEach(function (y) { clearUpstreamCache_(svc, 'BILL:' + y); });
+  Logger.log('ล้างแคชของ BILL แล้ว ปีงบ ' + years.join(', '));
+}

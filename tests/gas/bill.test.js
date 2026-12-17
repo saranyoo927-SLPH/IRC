@@ -1,0 +1,160 @@
+import { test, beforeEach } from 'node:test'; import assert from 'node:assert/strict';
+import { loadGas, plain } from '../helpers/gas.js';
+import { makeFakeSvc } from '../helpers/fakes.js';
+import { billBody } from '../fixtures/bill.js';
+const { ctx: G } = loadGas();
+
+const DENIED = 'ระบบต้นทางปฏิเสธการเข้าถึง';
+const FAILED = 'ดึงข้อมูลการเรียกเก็บไม่สำเร็จ';
+let svc, fetchCalls, cacheMap, reply;
+const json = (o) => ({ status: 200, text: JSON.stringify(o) });
+const build = (props) => {
+  reply = () => json(billBody);
+  ({ svc, fetchCalls, cacheMap } = makeFakeSvc({ props: { PIN_PEPPER: 'pep', ...(props || {}) }, fetch: (url) => reply(url) }));
+};
+const call = (p) => G.handle_({ action: 'erp.billing', ...p }, svc);
+beforeEach(() => build());
+
+test('erp.billing: GET with action=all and fy, public, whitelisted reply', () => {
+  const r = call({ fy: 2570 });
+  assert.equal(r.ok, true);
+  assert.equal(fetchCalls.length, 1);
+  assert.match(fetchCalls[0], /[?&]action=all(&|$)/); assert.match(fetchCalls[0], /[?&]fy=2570(&|$)/);
+  assert.ok(!/[?&]k=/.test(fetchCalls[0]));
+  assert.equal(r.data.fyReturned, 2570);
+  const d = r.data.data;
+  assert.deepEqual(Object.keys(plain(d)).sort(), ['anc', 'hcDrug', 'ip', 'ipSum', 'kidney', 'lgo', 'mophClaim', 'ktpClaim', 'ofc', 'op', 'opFixed', 'otherFunds', 'pivot', 'pivotMap', 'rh', 'smt', 'telemed', 'timestamp'].sort());
+  assert.equal(d.smt.summary.totalNet, 3000); assert.equal(d.smt.summary.heldReleased, 70);
+  assert.equal(d.smt.byFund[0].remain, 700);
+  assert.equal(d.op.summary.totalTlm, 9); assert.equal(d.op.months.length, 3);
+  assert.equal(d.anc.months[0].labPreCnt, 8);
+  assert.equal(d.rh.source, 'SMT');
+  assert.equal(d.kidney.items[0].comp, 300);
+  assert.equal(d.mophClaim.items[0].code, 'MORPROM_DM');
+});
+
+test('erp.billing: sends k= when UPSTREAM_KEY_BILL is set, after the query', () => {
+  build({ UPSTREAM_KEY_BILL: 'sekrit' });
+  call({ fy: 2570 });
+  assert.match(fetchCalls[0], /[?&]k=sekrit(&|$)/);
+  assert.match(fetchCalls[0], /action=all/);
+  assert.equal((fetchCalls[0].match(/\?/g) || []).length, 1);
+});
+
+test('erp.billing: odd keys, patient rows and duplicate rows reach neither reply nor cache', () => {
+  const r = call({ fy: 2570 });
+  const out = JSON.stringify(plain(r));
+  const cached = Array.from(cacheMap.entries()).map(([k, v]) => k + v.value).join('');
+  [out, cached].forEach((t) => {
+    ['patients', 'debug', 'duplicateRows', 'codeFixedItems', '"hn"', '990001', '990002', 'SHEET_SECRET_ID', 'bad key', 'extra'].forEach((s) => assert.ok(!t.includes(s), s));
+  });
+  assert.deepEqual(plain(r.data.data.smt.quality), { duplicateCount: 2, duplicateNet: 123.45, codeFixedCount: 3 });
+  assert.deepEqual(plain(r.data.data.smt.byMonth[0].byFund), { OP: 300, IP: 550 });
+  assert.ok(cacheMap.has('up:BILL:2570:n'));
+});
+
+test('erp.billing: second call within TTL does not hit upstream; other fy does', () => {
+  call({ fy: 2570 }); call({ fy: '2570' });
+  assert.equal(fetchCalls.length, 1);
+  call({ fy: 2569 });
+  assert.equal(fetchCalls.length, 2);
+});
+
+test('erp.billing: invalid fy and all are INVALID_INPUT, no upstream call', () => {
+  ['abc', 2400, 'all', undefined, null, 2570.5].forEach((fy) => assert.equal(call({ fy }).error.code, 'INVALID_INPUT', String(fy)));
+  assert.equal(fetchCalls.length, 0);
+});
+
+test('erp.billing: success:false -> fixed message, not cached', () => {
+  reply = () => json({ success: false, error: 'SECRETTEXT stack' });
+  const r = call({ fy: 2570 });
+  assert.equal(r.error.code, 'UPSTREAM_FAILED'); assert.equal(r.error.message, FAILED);
+  assert.ok(!JSON.stringify(plain(r)).includes('SECRETTEXT'));
+  call({ fy: 2570 });
+  assert.equal(fetchCalls.length, 2);
+  assert.equal(cacheMap.size, 0);
+});
+
+test('erp.billing: HTML page, forbidden and bare error -> denied text without upstream text', () => {
+  [() => ({ status: 200, text: '<html>login</html>' }), () => json({ error: 'forbidden' }), () => json({ error: 'SECRETTEXT' }), () => json({ success: false, error: 'forbidden' })].forEach((fn) => {
+    reply = fn;
+    const r = call({ fy: 2570 });
+    assert.equal(r.error.code, 'UPSTREAM_FAILED'); assert.equal(r.error.message, DENIED);
+    assert.ok(!JSON.stringify(plain(r)).includes('SECRETTEXT'));
+  });
+  assert.equal(cacheMap.size, 0);
+});
+
+test('erp.billing: non-200, bad JSON and thrown fetch -> UPSTREAM_FAILED', () => {
+  [() => ({ status: 500, text: '' }), () => ({ status: 200, text: '{oops' }), () => { throw new Error('boom SECRETTEXT'); }].forEach((fn) => {
+    reply = fn;
+    const r = call({ fy: 2570 });
+    assert.equal(r.error.code, 'UPSTREAM_FAILED');
+    assert.ok(!JSON.stringify(plain(r)).includes('SECRETTEXT'));
+  });
+});
+
+test('erp.billing: upstream fiscalYear differing from the request is reported as fyReturned', () => {
+  reply = () => json({ ...billBody, fiscalYear: 2569 });
+  assert.equal(call({ fy: 2570 }).data.fyReturned, 2569);
+  reply = () => json({ ...billBody, fiscalYear: 'x' });
+  assert.equal(call({ fy: 2571 }).data.fyReturned, null);
+});
+
+test('whitelist: numbers coerced, strings capped, arrays capped, totalTlm stays null when absent', () => {
+  const big = Array.from({ length: 400 }, (_, i) => ({ code: 'C' + i, name: 'n'.repeat(500), count: 'x', comp: '12.5' }));
+  const body = { success: true, fiscalYear: 2570, ktpClaim: { summary: { totalComp: NaN }, items: big }, op: { summary: { totalCases: '7' }, months: Array.from({ length: 30 }, () => ({ month: 1 })) } };
+  reply = () => json(body);
+  const d = call({ fy: 2570 }).data.data;
+  assert.equal(d.ktpClaim.items.length, 300);
+  assert.equal(d.ktpClaim.items[0].name.length, 200); assert.equal(d.ktpClaim.items[0].count, 0); assert.equal(d.ktpClaim.items[0].comp, 12.5);
+  assert.equal(d.ktpClaim.summary.totalComp, 0);
+  assert.equal(d.op.months.length, 24); assert.equal(d.op.months[0].month, '1');
+  assert.equal(d.op.summary.totalCases, 7); assert.equal(d.op.summary.totalTlm, null);
+  assert.equal(d.smt, null);
+});
+
+test('smt.byMonth.byFund keeps at most 60 well-formed keys', () => {
+  const byFund = {}; for (let i = 0; i < 80; i++) byFund['F' + i] = i;
+  reply = () => json({ success: true, smt: { byMonth: [{ month: 'ต.ค. 69', byFund }] } });
+  assert.equal(Object.keys(plain(call({ fy: 2570 }).data.data.smt.byMonth[0].byFund)).length, 60);
+});
+
+test('fetchUpstreamQuery_: encodes values, uses & after an existing ?, never caches', () => {
+  const body = plain(G.fetchUpstreamQuery_(svc, 'BILL', { action: 'all', fy: 'a b&c' }));
+  assert.equal(body.success, true);
+  assert.match(fetchCalls[0], /action=all&fy=a%20b%26c$/);
+  assert.equal(cacheMap.size, 0);
+});
+
+test('home card: ok badge/metrics, public fy; fund count from pivot', () => {
+  const c = plain(G.billHomeCard_(svc, 2570));
+  assert.equal(c.state, 'ok');
+  assert.deepEqual(c.badge, { label: 'ชดเชย', value: 75, unit: '%' });
+  assert.deepEqual(c.metrics, [{ label: 'ยอดชดเชย', value: 3000, unit: 'บาท' }, { label: 'จำนวนกองทุน', value: 2, unit: 'กองทุน' }]);
+});
+
+test('home card: totalAmount <= 0 -> no badge; fund count falls back to smt.byFund', () => {
+  reply = () => json({ ...billBody, pivot: { funds: [], totalAmount: 0 }, smt: { ...billBody.smt, summary: { ...billBody.smt.summary, totalAmount: 0 } } });
+  const c = plain(G.billHomeCard_(svc, 2570));
+  assert.equal(c.badge, null); assert.equal(c.metrics[1].value, 2);
+});
+
+test('home card: fy all or empty byMonth -> nodata (all makes no upstream call)', () => {
+  assert.deepEqual(plain(G.billHomeCard_(svc, 'all')), { state: 'nodata' });
+  assert.equal(fetchCalls.length, 0);
+  reply = () => json({ ...billBody, smt: { ...billBody.smt, byMonth: [] } });
+  assert.deepEqual(plain(G.billHomeCard_(svc, 2570)), { state: 'nodata' });
+});
+
+test('home.summary: upstream failure makes only the BILL card an error', () => {
+  reply = (url) => (url.includes('action=all') ? json({ success: false }) : json({}));
+  const r = G.handle_({ action: 'home.summary', fy: 2570 }, svc);
+  assert.equal(r.ok, true);
+  assert.equal(r.data.cards.BILL.state, 'error'); assert.equal(r.data.cards.BILL.message, FAILED);
+  assert.notEqual(r.data.cards.TLM && r.data.cards.TLM.state, undefined);
+});
+
+test('setup: makeUpstreamKeyBill and clearUpstreamCacheBill exist', () => {
+  assert.equal(typeof G.makeUpstreamKeyBill, 'function'); assert.equal(typeof G.clearUpstreamCacheBill, 'function');
+});
