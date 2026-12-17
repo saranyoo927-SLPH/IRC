@@ -171,7 +171,7 @@ test('nav: BILL live with two extras under one submenu', () => {
 
 test('billHeroTiles: fund total tile carries the unit, no developer jargon', () => {
   const t = M.billHeroTiles(clone(billBody));
-  assert.equal(t[3].label, 'ยอดรวมกองทุน (ล้านบาท)');
+  assert.equal(t[3].label, 'ยอดรวมกองทุน');
   assert.ok(!t.some((x) => /node/i.test(x.label)));
 });
 

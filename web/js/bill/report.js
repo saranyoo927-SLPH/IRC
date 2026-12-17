@@ -71,7 +71,7 @@ export const billReportFy = (fy, fyReturned) => (isNum(fyReturned) ? fyReturned 
 const live = (t) => !t.total || t.columns.some((c) => c.num && nonZero(t.total[c.key]));
 
 // True when the report would carry at least one table; the Word buttons stay disabled otherwise.
-export const billReportHasData = (d) => billTables(d).filter(live).length > 0;
+export const billReportHasData = (d) => billHasData(billTables(d).filter(live));
 
 export function billReportModel(d, fy, nowMs = Date.now()) {
   const tables = billTables(d).filter(live);

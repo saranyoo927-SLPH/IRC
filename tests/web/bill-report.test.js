@@ -351,6 +351,8 @@ test('billReportHasData: false for null and zero-filled data, true when a table 
   zero.opFixed = null; zero.ipSum = null; zero.pivotMap = null;
   zero.smt = { summary: { totalAmount: 0, totalNet: 0, totalRecords: 0 }, byFund: [{ code: 'OP', name: 'x', count: 0, amount: 0, net: 0, remain: 0 }], byMonth: [] };
   assert.equal(R.billReportHasData(zero), false);
+  const keepMap = G.billClean_({ success: true, fiscalYear: 2570, pivotMap: { mappings: [{ shortCode: 'OP', mainFund: 'x', subFund: 'y' }] } });
+  assert.equal(R.billReportHasData(plain(keepMap)), false); // a reference table alone is not data
   assert.equal(R.billReportHasData(clone(billBody)), true);
 });
 

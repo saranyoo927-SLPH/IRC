@@ -35,7 +35,7 @@ export function billHeroTiles(d) {
     { icon: 'wallet', st: 'ok', label: 'ยอด SMT สุทธิ', value: fmtBaht(sum.totalNet), sub: 'ยอดโอนสุทธิจาก SMT' },
     { icon: 'list-checks', st: 'info', label: 'จำนวนกองทุน', value: pivotFunds ? fmtNum(pivotFunds.length) : '—', sub: 'กองทุนในชีต Pivot' },
     { icon: 'file-text', st: 'info', label: 'จำนวนรายการ', value: fmtNum(sum.totalRecords), sub: 'รายการโอนใน SMT' },
-    { icon: 'banknote', st: 'ok', label: 'ยอดรวมกองทุน (ล้านบาท)', value: millions(node), sub: 'ยอดรวมทุกกองทุนใน Pivot' },
+    { icon: 'banknote', st: 'ok', label: 'ยอดรวมกองทุน', value: millions(node), sub: 'ยอดรวมทุกกองทุนใน Pivot' },
     { icon: 'receipt', st: 'ok', label: 'ผู้ป่วยนอก (OP)', value: op.value, sub: op.sub },
     { icon: 'activity', st: 'ok', label: 'ผู้ป่วยใน (IP)', value: ip.value, sub: ip.sub },
     { icon: 'users', st: 'ok', label: 'สร้างเสริมสุขภาพ (PP)', value: pp.value, sub: pp.sub },
