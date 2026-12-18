@@ -261,39 +261,72 @@ export function applyOpdRepTemplate(rows, headerRow, spec, { fileName = '', fixe
   return out;
 }
 
-const TOTAL_FIELDS = [['due', 'due'], ['net', 'net'], ['received', 'paidAmt'], ['outstanding', 'outstanding']];
+// The sheet's columns the migration compares with IRC: [sheetTotals field, spec field]. comp is also an import column.
+const CHECK_FIELDS = [['due', 'due'], ['comp', 'comp'], ['net', 'net'], ['received', 'paidAmt'], ['outstanding', 'outstanding']];
+const LISTED_ROWS = 20;
+const listRow = (o, rowNo) => { o.n++; if (o.rows.length < LISTED_ROWS) o.rows.push(rowNo); };
 
-// Legacy OPD register sheet -> { rows (Task 3 MIGRATE OPD rows), sheetTotals: { [right]: { n, ...columns the template has } }, renamed, errors }
+// Legacy OPD register sheet -> { rows (Task 3 MIGRATE OPD rows), sheetTotals: { [right]: { n, ...compare columns the template
+// has } }, renamed, errors, skipped, dropped: { n, setup, rows }, checkGaps: { n, rows } }.
+// Every row with a cell in the template's columns counts in sheetTotals with the amounts that can be read, imported or
+// not. A row the import cannot take (no HN = skipped, a key, date or time it cannot read, an unreadable setup, adj or comp
+// of a row with a REP period) is counted in dropped: its readable setup amount and its sheet row (the first 20).
+// An unreadable compare-only cell (due, net, paidAmt, outstanding, or comp of a row without a REP period) does not drop
+// the row: it is imported and counted in checkGaps. comp of a row without a REP period (ref blank or "รอ REP") is 0.
 export function applyMigrateTemplate(rows, headerRow, spec, { crRight = '' } = {}) {
-  const out = { rows: [], skipped: 0, errors: [] };
+  const out = { rows: [], errors: [] };
   const sheetTotals = {};
+  const dropped = { n: 0, setup: 0, rows: [] };
+  const checkGaps = { n: 0, rows: [] };
   const crr = normText(crRight);
   const used = new Set();
-  let renamed = 0;
-  const free = (base, kind) => { for (let n = 2; ; n++) if (!used.has(`${base}:${n}`)) return `${base}:${n}`; };
-  eachVisitRow(rows, headerRow, spec, { needTime: true }, out, (row, k, rowNo, idx) => {
-    const amt = (name, dflt = 0) => (name === undefined ? dflt : money(row, idx, name, rowNo, out.errors));
-    const setup = amt(spec.setup), adj = amt(spec.adj), compRaw = amt(spec.comp);
-    const tot = TOTAL_FIELDS.map(([, f]) => amt(spec[f], undefined));
-    if ([setup, adj, compRaw, ...tot.filter((x, i) => spec[TOTAL_FIELDS[i][1]] !== undefined)].includes(null)) return;
-    const right = normText(cell(row, idx, spec.right));
+  let renamed = 0, skipped = 0;
+  const free = (base) => { for (let n = 2; ; n++) if (!used.has(`${base}:${n}`)) return `${base}:${n}`; };
+  const idx = indexOf(rows[headerRow] || [], spec);
+  const cols = Object.values(idx).filter((c) => c >= 0);
+  const checks = CHECK_FIELDS.filter(([, f]) => spec[f] !== undefined);
+  // one row into the import: true when taken, false (with its row error, if any) when left out
+  const take = (row, rowNo, right) => {
+    const k = readKey(row, idx, spec.key);
+    if (k.error) { out.errors.push(`${KEY_ERR[k.error]} แถวที่ ${rowNo}`); return false; }
+    if (!k.hn || !HN_RE.test(k.hn)) { skipped++; return false; }
+    if (!k.hhmm) { out.errors.push(`${KEY_ERR.time} แถวที่ ${rowNo}`); return false; }
+    const ref = normText(cell(row, idx, spec.ref));
+    const refs = ref && !WAIT_REP.test(ref) ? ref : '';
+    const amt = (name) => (name === undefined ? 0 : money(row, idx, name, rowNo, out.errors));
+    const setup = amt(spec.setup), adj = amt(spec.adj), comp = refs ? amt(spec.comp) : 0;
+    if ([setup, adj, comp].includes(null)) return false;
     const base = visitKey(k.hn, k.ymd, k.hhmm);
     const isCr = !!crr && right === crr;
     let key = isCr ? `${base}:CR` : base;
     if (used.has(key)) { key = free(base); renamed++; }
     used.add(key);
-    const ref = normText(cell(row, idx, spec.ref));
-    const refs = ref && !WAIT_REP.test(ref) ? ref : '';
     out.rows.push({
       key, vn: k.vn !== undefined ? k.vn : normText(cell(row, idx, spec.vn)), hn: k.hn, name: normText(cell(row, idx, spec.name)),
       service_date: k.ymd, right_name: right, origin_right: right, kind: isCr ? 'CR' : 'MAIN', setup_amount: round2(setup), gross_amount: '',
-      adj_amount: round2(adj), comp: refs ? round2(compRaw) : 0, refs, received_date: toYmd(cell(row, idx, spec.received)),
+      adj_amount: round2(adj), comp: round2(comp), refs, received_date: toYmd(cell(row, idx, spec.received)),
       receipt_no: normText(cell(row, idx, spec.receipt)),
     });
-    const t = sheetTotals[right] || (sheetTotals[right] = { n: 0 });
+    return true;
+  };
+  for (let r = headerRow + 1; r < rows.length; r++) {
+    const row = rows[r] || [];
+    if (!cols.some((c) => normText(row[c]) !== '')) continue;
+    const rowNo = r + 1;
+    const right = normText(cell(row, idx, spec.right));
+    const t = sheetTotals[right] || (sheetTotals[right] = Object.fromEntries([['n', 0], ...checks.map(([name]) => [name, 0])]));
     t.n++;
-    TOTAL_FIELDS.forEach(([name, f], i) => { if (spec[f] !== undefined) t[name] = (t[name] || 0) + tot[i]; });
-  });
+    let gap = false;
+    for (const [name, f] of checks) {
+      const v = toAmount(row[idx[spec[f]]]);
+      if (v === null) gap = true; else t[name] += v;
+    }
+    if (take(row, rowNo, right)) { if (gap) listRow(checkGaps, rowNo); continue; }
+    listRow(dropped, rowNo);
+    const s = toAmount(row[idx[spec.setup]]);
+    if (s !== null) dropped.setup += s;
+  }
   for (const t of Object.values(sheetTotals)) for (const f of Object.keys(t)) if (f !== 'n') t[f] = round2(t[f]);
-  return { rows: out.rows, sheetTotals, renamed, errors: out.errors };
+  dropped.setup = round2(dropped.setup);
+  return { rows: out.rows, sheetTotals, renamed, errors: out.errors, skipped, dropped, checkGaps };
 }

@@ -223,6 +223,35 @@ test('foldSheetTotals folds rights into MAPPING groups; unmapped rights go to th
 test('migrateFields: n plus the totals the template mapped', () => {
   assert.deepEqual(migrateFields({ UC: { n: 1, due: 1, outstanding: 2 }, B: { n: 1, net: 3 } }), ['n', 'due', 'net', 'outstanding']);
   assert.deepEqual(migrateFields({}), ['n']);
+  // FR4: ชดเชย is compared when the template maps it (spec 6.7.3), in the IPD field order
+  assert.deepEqual(migrateFields({ UC: { n: 1, due: 1, comp: 0, net: 2 } }), ['n', 'due', 'comp', 'net']);
+});
+
+const { migrateReadWarnHtml, migrateCheckState } = await import('../../web/js/views/ar-opd-migrate.js');
+
+test('C1 migrateCheckState: a row the import leaves out needs the "import anyway" tick even when every group matches', () => {
+  const same = [{ group: 'UC', mismatch: false }];
+  const clean = { rows: [{}], dropped: { n: 0, setup: 0, rows: [] }, checkGaps: { n: 0, rows: [] }, skipped: 0 };
+  assert.deepEqual(migrateCheckState(same, clean), { mismatch: false, msg: 'ยอดทุกกลุ่มตรงกับชีต' });
+  const lost = { ...clean, dropped: { n: 3, setup: 1600, rows: [3, 4, 6] }, skipped: 1 };
+  const s = migrateCheckState(same, lost);
+  assert.equal(s.mismatch, true);
+  assert.notEqual(s.msg, 'ยอดทุกกลุ่มตรงกับชีต');
+  assert.match(s.msg, /ไม่ได้นำเข้า 3 แถว/);
+  assert.equal(migrateCheckState([{ group: 'UC', mismatch: true }], clean).mismatch, true);
+  assert.equal(migrateCheckState([{ group: 'UC', mismatch: true }], clean).msg, 'ยอดบางกลุ่มไม่ตรงกับชีต');
+});
+
+test('C1 migrateReadWarnHtml: rows left out with their setup amount and sheet rows; check gaps; never an HN', () => {
+  const p = { rows: [], skipped: 1, dropped: { n: 25, setup: 1600.5, rows: Array.from({ length: 20 }, (_, i) => i + 3) }, checkGaps: { n: 2, rows: [7, 9] } };
+  const out = migrateReadWarnHtml(p);
+  assert.ok(out.includes('ไม่ได้นำเข้า 25 แถว ยอดตั้งหนี้ 1,600.50 บาท'), out);
+  assert.ok(out.includes('แถวที่ 3, 4, 5') && out.includes('แสดง 20 แถวแรก'));
+  assert.ok(out.includes('ไม่มี HN 1 แถว'));
+  assert.ok(out.includes('ยืนยันนำเข้าทั้งที่ยอดไม่ตรง'));
+  assert.ok(out.includes('2 แถว') && out.includes('แถวที่ 7, 9'));
+  assert.equal(migrateReadWarnHtml({ rows: [], skipped: 0, dropped: { n: 0, setup: 0, rows: [] }, checkGaps: { n: 0, rows: [] } }), '');
+  assert.equal(migrateReadWarnHtml(undefined), '');
 });
 
 test('MIGRATE template form: key, right and setup are required; optional columns are omitted when blank', () => {

@@ -187,10 +187,48 @@ test('applyMigrateTemplate', () => {
   assert.equal(r.renamed, 2);
   assert.deepEqual(r.rows[0], { key: '990001|2026-11-05|0830', vn: '', hn: '990001', name: 'ก', service_date: '2026-11-05', right_name: 'UC', origin_right: 'UC', kind: 'MAIN', setup_amount: 1000, gross_amount: '', adj_amount: -100, comp: 800, refs: 'R1', received_date: '2026-12-10', receipt_no: 'RC1' });
   assert.equal(r.rows[1].refs, ''); assert.equal(r.rows[1].comp, 0);
-  assert.deepEqual(r.sheetTotals.UC, { n: 2, due: 950, net: 950, received: 800, outstanding: 150 });
-  assert.deepEqual(r.sheetTotals.CR, { n: 2, due: 15, net: 15, received: 0, outstanding: 15 });
+  // FR4: the comp column is compared too when the template maps it (the sheet's whole column, as IPD reads it)
+  assert.deepEqual(r.sheetTotals.UC, { n: 2, due: 950, comp: 840, net: 950, received: 800, outstanding: 150 });
+  assert.deepEqual(r.sheetTotals.CR, { n: 2, due: 15, comp: 0, net: 15, received: 0, outstanding: 15 });
   const lean = applyMigrateTemplate(rows, 0, { type: 'MIGRATE', key: spec.key, right: 'สิทธิ', setup: 'ตั้งหนี้', due: 'หนี้' }, { crRight: '' });
   assert.deepEqual(lean.sheetTotals.UC, { n: 2, due: 950 });
+  assert.deepEqual([r.skipped, r.dropped, r.checkGaps], [0, { n: 0, setup: 0, rows: [] }, { n: 0, rows: [] }]);
+});
+
+// C1: nothing the sheet holds goes missing quietly. Every row with a cell in the template's columns counts in the sheet
+// totals; a row the import cannot take is listed as dropped (count, readable setup, sheet rows); a compare-only cell
+// that cannot be read leaves its row imported and counts a check gap; comp of a row without a REP period is 0.
+test('applyMigrateTemplate: rows left out still count in the sheet totals and are listed as dropped', () => {
+  const rows = [
+    ['HN', 'วันที่', 'เวลา', 'สิทธิ', 'ตั้งหนี้', 'REP', 'ชดเชย', 'หนี้', 'สุทธิ', 'รับเงิน', 'ค้าง', 'หมายเหตุ'],
+    ['990001', '05/11/2569', '08:30', 'UC', 1000, 'R1', 800, 1000, 800, 0, 800], // row 2: imported
+    ['', '05/11/2569', '09:00', 'UC', 200, '', '', 200, 200, 0, 200], // row 3: no HN, has amounts -> dropped
+    ['990002', '05/11/2569', '', 'UC', 300, '', '', 300, 300, 0, 300], // row 4: no time -> dropped
+    ['990003', '06/11/2569', '10:00', 'UC', 100, 'รอ REP', 'ไม่มี', 'n/a', 100, 0, 100], // row 5: comp text with no REP, due unreadable -> imported, gap
+    ['990004', '06/11/2569', '11:00', 'UC', 'abc', '', '-', 0, 0, 0, 0], // row 6: setup unreadable -> dropped
+    ['990005', '06/11/2569', '12:00', 'UC', 50, '', '-', 50, 50, 0, 50], // row 7: comp '-' with no REP -> imported
+    ['990006', '06/11/2569', '13:00', 'UC', 70, 'R2', 'zz', 70, 70, 0, 70], // row 8: comp text WITH a REP period -> dropped
+    [null, null, null, null, null, null, null, null, null, null, null], // row 9: blank
+    ['', '', '', '', '', '', '', '', '', '', '', 'นอกแม่แบบ'], // row 10: text outside the template's columns only
+  ];
+  const spec = { type: 'MIGRATE', key: { hn: 'HN', date: 'วันที่', time: 'เวลา' }, right: 'สิทธิ', setup: 'ตั้งหนี้', ref: 'REP', comp: 'ชดเชย', due: 'หนี้', net: 'สุทธิ', paidAmt: 'รับเงิน', outstanding: 'ค้าง' };
+  const r = applyMigrateTemplate(rows, 0, spec, { crRight: '' });
+  assert.deepEqual(r.rows.map((x) => [x.hn, x.comp, x.refs]), [['990001', 800, 'R1'], ['990003', 0, ''], ['990005', 0, '']]);
+  assert.equal(r.skipped, 1);
+  assert.deepEqual(r.dropped, { n: 4, setup: 570, rows: [3, 4, 6, 8] });
+  assert.deepEqual(r.checkGaps, { n: 1, rows: [5] });
+  assert.deepEqual(r.errors, ['เวลาอ่านไม่ได้ แถวที่ 4', 'ยอดในคอลัมน์ "ตั้งหนี้" อ่านไม่ได้ แถวที่ 6', 'ยอดในคอลัมน์ "ชดเชย" อ่านไม่ได้ แถวที่ 8']);
+  // the sheet side: all 7 data rows, with whatever amounts can be read (row 5 due and comp unreadable, row 8 comp unreadable)
+  assert.deepEqual(r.sheetTotals, { UC: { n: 7, due: 1620, comp: 800, net: 1520, received: 0, outstanding: 1520 } });
+  for (const e of r.errors) for (const h of ['990002', '990004', '990006']) assert.ok(!e.includes(h), e);
+});
+
+test('applyMigrateTemplate: dropped lists the first 20 sheet rows and counts the rest', () => {
+  const rows = [['HN', 'วันที่', 'เวลา', 'สิทธิ', 'ตั้งหนี้'], ...Array.from({ length: 25 }, () => ['', '05/11/2569', '08:30', 'UC', 10])];
+  const r = applyMigrateTemplate(rows, 0, { type: 'MIGRATE', key: { hn: 'HN', date: 'วันที่', time: 'เวลา' }, right: 'สิทธิ', setup: 'ตั้งหนี้' }, { crRight: '' });
+  assert.equal(r.rows.length, 0);
+  assert.deepEqual(r.dropped, { n: 25, setup: 250, rows: Array.from({ length: 20 }, (_, i) => i + 2) });
+  assert.deepEqual(r.sheetTotals, { UC: { n: 25 } });
 });
 
 test('parseMapping rule', () => {

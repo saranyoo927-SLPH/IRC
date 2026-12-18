@@ -155,11 +155,16 @@ test('OPD dev data: through the real MIGRATE actions the compare differs by 0.00
   }
   const pv = api('ar.import.preview', { importId });
   assert.equal(pv.ok, true, JSON.stringify(pv.error));
-  const fields = ['n', 'due', 'net', 'received', 'outstanding'];
+  const fields = ['n', 'due', 'comp', 'net', 'received', 'outstanding'];
+  // C1: the trailing 'รวม' line (no HN, a cell in the name column) is not imported but still counts on the sheet side
+  // and is listed as dropped, so the page asks for the "import anyway" tick; it holds no amount
+  assert.deepEqual([opdParsed.skipped, opdParsed.dropped], [1, { n: 1, setup: 0, rows: [opdRows.length] }]);
   const cmp = compareTotals(foldSheetTotals(opdParsed.sheetTotals, opdMapping.rows), pv.data.byGroup, fields);
-  assert.deepEqual(cmp.map((c) => c.group).sort(), ['CR', 'UC', 'UC-ต่างด้าว']);
-  cmp.forEach((c) => fields.forEach((f) => assert.equal(c.diff[f], 0, `${c.group} ${f}`)));
-  assert.ok(cmp.some((c) => c.sheet.net > 0));
+  assert.deepEqual(cmp.map((c) => c.group).sort(), ['CR', 'UC', 'UC-ต่างด้าว', 'ยังไม่จับคู่สิทธิ']);
+  const total = cmp.find((c) => c.group === 'ยังไม่จับคู่สิทธิ');
+  assert.deepEqual([total.sheet, total.irc], [{ n: 1, due: 0, comp: 0, net: 0, received: 0, outstanding: 0 }, { n: 0, due: 0, comp: 0, net: 0, received: 0, outstanding: 0 }]);
+  cmp.filter((c) => c !== total).forEach((c) => fields.forEach((f) => assert.equal(c.diff[f], 0, `${c.group} ${f}`)));
+  assert.ok(cmp.some((c) => c.sheet.net > 0 && c.sheet.comp > 0));
   r = api('ar.import.commit', { importId });
   assert.equal(r.ok, true, JSON.stringify(r.error));
 });

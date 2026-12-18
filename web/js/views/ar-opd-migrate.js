@@ -18,7 +18,9 @@ import {
 
 export const UNMAPPED_GROUP = 'ยังไม่จับคู่สิทธิ';
 const MAX_LEGACY_BYTES = 60 * 1024 * 1024;
-const TOTAL_FIELDS = ['due', 'net', 'received', 'outstanding'];
+const TOTAL_FIELDS = ['due', 'comp', 'net', 'received', 'outstanding'];
+const MATCH_MSG = 'ยอดทุกกลุ่มตรงกับชีต';
+const MISMATCH_MSG = 'ยอดบางกลุ่มไม่ตรงกับชีต';
 const msgOf = (e, fallback) => (e && e.message) || fallback;
 
 // sheetTotals keyed by the sheet's right -> keyed by MAPPING group (a right not in MAPPING joins the unmapped group).
@@ -38,6 +40,26 @@ export function foldSheetTotals(sheetTotals, mapping) {
 export function migrateFields(sheetTotals) {
   const all = Object.values(sheetTotals || {});
   return ['n', ...TOTAL_FIELDS.filter((f) => all.some((t) => t[f] !== undefined))];
+}
+
+const rowsText = (o) => `แถวที่ ${o.rows.join(', ')}${o.n > o.rows.length ? ` (แสดง ${fmtNum(o.rows.length)} แถวแรก)` : ''}`;
+
+// What the read of the sheet left out (applyMigrateTemplate's dropped and skipped) and the imported rows whose compare-only
+// cells could not be read (checkGaps): counts, the readable setup amount and sheet row numbers only, never an HN.
+export function migrateReadWarnHtml(p) {
+  const d = (p && p.dropped) || { n: 0 }, g = (p && p.checkGaps) || { n: 0 };
+  return html`${d.n > 0 ? html`<div class="imp-warn" role="alert"><strong>ไม่ได้นำเข้า ${fmtNum(d.n)} แถว ยอดตั้งหนี้ ${fmtNum(d.setup)} บาท (${rowsText(d)})</strong>
+      ${p.skipped > 0 ? html`<div>ในจำนวนนี้ไม่มี HN ${fmtNum(p.skipped)} แถว (เช่น บรรทัดรวม)</div>` : ''}
+      <div>ยอดของแถวเหล่านี้ยังนับอยู่ในยอดชีต ตรวจแถวในไฟล์ แก้แล้วเลือกไฟล์ใหม่ หรือถ้าตั้งใจไม่นำเข้า ให้ติ๊ก "ยืนยันนำเข้าทั้งที่ยอดไม่ตรง"</div></div>` : ''}
+    ${g.n > 0 ? html`<div class="imp-warn" role="status">ช่องยอดไว้เทียบอ่านไม่ได้ ${fmtNum(g.n)} แถว (นำเข้าแล้ว แต่ยอดของช่องนั้นไม่รวมในยอดชีต) ${rowsText(g)}</div>` : ''}`.toString().trim();
+}
+
+// After the compare: any group whose totals differ, or any sheet row the import leaves out, needs the "import anyway" tick.
+export function migrateCheckState(cmp, p) {
+  const n = Number(p && p.dropped && p.dropped.n) || 0;
+  const differ = (cmp || []).some((r) => r.mismatch);
+  if (n > 0) return { mismatch: true, msg: `ไม่ได้นำเข้า ${fmtNum(n)} แถวของชีต${differ ? ' และยอดบางกลุ่มไม่ตรง' : ''} — ตรวจรายการด้านบนก่อนนำเข้า` };
+  return { mismatch: differ, msg: differ ? MISMATCH_MSG : MATCH_MSG };
 }
 
 const wantedOf = (names, sheet) => names.filter((n) => n === sheet);
@@ -91,7 +113,7 @@ export function mountOpdMigrate(root, { reg, s, compare }) {
     st.use = { name, spec, headerRow, parsed };
     const p = parsed;
     readEl.innerHTML = html`<p>${name ? `แม่แบบ "${name}"` : 'จับคอลัมน์เอง (ไม่ได้บันทึกแม่แบบ)'} · อ่านได้ ${fmtNum(p.rows.length)} แถว${p.renamed ? ` · คีย์ซ้ำที่ต่อท้าย :2 :3 ${fmtNum(p.renamed)} แถว` : ''}
-      <button type="button" class="btn" id="om-remap">จับคอลัมน์ใหม่</button></p>${raw(rowErrorsHtml(p.errors))}`.toString();
+      <button type="button" class="btn" id="om-remap">จับคอลัมน์ใหม่</button></p>${raw(rowErrorsHtml(p.errors))}${raw(migrateReadWarnHtml(p))}`.toString();
     readEl.querySelector('#om-remap').addEventListener('click', () => openMap(spec, name));
     msgEl.textContent = p.rows.length ? 'กด "ตรวจสอบ" เพื่อเทียบยอดกับชีต' : NO_ROWS_MSG;
     refresh();
@@ -183,10 +205,11 @@ export function mountOpdMigrate(root, { reg, s, compare }) {
       });
       st.fields = migrateFields(p.sheetTotals);
       const cmp = compare.compareTotals(foldSheetTotals(p.sheetTotals, meta.mapping), out.preview.byGroup, st.fields);
-      st.importId = out.importId; st.mismatch = cmp.some((r) => r.mismatch);
+      const state = migrateCheckState(cmp, p);
+      st.importId = out.importId; st.mismatch = state.mismatch;
       cmpEl.innerHTML = compare.compareHtml(cmp, st.fields);
       unmEl.innerHTML = unmappedListHtml(out.preview.unmapped);
-      msgEl.textContent = st.mismatch ? 'ยอดบางกลุ่มไม่ตรงกับชีต' : 'ยอดทุกกลุ่มตรงกับชีต';
+      msgEl.textContent = state.msg;
     } catch (err) { msgEl.textContent = msgOf(err, 'ตรวจไฟล์ไม่สำเร็จ'); }
     prog.hidden = true; st.busy = false; refresh();
   }
