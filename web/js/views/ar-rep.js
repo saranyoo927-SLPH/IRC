@@ -9,7 +9,7 @@ import { pageHead } from '../ui/page.js';
 import { pickRepSheet, matchTemplate, applyTemplate, columnIndex } from '../ar/rep-map.js';
 import { round2 } from '../ar/util.js';
 import { runArImport, commitArImport } from '../ar/import-run.js';
-import { arRegOf, readWorkbookModel, importHistoryHtml, NO_ROWS_MSG } from '../ar/view-util.js';
+import { arRegOf, readWorkbookModel, importHistoryHtml, NO_ROWS_MSG, unmappedBannerHtml } from '../ar/view-util.js';
 
 export const NOT_REP_MSG = 'ไม่พบหัวคอลัมน์ AN ในไฟล์นี้ — ไม่ใช่ไฟล์ REP/Statement ที่อ่านได้';
 export const MANY_TEMPLATES_MSG = 'ไฟล์นี้ตรงกับหลายแม่แบบ — เลือกแม่แบบ/ผู้จ่าย';
@@ -121,6 +121,7 @@ export async function mount(root, { params = {} } = {}) {
   if (!getSession()) { root.innerHTML = loginBox(`#/ar/${reg}/rep`); return; }
   if (!hasCap('ar.import')) { root.innerHTML = note('บัญชีนี้ไม่มีสิทธิ์เข้าหน้านี้'); return; }
   root.innerHTML = html`${pageHead({ eyebrow: 'ลูกหนี้ค่ารักษาพยาบาล', title: 'นำเข้า REP/Statement' })}
+    <div id="ar-unmapped"></div>
     <div class="card">
       <div id="r-drop" class="imp-drop" tabindex="0" role="button" aria-label="ลากไฟล์ REP/Statement มาวางที่นี่ หรือกดเพื่อเลือกไฟล์">
         <p>ลากไฟล์ REP/Statement (.xlsx/.xls) มาวางที่นี่ หรือ</p>
@@ -162,7 +163,7 @@ export async function mount(root, { params = {} } = {}) {
     try { histEl.innerHTML = importHistoryHtml((await api('ar.imports.list', { reg })).imports, 'REP'); } catch (e) { histEl.innerHTML = note(msgOf(e, 'โหลดประวัติการนำเข้าไม่สำเร็จ')); }
     histEl.removeAttribute('aria-busy');
   }
-  api('ar.meta', { reg }).then((m) => { st.payers = m.payers || []; }).catch(() => { /* the payer list stays empty: nothing can be sent */ });
+  api('ar.meta', { reg }).then((m) => { st.payers = m.payers || []; const b = $('#ar-unmapped'); if (b) b.innerHTML = unmappedBannerHtml(m); }).catch(() => { /* the payer list stays empty: nothing can be sent */ });
 
   const formValues = () => {
     const checked = (name) => [...mapEl.querySelectorAll(`input[name="${name}"]:checked`)].map((c) => c.value);

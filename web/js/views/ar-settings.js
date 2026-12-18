@@ -10,7 +10,7 @@ import { normText } from '../ar/util.js';
 import { parseMapping, parseRegister } from '../ar/migrate-parse.js';
 import { runArImport, commitArImport } from '../ar/import-run.js';
 import { workbookToModel } from '../dmis/xlsx-model.js';
-import { arRegOf, NO_ROWS_MSG } from '../ar/view-util.js';
+import { arRegOf, NO_ROWS_MSG, unmappedBannerHtml } from '../ar/view-util.js';
 
 const msgOf = (e, fallback) => (e && e.message) || fallback;
 const MAX_LEGACY_BYTES = 60 * 1024 * 1024;
@@ -66,11 +66,13 @@ export async function mount(root) {
   if (!adminGate(root)) return;
   const reg = arRegOf({ reg: 'IPD' });
   root.innerHTML = html`${pageHead({ eyebrow: 'ลูกหนี้ค่ารักษาพยาบาล', title: 'ตั้งค่าทะเบียนลูกหนี้ IPD' })}
-    <div class="card" id="st-body" aria-busy="true">${skeletonRows(5)}</div>`.toString();
+    <div id="ar-unmapped"></div><div class="card" id="st-body" aria-busy="true">${skeletonRows(5)}</div>`.toString();
   const body = root.querySelector('#st-body');
+  const bannerEl = root.querySelector('#ar-unmapped');
   let meta;
   try { meta = await api('ar.meta', { reg }); } catch (e) { body.innerHTML = note(msgOf(e, 'โหลดการตั้งค่าไม่สำเร็จ')); return; }
   body.removeAttribute('aria-busy');
+  bannerEl.innerHTML = unmappedBannerHtml(meta);
   const s = meta.settings || {};
   body.innerHTML = html`
     <h2>1. จับคู่สิทธิ (MAPPING)</h2>
@@ -108,6 +110,7 @@ export async function mount(root) {
     try {
       const r = await api('ar.mapping.save', { reg, rows: readRows() });
       mpMsg.textContent = `บันทึกแล้ว ${fmtNum(r.rows)} แถว`; toast('บันทึกการจับคู่แล้ว', 'success');
+      api('ar.meta', { reg }).then((m) => { bannerEl.innerHTML = unmappedBannerHtml(m); }).catch(() => { /* the banner keeps its last count */ });
     } catch (e) { mpMsg.textContent = msgOf(e, 'บันทึกไม่สำเร็จ'); }
   });
   $('#mp-file').addEventListener('change', async (e) => {

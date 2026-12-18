@@ -172,3 +172,10 @@ test('adjustForm: splitCr starts blank, splitPrb starts at min(due, 30,000) (M6)
   assert.equal(val('splitPrb', 45000), '30000');
   assert.equal(val('splitPrb', 1200), '1200');
 });
+
+test('unmappedBannerHtml: a count-only warning when cases have a right missing from MAPPING (M9)', async () => {
+  const { unmappedBannerHtml } = await import('../../web/js/ar/view-util.js');
+  const out = unmappedBannerHtml({ counts: { cases: 10, unmapped: 1234 } });
+  assert.ok(out.includes('imp-warn') && out.includes('1,234 ราย') && out.includes('ยังไม่จับคู่สิทธิ'));
+  for (const m of [{ counts: { unmapped: 0 } }, { counts: {} }, {}, null, undefined]) assert.equal(unmappedBannerHtml(m), '');
+});
