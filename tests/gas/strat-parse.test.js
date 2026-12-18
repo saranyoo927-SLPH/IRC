@@ -74,3 +74,54 @@ test('stratStatus_: operators and lowerIsBetter', () => {
   assert.equal(s({ target: 5, targetOp: null }, 5), 'pass'); assert.equal(s({ target: 5, targetOp: null }, 4), 'fail');
   assert.equal(s({ target: null }, 1), 'notarget'); assert.equal(s({ target: 5 }, null), 'wait');
 });
+
+const kitem = (id, extra = {}) => ({ id, strategy: 1, name: 'ตัวชี้วัดทดสอบ ' + id, ...extra });
+
+test('stratKpiParse_: noTargetCount counts every raw warning, not the capped list', () => {
+  const w = Array.from({ length: 12 }, (_, i) => 'ตัวชี้วัด K' + i + ' ยังไม่มีเป้าหมาย');
+  const o = kpi({ items: [kitem('A')], warnings: [...w, 'อื่น'] });
+  assert.equal(o.noTargetCount, 12); assert.deepEqual(o.warnings, ['อื่น']);
+});
+
+test('stratKpiParse_: strategy validation and fy from the caller', () => {
+  const o = kpi({ items: [kitem('A', { strategy: 2.5 }), kitem('B', { strategy: '' }), kitem('C', { strategy: null }), kitem('D')] });
+  assert.deepEqual(o.items.map((i) => i.id), ['D']);
+  const s = kpiSource(); delete s.months;
+  const p = kpi(s, 2571);
+  assert.equal(p.fy, 2571); assert.equal(p.months[0], 'ต.ค.70'); assert.equal(p.months[11], 'ก.ย.71');
+  assert.equal(bud(budgetSource(), 2571).fy, 2571); assert.equal(bud(budgetSource(), 2571).months[0], 'ต.ค.70');
+});
+
+test('stratKpiParse_: upstream months used as-is only when 12 long', () => {
+  const m12 = Array.from({ length: 12 }, (_, i) => 'M' + (i + 1));
+  const s = kpiSource(); s.months = m12;
+  assert.deepEqual(kpi(s).months, m12);
+  s.months = m12.slice(0, 11); assert.equal(kpi(s).months[0], 'ต.ค.69');
+  s.months = m12.concat('M13'); assert.equal(kpi(s).months[0], 'ต.ค.69');
+});
+
+test('stratKpiParse_: malformed input and edge cases', () => {
+  assert.deepEqual(kpi([]), { state: 'nodata', fy: 2570 });
+  assert.deepEqual(kpi('abc'), { state: 'nodata', fy: 2570 });
+  assert.deepEqual(kpi({ items: 'x', warnings: ['เตือน'] }), { state: 'nodata', fy: 2570, warnings: ['เตือน'] });
+  assert.deepEqual(kpi({ items: [kitem('A')], kpiMonthly: [[1, 2]] }).items[0].monthly, nulls(12));
+  assert.deepEqual(kpi({ items: [kitem('A')], kpiMonthly: 'x' }).items[0].monthly, nulls(12));
+  const n = kpi({ items: [kitem(101, { target: 1 })], kpiMonthly: { 101: [2] } }).items[0];
+  assert.equal(n.id, '101'); assert.equal(n.monthly[0], 2);
+  const long = kpi({ items: [kitem('A')], kpiMonthly: { A: Array.from({ length: 20 }, (_, i) => i) } }).items[0];
+  assert.equal(long.monthly.length, 12); assert.equal(long.monthly[11], 11);
+  const rows = [...Array.from({ length: 10 }, () => ({ id: '', name: 'x' })), ...Array.from({ length: 150 }, (_, i) => kitem('V' + i))];
+  assert.equal(kpi({ items: rows }).items.length, 150);
+  assert.equal(G.stratMonths_('abc'), null);
+});
+
+test('stratKpiParse_: first valid duplicate id wins', () => {
+  const o = kpi({ items: [kitem('K', { strategy: 9, name: 'ผิด' }), kitem('K', { name: 'ถูก' }), kitem('K', { name: 'ซ้ำ' })] });
+  assert.equal(o.items.length, 1); assert.equal(o.items[0].name, 'ถูก');
+});
+
+test('stratBudgetParse_: nodata keeps fy and warnings, ok keeps warnings', () => {
+  assert.deepEqual(bud({ projects: [{ name: '' }], warnings: ['เตือน'] }), { state: 'nodata', fy: 2570, warnings: ['เตือน'] });
+  assert.deepEqual(bud([]), { state: 'nodata', fy: 2570 });
+  assert.deepEqual(bud(budgetSource()).warnings, ['ตัวอย่างคำเตือน']);
+});

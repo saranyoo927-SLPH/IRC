@@ -10,7 +10,7 @@ export function kpiBody() {
       lastYearLabel: '2569',
       warnings: ['ตัวชี้วัด K05 ยังไม่มีเป้าหมาย', 'ตัวชี้วัด K06 ยังไม่มีเป้าหมาย', 'ชีตบางแถวว่าง'],
       items: [
-        { id: 'K01', strategy: 1, name: 'ตัวชี้วัดทดสอบ คัดกรอง', target: 90, targetOp: '>=', targetText: '≥ 90', unit: '%', lastYear: 88, owner: 'กลุ่มงานทดสอบ 1' },
+        { id: 'K01', strategy: 1, name: 'ตัวชี้วัดทดสอบ คัดกรอง', target: 90, targetOp: '>=', targetText: '≥ 90', unit: '%', lastYear: 88, owner: 'กลุ่มงานทดสอบ 1', weight: 10 },
         { id: 'K02', strategy: '2', name: 'ตัวชี้วัดทดสอบ รอคอย', target: '60', targetOp: '', targetText: '≤ 60', unit: 'นาที', lowerIsBetter: true, lastYear: 55, owner: 'กลุ่มงานทดสอบ 2' },
         { id: 'K03', strategy: 3, name: 'ตัวชี้วัดทดสอบ ลาออก', target: 5, targetOp: '<', targetText: '< 5', unit: '%', lastYear: null, owner: '' },
         { id: 'K04', strategy: 4, name: 'ตัวชี้วัดทดสอบ ตรวจสอบ', target: 3, targetOp: '>', targetText: '> 3', unit: 'คะแนน', lastYear: 2 },

@@ -34,15 +34,18 @@ function stratStatus_(item, v) {
   return ok ? 'pass' : 'fail';
 }
 
-function stratKpiItem_(r, monthlySrc) {
-  const target = fkpiNum_(r.target);
+function stratKpiItem_(r, monthlyAll) {
+  const id = billStr_(r.id).trim();
+  const strategy = fkpiInt_(r.strategy, 1, 5);
+  const name = billStr_(r.name).trim();
+  if (id === '' || strategy === null || name === '') return null;
   const op = billStr_(r.targetOp).trim();
   const owner = billStr_(r.owner).trim();
   const item = {
-    id: billStr_(r.id).trim(),
-    strategy: fkpiInt_(r.strategy, 1, 5),
-    name: billStr_(r.name).trim(),
-    target,
+    id,
+    strategy,
+    name,
+    target: fkpiNum_(r.target),
     targetOp: STRAT_OPS.indexOf(op) >= 0 ? op : null,
     targetText: billStr_(r.targetText).trim(),
     unit: billStr_(r.unit).trim(),
@@ -50,7 +53,7 @@ function stratKpiItem_(r, monthlySrc) {
     lastYear: fkpiNum_(r.lastYear),
     owner: owner === '' ? null : owner
   };
-  item.monthly = stratMonthly_(monthlySrc);
+  item.monthly = stratMonthly_(Object.prototype.hasOwnProperty.call(monthlyAll, id) ? monthlyAll[id] : null);
   item.st = item.monthly.map((v) => stratStatus_(item, v));
   item.lastYearSt = stratStatus_(item, item.lastYear);
   let latest = null;
@@ -68,20 +71,19 @@ function stratKpiParse_(src, fy) {
   const items = [];
   const rows = Array.isArray(src.items) ? src.items : [];
   for (let i = 0; i < rows.length && items.length < STRAT_KPI_MAX; i++) {
-    const r = rows[i];
-    if (!billIsObj_(r)) continue;
-    const id = billStr_(r.id).trim();
-    if (id === '' || Object.prototype.hasOwnProperty.call(seen, id)) continue;
-    if (fkpiInt_(r.strategy, 1, 5) === null || billStr_(r.name).trim() === '') continue;
-    seen[id] = true;
-    items.push(stratKpiItem_(r, Object.prototype.hasOwnProperty.call(monthlyAll, id) ? monthlyAll[id] : null));
+    if (!billIsObj_(rows[i])) continue;
+    const item = stratKpiItem_(rows[i], monthlyAll);
+    if (item === null || Object.prototype.hasOwnProperty.call(seen, item.id)) continue;
+    seen[item.id] = true;
+    items.push(item);
   }
   let noTargetCount = 0;
-  const warnings = finWarnings_(src.warnings).filter((w) => {
-    if (!STRAT_RE_NO_TARGET.test(w)) return true;
-    noTargetCount++;
-    return false;
+  const rest = [];
+  (Array.isArray(src.warnings) ? src.warnings : []).forEach((w) => {
+    if (typeof w === 'string' && STRAT_RE_NO_TARGET.test(w)) noTargetCount++;
+    else rest.push(w);
   });
+  const warnings = finWarnings_(rest);
   if (items.length === 0) return { state: 'nodata', fy, warnings };
   const months = Array.isArray(src.months) && src.months.length === 12 ? src.months.map((m) => billStr_(m).trim()) : stratMonths_(fy);
   return { state: 'ok', fy, months, lastYearLabel: billStr_(src.lastYearLabel).trim(), warnings, noTargetCount, items };
