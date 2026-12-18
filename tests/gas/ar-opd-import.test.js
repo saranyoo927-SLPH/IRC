@@ -169,6 +169,7 @@ test('OPD SETUP rows: the key and its HN and date are checked by row number; a v
   assert.deepEqual(api(f, t, 'ar.import.preview', { importId: id }).error, dup);
   assert.deepEqual(api(f, t, 'ar.import.commit', { importId: id }).error, dup);
   assert.equal(db(f).CASES.length, 0);
+  assertNoIds(f.sheets.core.AUDIT);
 });
 
 // ---- REP ----
@@ -239,6 +240,7 @@ test('OPD REP: a key row and an HN + date row of one visit and ref fold together
   assert.deepEqual(db(f).RESULTS.map((x) => [x.case_key, x.ref, x.comp]), [[K3, 'R1', '1000'], [K3 + ':CR', 'R1', '450'], [K1, 'R1', '20']]);
   assert.deepEqual([r.results, r.notFound, r.ambiguous], [3, 2, 2]);
   assert.deepEqual([caseOf(f, K2).comp, caseOf(f, K2).refs], ['0', '']);
+  assertNoIds(f.sheets.core.AUDIT);
 });
 
 test('OPD REP: ambiguous rows are listed by row number, 100 at most', () => {
@@ -248,6 +250,7 @@ test('OPD REP: ambiguous rows are listed by row number, 100 at most', () => {
   assert.equal(p.ambiguous.n, 101);
   assert.deepEqual(p.ambiguous.rows, Array.from({ length: 100 }, (_, k) => k + 1));
   assert.equal(p.matched.n, 0);
+  assertNoIds(f.sheets.core.AUDIT);
 });
 
 test('OPD REP rows: a visit key, or an HN and a date, checked by row number', () => {
@@ -259,6 +262,7 @@ test('OPD REP rows: a visit key, or an HN and a date, checked by row number', ()
     R({ date: '2026-11-05' }, 'R1', 1), R({ an: '9900001' }, 'R1', 1), R({ key: K1 }, '', 1), R({ key: K1 }, 'a|b', 1),
     R({ key: K1 }, 'R1', NaN), R({ key: K1 }, 'R1', 1, 'x')].forEach((row) => refuses(f, t, id, row));
   assert.equal(db(f).STAGE.length, 0);
+  assertNoIds(f.sheets.core.AUDIT);
 });
 
 // ---- MIGRATE ----
@@ -317,6 +321,7 @@ test('OPD MIGRATE rows: no :PRB, a key of at most 40, its HN and date the row\'s
   ok(api(f, adm, 'ar.import.chunk', { importId: id, seq: 0, rows: [MIG[0], MIG[1], forty] }));
   assert.equal(staged(f)[2].base, HN20 + '|2026-11-05|0830');
   assert.equal(ok(api(f, adm, 'ar.import.preview', { importId: id })).total, 3);
+  assertNoIds(f.sheets.core.AUDIT);
 });
 
 // ---- templates ----
@@ -359,7 +364,7 @@ test('OPD templates: SETUP, CR, REP and MIGRATE save and list with their type; s
   ]));
   assert.deepEqual(db(f).TEMPLATES.map((x) => x.signature), Object.values(want));
   assert.equal(f.sheets['ar:IPD'].TEMPLATES.length, 0);
-  assertNoPii(f.sheets.core.AUDIT);
+  assertNoIds(f.sheets.core.AUDIT);
 });
 
 test('OPD templates: a known type, a well-formed key and amount, nothing else; IPD refuses typed specs', () => {
@@ -401,5 +406,5 @@ test('OPD templates: a known type, a well-formed key and amount, nothing else; I
     assert.deepEqual(ipd(s).error, { code: 'INVALID_INPUT', message: 'แม่แบบไม่ถูกต้อง' }, JSON.stringify(s));
   });
   assert.equal(f.sheets['ar:IPD'].TEMPLATES.length, 0);
-  assertNoPii(f.sheets.core.AUDIT);
+  assertNoIds(f.sheets.core.AUDIT);
 });
