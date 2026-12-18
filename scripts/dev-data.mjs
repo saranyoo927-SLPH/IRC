@@ -504,8 +504,125 @@ function billFakeGet(url, seed) {
   return { success: true, fiscalYear: fy, smt: { summary: { ...BILL_EMPTY_SUM }, byFund: [], byMonth: [] } };
 }
 
+// ---- Synthetic DATA70 (FIN): FY 2570, Oct 69 - Mar 70 filled, later months not yet reported ----
+const D70_LABELS = ['ต.ค.69', 'พ.ย.69', 'ธ.ค.69', 'ม.ค.70', 'ก.พ.70', 'มี.ค.70', 'เม.ย.70', 'พ.ค.70', 'มิ.ย.70', 'ก.ค.70', 'ส.ค.70', 'ก.ย.70'];
+const D70_FILLED = 6;
+// [name, planMonthly baht]; group order matters: income items, then expense items.
+const D70_INCOME = [
+  ['รายรับค่ารักษาพยาบาล UC สำหรับโครงการสุขภาพถ้วนหน้า', 10e6],
+  ['รายรับค่ารักษาเบิกจ่ายตรงกรมบัญชีกลาง', 3e6],
+  ['รายรับประกันสังคม', 1e6],
+  ['รายรับค่ารักษาแรงงานต่างด้าว', 0.4e6],
+  ['รายรับเงินบริจาค', 0.1e6],
+  ['ดอกเบี้ยเงินฝาก', 0.05e6],
+  ['รายรับเงินอุดหนุน', 0.2e6],
+];
+const D70_EXPENSE = [
+  ['ค่าจ้างลูกจ้างชั่วคราว', 2e6],
+  ['ค่าตอบแทนเวรผลัด', 1.5e6],
+  ['ค่าล่วงเวลา', 0.6e6],
+  ['ค่ายา', 4e6],
+  ['ค่าวัสดุการแพทย์', 1e6],
+  ['ค่าสาธารณูปโภค', 0.5e6],
+  ['ค่าครุภัณฑ์', 0.5e6],
+  ['ค่าสิ่งก่อสร้าง', 0.3e6],
+  ['ค่าเสื่อมราคา', 0.2e6],
+  ['ค่าใช้จ่ายอื่น', 0.2e6],
+  ['ค่าธรรมเนียมธนาคาร', 0.05e6],
+  ['ค่าประกันภัย', 0.1e6],
+];
+
+export function makeD70Upstream({ seed = 1 } = {}) {
+  const rnd = mulberry32(seed * 104729 + 17);
+  const r1k = (x) => Math.round(x / 1000) * 1000;
+  const series = (plan) => Array.from({ length: D70_FILLED }, () => r1k(plan * (0.8 + rnd() * 0.4)));
+  const inc = D70_INCOME.map(([name, plan]) => ({ name, plan, res: series(plan) }));
+  const exp = D70_EXPENSE.map(([name, plan]) => ({ name, plan, res: series(plan) }));
+  const tot = (items, i) => items.reduce((a, it) => a + it.res[i], 0);
+  // Force one deficit month (month 3): a one-off equipment purchase larger than that month's income.
+  const eq = exp.find((it) => it.name === 'ค่าครุภัณฑ์');
+  eq.res[2] = tot(inc, 2);
+  const incT = Array.from({ length: D70_FILLED }, (_, i) => tot(inc, i));
+  const expT = Array.from({ length: D70_FILLED }, (_, i) => tot(exp, i));
+  const diff = incT.map((v, i) => v - expT[i]);
+  const savings = [], treasury = [], cash = [];
+  let sv = 20e6;
+  diff.forEach((d, i) => {
+    sv += d;
+    savings.push(sv);
+    treasury.push(5e6);
+    cash.push(sv + 5e6);
+  });
+  const planOf = (items) => items.reduce((a, it) => a + it.plan, 0);
+
+  const mk = (name, planYear, planM, res) => {
+    const c = Array.from({ length: 50 }, () => ({ v: null }));
+    c[2] = { v: name };
+    if (planYear !== null) c[3] = { v: planYear };
+    for (let m = 0; m < 12; m++) {
+      if (planM !== null) c[4 + 4 * m] = { v: planM };
+      if (res && m < res.length) c[5 + 4 * m] = { v: res[m] };
+    }
+    return { c };
+  };
+  const rows = [
+    mk('แผนเงินบำรุง', null, null, null),
+    mk('รายรับ', null, null, null),
+    ...inc.map((it) => mk(it.name, it.plan * 12, it.plan, it.res)),
+    mk('รวมรายรับ', planOf(inc) * 12, planOf(inc), incT),
+    mk('รายจ่าย', null, null, null),
+    ...exp.map((it) => mk(it.name, it.plan * 12, it.plan, it.res)),
+    mk('รวมรายจ่าย', planOf(exp) * 12, planOf(exp), expT),
+    mk('รายรับสูง(ต่ำ)กว่ารายจ่าย', null, null, diff),
+    mk('เงินฝากธนาคารประเภทออมทรัพย์', null, null, savings),
+    mk('เงินฝากคลัง', null, null, treasury),
+    mk('รวมเงินคงเหลือทั้งสิ้น', null, null, cash),
+    mk('หักภาระผูกพัน', 30e6, null, null),
+  ];
+  const period = 'ต.ค. 69 – มี.ค. 70';
+  const labels = D70_LABELS.slice(0, D70_FILLED);
+
+  // PlanFin block, built from the same numbers (million baht, cumulative trends).
+  const cum = (a) => { let s = 0; return a.map((v) => Math.round((s += v) / 1e4) / 100); };
+  const pf2 = (x) => Math.round(x * 100) / 100;
+  const revPlanC = cum(Array(D70_FILLED).fill(planOf(inc)));
+  const expPlanC = cum(Array(D70_FILLED).fill(planOf(exp)));
+  const revActC = cum(incT), expActC = cum(expT);
+  const niC = revActC.map((v, i) => pf2(v - expActC[i]));
+  const last = D70_FILLED - 1;
+  const sumRes = (it) => it.res.reduce((a, b) => a + b, 0);
+  const pfItem = (it) => ({ name: it.name, planYear: it.plan * 12, planMonth: it.plan * D70_FILLED, actual: sumRes(it) });
+  const planfin = {
+    status: 'ok', fy: 2570, period, monthCount: D70_FILLED, monthLabels: labels, lastMonthLabel: labels[last],
+    revenue: { planYear: planOf(inc) * 12, planMonth: planOf(inc) * D70_FILLED, actual: incT.reduce((a, b) => a + b, 0), actualM: revActC[last] },
+    expense: { planYear: planOf(exp) * 12, planMonth: planOf(exp) * D70_FILLED, actual: expT.reduce((a, b) => a + b, 0), actualM: expActC[last] },
+    netIncome: { actualM: niC[last] },
+    ebitda: { actualM: pf2(niC[last] + 3.2) },
+    niMargin: pf2(niC[last] / revActC[last] * 100),
+    assessment: { label: 'ผ่าน 4/6' },
+    revItems: inc.map(pfItem),
+    expItems: exp.map(pfItem),
+    trend: { revPlan: revPlanC, revAct: revActC, expPlan: expPlanC, expAct: expActC, ni: niC },
+    pctDiff: {
+      rev: revActC.map((v, i) => pf2((v - revPlanC[i]) / revPlanC[i] * 100)),
+      exp: expActC.map((v, i) => pf2((v - expPlanC[i]) / expPlanC[i] * 100)),
+    },
+  };
+  return {
+    success: true, fiscalYear: 2570, sources: { fin: 'dev', planfin: 'dev' },
+    fin: { table: { rows }, monthLabels: D70_LABELS.slice(), monthsFilled: D70_FILLED, fy: 2570, period },
+    planfin,
+  };
+}
+
+function d70FakeGet(url, seed) {
+  const q = url.indexOf('?') === -1 ? '' : url.slice(url.indexOf('?') + 1);
+  if (new URLSearchParams(q).get('action') !== 'all') return { success: false, error: 'bad action' };
+  return makeD70Upstream({ seed });
+}
+
 // Legacy-endpoint fake shared by the dev hub and the tests: GET stats / register, POST login + patients.
-export function makeLegacyFetch({ tlmUrl, chartUrl, arUrl, instUrl, billUrl, seed = 1 }) {
+export function makeLegacyFetch({ tlmUrl, chartUrl, arUrl, instUrl, billUrl, d70Url, seed = 1 }) {
   const instPost = instUrl ? makeInstPost(seed) : null;
   const chart = makeChartUpstream({ seed });
   const json = (o) => ({ status: 200, text: JSON.stringify(o) });
@@ -527,6 +644,7 @@ export function makeLegacyFetch({ tlmUrl, chartUrl, arUrl, instUrl, billUrl, see
       return json({ status: 'error' });
     }
     if (billUrl && (url === billUrl || url.startsWith(billUrl + '?'))) return json(billFakeGet(url, seed));
+    if (d70Url && (url === d70Url || url.startsWith(d70Url + '?'))) return json(d70FakeGet(url, seed));
     if (url === tlmUrl) return json(makeTlmUpstream({ seed }));
     if (url === chartUrl) return json(chart.summary);
     if (url === arUrl) return json(makeArUpstream({ seed }));
