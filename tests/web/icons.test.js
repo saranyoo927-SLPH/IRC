@@ -16,7 +16,8 @@ test('every icon name used by the app is in the bundled set', () => {
     ...readdirSync(new URL('../../web/js/bill/', import.meta.url)).map((f) => 'web/js/bill/' + f),
     ...readdirSync(new URL('../../web/js/fin/', import.meta.url)).map((f) => 'web/js/fin/' + f),
     ...readdirSync(new URL('../../web/js/fkpi/', import.meta.url)).map((f) => 'web/js/fkpi/' + f),
-    ...readdirSync(new URL('../../web/js/strat/', import.meta.url)).map((f) => 'web/js/strat/' + f)];
+    ...readdirSync(new URL('../../web/js/strat/', import.meta.url)).map((f) => 'web/js/strat/' + f),
+    ...readdirSync(new URL('../../web/js/exec/', import.meta.url)).map((f) => 'web/js/exec/' + f)];
   for (const f of files) {
     const src = read(f);
     for (const m of src.matchAll(/data-lucide="([a-z0-9-]+)"/g)) names.add(m[1]);
