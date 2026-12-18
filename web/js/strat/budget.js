@@ -38,6 +38,7 @@ export function budgetTotals(projects) {
 
 export function budgetGroups(projects, key) {
   const map = new Map();
+  const total = list(projects).length;
   for (const p of list(projects)) {
     const label = String(p[key] ?? '').trim() || NONE;
     if (!map.has(label)) map.set(label, []);
@@ -46,7 +47,7 @@ export function budgetGroups(projects, key) {
   return [...map].map(([label, ps]) => {
     const budget = sumOf(ps.map((p) => p.budget));
     const spent = sumOf(ps.map((p) => p.spent));
-    return { label, count: ps.length, budget, spent, pct: pctOf(spent, budget) };
+    return { label, count: ps.length, budget, spent, pct: pctOf(spent, budget), share: total > 0 ? round1(ps.length / total * 100) : null };
   });
 }
 

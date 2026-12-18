@@ -149,3 +149,17 @@ test('badge class per tone in the table and monthly dash', () => {
   assert.ok(V.budgetDesc(secOf(projects())) === '3 โครงการ');
   assert.ok(V.budgetDesc(null) === 'โครงการตามแผนงบประมาณ');
 });
+
+test('group cards match the legacy tab', () => {
+  const ps = projects();
+  const sh = B.budgetGroups(ps, 'status').map((g) => g.share);
+  assert.ok(Math.abs(sh.reduce((a, b) => a + b, 0) - 100) < 0.2);
+  assert.equal(B.budgetGroups([], 'status').length, 0);
+  const ov = V.budgetBodyHtml(secOf(ps), { tab: 'ov' }, info).toString();
+  assert.ok(ov.includes('1 (33.3%)'));
+  assert.ok(ov.includes('100,000 บาท'));
+  assert.ok(ov.includes('เบิกจ่าย 40%'));
+  assert.ok(ov.includes('เบิกจ่าย —'));
+  const x = V.budgetBodyHtml(secOf([xssProject()]), { tab: 'ov' }, info).toString();
+  assert.ok(!x.includes('<img'));
+});

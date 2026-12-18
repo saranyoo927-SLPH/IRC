@@ -43,13 +43,14 @@ function tilesOf(t) {
   ];
 }
 
-const groupCard = (title, groups) => html`<div class="card"><h2>${title}</h2>${groups.map((g) => html`<div class="fkpi-cat-row"><span>${g.label}</span><span class="muted">งบ ${fmtNum(g.budget)} · เบิกจ่าย ${fmtNum(g.spent)}</span><strong>${fmtNum(g.count)}${g.pct === null ? '' : ' (' + g.pct + '%)'}</strong></div>`)}</div>`;
+const planCard = (groups) => html`<div class="card"><h2>แยกตามประเภทแผน</h2>${groups.map((g) => html`<div class="fkpi-cat-row"><span>${g.label}</span><span class="muted">${g.budget === null ? '—' : fmtNum(g.budget) + ' บาท'}</span><strong>เบิกจ่าย ${g.pct === null ? '—' : g.pct + '%'}</strong></div>`)}</div>`;
+const statusCard = (groups) => html`<div class="card"><h2>สถานะโครงการ</h2>${groups.map((g) => html`<div class="fkpi-cat-row"><span>${g.label}</span><strong>${fmtNum(g.count)} (${g.share === null ? '—' : g.share + '%'})</strong></div>`)}</div>`;
 
 function overviewHtml(sec) {
   const ps = projectsOf(sec);
   const specs = budgetChartSpecs(ps, sec.months);
   return html`<div class="kpi-grid">${tilesOf(budgetTotals(ps)).map(tlmKpiTileHtml)}</div>
-    ${groupCard('แยกตามประเภทแผน', budgetGroups(ps, 'planType'))}${groupCard('สถานะโครงการ', budgetGroups(ps, 'status'))}
+    ${planCard(budgetGroups(ps, 'planType'))}${statusCard(budgetGroups(ps, 'status'))}
     ${Object.entries(specs).map(([id, s]) => cardOf(id, s))}`;
 }
 
