@@ -353,8 +353,159 @@ function makeInstPost(seed) {
   };
 }
 
+// ---- Synthetic NHSO billing (BILL): FY 2570, Oct 69 - Mar 70 filled, later months not yet reported ----
+export const BILL_DEV_GEMINI_KEY = 'dev-placeholder-not-a-key'; // dev server only
+const BILL_MONTHS = ['ต.ค. 69', 'พ.ย. 69', 'ธ.ค. 69', 'ม.ค. 70', 'ก.พ. 70', 'มี.ค. 70'];
+const BILL_FUNDS = [
+  ['OP', 'ผู้ป่วยนอก (OP)'], ['IP', 'ผู้ป่วยใน (IP)'], ['PP', 'ส่งเสริมป้องกัน (PP)'], ['HD', 'ล้างไต (HD)'],
+  ['TTM', 'แพทย์แผนไทย (TTM)'], ['LGO', 'อปท. (LGO)'], ['RH', 'ฟื้นฟูสมรรถภาพ (RH)'], ['CR', 'บริการเฉพาะ (CR)'],
+  ['INVS', 'งบลงทุน (INVS)'], ['DMHT', 'เบาหวานความดัน (DMHT)'], ['PH', 'ปฐมภูมิเพิ่มเติม (PH)'], ['HIV', 'เอชไอวี (HIV)'],
+];
+const BILL_EMPTY_SUM = { totalAmount: 0, totalNet: 0, totalDeferred: 0, totalDeducted: 0, totalRecords: 0, heldPending: 0, heldPendingCount: 0, heldReleased: 0 };
+
+export function makeBillUpstream({ seed = 1 } = {}) {
+  const rnd = mulberry32(seed * 7919 + 31);
+  const int = (lo, hi) => lo + Math.floor(rnd() * (hi - lo + 1));
+  const money = (lo, hi) => Math.round((lo + rnd() * (hi - lo)) * 100) / 100;
+  const sum = (rows, k) => Math.round(rows.reduce((a, r) => a + r[k], 0) * 100) / 100;
+  const monthly = (make) => BILL_MONTHS.map((month, i) => ({ month, ...make(i) }));
+
+  const fundBase = BILL_FUNDS.map(([code], j) => ({ code, base: 60000 + j * 45000 }));
+  const byMonth = monthly(() => ({}));
+  const byFund = BILL_FUNDS.map(([code, name]) => ({ code, name, count: 0, amount: 0, net: 0 }));
+  byMonth.forEach((m) => {
+    m.byFund = {};
+    fundBase.forEach(({ code, base }, j) => {
+      const v = Math.round(base * (0.8 + rnd() * 0.5));
+      m.byFund[code] = v;
+      byFund[j].amount += v;
+      byFund[j].count += int(8, 60);
+    });
+    m.amount = Object.values(m.byFund).reduce((a, b) => a + b, 0);
+    m.deferred = Math.round(m.amount * 0.03);
+    m.deducted = Math.round(m.amount * 0.02);
+    m.net = m.amount - m.deferred - m.deducted;
+    m.remain = Math.round(m.net * 0.1);
+  });
+  byFund.forEach((f) => {
+    f.net = Math.round(f.amount * 0.95);
+    f.totalAmt = f.amount;
+    f.totalNet = f.net;
+    f.records = f.count;
+    f.remain = Math.round(f.net * 0.1);
+  });
+  const smt = {
+    summary: {
+      totalAmount: sum(byMonth, 'amount'), totalNet: sum(byMonth, 'net'), totalDeferred: sum(byMonth, 'deferred'),
+      totalDeducted: sum(byMonth, 'deducted'), totalRecords: byFund.reduce((a, f) => a + f.records, 0),
+      heldPending: 120000, heldPendingCount: 14, heldReleased: 80000,
+    },
+    byFund,
+    byMonth,
+    quality: {
+      duplicateRows: [{ row: 12, fund: 'OP', note: 'แถวซ้ำทดสอบ' }, { row: 40, fund: 'IP', note: 'แถวซ้ำทดสอบ' }],
+      duplicateNet: 2345.5,
+      codeFixedItems: [{ row: 7, note: 'แก้รหัสทดสอบ' }],
+    },
+  };
+
+  const op = monthly(() => {
+    const totalCases = int(900, 1400);
+    const notPassed = int(10, 60);
+    return { totalCases, passed: totalCases - notPassed, notPassed, opaeComp: money(20000, 40000), erComp: money(15000, 30000), ucepTotal: money(8000, 20000), ucepOpComp: money(4000, 9000), ucepIpComp: money(4000, 9000), ambulComp: money(3000, 9000), walkinTotal: money(5000, 15000), ttmComp: money(4000, 12000), pcTotal: money(10000, 25000), prosTotal: money(6000, 15000), thalassemia: money(2000, 8000), rh: money(30000, 60000) };
+  });
+  const opSum = { totalCases: sum(op, 'totalCases'), totalPassed: sum(op, 'passed'), totalNotPassed: sum(op, 'notPassed'), totalOpae: sum(op, 'opaeComp'), totalEr: sum(op, 'erComp'), totalUcep: sum(op, 'ucepTotal'), totalAmbul: sum(op, 'ambulComp'), totalWalkin: sum(op, 'walkinTotal'), totalTtm: sum(op, 'ttmComp'), totalPc: sum(op, 'pcTotal'), totalPros: sum(op, 'prosTotal'), totalTlm: sum(op, 'thalassemia') };
+
+  const ip = monthly(() => {
+    const totalCases = int(150, 260);
+    const notPassed = int(2, 15);
+    const compBeforeCut = money(900000, 1600000);
+    const laborCut = money(10000, 40000);
+    return { totalCases, passed: totalCases - notPassed, notPassed, pctNotPassed: Math.round(notPassed / totalCases * 1000) / 10, sumAdjRW: money(180, 330), compBeforeCut, laborCut, compAfterCut: Math.round((compBeforeCut - laborCut) * 100) / 100, baseRate: 8350 };
+  });
+  const ipSum = { totalCases: sum(ip, 'totalCases'), totalPassed: sum(ip, 'passed'), totalNotPassed: sum(ip, 'notPassed'), totalAdjRW: sum(ip, 'sumAdjRW'), totalCompBefore: sum(ip, 'compBeforeCut'), totalLaborCut: sum(ip, 'laborCut'), totalCompAfter: sum(ip, 'compAfterCut') };
+
+  const ancCnt = ['familyCnt', 'prtCnt', 'ironCnt', 'dentalCnt', 'scanCnt', 'ancCnt', 'labCnt', 'labPreCnt', 'postnatalCnt'];
+  const ancComp = ['familyComp', 'prtComp', 'ironComp', 'dentalComp', 'scanComp', 'ancComp', 'labComp', 'postnatalComp'];
+  const anc = monthly(() => {
+    const r = {};
+    ancCnt.forEach((k) => { r[k] = int(5, 40); });
+    ancComp.forEach((k) => { r[k] = money(2000, 12000); });
+    r.totalAll = Math.round(ancComp.reduce((a, k) => a + r[k], 0) * 100) / 100;
+    return r;
+  });
+  const ancSum = { totalFamily: sum(anc, 'familyComp'), totalPrt: sum(anc, 'prtComp'), totalIron: sum(anc, 'ironComp'), totalDental: sum(anc, 'dentalComp'), totalScan: sum(anc, 'scanComp'), totalAnc: sum(anc, 'ancComp'), totalLab: sum(anc, 'labComp'), totalLabPre: sum(anc, 'labPreCnt'), totalPostnatal: sum(anc, 'postnatalComp'), totalAll: sum(anc, 'totalAll') };
+
+  const opIp = (withTotalRow) => {
+    const months = monthly(() => {
+      const r = { opCnt: int(20, 90), opComp: money(20000, 90000), ipCnt: int(3, 20), ipComp: money(40000, 200000) };
+      r.total = Math.round((r.opComp + r.ipComp) * 100) / 100;
+      return r;
+    });
+    const summary = { totalOpCnt: sum(months, 'opCnt'), totalOpComp: sum(months, 'opComp'), totalIpCnt: sum(months, 'ipCnt'), totalIpComp: sum(months, 'ipComp'), totalAll: sum(months, 'total') };
+    if (withTotalRow) months.push({ month: 'รวม', opCnt: summary.totalOpCnt, opComp: summary.totalOpComp, ipCnt: summary.totalIpCnt, ipComp: summary.totalIpComp, total: summary.totalAll });
+    return { summary, months };
+  };
+
+  const telemedMonths = monthly(() => ({ count: int(30, 120), comp: money(9000, 36000) }));
+  const rhMonths = monthly(() => ({ comp: money(30000, 60000) }));
+  const hcMonths = monthly(() => {
+    const r = { strokeCnt: int(1, 6), strokeComp: money(20000, 90000), stemiCnt: int(0, 4), stemiComp: money(15000, 80000) };
+    r.total = Math.round((r.strokeComp + r.stemiComp) * 100) / 100;
+    return r;
+  });
+  const ofMonths = monthly(() => {
+    const r = { sso: money(100000, 300000), prb: money(20000, 80000), bkk: money(10000, 50000), bmta: money(5000, 30000), teacher: money(8000, 40000), srt: money(3000, 20000) };
+    r.total = Math.round(Object.values(r).reduce((a, b) => a + b, 0) * 100) / 100;
+    return r;
+  });
+  const ktpItems = [['KTP01', 'บริการทดสอบ KTP รายการ 1'], ['KTP02', 'บริการทดสอบ KTP รายการ 2'], ['KTP03', 'บริการทดสอบ KTP รายการ 3']].map(([code, name]) => ({ code, name, count: int(10, 90), comp: money(8000, 60000) }));
+  const mophItems = [['MORPROM_DM', 'รายการทดสอบ MOPH เบาหวาน'], ['MORPROM_HT', 'รายการทดสอบ MOPH ความดัน'], ['MORPROM_VAC', 'รายการทดสอบ MOPH วัคซีน']].map(([code, name]) => ({ code, name, count: int(10, 90), comp: money(8000, 60000) }));
+  const claim = (items) => ({ summary: { totalComp: sum(items, 'comp'), totalCount: sum(items, 'count'), totalItems: items.length }, items });
+  const kidneyItems = [['HD01', 'ล้างไตทดสอบ รายการ 1'], ['HD02', 'ล้างไตทดสอบ รายการ 2']].map(([code, name]) => ({ code, name, count: int(10, 60), comp: money(30000, 120000) }));
+
+  const pivotFunds = BILL_FUNDS.map(([, name], j) => ({ name, amount: byFund[j].amount, count: byFund[j].count }));
+  return {
+    success: true,
+    fiscalYear: 2570,
+    timestamp: '2026-12-15T09:00:00.000Z',
+    pivot: { funds: pivotFunds, totalAmount: sum(pivotFunds, 'amount') },
+    pivotMap: { mappings: BILL_FUNDS.map(([code, name]) => ({ shortCode: code, mainFund: name, subFund: name })) },
+    smt,
+    op: { summary: opSum, months: op },
+    opFixed: { totalIn: 50000, totalOut: 12000, net: 38000, items: [{ month: 'ต.ค. 69', item: 'เหมาจ่ายทดสอบ', amount: 50000, note: 'ข้อมูลทดลอง' }, { month: 'พ.ย. 69', item: 'หักปรับทดสอบ', amount: -12000, note: 'ข้อมูลทดลอง' }] },
+    ip: { summary: ipSum, months: ip },
+    ipSum: { laborCut68: 15000, laborCutCum: 90000, laborCutRemain: 60000 },
+    anc: { summary: ancSum, months: anc },
+    ofc: opIp(false),
+    lgo: opIp(true),
+    telemed: { summary: { totalCount: sum(telemedMonths, 'count'), totalComp: sum(telemedMonths, 'comp') }, months: telemedMonths },
+    kidney: { summary: { totalComp: sum(kidneyItems, 'comp'), totalCount: sum(kidneyItems, 'count') }, months: [], items: kidneyItems },
+    rh: { summary: { totalComp: sum(rhMonths, 'comp') }, months: rhMonths, source: 'SMT' },
+    hcDrug: { summary: { totalAll: sum(hcMonths, 'total'), totalStrokeCnt: sum(hcMonths, 'strokeCnt'), totalStrokeComp: sum(hcMonths, 'strokeComp'), totalStemiCnt: sum(hcMonths, 'stemiCnt'), totalStemiComp: sum(hcMonths, 'stemiComp') }, months: hcMonths },
+    otherFunds: { summary: { totalSso: sum(ofMonths, 'sso'), totalPrb: sum(ofMonths, 'prb'), totalBkk: sum(ofMonths, 'bkk'), totalBmta: sum(ofMonths, 'bmta'), totalTeacher: sum(ofMonths, 'teacher'), totalSrt: sum(ofMonths, 'srt'), totalAll: sum(ofMonths, 'total') }, months: ofMonths },
+    ktpClaim: claim(ktpItems),
+    mophClaim: claim(mophItems),
+  };
+}
+
+// Dev-only Gemini: a fixed multi-line answer, whatever the prompt is.
+export function makeGeminiFake() {
+  const text = '[ตัวอย่างจากระบบทดลอง]\nสรุปผู้บริหาร (ข้อมูลสมมติ)\n- ยอดชดเชยรวมเป็นข้อมูลทดลอง ไม่ใช่ตัวเลขจริง\n- กองทุนที่มียอดสูงสุดคือตัวอย่างจากข้อมูลทดลอง\n- ข้อเสนอแนะ: ตรวจเทียบกับข้อมูลจริงก่อนนำไปใช้';
+  return () => ({ status: 200, text: JSON.stringify({ candidates: [{ content: { parts: [{ text }] }, finishReason: 'STOP' }] }) });
+}
+
+function billFakeGet(url, seed) {
+  const q = url.indexOf('?') === -1 ? '' : url.slice(url.indexOf('?') + 1);
+  const params = new URLSearchParams(q);
+  if (params.get('action') !== 'all') return { success: false, error: 'bad action' };
+  const fy = Number(params.get('fy'));
+  if (fy === 2570) return makeBillUpstream({ seed });
+  return { success: true, fiscalYear: fy, smt: { summary: { ...BILL_EMPTY_SUM }, byFund: [], byMonth: [] } };
+}
+
 // Legacy-endpoint fake shared by the dev hub and the tests: GET stats / register, POST login + patients.
-export function makeLegacyFetch({ tlmUrl, chartUrl, arUrl, instUrl, seed = 1 }) {
+export function makeLegacyFetch({ tlmUrl, chartUrl, arUrl, instUrl, billUrl, seed = 1 }) {
   const instPost = instUrl ? makeInstPost(seed) : null;
   const chart = makeChartUpstream({ seed });
   const json = (o) => ({ status: 200, text: JSON.stringify(o) });
@@ -375,6 +526,7 @@ export function makeLegacyFetch({ tlmUrl, chartUrl, arUrl, instUrl, seed = 1 }) 
       if (b.action === 'patients') return tokens.has(b.token) ? json({ status: 'ok', rawData: chart.patients }) : json({ status: 'unauthorized' });
       return json({ status: 'error' });
     }
+    if (billUrl && (url === billUrl || url.startsWith(billUrl + '?'))) return json(billFakeGet(url, seed));
     if (url === tlmUrl) return json(makeTlmUpstream({ seed }));
     if (url === chartUrl) return json(chart.summary);
     if (url === arUrl) return json(makeArUpstream({ seed }));

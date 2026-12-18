@@ -62,6 +62,30 @@ function fetchUpstream_(svc, key) {
   return out;
 }
 
+// GET with query parameters (values encoded). Never cached here; the caller caches what it keeps.
+// Unlike fetchUpstream_, a parsed { success:false, error } body is returned to the caller, so callers must check success and error themselves.
+function fetchUpstreamQuery_(svc, key, query) {
+  let url = upstreamUrl_(svc, key);
+  const q = query || {};
+  Object.keys(q).forEach(function (name) {
+    url += (url.indexOf('?') === -1 ? '?' : '&') + encodeURIComponent(name) + '=' + encodeURIComponent(String(q[name]));
+  });
+  let res;
+  try {
+    res = svc.http.fetchText(url);
+  } catch (e) {
+    throw apiError_('UPSTREAM_FAILED');
+  }
+  if (!res || res.status !== 200) throw apiError_('UPSTREAM_FAILED');
+  const text = String(res.text || '');
+  if (text.replace(/^\s+/, '').charAt(0) === '<') throw apiError_('UPSTREAM_FAILED', 'ระบบต้นทางปฏิเสธการเข้าถึง');
+  let body;
+  try { body = JSON.parse(text); } catch (e) { throw apiError_('UPSTREAM_FAILED'); }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw apiError_('UPSTREAM_FAILED');
+  if (body.error && !body.data && body.success !== false) throw apiError_('UPSTREAM_FAILED', 'ระบบต้นทางปฏิเสธการเข้าถึง');
+  return body;
+}
+
 // POST a JSON body (sent as text/plain) to a legacy endpoint. Never cached; the body may carry a PIN or token.
 function postUpstream_(svc, key, body) {
   let res;

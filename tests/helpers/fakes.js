@@ -11,7 +11,7 @@ function toIso(ms) {
 }
 
 // In-memory svc matching the contract in the plan header.
-export function makeFakeSvc({ now = '2026-12-15T10:00:00+07:00', props = {}, fetch, cellCountOverride } = {}) {
+export function makeFakeSvc({ now = '2026-12-15T10:00:00+07:00', props = {}, fetch, ai, cellCountOverride } = {}) {
   const real = now === 'real';
   let fakeMs = real ? 0 : Date.parse(now);
   const nowMs = () => (real ? Date.now() : fakeMs);
@@ -25,6 +25,7 @@ export function makeFakeSvc({ now = '2026-12-15T10:00:00+07:00', props = {}, fet
   const cacheMap = new Map(); // key -> { value, exp }
   const propsMap = new Map(Object.entries(props));
   const fetchCalls = [];
+  const aiCalls = []; // { url, body, headerNames } — header values are never stored
   const postCalls = []; // { url, body } with the PIN replaced by '***'
   const failAppend = new Set();
   const failUpdate = new Set(); // sheets whose update reports "no row matched" (returns false)
@@ -129,6 +130,10 @@ export function makeFakeSvc({ now = '2026-12-15T10:00:00+07:00', props = {}, fet
         postCalls.push({ url, body: logged });
         return fetch(url, { method: 'POST', body });
       },
+      postJson: (url, bodyObj, headers) => {
+        aiCalls.push({ url, body: JSON.parse(JSON.stringify(bodyObj)), headerNames: Object.keys(headers || {}) });
+        return ai ? ai(url, bodyObj) : { status: 200, text: JSON.stringify({ candidates: [{ content: { parts: [{ text: 'ข้อความทดสอบ AI' }] } }] }) };
+      },
     },
     clock: {
       nowIso: () => toIso(nowMs()),
@@ -142,7 +147,7 @@ export function makeFakeSvc({ now = '2026-12-15T10:00:00+07:00', props = {}, fet
   };
 
   return {
-    svc, sheets, cacheMap, propsMap, fetchCalls, postCalls, failAppend, failUpdate, appendLog,
+    svc, sheets, cacheMap, propsMap, fetchCalls, postCalls, aiCalls, failAppend, failUpdate, appendLog,
     get lockCalls() { return lockCalls; },
     get lockAcquires() { return lockAcquires; },
     get lockHeld() { return lockHeld; },

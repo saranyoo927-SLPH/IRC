@@ -11,7 +11,12 @@ export const NAV_GROUPS = ['หน้าหลัก', 'ภาพรวม', '�
 // items, so the crumb still names them and the sidebar opens the submenu holding that page while on them.
 export const MODULES = [
   { code: 'EXEC', title: 'ภาพรวมผู้บริหาร', desc: 'รายได้รวมและความคืบหน้าเทียบแผนของโรงพยาบาล', icon: 'layout-dashboard', group: 'ภาพรวม', live: false, routes: {} },
-  { code: 'BILL', title: 'การเรียกเก็บ สปสช.', desc: 'ยอดเรียกเก็บและเงินชดเชยจาก สปสช. แยกตามกองทุน', icon: 'receipt', group: 'รายได้-การเงิน', live: false, routes: {} },
+  { code: 'BILL', title: 'รายงานการเรียกเก็บชดเชยค่าบริการทางการแพทย์', desc: 'ยอดเรียกเก็บและเงินชดเชยจาก สปสช. แยกตามกองทุน', icon: 'receipt', group: 'รายได้-การเงิน', live: true, routes: { dashboard: '#/bill' },
+    sub: { label: 'Claim Center', icon: 'receipt' },
+    extra: [
+      { label: 'ตารางรายกองทุน', href: '#/bill/detail', cap: 'view.summary', icon: 'list-checks' },
+      { label: 'รายงานผู้บริหาร (AI/Word)', href: '#/bill/report', cap: 'view.reports', icon: 'file-text' },
+    ] },
   { code: 'FIN', title: 'การเงินการคลัง', desc: 'รายรับ รายจ่าย และแผนการเงินการคลังประจำปี', icon: 'wallet', group: 'รายได้-การเงิน', live: false, routes: {} },
   { code: 'FKPI', title: 'ตัวชี้วัดการเงิน', desc: 'คะแนน TPS, Risk Score และต้นทุนต่อหน่วย', icon: 'gauge', group: 'ตัวชี้วัดการเงิน', live: false, routes: {} },
   { code: 'STRAT', title: 'แผนยุทธศาสตร์', desc: 'ตัวชี้วัด KPI และการใช้งบตามแผนยุทธศาสตร์', icon: 'target', group: 'ยุทธศาสตร์', live: false, routes: {} },
@@ -110,7 +115,8 @@ export function navFor(caps, legacyUrls = LEGACY_URLS, modules = MODULES) {
 export function searchIndex(caps, legacyUrls = LEGACY_URLS, modules = MODULES) {
   const out = [];
   for (const m of modules) {
-    const keywords = [m.code, m.title, m.desc];
+    // The submenu name is what the sidebar shows (e.g. Claim Center), so search finds the module by it too.
+    const keywords = m.sub ? [m.code, m.title, m.desc, m.sub.label] : [m.code, m.title, m.desc];
     if (m.live) {
       for (const [key, cap, suffix] of ROUTE_KINDS) {
         if (!m.routes[key]) continue;

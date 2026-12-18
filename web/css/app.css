@@ -226,6 +226,7 @@ select:disabled, input:disabled { opacity:.7; }
 .modal, .cmdk { background:#fff; border-radius:24px; width:min(520px, 100%); box-shadow:0 30px 80px rgba(29,35,64,.25); overflow:hidden; }
 .modal { padding:26px 28px; max-height:80vh; overflow:auto; }
 .modal h2 { font-size:19px; }
+.modal h2[tabindex="-1"]:focus-visible { outline:none; }
 .modal-body { line-height:1.6; }
 .modal-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:18px; }
 .cmdk-input { width:100%; border:0; border-bottom:1px solid var(--line); border-radius:0; background:#fff; padding:16px 20px; font-size:15.5px; }
@@ -293,6 +294,12 @@ select:disabled, input:disabled { opacity:.7; }
 .status-item strong { font-family:var(--num); font-size:17px; font-variant-numeric:tabular-nums; }
 .chart-box { position:relative; height:290px; margin-bottom:16px; }
 .tlm-undated { margin:0 0 14px; }
+/* A note can be a whole sentence (BILL data quality): it wraps instead of widening the page, the dot beside line 1. */
+.tlm-undated .badge { white-space:normal; align-items:flex-start; border-radius:12px; }
+.tlm-undated .badge::before { margin-top:calc((1.4em - 6px) / 2); }
+.bill-fund { font:inherit; text-align:left; cursor:pointer; width:100%; }
+.bill-fund:hover { border-color:var(--brand); }
+.bill-fund .v { font-size:16px; white-space:normal; }
 
 /* ---------- DMIS ---------- */
 .code-hl { background:var(--amber-bg); outline:2px solid var(--amber); outline-offset:-2px; }
@@ -447,3 +454,8 @@ tr.row-warn td { background:var(--amber-bg); }
 .card-inner { margin:14px 0; }
 .sel-all { display:inline-flex; gap:8px; align-items:center; margin:8px 0; }
 .cf-sel { width:18px; height:18px; }
+
+/* BILL detail: share bar (width is set inline from a clamped number) */
+.bill-bar { height:8px; min-width:80px; background:var(--surface-2); border-radius:4px; overflow:hidden; }
+.bill-bar span { display:block; height:100%; background:var(--brand); border-radius:4px; }
+#bill-table { margin-top:12px; }
