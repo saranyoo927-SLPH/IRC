@@ -1,7 +1,13 @@
 // Page pieces shared by the FIN (#/fin) and PlanFin (#/fin/planfin) views. All sheet text goes through `html`.
 import { html } from '../html.js';
 import { billFyNote } from '../bill/model.js';
+import { isNum, arr } from './model.js';
 export { isNum, arr, round2 } from './model.js';
+
+// True when a chart spec has at least one numeric value to draw (threshold reference lines do not count).
+export const specHasData = (spec) => !!spec && (spec.type === 'doughnut'
+  ? arr(spec.values).some(isNum)
+  : arr(spec.series).some((x) => !x.ref && arr(x.data).some(isNum)));
 
 // FY-mismatch note and warnings as warn badges; the period is plain muted text.
 export const noteHtml = ({ fyView, fy, period, warnings }) => {

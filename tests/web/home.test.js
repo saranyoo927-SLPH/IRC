@@ -10,15 +10,15 @@ const summary = { fy: 2570, cards: { TLM: { state: 'ok', badge: { label: 'ได
   metrics: [{ label: 'ติด C', value: 1, unit: 'รายการ' }, { label: 'รอรับชดเชย', value: 300, unit: 'บาท' }] } } };
 const codes = (m) => m.cards.map((c) => c.code);
 const card = (m, code) => m.cards.find((c) => c.code === code);
-const build = (s = summary, urls = { FKPI: 'https://old/fin' }, caps = ['view.summary'], opts = {}, mods = MODULES) =>
+const build = (s = summary, urls = { STRAT: 'https://old/fin' }, caps = ['view.summary'], opts = {}, mods = MODULES) =>
   buildHomeModel(mods, s, urls, caps, opts);
 
 test('counts and legacy/soon states', () => {
   const m = build();
   assert.deepEqual(m.counts, { all: 10, has: 1, none: 0 });
-  assert.equal(card(m, 'FKPI').state, 'legacy');
+  assert.equal(card(m, 'STRAT').state, 'legacy');
   assert.equal(card(m, 'EXEC').state, 'soon');
-  assert.deepEqual(card(m, 'FKPI').actions, [{ label: 'ระบบเดิม ↗', href: 'https://old/fin', external: true, locked: false }]);
+  assert.deepEqual(card(m, 'STRAT').actions, [{ label: 'ระบบเดิม ↗', href: 'https://old/fin', external: true, locked: false }]);
   assert.deepEqual(card(m, 'EXEC').actions, []);
 });
 
@@ -65,7 +65,7 @@ test('one failing source does not blank the page', () => {
   const s = { cards: { TLM: { state: 'error', message: 'x' } } };
   const m = build(s);
   assert.equal(card(m, 'TLM').state, 'error');
-  assert.equal(card(m, 'FKPI').state, 'legacy');
+  assert.equal(card(m, 'STRAT').state, 'legacy');
   assert.equal(card(m, 'EXEC').state, 'soon');
   const out = renderHome(m).toString();
   assert.ok(out.includes('โหลดไม่สำเร็จ'));
@@ -79,8 +79,8 @@ test('null summary or missing card gives TLM error', () => {
 });
 
 test('non-http legacy url is soon and never rendered', () => {
-  const m = build(summary, { FKPI: 'javascript:alert(1)' });
-  assert.equal(card(m, 'FKPI').state, 'soon');
+  const m = build(summary, { STRAT: 'javascript:alert(1)' });
+  assert.equal(card(m, 'STRAT').state, 'soon');
   assert.ok(!renderHome(m).toString().includes('javascript:'));
 });
 

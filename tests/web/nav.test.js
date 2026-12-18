@@ -33,8 +33,8 @@ test('matchRoute params and no match', () => {
 });
 
 test('modules', () => assert.deepEqual(MODULES.map(m => m.code), ['EXEC','BILL','FIN','FKPI','STRAT','DMIS','AR','CHART','TLM','INST']));
-test('only BILL, DMIS, AR, CHART, TLM and INST are live', () => {
-  assert.deepEqual(MODULES.filter((m) => m.live).map((m) => m.code), ['BILL', 'FIN', 'DMIS', 'AR', 'CHART', 'TLM', 'INST']);
+test('only BILL, FIN, FKPI, DMIS, AR, CHART, TLM and INST are live', () => {
+  assert.deepEqual(MODULES.filter((m) => m.live).map((m) => m.code), ['BILL', 'FIN', 'FKPI', 'DMIS', 'AR', 'CHART', 'TLM', 'INST']);
   assert.deepEqual(MODULES.find((m) => m.code === 'TLM').routes, { dashboard: '#/tlm', individual: '#/tlm/patients' });
 });
 test('reserved words stay unique', () => {
@@ -66,10 +66,10 @@ test('navFor group order follows NAV_GROUPS and omits empties', () => {
   assert.deepEqual(names, NAV_GROUPS.filter((n) => n !== 'ผู้ดูแลระบบ'));
 });
 test('non-live items are soon without legacy URL, external with one', () => {
-  const soon = allItems(navFor(PUBLIC, { FKPI: '' })).find((i) => i.label === 'ตัวชี้วัดการเงิน');
-  assert.deepEqual(soon, { label: 'ตัวชี้วัดการเงิน', href: '', soon: true, locked: false, icon: 'gauge' });
-  const ext = allItems(navFor(PUBLIC, { FKPI: 'https://x.example/fin' })).find((i) => i.label === 'ตัวชี้วัดการเงิน');
-  assert.deepEqual(ext, { label: 'ตัวชี้วัดการเงิน', href: 'https://x.example/fin', external: true, locked: false, icon: 'gauge' });
+  const soon = allItems(navFor(PUBLIC, { STRAT: '' })).find((i) => i.label === 'แผนยุทธศาสตร์');
+  assert.deepEqual(soon, { label: 'แผนยุทธศาสตร์', href: '', soon: true, locked: false, icon: 'target' });
+  const ext = allItems(navFor(PUBLIC, { STRAT: 'https://x.example/fin' })).find((i) => i.label === 'แผนยุทธศาสตร์');
+  assert.deepEqual(ext, { label: 'แผนยุทธศาสตร์', href: 'https://x.example/fin', external: true, locked: false, icon: 'target' });
 });
 
 test('cmdk search Thai/English', () => {
@@ -105,7 +105,7 @@ test('MODULES exact code/title/group/icon/live', () => {
     ['EXEC', 'ภาพรวมผู้บริหาร', 'ภาพรวม', 'layout-dashboard', false],
     ['BILL', 'การเรียกเก็บ สปสช.', 'รายได้-การเงิน', 'receipt', true],
     ['FIN', 'การเงินการคลัง', 'รายได้-การเงิน', 'wallet', true],
-    ['FKPI', 'ตัวชี้วัดการเงิน', 'ตัวชี้วัดการเงิน', 'gauge', false],
+    ['FKPI', 'ตัวชี้วัดการเงิน', 'ตัวชี้วัดการเงิน', 'gauge', true],
     ['STRAT', 'แผนยุทธศาสตร์', 'ยุทธศาสตร์', 'target', false],
     ['DMIS', 'Seamless For DMIS', 'Seamless DMIS', 'file-check', true],
     ['AR', 'ลูกหนี้ IPD', 'เรียกเก็บ/ลูกหนี้', 'landmark', true],
@@ -114,7 +114,7 @@ test('MODULES exact code/title/group/icon/live', () => {
     ['INST', 'อุปกรณ์/อวัยวะเทียม', 'เรียกเก็บ/ลูกหนี้', 'wrench', true],
   ];
   assert.deepEqual(MODULES.map((m) => [m.code, m.title, m.group, m.icon, m.live]), want);
-  assert.ok(MODULES.every((m) => m.desc && (m.live || Object.keys(m.routes).length === 0) && (['DMIS', 'CHART', 'TLM', 'INST', 'BILL', 'FIN'].includes(m.code) || !m.extra)));
+  assert.ok(MODULES.every((m) => m.desc && (m.live || Object.keys(m.routes).length === 0) && (['DMIS', 'CHART', 'TLM', 'INST', 'BILL', 'FIN', 'FKPI'].includes(m.code) || !m.extra)));
 });
 
 test('navFor and searchIndex cover dashboard, summary and individual routes', () => {
@@ -145,18 +145,18 @@ test('navFor: tail extras go to the bottom of their group, below later modules a
 test('M5 non-http(s) legacy URLs become soon in nav and search, never external', async () => {
   const { isHttpUrl } = await import('../../web/js/nav.js');
   for (const bad of ['javascript:alert(1)', 'JavaScript:alert(1)', 'data:text/html,x', '//evil.example/ar', ' https://x.example', 'ftp://x.example']) {
-    const nav = allItems(navFor(PUBLIC, { FKPI: bad }));
-    assert.deepEqual(nav.find((i) => i.label === 'ตัวชี้วัดการเงิน'), { label: 'ตัวชี้วัดการเงิน', href: '', soon: true, locked: false, icon: 'gauge' }, bad);
+    const nav = allItems(navFor(PUBLIC, { STRAT: bad }));
+    assert.deepEqual(nav.find((i) => i.label === 'แผนยุทธศาสตร์'), { label: 'แผนยุทธศาสตร์', href: '', soon: true, locked: false, icon: 'target' }, bad);
     assert.ok(!nav.some((i) => i.external), bad);
-    const idx = searchIndex(PUBLIC, { FKPI: bad });
-    const ar = idx.find((i) => i.label === 'ตัวชี้วัดการเงิน');
-    assert.equal(ar.external, undefined, bad); assert.equal(ar.soon, true, bad); assert.equal(ar.href, '#/?q=FKPI', bad);
+    const idx = searchIndex(PUBLIC, { STRAT: bad });
+    const ar = idx.find((i) => i.label === 'แผนยุทธศาสตร์');
+    assert.equal(ar.external, undefined, bad); assert.equal(ar.soon, true, bad); assert.equal(ar.href, '#/?q=STRAT', bad);
     assert.ok(!idx.some((i) => i.external), bad);
     assert.equal(isHttpUrl(bad), false, bad);
   }
   ['https://x.example/ar', 'http://x.example/ar', 'HTTPS://X.EXAMPLE'].forEach((u) => assert.equal(isHttpUrl(u), true, u));
   [undefined, null, 5, ''].forEach((u) => assert.equal(isHttpUrl(u), false, String(u)));
-  const ext = searchIndex(PUBLIC, { FKPI: 'http://x.example/ar' }).find((i) => i.label === 'ตัวชี้วัดการเงิน');
+  const ext = searchIndex(PUBLIC, { STRAT: 'http://x.example/ar' }).find((i) => i.label === 'แผนยุทธศาสตร์');
   assert.equal(ext.external, true); assert.equal(ext.href, 'http://x.example/ar');
 });
 
@@ -202,7 +202,7 @@ test('shouldCollapse: only when remembered and icons are available', async () =>
 test('menu markup: locked, soon, external, active and empty states', async () => {
   globalThis.sessionStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
   const { menuHtmlFor } = await import('../../web/js/shell.js');
-  const groups = navFor(PUBLIC, { FKPI: 'https://x.example/ar' });
+  const groups = navFor(PUBLIC, { STRAT: 'https://x.example/ar' });
   const s = menuHtmlFor(groups, '#/chart?scope=all', '').toString();
   assert.match(s, /<a class="tab active "[^>]*href="#\/chart"[^>]*aria-current="page"/);
   assert.match(s, /<a class="tab  locked"[^>]*href="#\/chart\/patients"[^>]*data-locked="1"/);
@@ -272,7 +272,7 @@ test('menu markup: submenus open around the current page, follow the user choice
   assert.deepEqual(headOf(s, 'อุปกรณ์/อวัยวะเทียม').slice(1), [undefined, undefined, 'false']);
   assert.deepEqual(headOf(s, 'Seamless For DMIS').slice(1), [undefined, undefined, 'false']);
   assert.deepEqual(headOf(s, 'การเรียกเก็บ สปสช.').slice(1), [undefined, undefined, 'false']);
-  assert.equal((s.match(/class="tab sub-head/g) || []).length, 6);
+  assert.equal((s.match(/class="tab sub-head/g) || []).length, 7);
   // children show the short label, keep the full one as tooltip; one page is current
   assert.match(s, /<a class="tab active "[^>]*href="#\/chart\/patients" title="ติดตามชาร์ต IP · รายชื่อผู้ป่วย"[^>]*aria-current="page"[^>]*>.*?<span class="lbl">รายชื่อผู้ป่วย<\/span>/);
   assert.match(s, /<span class="tab soon" title="ลูกหนี้ OPD">.*?<span class="lbl">OPD<\/span>/);

@@ -7,8 +7,8 @@ import { pageHead } from '../ui/page.js';
 import { createIcons } from '../icons.js';
 import { tlmKpiTileHtml } from './tlm-dashboard.js';
 import { fmtM } from '../fin/model.js';
-import { noteHtml, chartCard, emptyCard, tabsHtml, skeleton, errorBox, insightHtml } from '../fin/parts.js';
-import { PF_TABS, pfTabOf, pfTiles, pfInsight, pfRevKpis, pfItemRows, pfTotalRow, pfFundCards, pfChartSpecs, pfSpecHasData } from '../fin/planfin.js';
+import { specHasData, noteHtml, chartCard, emptyCard, tabsHtml, skeleton, errorBox, insightHtml } from '../fin/parts.js';
+import { PF_TABS, pfTabOf, pfTiles, pfInsight, pfRevKpis, pfItemRows, pfTotalRow, pfFundCards, pfChartSpecs } from '../fin/planfin.js';
 
 const charts = chartRegistry();
 let loadSeq = 0;
@@ -17,7 +17,7 @@ const tilesHtml = (tiles) => html`<div class="kpi-grid">${tiles.map(tlmKpiTileHt
 const badgeOf = (st) => (st === 'ok' ? 'ok' : st === 'bad' ? 'error' : 'warn');
 const pctCell = (v) => (typeof v === 'number' ? (v > 0 ? '+' : '') + v.toFixed(2) + '%' : '—');
 // Canvas card, or the empty note when the spec has nothing to draw.
-const chartOrEmpty = (p, tab, id, title, label) => (pfSpecHasData(pfChartSpecs(p, tab)[id]) ? chartCard(id, title, label) : emptyCard(title));
+const chartOrEmpty = (p, tab, id, title, label) => (specHasData(pfChartSpecs(p, tab)[id]) ? chartCard(id, title, label) : emptyCard(title));
 
 const fundCardsHtml = (cards) => (cards.length ? html`<div class="kpi-grid">${cards.map((c) =>
   html`<div class="card kpi-tile" data-st="${c.st}"><span class="l">${c.name}</span><strong class="v">${c.actual === null ? '—' : fmtM(c.actual) + ' ลบ.'}</strong>

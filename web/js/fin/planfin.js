@@ -1,5 +1,6 @@
 // Pure logic for the PlanFin page. Input is the whitelisted PfOut from erp.fin (million baht, absent = null).
 import { fmtM, isNum, arr, round2 } from './model.js';
+import { specHasData } from './parts.js';
 
 const round1 = (x) => Math.round(x * 10) / 10;
 
@@ -160,7 +161,5 @@ export function pfChartSpecs(p, tab) {
   return specs;
 }
 
-// True when a chart spec has at least one numeric value to draw (threshold reference lines do not count).
-export const pfSpecHasData = (spec) => !!spec && (spec.type === 'doughnut'
-  ? arr(spec.values).some(isNum)
-  : arr(spec.series).some((x) => !x.ref && arr(x.data).some(isNum)));
+// Shared with the FIN page; kept under the old name for the PlanFin view.
+export const pfSpecHasData = specHasData;

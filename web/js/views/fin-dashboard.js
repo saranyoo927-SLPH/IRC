@@ -7,7 +7,7 @@ import { pageHead } from '../ui/page.js';
 import { createIcons } from '../icons.js';
 import { tlmKpiTileHtml } from './tlm-dashboard.js';
 import { FIN_TABS, finTabOf, fmtM, finTiles, finInsights, finBalanceCards, finChartSpecs } from '../fin/model.js';
-import { isNum, arr, noteHtml, insightHtml, chartCard, emptyCard, tabsHtml, skeleton, errorBox } from '../fin/parts.js';
+import { specHasData, noteHtml, insightHtml, chartCard, emptyCard, tabsHtml, skeleton, errorBox } from '../fin/parts.js';
 
 const charts = chartRegistry();
 let loadSeq = 0;
@@ -16,7 +16,6 @@ const AMBER = '#f59e0b';
 const detailCard = (id, title, list) => (Array.isArray(list) && list.length ? chartCard(id, title, 'กราฟแท่งซ้อน' + title) : emptyCard(title));
 // Canvas card only when the spec has something to draw.
 const specCard = (f, tab, id, title, label) => (specHasData(finChartSpecs(f, tab)[id]) ? chartCard(id, title, label) : emptyCard(title));
-const specHasData = (spec) => !!spec && spec.series.some((x) => arr(x.data).some(isNum));
 
 const balanceCardsHtml = (cards) => html`<div class="kpi-grid">${cards.map((c) =>
   html`<div class="card kpi-tile" data-st="${c.st}"><span class="l">${c.label}</span><strong class="v">${c.value}</strong><small class="m"><span class="badge badge-${c.st === 'ok' ? 'ok' : c.st === 'bad' ? 'error' : 'warn'}">${c.pill}</span></small></div>`)}</div>`;
