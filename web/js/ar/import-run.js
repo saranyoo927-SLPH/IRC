@@ -1,0 +1,38 @@
+// Sends parsed AR rows through the staged import: begin -> chunks -> preview, then commit on request.
+import { chunkRows, RETRYABLE } from '../dmis/import-run.js';
+
+const defaultSleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Up to `retries` retries (waits 1, 2, 4 s) while the error code is retryable.
+async function withRetry(fn, { retries, sleep }) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await fn();
+    } catch (e) {
+      if (!RETRYABLE.includes(e?.code) || attempt >= retries) throw e;
+      await sleep(1000 * 2 ** attempt);
+    }
+  }
+}
+
+// begin is not retried (a CONFLICT there means someone else is importing and the user should see it);
+// resending a chunk seq or asking for the preview again is safe on the backend.
+export async function runArImport(apiFn, { reg, kind, fileNames, rows, meta }, { onProgress = () => {}, retries = 3, sleep = defaultSleep } = {}) {
+  const opts = { retries, sleep };
+  const began = await apiFn('ar.import.begin', { reg, kind, fileNames, rowCount: rows.length, meta });
+  const importId = typeof began === 'string' ? began : began.importId;
+  const chunks = chunkRows(rows);
+  let sent = 0;
+  for (let seq = 0; seq < chunks.length; seq++) {
+    await withRetry(() => apiFn('ar.import.chunk', { reg, importId, seq, rows: chunks[seq] }), opts);
+    sent += chunks[seq].length;
+    onProgress({ sent, total: rows.length });
+  }
+  const preview = await withRetry(() => apiFn('ar.import.preview', { reg, importId }), opts);
+  return { importId, preview };
+}
+
+// commit changes data and is not retried here: the caller decides after a failure.
+export function commitArImport(apiFn, { reg, importId, applyRows, applyAll }) {
+  return apiFn('ar.import.commit', { reg, importId, applyRows, applyAll });
+}

@@ -1,0 +1,204 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { toYmd, toNum, normText, findHeaderRow } from '../../web/js/ar/util.js';
+import { detectSetupKind, parseSetupFile, combineSetup } from '../../web/js/ar/setup-parse.js';
+import { findRepHeader, pickRepSheet, columnIndex, matchTemplate, applyTemplate } from '../../web/js/ar/rep-map.js';
+import { parseMapping, parseRegister } from '../../web/js/ar/migrate-parse.js';
+
+const model = (sheets) => ({ sheetNames: Object.keys(sheets), sheets: Object.fromEntries(Object.entries(sheets).map(([k, v]) => [k, Array.isArray(v) ? { rows: v, merges: [] } : v])) });
+
+test('util: toYmd, toNum, normText, findHeaderRow', () => {
+  assert.equal(toYmd(45962), '2025-11-01');
+  assert.equal(toYmd('15/11/2569'), '2026-11-15');
+  assert.equal(toYmd('15/11/2026'), '2026-11-15');
+  assert.equal(toYmd('2026-11-15'), '2026-11-15');
+  assert.equal(toYmd('x'), '');
+  assert.equal(toYmd(''), '');
+  assert.equal(toYmd('31/02/2026'), '');
+  assert.equal(toNum('1,234.50'), 1234.5);
+  assert.equal(toNum(' ฿ 10 '), 10);
+  assert.equal(toNum(''), null);
+  assert.equal(toNum('abc'), null);
+  assert.equal(toNum(7), 7);
+  assert.equal(normText('  a   b '), 'a b');
+  assert.equal(normText(9900001), '9900001');
+  assert.equal(findHeaderRow([['t'], ['ที่', ' AN ', 'x']], ['AN', 'ที่']), 1);
+  assert.equal(findHeaderRow([['t']], ['AN']), -1);
+});
+
+const MAIN_HEAD = ['ที่', 'AN', 'HN', 'ชื่อผู้ป่วย', 'วันรับรักษา', 'วันจำหน่าย', 'ชื่อสิทธิ', 'ค่าใช้จ่าย', 'ส่วนลด', 'ชำระแล้ว', 'ภาระหนี้'];
+
+test('detectSetupKind', () => {
+  assert.equal(detectSetupKind(MAIN_HEAD), 'MAIN');
+  assert.equal(detectSetupKind(['AN', 'ชื่อสิทธิ', 'ภาระหนี้', 'Instrument']), 'INST');
+  assert.equal(detectSetupKind(['AN', 'ชื่อสิทธิ', '50 กม.แรก', 'เกิน 50 กม.']), 'REFER');
+  assert.equal(detectSetupKind(['HN', 'ชื่อ']), null);
+});
+
+test('parseSetupFile MAIN: title row, total row, empty burden computed, text numbers', () => {
+  const m = model({ S: [
+    ['รายงานตั้งหนี้'],
+    MAIN_HEAD,
+    ['รวม', '', '', '', '', '', '', 99999, 0, 0, 99999],
+    [1, '9900001', '9900101', 'ผู้ป่วย ก', 45962, '15/11/2569', 'UCS  IP', '12,000.00', '', '', '11,000'],
+    [2, 9900002, '9900102', 'ผู้ป่วย ข', '2026-11-02', '03/11/2026', 'SSS', 5000, 500, 1000, ''],
+    ['', '', '', '', '', '', '', '', '', '', ''],
+    [3, '', '9900103', 'x', '', '', 'SSS', 1, 0, 0, 1],
+  ] });
+  const r = parseSetupFile(m);
+  assert.equal(r.kind, 'MAIN');
+  assert.equal(r.skipped, 2);
+  assert.deepEqual(r.rows, [
+    { an: '9900001', hn: '9900101', name: 'ผู้ป่วย ก', admit_date: '2025-11-01', disch_date: '2026-11-15', right_name: 'UCS IP', gross: 11000 },
+    { an: '9900002', hn: '9900102', name: 'ผู้ป่วย ข', admit_date: '2026-11-02', disch_date: '2026-11-03', right_name: 'SSS', gross: 3500 },
+  ]);
+});
+
+test('parseSetupFile INST and REFER (first pair of repeated headers)', () => {
+  const inst = parseSetupFile(model({ S: [['t'], ['ที่', 'AN', 'ชื่อสิทธิ', 'ภาระหนี้', 'Instrument'], [1, '9900001', 'x', 1, 3000], [2, '9900001', 'x', 1, '1,500']] }));
+  assert.equal(inst.kind, 'INST');
+  assert.deepEqual(inst.rows, [{ an: '9900001', amount: 3000 }, { an: '9900001', amount: 1500 }]);
+  const ref = parseSetupFile(model({ S: [['', 'HOSxP', '', 'EClaim'], ['ที่', 'AN', 'ชื่อสิทธิ', '50 กม.แรก', 'เกิน 50 กม.', '50 กม.แรก', 'เกิน 50 กม.'], [1, '9900001', 'x', 500, 280, 1, 2]] }));
+  assert.equal(ref.kind, 'REFER');
+  assert.deepEqual(ref.rows, [{ an: '9900001', amount: 780 }]);
+});
+
+test('parseSetupFile: file without AN is an error', () => {
+  const r = parseSetupFile(model({ S: [['a', 'b'], [1, 2]] }));
+  assert.equal(r.error, 'ไม่ใช่ไฟล์ตั้งหนี้ที่รู้จัก');
+  assert.equal(parseSetupFile(model({ S: [['ที่', 'AN', 'HN'], [1, '99', 'x']] })).error, 'ไม่ใช่ไฟล์ตั้งหนี้ที่รู้จัก');
+});
+
+test('combineSetup: cr from INST + REFER, cr over gross, dup across files, no main', () => {
+  const main = (rows) => ({ kind: 'MAIN', rows, skipped: 0 });
+  const mk = (an, gross, extra = {}) => ({ an, hn: '99', name: 'n', admit_date: '', disch_date: '', right_name: 'R', gross, ...extra });
+  const f1 = main([mk('9900001', 12000), mk('9900002', 700), mk('9900003', 0), mk('9900004', -5)]);
+  const f2 = main([mk('9900001', 13000)]);
+  const inst = { kind: 'INST', rows: [{ an: '9900001', amount: 3000 }, { an: '9900001', amount: 1500 }, { an: '9900009', amount: 1 }], skipped: 0 };
+  const refer = { kind: 'REFER', rows: [{ an: '9900001', amount: 780 }, { an: '9900002', amount: 780 }], skipped: 0 };
+  const out = combineSetup([f1, f2, inst, refer]);
+  const by = Object.fromEntries(out.rows.map((r) => [r.an, r]));
+  assert.equal(out.rows.length, 4);
+  assert.equal(by['9900001'].gross, 13000);
+  assert.equal(by['9900001'].cr, 5280);
+  assert.equal(by['9900002'].cr, 0);
+  assert.deepEqual(out.stats, { zero: 1, negative: 1, crOverGross: 1, crNoMain: 1, dupAcross: 1 });
+});
+
+test('findRepHeader: two header rows with a merge; pickRepSheet; columnIndex', () => {
+  const rows = [
+    ['รายงาน'],
+    ['ที่', ' an ', 'พึงรับ', ''],
+    ['', '', 'IP', 'ทั้งหมด'],
+    [1, '9900001', 100, 250],
+    [2, '9900002', 0, 10],
+  ];
+  const sheet = { rows, merges: [{ s: { r: 1, c: 2 }, e: { r: 1, c: 3 } }, { s: { r: 1, c: 0 }, e: { r: 2, c: 0 } }, { s: { r: 1, c: 1 }, e: { r: 2, c: 1 } }] };
+  const m = model({ Other: [['x']], S: sheet });
+  const h = findRepHeader(sheet);
+  assert.deepEqual(h.headers, ['ที่', 'an', 'พึงรับ / IP', 'พึงรับ / ทั้งหมด']);
+  assert.equal(h.dataStart, 3);
+  assert.equal(h.anIndex, 1);
+  assert.equal(pickRepSheet(m).name, 'S');
+  assert.equal(pickRepSheet(model({ A: [['x']] })), null);
+  assert.equal(columnIndex(h.headers, 'ที่'), 0);
+  assert.equal(columnIndex(h.headers, 'IP'), 2);
+  assert.equal(columnIndex(h.headers, 'พึงรับ / ทั้งหมด'), 3);
+  assert.equal(columnIndex(h.headers, 'nope'), -1);
+});
+
+test('matchTemplate + applyTemplate (ref from file name, from column, fixed)', () => {
+  const rows = [['ที่', 'AN', 'IP', 'CRcol'], [1, '9900001', '1,000', 200], [2, 9900002, 50, ''], ['รวม', '', 1050, 200], [3, '9900001', 5, 5]];
+  const sheet = { rows, merges: [] };
+  const block = findRepHeader(sheet);
+  const t1 = { name: 'a', spec: { an: 'AN', ref: { fileName: true }, comp: ['ไม่มี'], cr: [] } };
+  const t2 = { name: 'b', spec: { an: 'AN', ref: { fileName: true }, comp: ['IP'], cr: ['CRcol'] } };
+  assert.equal(matchTemplate(block.headers, [t1, t2]), t2);
+  assert.equal(matchTemplate(block.headers, [t1]), null);
+  const r = applyTemplate(sheet, block, t2.spec, { fileName: 'REP_123.xls' });
+  assert.deepEqual(r.rows, [
+    { an: '9900001', ref: 'REP_123', comp: 1000, cr: 200 },
+    { an: '9900002', ref: 'REP_123', comp: 50, cr: 0 },
+    { an: '9900001', ref: 'REP_123', comp: 5, cr: 5 },
+  ]);
+  assert.equal(r.skipped, 1);
+  assert.deepEqual(r.errors, []);
+  const fx = applyTemplate(sheet, block, { an: 'AN', ref: { fixed: true }, comp: ['IP'], cr: [] }, { fixedRef: 'ST1' });
+  assert.equal(fx.rows[0].ref, 'ST1');
+  assert.equal(fx.rows[0].cr, null);
+  const bad = applyTemplate(sheet, block, { an: 'AN', ref: { fixed: true }, comp: ['IP'], cr: [] }, {});
+  assert.equal(bad.errors[0], 'ไม่มีงวด แถวที่ 2');
+  const byCol = applyTemplate({ rows: [['AN', 'ง', 'IP'], ['9900001', 'R9', 5]], merges: [] }, { headers: ['AN', 'ง', 'IP'], dataStart: 1, anIndex: 0 }, { an: 'AN', ref: { col: 'ง' }, comp: ['IP'], cr: [] }, {});
+  assert.equal(byCol.rows[0].ref, 'R9');
+});
+
+test('parseMapping', () => {
+  const m = model({ MAPPING: [['ชื่อสิทธิ HOSxP', 'ชื่อสิทธิการเงิน', 'ลูกหนี้ IPD', 'รายรับ IPD'], ['UCS  IP', 'UC-IP', 1101, '4101'], ['', '', '', '']] });
+  assert.deepEqual(parseMapping(m).rows, [{ right_name: 'UCS IP', group: 'UC-IP', ar_account: '1101', rev_account: '4101' }]);
+  assert.ok(parseMapping(model({ X: [['a']] })).error);
+});
+
+const HEAD = ['AN', 'HN', 'ชื่อ', 'รับรักษา', 'จำหน่าย', 'สิทธิ', 'ภาระหนี้', 'ปรับปรุง', 'ภาระหนี้ รอชำระ', 'งวด', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y'];
+function reg(F, G, H, I, J, K, N, R, T, Y, key, extra = {}) {
+  const r = new Array(25).fill('');
+  Object.assign(r, { 0: key, 1: '9900101', 2: 'ผู้ป่วย', 3: 45962, 4: '15/11/2026', 5: F, 6: G, 7: H, 8: I, 9: J, 10: K, 13: N, 15: extra.P ?? '', 16: extra.Q ?? '', 17: R, 19: T, 24: Y });
+  return r;
+}
+const PRB = '32 รถมี พ.ร.บ. (ส่งหลักฐานครบ)';
+
+test('parseRegister: key forms, collisions, folding PRB (R7), origin, totals', () => {
+  const rows = [
+    ['title'],
+    HEAD,
+    reg('UCS IP', 10000, -500, 9500, 'REP_1', 9000, 9000, 9000, 0, 'UC-IP', '9900001', { P: 45962, Q: 'RC1' }),
+    reg('กองทุนย่อยCENTRAL REIMBURSE', 2000, 0, 2000, ' รอ REP ', 800, 800, 0, 800, 'CR', '9900001  15/11/2026'),
+    reg(PRB, 3000, 0, 3000, '', 0, 0, 0, 0, 'PRB', '9900001-1'),
+    reg('อื่นๆ', 700, 0, 700, '', 0, 0, 0, 0, 'X', '9900001-2'),
+    reg('อื่นๆ', 100, 0, 100, '', 0, 0, 0, 0, 'X', '9900001-2'),
+    reg('กองทุนย่อยCENTRAL REIMBURSE', 50, 0, 50, '', 0, 0, 0, 0, 'CR', '9900001  16/11/2026'),
+    reg('UCS IP', 400, 0, 400, 'REP_2', 100, 100, 0, 100, 'UC-IP', '9900002'),
+    ['', '', '', '', '', '', '', '', '', '', ''],
+  ];
+  const r = parseRegister(model({ ' ทะเบียนคุมลูกหนี้ ': rows }), { crRight: 'กองทุนย่อยCENTRAL REIMBURSE', prbRight: PRB });
+  assert.equal(r.error, undefined);
+  const k = Object.fromEntries(r.rows.map((x) => [x.key, x]));
+  assert.deepEqual(r.rows.map((x) => x.key), ['9900001', '9900001:CR', '9900001:PRB', '9900001:2', '9900001:1', '9900001:3', '9900002']);
+  assert.equal(r.renamed, 2);
+  assert.equal(k['9900001:CR'].kind, 'CR');
+  assert.equal(k['9900001:3'].kind, 'CR');
+  assert.equal(k['9900001:PRB'].kind, 'PRB');
+  assert.equal(k['9900001:2'].kind, 'EXTRA');
+  assert.equal(k['9900001:1'].kind, 'EXTRA');
+  // R7: AN with MAIN G=10000 H=-500, CR G=2000 (+50), PRB G=3000
+  const main = k['9900001'];
+  assert.equal(main.setup_amount, 13000);
+  assert.equal(main.adj_amount, -3500);
+  assert.equal(main.gross_amount, 15050);
+  assert.equal(main.setup_amount + main.adj_amount, 9500);
+  assert.equal(k['9900001:PRB'].setup_amount, 3000);
+  assert.equal(k['9900001:PRB'].gross_amount, '');
+  assert.equal(k['9900001:CR'].setup_amount, 2000);
+  assert.equal(k['9900001:2'].gross_amount, '');
+  // origin, refs, comp, dates
+  assert.equal(k['9900001:CR'].origin_right, 'UCS IP');
+  assert.equal(k['9900001:CR'].right_name, 'กองทุนย่อยCENTRAL REIMBURSE');
+  assert.equal(k['9900001:CR'].refs, '');
+  assert.equal(k['9900001:CR'].comp, 0);
+  assert.equal(main.refs, 'REP_1');
+  assert.equal(main.comp, 9000);
+  assert.equal(main.received_date, '2025-11-01');
+  assert.equal(main.receipt_no, 'RC1');
+  assert.equal(main.admit_date, '2025-11-01');
+  assert.equal(main.disch_date, '2026-11-15');
+  assert.equal(k['9900002'].gross_amount, 400);
+  assert.deepEqual(Object.keys(main).sort(), ['admit_date', 'adj_amount', 'an', 'comp', 'disch_date', 'gross_amount', 'hn', 'key', 'kind', 'name', 'origin_right', 'receipt_no', 'received_date', 'refs', 'right_name', 'setup_amount'].sort());
+  // sheet totals come from the sheet columns as read
+  assert.deepEqual(r.sheetTotals['UC-IP'], { n: 2, due: 9900, comp: 9100, net: 9100, received: 9000, outstanding: 100 });
+  assert.equal(r.sheetTotals.CR.n, 2);
+  assert.equal(r.sheetTotals.CR.due, 2050);
+});
+
+test('parseRegister: wrong sheet or header is a Thai error', () => {
+  assert.ok(parseRegister(model({ X: [['a']] }), {}).error);
+  assert.ok(parseRegister(model({ 'ทะเบียนคุมลูกหนี้': [['a', 'b']] }), {}).error);
+});
