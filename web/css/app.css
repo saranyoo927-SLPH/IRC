@@ -273,6 +273,10 @@ select:disabled, input:disabled { opacity:.7; }
 .fund-bar i { display:block; height:100%; border-radius:inherit; background:var(--brand); }
 .fund-pct { display:flex; justify-content:space-between; align-items:baseline; margin:0; }
 .fund-pct strong { font-family:var(--num); font-size:13.5px; font-weight:800; color:var(--brand-ink); font-variant-numeric:tabular-nums; }
+/* การ์ดภาพรวม: บอกยอดรักษาธาลัสซีเมียที่รวมอยู่ในตัวเลข หรือเตือนเมื่อยังไม่ได้รวม */
+.fund-note { margin:0; font-size:12px; line-height:1.45; color:var(--muted); font-weight:400; }
+.fund-note span { white-space:nowrap; }
+.fund-note.is-warn { color:var(--coral-ink); }
 .fund-hero-empty { align-items:center; background:transparent; border-style:dashed; color:var(--muted); font-size:13.5px; font-weight:600; text-align:center; }
 .fund-hero-empty svg { width:26px; height:26px; stroke-width:1.5; opacity:.7; }
 .fund-rows { margin:0; display:flex; flex-direction:column; }

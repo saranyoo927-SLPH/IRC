@@ -317,3 +317,42 @@ test('thalassemia cards: treatment loading, failed or empty shows no made-up num
     assert.ok(!out.includes('฿'), out);
   }
 });
+
+// ---- the overview card's hero also counts the treatment money (legacy TLM sheet); its rows stay REP-only ----
+const overviewOut = (funds, opts) => renderFundCards(buildFundCards(funds, EXEC, { ...opts, q: 'OVERVIEW' }), { loggedIn: true }).toString();
+const noRepOverview = () => {
+  const d = fundsData();
+  Object.assign(cardOf(d, 'OVERVIEW'), { hasData: false, repCount: 0, itemCount: 0, claim: 0, pay: 0, deny: 0, pct: null,
+    openCount: 0, openAmount: 0, recovered: 0 });
+  return d;
+};
+
+test('overview card: claimed, paid and rate add the treatment money and say how much; REP rows unchanged', () => {
+  // REP 1,920 / 820 plus treatment 50,000 / 42,000 -> 51,920 / 42,820, rate 82.5%
+  const out = overviewOut(fundsData(), { tlm: tlmData() });
+  for (const t of ['฿51,920', '฿42,820', '82.5%', 'รวมรักษาธาลัสซีเมีย', 'เรียกเก็บ ฿50,000', 'ชดเชย ฿42,000',
+    '2 รายการ · ฿1,100', '฿300', '2 REP · 5 รายการ']) assert.ok(out.includes(t), t);
+  assert.ok(!out.includes('฿1,920') && !out.includes('42.7%'), out);
+  // no REP this year: the treatment money alone gives the overview data, the REP rows stay empty, never a fake ฿0
+  const m = buildFundCards(noRepOverview(), EXEC, { tlm: tlmData(), q: 'OVERVIEW' });
+  assert.deepEqual(m.counts, { all: 1, has: 1, none: 0 });
+  const only = renderFundCards(m, { loggedIn: true }).toString();
+  for (const t of ['฿50,000', '฿42,000', '84.0%']) assert.ok(only.includes(t), t);
+  assert.ok(!only.includes('ยังไม่มีข้อมูลปีงบนี้') && !only.includes('REP ·') && !only.includes('฿0'), only);
+});
+
+test('overview card: treatment loading, failed or empty never shows a total that leaves it out unannounced', () => {
+  // loading: the hero waits (skeleton), the REP rows already show
+  const loading = overviewOut(fundsData(), {});
+  assert.ok(loading.includes('skeleton') && !loading.includes('฿1,920') && loading.includes('2 REP · 5 รายการ'), loading);
+  // failed: REP figures with a warning that treatment is not in them, also when there is no REP
+  const failed = overviewOut(fundsData(), { tlmError: 'ระบบเดิมไม่ตอบ' });
+  for (const t of ['฿1,920', '฿820', '42.7%', 'ยังไม่รวมรักษาธาลัสซีเมีย']) assert.ok(failed.includes(t), t);
+  const failedNoRep = overviewOut(noRepOverview(), { tlmError: 'ระบบเดิมไม่ตอบ' });
+  assert.ok(failedNoRep.includes('ยังไม่มีข้อมูลปีงบนี้') && failedNoRep.includes('ยังไม่รวมรักษาธาลัสซีเมีย'), failedNoRep);
+  // no treatment rows this year: REP figures only, nothing to announce
+  for (const tlm of [tlmData({ totalRecords: 0, totalClaim: 0, totalPaid: 0 }), { stats: null }]) {
+    const out = overviewOut(fundsData(), { tlm });
+    assert.ok(out.includes('฿1,920') && out.includes('42.7%') && !out.includes('ธาลัสซีเมีย'), out);
+  }
+});

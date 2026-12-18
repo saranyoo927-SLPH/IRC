@@ -26,12 +26,31 @@ const TREAT = { code: 'TLM', name: 'รักษาธาลัสซีเม�
 const SCREEN = { name: 'คัดกรองธาลัสซีเมีย', description: 'เงินชดเชยการคัดกรองธาลัสซีเมียจากกองทุน DMIS', icon: 'test-tube' };
 const LOAD_FAILED = 'ไม่มีข้อมูลจากเซิร์ฟเวอร์';
 
+// repData: this fiscal year has REP; the ค้างแก้, ได้คืน and REP rows follow it even when the hero has other money.
 const fundCardOf = (c, caps) => ({
   code: c.code, name: c.name, description: c.description, icon: c.icon, state: 'ok', hasData: c.hasData === true,
+  repData: c.hasData === true,
   repCount: c.repCount, itemCount: c.itemCount, claim: c.claim, pay: c.pay, deny: c.deny, pct: c.pct,
   openCount: c.openCount, openAmount: c.openAmount, recovered: c.recovered,
   actions: actionsOf(c.code, caps),
 });
+
+const OVERVIEW = 'OVERVIEW';
+const round2 = (n) => Math.round(n * 100) / 100;
+
+// The overview's claimed, paid and rate also count the treatment money (tlm.summary); its rows stay REP-only.
+// treat: 'loading' until tlm.summary answers, 'error' when it failed, else the amounts added (null: none this year).
+function overviewCardOf(c, caps, tlm, tlmError) {
+  const card = fundCardOf(c, caps);
+  if (tlmError) return { ...card, treat: 'error' };
+  if (!tlm) return { ...card, treat: 'loading' };
+  const s = tlm.stats;
+  if (!s || !(s.totalRecords > 0)) return card;
+  const add = { claim: Number(s.totalClaim) || 0, pay: Number(s.totalPaid) || 0 };
+  const claim = round2((card.repData ? Number(card.claim) || 0 : 0) + add.claim);
+  const pay = round2((card.repData ? Number(card.pay) || 0 : 0) + add.pay);
+  return { ...card, hasData: true, claim, pay, pct: claim ? (pay / claim) * 100 : null, treat: add };
+}
 
 // 'loading' until tlm.summary answers, 'error' when it failed; the links work in every state.
 function treatCardOf(tlm, tlmError, caps) {
@@ -52,7 +71,8 @@ export function buildFundCards(data, caps, { filter = 'all', q = '', tlm = null,
   const needle = String(q || '').trim().toLowerCase();
   const rows = (data && data.cards) || [];
   const thal = (c) => [treatCardOf(tlm, tlmError, caps), { ...fundCardOf(c, caps), ...SCREEN }];
-  let cards = rows.flatMap((c) => (c.code === THAL_FUND ? thal(c) : [fundCardOf(c, caps)]));
+  const one = (c) => (c.code === OVERVIEW ? overviewCardOf(c, caps, tlm, tlmError) : fundCardOf(c, caps));
+  let cards = rows.flatMap((c) => (c.code === THAL_FUND ? thal(c) : [one(c)]));
   if (!rows.some((c) => c.code === THAL_FUND)) cards.push(...thal({ code: THAL_FUND }));
   if (needle) cards = cards.filter((c) => [c.code, c.name, c.description].some((s) => String(s ?? '').toLowerCase().includes(needle)));
   // A card still loading or failed has nothing to filter by, so it counts in "all" only.
@@ -78,15 +98,25 @@ const NO_FY = 'ยังไม่มีข้อมูลปีงบนี้';
 
 // ค้างแก้ is not filtered by fiscal year (spec 8.5): it shows even when the selected year has no REP, but never as a fake ฿0.
 function openLine(c) {
-  if (!c.hasData && !c.openCount) return html`<strong class="fund-nil">ไม่มี</strong>`;
+  if (!c.repData && !c.openCount) return html`<strong class="fund-nil">ไม่มี</strong>`;
   return html`<strong>${fmtNum(c.openCount)} รายการ · ${fmtBaht(c.openAmount)}</strong>`;
 }
 
 const row = (label, value) => html`<div class="fund-row-kv"><dt>${label}</dt><dd>${value}</dd></div>`;
 const NIL = html`<strong class="fund-nil">—</strong>`;
 
+// Overview only: how much treatment money its figures hold, or a warning that they hold none because it failed to load.
+function treatNoteHtml(c) {
+  if (c.treat === 'error') return html`<p class="fund-note is-warn">ยังไม่รวมรักษาธาลัสซีเมีย (โหลดไม่สำเร็จ)</p>`;
+  if (c.treat && typeof c.treat === 'object') {
+    return html`<p class="fund-note"><span>รวมรักษาธาลัสซีเมีย</span> <span>เรียกเก็บ ${fmtBaht(c.treat.claim)}</span> · <span>ชดเชย ${fmtBaht(c.treat.pay)}</span></p>`;
+  }
+  return '';
+}
+
 function heroHtml(c) {
-  if (!c.hasData) return html`<div class="fund-hero fund-hero-empty"><i data-lucide="folder"></i><span>${NO_FY}</span></div>`;
+  if (c.treat === 'loading') return LOADING_BODY;
+  if (!c.hasData) return html`<div class="fund-hero fund-hero-empty"><i data-lucide="folder"></i><span>${NO_FY}</span>${treatNoteHtml(c)}</div>`;
   const p = Number.isFinite(c.pct) ? Math.max(0, Math.min(100, c.pct)) : 0;
   return html`<div class="fund-hero">
     <div class="fund-pair">
@@ -94,13 +124,13 @@ function heroHtml(c) {
       <div class="fund-fig"><span>ชดเชย</span><strong>${fmtBaht(c.pay)}</strong></div>
     </div>
     <div class="fund-bar" aria-hidden="true"><i style="width:${p.toFixed(1)}%"></i></div>
-    <p class="fund-pct"><span>อัตราชดเชย</span><strong>${fmtPct(c.pct)}</strong></p>
+    <p class="fund-pct"><span>อัตราชดเชย</span><strong>${fmtPct(c.pct)}</strong></p>${treatNoteHtml(c)}
   </div>`;
 }
 
 function bodyHtml(c) {
-  const recovered = c.hasData || c.recovered > 0 ? html`<strong>${fmtBaht(c.recovered)}</strong>` : NIL;
-  const rep = c.hasData ? html`<strong>${fmtNum(c.repCount)} REP · ${fmtNum(c.itemCount)} รายการ</strong>` : NIL;
+  const recovered = c.repData || c.recovered > 0 ? html`<strong>${fmtBaht(c.recovered)}</strong>` : NIL;
+  const rep = c.repData ? html`<strong>${fmtNum(c.repCount)} REP · ${fmtNum(c.itemCount)} รายการ</strong>` : NIL;
   return html`${heroHtml(c)}
   <dl class="fund-rows">${row('ค้างแก้', openLine(c))}${row('ได้คืน', recovered)}${row('REP', rep)}</dl>`;
 }
