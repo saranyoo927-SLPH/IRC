@@ -4,17 +4,13 @@ import { noteHtml, insightHtml, chartCard, emptyCard, tabsHtml, errorBox, specHa
 import { mountFkpi } from '../fkpi/page.js';
 import { RISK_TABS, riskTabOf, riskTiles, riskInsight, riskChartSpecs } from '../fkpi/risk.js';
 
-const cardsHtml = (specs) => Object.entries(specs).filter(([, s]) => specHasData(s)).map(([id, s]) => chartCard(id, s.title, 'กราฟ ' + s.title));
+const cardOf = (id, s) => (specHasData(s) ? chartCard(id, s.title, 'กราฟ ' + s.title) : emptyCard(s.title));
 
 function tabHtml(r, k) {
   const specs = riskChartSpecs(r, k);
-  const cards = cardsHtml(specs);
-  if (k === 'ov') {
-    const yearly = specHasData(specs.risk_yearly) ? chartCard('risk_yearly', specs.risk_yearly.title, 'กราฟ ' + specs.risk_yearly.title) : emptyCard('Risk Score รายปี');
-    const monthlyCard = specHasData(specs.risk_monthly) ? chartCard('risk_monthly', specs.risk_monthly.title, 'กราฟ ' + specs.risk_monthly.title) : emptyCard('Risk Score รายเดือน');
-    return html`<div class="kpi-grid">${riskTiles(r).map(tlmKpiTileHtml)}</div>${insightHtml(riskInsight(r, k))}${monthlyCard}${yearly}`;
-  }
-  return html`${insightHtml(riskInsight(r, k))}${cards.length ? cards : emptyCard('ข้อมูลรายปี')}`;
+  if (k === 'ov') return html`<div class="kpi-grid">${riskTiles(r).map(tlmKpiTileHtml)}</div>${insightHtml(riskInsight(r, k))}${cardOf('risk_monthly', specs.risk_monthly)}${specs.risk_yearly ? cardOf('risk_yearly', specs.risk_yearly) : emptyCard('Risk Score รายปี')}`;
+  const cards = Object.entries(specs).map(([id, s]) => cardOf(id, s));
+  return html`${insightHtml(riskInsight(r, k))}${cards.length ? cards : emptyCard('Ratios รายปี')}`;
 }
 
 // Note bar + the chosen tab, from the RiskOut the hub returned. Pure (no DOM); charts are drawn after insertion.

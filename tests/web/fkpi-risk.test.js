@@ -51,7 +51,17 @@ test('riskTiles: pass above benchmark, missing values are dashes', () => {
   assert.deepEqual([t[4].value, t[4].st], ['—', 'none']);
   assert.deepEqual([t[5].st, t[5].sub], ['ok', 'เป็นบวก']);
   const r2 = riskOut(); r2.latest = null;
-  assert.equal(R.riskTiles(r2)[0].label, 'Risk Score ล่าสุด (ธ.ค.69)');
+  r2.monthly.push({ month: 'ม.ค.70', currentRatio: 2, quickRatio: null, cashRatio: null, nwc: null, niDep: null, ebitda: null, netCash: null, riskScore: null });
+  const t2 = R.riskTiles(r2);
+  assert.equal(t2[0].label, 'Risk Score ล่าสุด (ม.ค.70)');
+  assert.equal(t2[0].value, '—');
+  assert.equal(t2[1].value, '2 เท่า');
+  const r3 = riskOut(); r3.latest = { ...r3.latest, month: '' };
+  for (const x of R.riskTiles(r3)) assert.ok(x.label.includes('(—)') && !x.label.includes('()'));
+  const r4 = riskOut(); r4.monthly[0].month = '';
+  const ins = R.riskInsight(r4, 'ov');
+  assert.equal(ins.strong, 'Risk Score —–ธ.ค.69');
+  assert.ok(!ins.text.includes('undefined') && ins.text.startsWith('—=3'));
 });
 
 test('riskInsight: monthly scores and liquidity', () => {
@@ -73,6 +83,8 @@ test('riskInsight: monthly scores and liquidity', () => {
   const ok = R.riskInsight(p, 'liq');
   assert.equal(ok.tone, 'good');
   assert.ok(ok.text.includes('Current Ratio ผ่านเกณฑ์ทุกเดือน'));
+  const nc = riskOut(); nc.monthly.forEach((m) => { m.cashRatio = null; m.currentRatio = 2; m.quickRatio = 2; });
+  assert.equal(R.riskInsight(nc, 'liq').tone, 'warn');
   assert.equal(R.riskInsight(riskOut(), 'nwc'), null);
 });
 
@@ -85,11 +97,13 @@ test('riskChartSpecs: colours by level and sign, no annual means no yearly chart
   assert.deepEqual(ov.risk_monthly.labels, ['ต.ค.69', 'พ.ย.69', 'ธ.ค.69']);
   assert.deepEqual(ov.risk_yearly.labels, ['2568', '2569']);
   assert.deepEqual(ov.risk_yearly.series[0].data, [6, 3]);
+  assert.deepEqual(ov.risk_yearly.series[0].colors, ['#7c3aed', '#f59e0b']);
   const liq = R.riskChartSpecs(r, 'liq').risk_ratios;
   assert.equal(liq.type, 'line');
   assert.deepEqual(liq.series.slice(0, 3).map((s) => s.color), [C.INDIGO, C.GREEN, '#f97316']);
   assert.deepEqual(liq.series.slice(3).map((s) => [s.label, s.ref, s.dash]), [['ค่ากลาง CR 1.5', true, [5, 4]], ['ค่ากลาง QR 1.0', true, [5, 4]], ['ค่ากลาง Cash 0.8', true, [5, 4]]]);
   assert.deepEqual(liq.series[3].data, [1.5, 1.5, 1.5]);
+  assert.deepEqual(liq.series.slice(3).map((s) => s.color), ['rgba(99,102,241,.4)', 'rgba(16,185,129,.4)', 'rgba(249,115,22,.4)']);
   const nwc = R.riskChartSpecs(r, 'nwc');
   assert.deepEqual(nwc.risk_nwc.series[0].colors, [C.GREEN, C.RED, C.GREEN]);
   assert.deepEqual(nwc.risk_netcash.series[0].colors, [C.RED, C.RED, C.RED]);
@@ -101,6 +115,26 @@ test('riskChartSpecs: colours by level and sign, no annual means no yearly chart
   r.annual = [];
   assert.ok(!('risk_yearly' in R.riskChartSpecs(r, 'ov')));
   assert.deepEqual(R.riskChartSpecs(r, 'year'), {});
+});
+
+test('riskChartSpecs: unscored month is null and slate', () => {
+  const r = riskOut(); r.monthly[1].riskScore = null;
+  const s = R.riskChartSpecs(r, 'ov').risk_monthly.series[0];
+  assert.deepEqual(s.data, [3, null, 3]);
+  assert.deepEqual(s.colors, ['#f59e0b', C.SLATE, '#f59e0b']);
+});
+
+test('riskBodyHtml: empty chart cards keep their title', () => {
+  const r = riskOut();
+  r.monthly.forEach((m) => { m.currentRatio = null; m.quickRatio = null; m.cashRatio = null; m.netCash = null; });
+  const liq = V.riskBodyHtml(r, 'liq', 2570).toString();
+  assert.match(liq, /Current \/ Quick \/ Cash Ratio รายเดือน<\/h2><p class="muted">ยังไม่มีข้อมูล/);
+  assert.ok(!liq.includes('ข้อมูลรายปี'));
+  const nwc = V.riskBodyHtml(r, 'nwc', 2570).toString();
+  assert.match(nwc, /เงินบำรุงคงเหลือสุทธิ \(ล้านบาท\)<\/h2><p class="muted">ยังไม่มีข้อมูล/);
+  assert.ok(nwc.includes('id="risk_nwc"'));
+  r.annual = [];
+  assert.match(V.riskBodyHtml(r, 'year', 2570).toString(), /Ratios รายปี<\/h2><p class="muted">ยังไม่มีข้อมูล/);
 });
 
 test('riskBodyHtml: titles, tiles only on ov, empty states', () => {

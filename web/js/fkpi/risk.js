@@ -36,7 +36,7 @@ const signTile = (icon, label, v) => ({
 export function riskTiles(r) {
   const rows = monthly(r);
   const row = (r && r.latest) || rows[rows.length - 1] || {};
-  const mo = row.month;
+  const mo = row.month || '—';
   const s = row.riskScore;
   const has = isNum(s) && !!RISK_LABELS[s];
   const tiles = [{ icon: 'shield-check', label: 'Risk Score ล่าสุด (' + mo + ')', value: has ? s + ' / 6' : '—', sub: has ? 'ระดับ ' + s + ' = ' + RISK_LABELS[s] : '', st: has ? riskSt(s) : 'none' }];
@@ -56,11 +56,11 @@ export function riskInsight(r, tab) {
   if (tab === 'ov') {
     const m = scored(r);
     if (!m.length) return null;
-    const first = m[0].month;
-    const last = m[m.length - 1].month;
+    const first = m[0].month || '—';
+    const last = m[m.length - 1].month || '—';
     const tone = Math.max(...m.map((x) => x.riskScore)) <= 2 ? 'good' : 'warn';
     if (m.every((x) => x.riskScore === m[0].riskScore)) return { tone, strong: 'Risk Score ระดับ ' + m[0].riskScore + ' ทุกเดือน', text: first + '–' + last };
-    return { tone, strong: 'Risk Score ' + first + '–' + last, text: m.map((x) => x.month + '=' + x.riskScore).join(', ') };
+    return { tone, strong: 'Risk Score ' + first + '–' + last, text: m.map((x) => (x.month || '—') + '=' + x.riskScore).join(', ') };
   }
   if (tab === 'liq') {
     const parts = [];
@@ -73,7 +73,7 @@ export function riskInsight(r, tab) {
       if (low) allPass = false;
       parts.push(low === 0 ? name + ' ผ่านเกณฑ์ทุกเดือน' : low === vals.length ? name + ' ต่ำกว่าค่ากลาง ' + bench + ' ทุกเดือน' : name + ' ต่ำกว่าค่ากลาง ' + bench + ' ' + low + ' จาก ' + vals.length + ' เดือน');
     }
-    return parts.length ? { tone: allPass ? 'good' : 'warn', strong: 'สภาพคล่องเทียบค่ากลาง', text: parts.join(' · ') } : null;
+    return parts.length ? { tone: allPass && parts.length === RATIOS.length ? 'good' : 'warn', strong: 'สภาพคล่องเทียบค่ากลาง', text: parts.join(' · ') } : null;
   }
   return null;
 }
@@ -91,12 +91,12 @@ export function riskChartSpecs(r, tab) {
     return specs;
   }
   if (tab === 'liq') {
-    const ref = (label, v) => ({ label, data: m.map(() => v), ref: true, dash: [5, 4] });
+    const ref = (label, v, color) => ({ label, data: m.map(() => v), ref: true, dash: [5, 4], color, pointRadius: 0 });
     return { risk_ratios: { type: 'line', title: 'Current / Quick / Cash Ratio รายเดือน', labels, series: [
       { label: 'Current Ratio', data: col('currentRatio'), color: INDIGO },
       { label: 'Quick Ratio', data: col('quickRatio'), color: GREEN },
       { label: 'Cash Ratio', data: col('cashRatio'), color: CASH_COLOR },
-      ref('ค่ากลาง CR 1.5', RISK_BENCH.currentRatio), ref('ค่ากลาง QR 1.0', RISK_BENCH.quickRatio), ref('ค่ากลาง Cash 0.8', RISK_BENCH.cashRatio),
+      ref('ค่ากลาง CR 1.5', RISK_BENCH.currentRatio, 'rgba(99,102,241,.4)'), ref('ค่ากลาง QR 1.0', RISK_BENCH.quickRatio, 'rgba(16,185,129,.4)'), ref('ค่ากลาง Cash 0.8', RISK_BENCH.cashRatio, 'rgba(249,115,22,.4)'),
     ] } };
   }
   if (tab === 'nwc') {
