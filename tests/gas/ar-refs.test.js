@@ -107,3 +107,16 @@ test('a new result after receipt returns the case to unpaid', () => {
   ok(api(f, t, 'ar.cases.adjust', { id: 'aaaaaaaaaaaa', op: 'result', ref: 'R3', payer: 'UC', amount: 10, reason: 'งวดใหม่' }));
   assert.equal(caseOf(f, '9900001').receipt_no, '');
 });
+
+test('receive: a voided ref (no cases left) is refused and nothing changes (M1)', () => {
+  const f = fake();
+  const t = loginAs(f, G, 'CLAIM_STAFF');
+  ok(api(f, loginAs(f, G, 'ADMIN'), 'ar.refs.void', { ref: 'R2', reason: 'ผิดไฟล์' }));
+  assert.equal(db(f).REFS.find((x) => x.ref === 'R2').n_cases, '0');
+  const ver = f.svc.props.get('AR_IPD_VER');
+  const r = rcv(f, t, 'R2');
+  assert.deepEqual([r.error.code, r.error.message], ['CONFLICT', 'งวดนี้ไม่มีรายที่ลงผลไว้ (ยกเลิกผลแล้ว) ลงรับเงินไม่ได้']);
+  assert.equal(db(f).REFS.find((x) => x.ref === 'R2').receipt_no, '');
+  assert.equal(f.svc.props.get('AR_IPD_VER'), ver);
+  assert.equal(f.sheets.core.AUDIT.filter((x) => x.action === 'receive').length, 0);
+});

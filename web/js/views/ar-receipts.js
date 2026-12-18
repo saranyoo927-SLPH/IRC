@@ -27,7 +27,7 @@ export function refsRowsHtml(rows, { canEdit = false, isAdmin = false } = {}) {
   const body = (rows || []).map((r) => {
     const done = !!r.receipt_no;
     const btns = [
-      canEdit && !done ? html`<button type="button" class="btn ref-receive">ลงรับเงิน</button>` : '',
+      canEdit && !done && Number(r.n_cases) > 0 ? html`<button type="button" class="btn ref-receive">ลงรับเงิน</button>` : '',
       isAdmin && done ? html`<button type="button" class="btn ref-unreceive">ยกเลิกการลงรับ</button>` : '',
       isAdmin && !done ? html`<button type="button" class="btn ref-void">ยกเลิกผลงวดนี้</button>` : '',
     ];

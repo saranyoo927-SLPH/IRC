@@ -167,3 +167,8 @@ test('receipts list, migration compare and receipt report carry the spec names o
     ...receiptCaseTable({ rows: [] }).headers, ...receiptCaseTable({ pending: true, rows: [] }).headers].join('|');
   assert.ok(!OLD_LABELS.test(all), all.match(OLD_LABELS)?.[0]);
 });
+
+test('refsRowsHtml: no receive button on a voided ref with no cases (M1)', () => {
+  assert.ok(!refsRowsHtml([ref({ n_cases: 0, note: 'ยกเลิกผล' })], { canEdit: true, isAdmin: false }).includes('ref-receive'));
+  assert.ok(refsRowsHtml([ref()], { canEdit: true, isAdmin: false }).includes('ref-receive'));
+});

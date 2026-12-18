@@ -82,6 +82,8 @@ function arRefsReceive_(params, ctx, svc) {
     const row = store.read('REFS').filter(function (r) { return r.ref === ref; })[0];
     if (!row) throw apiError_('INVALID_INPUT', 'ไม่พบงวดนี้');
     if (row.receipt_no) throw apiError_('CONFLICT', 'งวดนี้ลงรับแล้ว');
+    // A voided ref keeps its REFS row with no cases; receiving it would record money against nothing.
+    if (!(Number(row.n_cases) > 0)) throw apiError_('CONFLICT', 'งวดนี้ไม่มีรายที่ลงผลไว้ (ยกเลิกผลแล้ว) ลงรับเงินไม่ได้');
     const now = svc.clock.nowIso();
     const username = ctx.user.username;
     store.update('REFS', 'ref', ref, {
