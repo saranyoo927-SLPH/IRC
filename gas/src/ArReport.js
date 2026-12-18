@@ -139,29 +139,68 @@ function arReportAdjust_(L, month) {
   };
 }
 
-function arReportReceipt_(L, ref, ctx, svc, reg) {
+// Receipt report (spec 6.8.4, ruling R18). A case is paid by receipt N when arReceiptOf_ over all its refs gives N (every
+// ref received; the latest received_date wins). By receipt: the cases paid by N. By a received ref: the cases holding the
+// ref that its receipt paid. By a ref not yet received: the cases holding it, as pending. Amounts: net/accrued and what
+// was cut (received, accruedReceived = accrued − accruedLeft). Rows (masked) only with view.individual.
+function arReportReceipt_(L, q, ctx, svc) {
+  const refMap = arRefMap_(L.store);
+  const out = { pending: false };
+  let want = null;
+  let target;
+  if (q.ref !== undefined) {
+    target = q.ref;
+    out.ref = q.ref;
+    const r = refMap[q.ref];
+    out.pending = !r || !r.receipt_no;
+    out.receipt_no = out.pending ? '' : r.receipt_no;
+    out.received_date = out.pending ? '' : String(r.received_date || '');
+    want = out.pending ? null : r.receipt_no;
+  } else {
+    target = q.receipt;
+    want = q.receipt;
+    out.receipt_no = q.receipt;
+    out.refs = Object.keys(refMap).filter(function (k) { return refMap[k].receipt_no === q.receipt; }).sort();
+  }
   const acc = Object.create(null);
   const hit = [];
   L.cases.forEach(function (c) {
-    if (arRefList_(c.refs).indexOf(ref) === -1) return;
+    const refs = arRefList_(c.refs);
+    if (q.ref !== undefined && refs.indexOf(q.ref) === -1) return;
+    if (want !== null && arReceiptOf_(refs, refMap).receipt_no !== want) return;
     const calc = arCaseCalc_(c, L.mapIdx, L.today);
     hit.push({ c: c, calc: calc });
     const k = calc.group + '\u0001' + calc.arAccount;
-    const o = acc[k] || (acc[k] = { ar_account: calc.arAccount, group: calc.group, n: 0, net: 0, accrued: 0 });
-    o.n++; o.net += calc.net; o.accrued += calc.accrued;
+    const o = acc[k] || (acc[k] = { ar_account: calc.arAccount, group: calc.group, n: 0, net: 0, accrued: 0, received: 0, accruedReceived: 0 });
+    o.n++;
+    o.net += calc.net;
+    o.accrued += calc.accrued;
+    o.received += calc.received;
+    o.accruedReceived += calc.accrued - calc.accruedLeft;
   });
-  const out = {
-    totals: Object.keys(acc).sort().map(function (k) {
-      acc[k].net = arRound2_(acc[k].net); acc[k].accrued = arRound2_(acc[k].accrued);
-      return acc[k];
-    }),
-  };
+  out.totals = Object.keys(acc).sort().map(function (k) {
+    ['net', 'accrued', 'received', 'accruedReceived'].forEach(function (f) { acc[k][f] = arRound2_(acc[k][f]); });
+    return acc[k];
+  });
   if (can_(ctx.role, 'view.individual')) {
     hit.sort(arCaseOrder_);
     out.rows = hit.map(function (h) { return arMaskCase_(h.c, h.calc, ctx); });
-    audit_(svc, ctx, 'view.individual', 'ar', ref, { report: 'receipt' });
+    audit_(svc, ctx, 'view.individual', 'ar', target, q.ref !== undefined ? { report: 'receipt', ref: q.ref } : { report: 'receipt', receipt: q.receipt });
   }
   return out;
+}
+
+// Exactly one of ref / receipt (a blank one counts as given and refused).
+function arReceiptQuery_(p) {
+  const hasRef = p.ref !== undefined;
+  const hasReceipt = p.receipt !== undefined;
+  if (hasRef === hasReceipt || p.ref === '' || p.receipt === '') throw apiError_('INVALID_INPUT', 'เลือกงวดหรือเลขที่ใบเสร็จอย่างใดอย่างหนึ่ง');
+  if (hasRef) {
+    if (typeof p.ref !== 'string' || p.ref.length > AR_REF_PARAM_MAX) throw apiError_('INVALID_INPUT', 'เลขงวดไม่ถูกต้อง');
+    return { ref: p.ref };
+  }
+  if (typeof p.receipt !== 'string' || p.receipt.length > AR_RECEIPT_MAX) throw apiError_('INVALID_INPUT', 'เลขที่ใบเสร็จไม่ถูกต้อง');
+  return { receipt: p.receipt };
 }
 
 function arReport_(params, ctx, svc) {
@@ -179,8 +218,7 @@ function arReport_(params, ctx, svc) {
     if (!/^\d{4}-\d{2}$/.test(q)) throw apiError_('INVALID_INPUT', 'เดือนไม่ถูกต้อง');
     part = q;
   } else if (kind === 'receipt') {
-    q = arReportStr_(p, 'ref');
-    if (q.length < 1 || q.length > AR_REF_PARAM_MAX) throw apiError_('INVALID_INPUT', 'เลขงวดไม่ถูกต้อง');
+    q = arReceiptQuery_(p);
   }
   const key = 'ar:' + reg + ':rep:' + kind + ':' + part + ':' + arVersion_(svc, reg);
   if (kind !== 'receipt') {
@@ -193,7 +231,7 @@ function arReport_(params, ctx, svc) {
   else if (kind === 'outstanding') out = arReportOutstanding_(L);
   else if (kind === 'aging') out = arReportAging_(L);
   else if (kind === 'adjust') out = arReportAdjust_(L, q);
-  else return arReportReceipt_(L, q, ctx, svc, reg);
+  else return arReportReceipt_(L, q, ctx, svc);
   cachePutJson_(svc, key, out, CONFIG.AR_CACHE_TTL_SEC);
   return out;
 }

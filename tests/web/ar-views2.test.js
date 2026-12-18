@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 globalThis.location = { hash: '#/', hostname: 'example.org' };
 
 const { receivePayload, refsRowsHtml } = await import('../../web/js/views/ar-receipts.js');
-const { reportTable, receiptCaseTable, tableHtml, REPORT_KINDS } = await import('../../web/js/views/ar-reports.js');
+const { reportTable, receiptCaseTable, receiptTitles, receiptOptions, reportExportSheets, tableHtml, REPORT_KINDS } = await import('../../web/js/views/ar-reports.js');
+const { exportXlsxSheets } = await import('../../web/js/ui/export.js');
 const { compareTotals, migrateDoneMsg } = await import('../../web/js/views/ar-settings.js');
 
 test('receivePayload needs a date and a receipt number', () => {
@@ -49,7 +50,7 @@ test('reportTable: Thai headers, numbers as numbers', () => {
   const aging = reportTable('aging', { rows: [{ ar_account: '1102', group: 'UC', buckets }] });
   assert.equal(aging.rows[0].length, aging.headers.length);
   assert.equal(aging.headers.length, 2 + 5 * 2);
-  const rc = reportTable('receipt', { totals: [{ ar_account: '1102', group: 'UC', n: 3, net: 9, accrued: 8 }] });
+  const rc = reportTable('receipt', { totals: [{ ar_account: '1102', group: 'UC', n: 3, net: 9, accrued: 8, received: 9, accruedReceived: 8 }] });
   assert.equal(rc.rows[0].length, rc.headers.length);
   const adj = reportTable('adjust', { rows: [{ ar_account: '1102', group: 'UC', increase: 5, decrease: 2, net: 3 }] });
   assert.deepEqual(adj.rows[0], ['1102', 'UC', 5, 2, 3]);
@@ -89,13 +90,62 @@ test('migrateDoneMsg reads cases and refs from the commit result', () => {
   assert.equal(migrateDoneMsg({}), 'นำเข้าแล้ว');
 });
 test('receiptCaseTable: Thai headers, numbers stay numbers, escaped when rendered', () => {
-  const rows = [{ an: '99000001', hn: '9900001', name: '<b>x</b>', right_name: 'UC', group: 'UC', kind: 'CR', due: 100, comp: 90, net: 80, accrued: 70, received: 0, outstanding: 100 }];
-  const t = receiptCaseTable({ rows });
+  const rows = [{ an: '99000001', hn: '9900001', name: '<b>x</b>', right_name: 'UC', group: 'UC', kind: 'CR', due: 100, comp: 120, net: 100, accrued: 20, received: 100, outstanding: 0, status: 'ชำระแล้ว', refs: ['R1', 'R2'] }];
+  const t = receiptCaseTable({ pending: false, rows });
   assert.ok(t.headers.every((h) => /[\u0E00-\u0E7F]|^[AH]N$/.test(h)));
+  assert.deepEqual(t.headers.slice(6), ['ภาระหนี้', 'ประมาณการชดเชย', 'รับชำระลูกหนี้', 'รับรายได้ค้างรับ', 'งวด']);
   assert.equal(t.rows[0].length, t.headers.length);
-  assert.deepEqual(t.rows[0].slice(6), [100, 90, 80, 70, 0, 100]);
+  assert.deepEqual(t.rows[0].slice(6), [100, 120, 100, 20, 'R1, R2']);
   assert.equal(t.rows[0][5], 'CR');
   const out = tableHtml(t);
   assert.ok(!out.includes('<b>') && out.includes('&lt;b&gt;'));
   assert.deepEqual(receiptCaseTable({}).rows, []);
+  const p = receiptCaseTable({ pending: true, rows: [{ ...rows[0], received: 0, status: 'ค้างชำระ' }] });
+  assert.deepEqual(p.headers.slice(8, 10), ['ลูกหนี้รอชำระ', 'รายได้ค้างรับ']);
+  assert.deepEqual(p.rows[0].slice(8, 10), [100, 20]);
+});
+
+test('receipt report table: cut amounts, or what is pending when the ref is not received (R18)', () => {
+  const tot = [{ ar_account: '1102', group: 'UC', n: 3, net: 9, accrued: 8, received: 9, accruedReceived: 8 }];
+  const cut = reportTable('receipt', { pending: false, totals: tot });
+  assert.deepEqual(cut.headers, ['บัญชี', 'กลุ่ม', 'ราย', 'รับชำระลูกหนี้', 'รับรายได้ค้างรับ']);
+  assert.deepEqual(cut.rows[0], ['1102', 'UC', 3, 9, 8]);
+  const pend = reportTable('receipt', { pending: true, totals: [{ ...tot[0], received: 0, accruedReceived: 0 }] });
+  assert.deepEqual(pend.headers, ['บัญชี', 'กลุ่ม', 'ราย', 'ลูกหนี้รอชำระ', 'รายได้ค้างรับ']);
+  assert.deepEqual(pend.rows[0], ['1102', 'UC', 3, 9, 8]);
+});
+
+test('receiptTitles: pending ref says not yet received; cut by ref or by receipt', () => {
+  const p = receiptTitles({ pending: true, ref: 'R2' });
+  assert.match(p.summary, /R2/);
+  assert.match(p.summary, /ยังไม่ลงรับเงิน/);
+  assert.notEqual(p.cases, 'รายตัวที่ตัดลูกหนี้');
+  assert.match(p.cases, /ยังไม่ลงรับเงิน/);
+  const r = receiptTitles({ pending: false, ref: 'R1', receipt_no: 'X', received_date: '2026-12-01' });
+  assert.match(r.summary, /R1/); assert.match(r.summary, /X/); assert.match(r.summary, /2569/);
+  assert.equal(r.cases, 'รายตัวที่ตัดลูกหนี้');
+  const q = receiptTitles({ pending: false, receipt_no: 'X', refs: ['R1', 'R3'] });
+  assert.match(q.summary, /X/); assert.match(q.summary, /R1, R3/);
+});
+
+test('receiptOptions: distinct receipt numbers of received refs, sorted', () => {
+  assert.deepEqual(receiptOptions([{ receipt_no: 'B' }, { receipt_no: '' }, { receipt_no: 'A' }, { receipt_no: 'B' }, {}]), ['A', 'B']);
+  assert.deepEqual(receiptOptions(null), []);
+});
+
+test('reportExportSheets: totals and cases on two sheets when cases are present', () => {
+  const table = { headers: ['h'], rows: [[1]] };
+  const cases = { headers: ['c'], rows: [[2], [3]] };
+  assert.deepEqual(reportExportSheets(table, cases), [{ name: 'สรุป', ...table }, { name: 'รายตัว', ...cases }]);
+  assert.deepEqual(reportExportSheets(table, null), [{ name: 'data', ...table }]);
+  assert.deepEqual(reportExportSheets(table, { headers: ['c'], rows: [] }), [{ name: 'data', ...table }]);
+});
+
+test('exportXlsxSheets writes one sheet per entry', () => {
+  const calls = [];
+  globalThis.XLSX = { utils: { aoa_to_sheet: (a) => { calls.push(['aoa', a]); return 'ws' + calls.length; }, book_new: () => 'wb', book_append_sheet: (...a) => calls.push(['app', ...a]) }, writeFile: (...a) => calls.push(['write', ...a]) };
+  try {
+    exportXlsxSheets('f.xlsx', [{ name: 'สรุป', headers: ['h'], rows: [[1]] }, { name: 'รายตัว', headers: ['c'], rows: [[2]] }]);
+  } finally { delete globalThis.XLSX; }
+  assert.deepEqual(calls, [['aoa', [['h'], [1]]], ['app', 'wb', 'ws1', 'สรุป'], ['aoa', [['c'], [2]]], ['app', 'wb', 'ws3', 'รายตัว'], ['write', 'wb', 'f.xlsx']]);
 });
