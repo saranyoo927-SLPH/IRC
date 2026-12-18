@@ -82,7 +82,7 @@ test('combineSetup: cr from INST + REFER, cr over gross, dup across files, no ma
   assert.equal(by['9900001'].gross, 13000);
   assert.equal(by['9900001'].cr, 5280);
   assert.equal(by['9900002'].cr, 0);
-  assert.deepEqual(out.stats, { zero: 1, negative: 1, crOverGross: 1, crNoMain: 1, dupAcross: 1 });
+  assert.deepEqual(out.stats, { zero: 1, negative: 1, crOverGross: 1, crNoMain: 1, dupAcross: 1, dupFiles: 0 });
 });
 
 test('findRepHeader: two header rows with a merge; pickRepSheet; columnIndex', () => {
@@ -135,6 +135,7 @@ test('matchTemplate + applyTemplate (ref from file name, from column, fixed)', (
 test('parseMapping', () => {
   const m = model({ MAPPING: [['ชื่อสิทธิ HOSxP', 'ชื่อสิทธิการเงิน', 'ลูกหนี้ IPD', 'รายรับ IPD'], ['UCS  IP', 'UC-IP', 1101, '4101'], ['', '', '', '']] });
   assert.deepEqual(parseMapping(m).rows, [{ right_name: 'UCS IP', group: 'UC-IP', ar_account: '1101', rev_account: '4101' }]);
+  assert.equal(parseMapping(m).duplicates, 0);
   assert.ok(parseMapping(model({ X: [['a']] })).error);
 });
 
@@ -248,4 +249,42 @@ test('parseRegister: admit and discharge dates stored as B.E. serials', () => {
   const r = parseRegister(model({ 'ทะเบียนคุมลูกหนี้': [['t'], HEAD, r0] }), {});
   assert.equal(r.rows[0].admit_date, '2025-10-01');
   assert.equal(r.rows[0].disch_date, '2026-02-10');
+});
+
+const MAP_HEAD = ['ชื่อสิทธิ HOSxP', 'ชื่อสิทธิการเงิน', 'ลูกหนี้ IPD', 'รายรับ IPD'];
+test('parseMapping R13: first row of a right name wins; duplicates and conflicts are counted', () => {
+  const a = parseMapping(model({ MAPPING: [MAP_HEAD, ['สิทธิ ก', 'ก', '1101', '4101'], ['สิทธิ ก', 'ก', '1101', '4101']] }));
+  assert.equal(a.rows.length, 1);
+  assert.equal(a.duplicates, 1);
+  assert.equal(a.conflicts, 0);
+  const b = parseMapping(model({ MAPPING: [MAP_HEAD, ['สิทธิ ก', 'กลุ่ม 1', '1101', '4101'], ['สิทธิ ข', 'ข', '1102', '4102'], ['สิทธิ ก', 'กลุ่ม 2', '1101', '4101']] }));
+  assert.deepEqual(b.rows.map((r) => [r.right_name, r.group]), [['สิทธิ ก', 'กลุ่ม 1'], ['สิทธิ ข', 'ข']]);
+  assert.equal(b.duplicates, 1);
+  assert.equal(b.conflicts, 1);
+  const c = parseMapping(model({ MAPPING: [MAP_HEAD, ['สิทธิ ก', 'ก', '1101', '4101'], ['  สิทธิ   ก ', 'ก', '1101', '4101']] }));
+  assert.equal(c.rows.length, 1);
+  assert.equal(c.duplicates, 1);
+});
+
+const OPD_HEAD = ['VN', 'AN', 'HN', 'ชื่อผู้ป่วย', 'วันที่ตรวจ', 'ชื่อสิทธิ', 'ค่าใช้จ่าย', 'ภาระหนี้'];
+test('R14: an OPD setup file is not read as IPD MAIN', () => {
+  assert.equal(detectSetupKind(OPD_HEAD), null);
+  const r = parseSetupFile(model({ S: [['t'], OPD_HEAD, ['99', '9900001', '990001', 'x', '01/11/2569', 'R', 10, 10]] }));
+  assert.equal(r.error, 'ไฟล์นี้เป็นทะเบียนตั้งหนี้ผู้ป่วยนอก (OPD) — หน้านี้รับเฉพาะไฟล์ผู้ป่วยใน');
+  assert.equal(detectSetupKind(MAIN_HEAD), 'MAIN');
+});
+
+test('combineSetup R15: an identical copy of a file is skipped, partial overlaps are summed', () => {
+  const mk = (an, gross) => ({ an, hn: '99', name: 'n', admit_date: '', disch_date: '', right_name: 'R', gross });
+  const main = { kind: 'MAIN', rows: [mk('9900001', 5000)], skipped: 0 };
+  const inst = (rows) => ({ kind: 'INST', rows, skipped: 0 });
+  const one = [{ an: '9900001', amount: 3000 }, { an: '9900001', amount: 1000 }];
+  const a = combineSetup([main, inst(one), inst([...one].reverse())]);
+  assert.equal(a.rows[0].cr, 4000);
+  assert.equal(a.stats.dupFiles, 1);
+  assert.equal(a.stats.crOverGross, 0);
+  const b = combineSetup([main, inst([{ an: '9900001', amount: 1000 }]), inst([{ an: '9900001', amount: 2000 }])]);
+  assert.equal(b.rows[0].cr, 3000);
+  assert.equal(b.stats.dupFiles, 0);
+  assert.equal(combineSetup([main, { ...main }]).stats.dupFiles, 1);
 });

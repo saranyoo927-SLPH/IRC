@@ -48,6 +48,7 @@ function walk(dir) {
 const model = readRegister(registerFile);
 const mapping = parseMapping(model);
 if (mapping.error) die(mapping.error);
+if (mapping.duplicates) console.log(`ชื่อสิทธิซ้ำ ${mapping.duplicates} แถว (ค่าไม่ตรงกัน ${mapping.conflicts} แถว) ใช้แถวแรก`);
 
 if (mode === 'register') {
   const parsed = parseRegister(model, arRightDefaults());
@@ -58,7 +59,8 @@ if (mode === 'register') {
   const from = toYmd(fromArg);
   const to = toYmd(toArg);
   if (!from || !to) die('วันที่ไม่ถูกต้อง ใช้รูปแบบ 2026-11-01');
-  const paths = walk(folder).sort();
+  let paths;
+  try { paths = walk(folder).sort(); } catch { die('เปิดโฟลเดอร์ไฟล์ตั้งหนี้ไม่ได้ ตรวจชื่อโฟลเดอร์อีกครั้ง'); }
   if (!paths.length) die('ไม่พบไฟล์ .xlsx หรือ .xls ในโฟลเดอร์นี้');
   const files = paths.map((p) => {
     try { return parseSetupFile(workbookToModel(XLSX, XLSX.read(fs.readFileSync(p), { type: 'buffer' }))); } catch { return { error: 'อ่านไฟล์ไม่ได้' }; }

@@ -3,14 +3,14 @@
 import { loadGas } from '../tests/helpers/gas.js';
 import { makeFakeSvc } from '../tests/helpers/fakes.js';
 import { loginAs, call } from '../tests/helpers/dmis.js';
-import { combineSetup } from '../web/js/ar/setup-parse.js';
+import { combineSetup, dedupeSetupFiles } from '../web/js/ar/setup-parse.js';
 import { normText, round2 } from '../web/js/ar/util.js';
 import { chunkRows } from '../web/js/dmis/import-run.js';
 
 const MEASURES = [['due', 'ภาระหนี้'], ['comp', 'ชดเชย'], ['net', 'ชดเชยสุทธิ'], ['received', 'รับแล้ว'], ['outstanding', 'ค้าง']];
 const money = (n) => (Math.round((Number(n) || 0) * 100) / 100).toFixed(2);
 const zero = () => ({ n: 0, due: 0, comp: 0, net: 0, received: 0, outstanding: 0 });
-const fail = (r) => `ผิดพลาด ${r.error.code} ที่ขั้นนำเข้าจำลอง`;
+const fail = (r) => `ผิดพลาด ${r.error.code}: ${r.error.message} ที่ขั้นนำเข้าจำลอง`;
 
 // The backend's CR / PRB right names (what parseRegister's crRight / prbRight options should be).
 export function arRightDefaults() {
@@ -69,7 +69,8 @@ export function verifySetup({ mapping, files, from, to }) {
   const kinds = ['MAIN', 'INST', 'REFER'].map((k) => `${k} ${byKind[k] || 0}`).join(' | ');
   const lines = [`ไฟล์ ${files.length} | ${kinds} | ข้าม ${files.length - good.length} (ไม่ใช่ไฟล์ตั้งหนี้หรืออ่านไม่ได้)`];
   const { rows, stats } = combineSetup(good);
-  const acct = new Map((mapping.rows || []).map((m) => [normText(m.right_name), m.ar_account]));
+  const acct = new Map();
+  (mapping.rows || []).forEach((m) => { const k = normText(m.right_name); if (!acct.has(k)) acct.set(k, m.ar_account); }); // first wins, like the sheet's VLOOKUP
   const by = new Map();
   rows.forEach((x) => {
     if (!x.disch_date || x.disch_date < from || x.disch_date > to) return;
@@ -87,6 +88,11 @@ export function verifySetup({ mapping, files, from, to }) {
     lines.push(`${t.mapped ? `บัญชี ${k}` : k} | ${fmt(t)}`);
   });
   lines.push(`รวม ${from} ถึง ${to} | ${fmt(total)}`);
-  lines.push(`ข้อสังเกต: ภาระหนี้ 0 ${stats.zero} | ติดลบ ${stats.negative} | CR เกินภาระหนี้ ${stats.crOverGross} | CR ไม่มีไฟล์หลัก ${stats.crNoMain} | AN ซ้ำข้ามไฟล์ ${stats.dupAcross}`);
+  // INSTRUMENT / REFER totals of the ANs discharged in range, to compare with the month report's columns
+  const dischOf = new Map(rows.map((x) => [x.an, x.disch_date]));
+  const sumKind = (kind) => round2(dedupeSetupFiles(good).files.filter((f) => f.kind === kind)
+    .reduce((s, f) => s + f.rows.reduce((t, r) => { const d = dischOf.get(r.an); return d && d >= from && d <= to ? t + r.amount : t; }, 0), 0));
+  lines.push(`ยอดไฟล์ตามวันจำหน่ายในช่วง | INSTRUMENT ${money(sumKind('INST'))} | REFER ${money(sumKind('REFER'))}`);
+  lines.push(`ข้อสังเกต: ภาระหนี้ 0 ${stats.zero} | ติดลบ ${stats.negative} | CR เกินภาระหนี้ ${stats.crOverGross} | CR ไม่มีไฟล์หลัก ${stats.crNoMain} | AN ซ้ำข้ามไฟล์ ${stats.dupAcross} | ไฟล์ซ้ำ ${stats.dupFiles}`);
   return lines;
 }

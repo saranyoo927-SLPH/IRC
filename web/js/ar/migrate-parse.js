@@ -24,11 +24,23 @@ export function parseMapping(model) {
   if (hr < 0) return { error: 'แผ่น MAPPING ไม่มีหัวคอลัมน์ที่ต้องใช้' };
   const idx = heads.map((h) => (rows[hr] || []).map(normText).indexOf(h));
   const out = [];
+  const seen = new Map();
+  let duplicates = 0, conflicts = 0;
   for (let r = hr + 1; r < rows.length; r++) {
     const [right_name, group, ar_account, rev_account] = idx.map((c) => normText((rows[r] || [])[c]));
-    if (right_name) out.push({ right_name, group, ar_account, rev_account });
+    if (!right_name) continue;
+    // the legacy VLOOKUP(F, MAPPING!A:B, 2, FALSE) takes the first match, so the first row of a right name wins
+    const kept = seen.get(right_name);
+    if (kept) {
+      duplicates++;
+      if (kept.group !== group || kept.ar_account !== ar_account || kept.rev_account !== rev_account) conflicts++;
+      continue;
+    }
+    const row = { right_name, group, ar_account, rev_account };
+    seen.set(right_name, row);
+    out.push(row);
   }
-  return { rows: out };
+  return { rows: out, duplicates, conflicts };
 }
 
 export function parseRegister(model, { crRight = '', prbRight = '' } = {}) {

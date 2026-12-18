@@ -44,6 +44,7 @@ function previewHtml(pv, stats, selected) {
   if (stats.crOverGross) warns.push(`ยอด CR เกินยอดตั้งหนี้ ${fmtNum(stats.crOverGross)} รายการ (ไม่นำ CR มาใช้)`);
   if (stats.crNoMain) warns.push(`ไฟล์ CR ที่ไม่มีแถวในไฟล์หลัก ${fmtNum(stats.crNoMain)} รายการ`);
   if (stats.dupAcross) warns.push(`AN ซ้ำข้ามไฟล์หลัก ${fmtNum(stats.dupAcross)} รายการ (ใช้ไฟล์หลังสุด)`);
+  if (stats.dupFiles) warns.push(`ไฟล์ซ้ำ ${fmtNum(stats.dupFiles)} ไฟล์ (ข้ามไฟล์ที่เหมือนกันทุกแถว)`);
   const c = pv.counts || {};
   return html`<h2>ตรวจก่อนนำเข้า</h2>
     <p>ทั้งหมด ${fmtNum(pv.total)} แถว · ใหม่ ${fmtNum(c.new)} · ซ้ำยอดเท่าเดิม (ข้าม) ${fmtNum(c.same)} · ขัดแย้ง ${fmtNum(c.conflict)}</p>

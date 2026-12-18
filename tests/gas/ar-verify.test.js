@@ -38,10 +38,10 @@ test('verifyRegister output never carries an AN, HN or name', () => {
   secrets.forEach((s) => assert.ok(!out.includes(s), 'leaked an identifier'));
 });
 
-test('verifyRegister reports a backend refusal as a line with the error code only', () => {
+test('verifyRegister reports a backend refusal as a line with the error code and message', () => {
   const lines = verifyRegister({ mapping: { rows: [] }, parsed });
   assert.equal(lines.length, 1);
-  assert.match(lines[0], /^ผิดพลาด INVALID_INPUT/);
+  assert.match(lines[0], /^ผิดพลาด INVALID_INPUT: .+ ที่ขั้นนำเข้าจำลอง$/);
 });
 
 const MAIN = (rows) => ({ kind: 'MAIN', rows, skipped: 0 });
@@ -78,4 +78,16 @@ test('verifySetup accepts real parseSetupFile results', () => {
     [1, '9900001', '990001', 'ผู้ป่วย ทดสอบ', '01/11/2569', '05/11/2569', 'สิทธิ ก', '1,000.00']]));
   const lines = verifySetup({ mapping: M, files: [f], from: '2026-11-01', to: '2026-11-30' });
   assert.match(lines.join('\n'), /บัญชี 1101 \| ราย 1 \| gross 1000\.00 \| main 1000\.00 \| cr 0\.00/);
+});
+
+test('verifySetup: INST / REFER totals in range (skipping identical copies) and dupFiles on the notes line', () => {
+  const inst = { kind: 'INST', rows: [{ an: '9900001', amount: 200 }, { an: '9900003', amount: 50 }], skipped: 0 };
+  const files = [
+    MAIN([row('9900001', 'สิทธิ ก', 1000, '2026-11-02'), row('9900003', 'สิทธิ ก', 700, '2026-10-02')]),
+    inst, { ...inst },
+    { kind: 'REFER', rows: [{ an: '9900001', amount: 30 }], skipped: 0 },
+  ];
+  const lines = verifySetup({ mapping: M, files, from: '2026-11-01', to: '2026-11-30' });
+  assert.ok(lines.some((l) => /INSTRUMENT 200\.00 \| REFER 30\.00/.test(l)), lines.join('\n'));
+  assert.match(lines.find((l) => l.startsWith('ข้อสังเกต')), /ไฟล์ซ้ำ 1/);
 });

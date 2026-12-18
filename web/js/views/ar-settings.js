@@ -119,6 +119,7 @@ export async function mount(root) {
       if (res.error) { mpMsg.textContent = res.error; return; }
       if (!res.rows.length) { mpMsg.textContent = NO_ROWS_MSG; return; }
       setRows(res.rows); mpMsg.textContent = `อ่านได้ ${fmtNum(res.rows.length)} แถว ตรวจแล้วกด "บันทึกการจับคู่"`;
+      if (res.duplicates || res.conflicts) mpMsg.textContent += ` — พบชื่อสิทธิซ้ำ ${fmtNum(res.duplicates)} แถว (ค่าไม่ตรงกัน ${fmtNum(res.conflicts)} แถว) — ใช้แถวแรกตามที่ชีตเดิมใช้`;
     } catch (err) { mpMsg.textContent = msgOf(err, 'อ่านไฟล์ไม่ได้'); }
   });
 
