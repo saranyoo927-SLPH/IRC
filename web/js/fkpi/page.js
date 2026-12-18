@@ -6,11 +6,14 @@ import { getFy } from '../session.js';
 import { barChart, lineChart, chartRegistry } from '../ui/charts.js';
 import { pageHead } from '../ui/page.js';
 import { createIcons } from '../icons.js';
-import { skeleton, errorBox } from '../fin/parts.js';
+import { skeleton, errorBox, chartCard, emptyCard, specHasData } from '../fin/parts.js';
 import { AMBER } from './common.js';
 
 // Series flagged `line: true` are drawn as a dashed line over a bar chart (like the FIN plan-mean line).
 const lineDataset = (s) => ({ type: 'line', label: s.label, data: s.data, borderColor: s.color || AMBER, borderDash: s.dash || [6, 3], borderWidth: 2, pointRadius: 0, fill: false });
+
+// One chart card, or the empty card when the spec has nothing to draw.
+export const cardOf = (id, s) => (specHasData(s) ? chartCard(id, s.title, 'กราฟ ' + s.title) : emptyCard(s.title));
 
 export function drawSpecs(body, specs, registry) {
   registry.destroyAll();

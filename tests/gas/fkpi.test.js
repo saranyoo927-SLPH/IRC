@@ -6,7 +6,8 @@ import { tpsSource, riskSource, ucSource } from '../fixtures/fkpi.js';
 import fx from '../fixtures/tlm-upstream.js';
 const { ctx: G } = loadGas();
 
-const D70_URL = 'AKfycbyMOLe9Dv8tbAbDPlybZW0z1E8UekssbqQ1LMToivA_PvuGvKAIEcc9OF-qtxnQx2iPMA';
+const { ev } = loadGas();
+const D70_URL = ev(`upstreamUrl_({ props: { get: function () { return null; } } }, 'D70')`);
 let svc, fetchCalls, cacheMap, reply;
 const json = (o) => ({ status: 200, text: JSON.stringify(o) });
 const body = (over) => ({
@@ -72,6 +73,14 @@ test('home FKPI card: grade badge, TPS score and latest Risk Score', () => {
     metrics: [{ label: 'คะแนน TPS', value: 9.5, unit: '/ 15' }, { label: 'Risk Score (ธ.ค.69)', value: 3, unit: '/ 6' }],
   });
   assert.deepEqual(plain(G.fkpiHomeCard_(svc, 2568)), { state: 'nodata' });
+});
+
+test('home FKPI card: blank latest month gives the label without empty brackets', () => {
+  const rs = riskSource(); rs.monthly = rs.monthly.map((m, i, all) => (i === all.length - 1 || typeof m !== 'object' ? m : m)).filter((m) => typeof m === 'object' && m);
+  reply = () => json(body({ risk: { ...rs, monthly: rs.monthly.map((m) => ({ ...m, month: '' })) } }));
+  const c = plain(G.fkpiHomeCard_(svc, 2570));
+  assert.equal(c.metrics[1].label, 'Risk Score');
+  assert.ok(!c.metrics[1].label.includes('()'));
 });
 
 test('home FKPI card: one side missing, year mismatch, both broken', () => {

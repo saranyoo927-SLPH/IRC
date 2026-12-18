@@ -80,6 +80,8 @@ test('ucInsights and ucSummary', () => {
   const ok = ucOut(); ok.own.opdMean = 2000; ok.own.ipdCost = 20000; ok.own.ipdMean = 30000; ok.hospitals[0].ipdCost = 20000;
   assert.deepEqual(U.ucSummary(ok).warn, ['ผ่านเกณฑ์ทั้งหมด']);
   const half = ucOut(); half.own.opdMean = null;
+  const costGone = ucOut(); costGone.own.opdCost = null; costGone.own.ipdCost = null;
+  assert.deepEqual(U.ucSummary(costGone).warn, ['OPD ยังประเมินไม่ได้ (ไม่มีค่า Unit Cost)', 'IPD ยังประเมินไม่ได้ (ไม่มีค่า Unit Cost)']);
   assert.deepEqual(U.ucSummary(half).warn, ['OPD ยังประเมินไม่ได้ (ไม่มีค่า Mean+1SD)']);
   const none = ucOut(); none.own.ipdCost = 20000; none.hospitals[0].ipdCost = 20000;
   none.hospitals.forEach((h) => { if (!h.isOwn) h.ipdCost = 1; });

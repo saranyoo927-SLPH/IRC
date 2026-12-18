@@ -1,10 +1,8 @@
 import { html } from '../html.js';
 import { tlmKpiTileHtml } from './tlm-dashboard.js';
-import { noteHtml, insightHtml, chartCard, emptyCard, tabsHtml, errorBox, specHasData } from '../fin/parts.js';
-import { mountFkpi } from '../fkpi/page.js';
+import { noteHtml, insightHtml, emptyCard, tabsHtml, errorBox } from '../fin/parts.js';
+import { mountFkpi, cardOf } from '../fkpi/page.js';
 import { UC_TABS, ucTabOf, ucDerived, ucTiles, ucInsights, ucSummary, ucChartSpecs } from '../fkpi/unitcost.js';
-
-const cardOf = (id, s) => (specHasData(s) ? chartCard(id, s.title, 'กราฟ ' + s.title) : emptyCard(s.title));
 
 function tabHtml(u, k) {
   if (k === 'ov') {

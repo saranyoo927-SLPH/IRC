@@ -28,14 +28,15 @@ export function tpsGradeInfo(grade) {
 
 export function tpsIndSt(ind) {
   if (!(isNum(ind.maxScore) && ind.maxScore > 0)) return 'info';
-  if (isNum(ind.score) && ind.score >= ind.maxScore) return 'ok';
-  return isNum(ind.score) && ind.score > 0 ? 'warn' : 'bad';
+  if (!isNum(ind.score)) return 'none';
+  if (ind.score >= ind.maxScore) return 'ok';
+  return ind.score > 0 ? 'warn' : 'bad';
 }
 
 const barRow = (key, label, score, max, stOf) => {
   const has = isNum(max) && max > 0;
   const pct = has && isNum(score) ? Math.round(score / max * 100) : 0;
-  const st = !has ? 'none' : stOf ? stOf(pct) : pct >= 100 ? 'ok' : pct > 0 ? 'warn' : 'bad';
+  const st = !has || !isNum(score) ? 'none' : stOf ? stOf(pct) : pct >= 100 ? 'ok' : pct > 0 ? 'warn' : 'bad';
   return { key, label, score: isNum(score) ? score : null, max: isNum(max) ? max : null, pct, st };
 };
 
@@ -52,7 +53,7 @@ const inTab = (t, tab) => {
   return list(t && t.indicators).filter((i) => cats.includes(i.category));
 };
 const scored = (i) => isNum(i.maxScore) && i.maxScore > 0;
-const valueOf = (i) => fmtVal(i.actual) + (i.unit ? ' ' + i.unit : '');
+const valueOf = (i) => (isNum(i.actual) ? fmtVal(i.actual) + (i.unit ? ' ' + i.unit : '') : '—');
 
 export function tpsTiles(t, tab) {
   return inTab(t, tab).map((i) => ({
@@ -60,14 +61,14 @@ export function tpsTiles(t, tab) {
     st: tpsIndSt(i),
     label: i.code + ' ' + i.name,
     value: valueOf(i),
-    sub: [i.criteria ? 'เกณฑ์ ' + i.criteria : '', i.result || '', scored(i) ? 'คะแนน ' + fmtVal(i.score) + '/' + fmtVal(i.maxScore) : 'ไม่คิดคะแนน'].filter(Boolean).join(' · '),
+    sub: [i.criteria ? 'เกณฑ์ ' + i.criteria : '', i.result || '', scored(i) ? (isNum(i.score) ? 'คะแนน ' + fmtVal(i.score) + '/' + fmtVal(i.maxScore) : 'ยังไม่ประเมิน') : 'ไม่คิดคะแนน'].filter(Boolean).join(' · '),
   }));
 }
 
 export function tpsAlert(t, tab) {
-  const mine = inTab(t, tab).filter(scored);
+  const mine = inTab(t, tab).filter((i) => scored(i) && isNum(i.score));
   if (mine.length === 0) return null;
-  const s = fmtVal(round2(mine.reduce((a, i) => a + (isNum(i.score) ? i.score : 0), 0)));
+  const s = fmtVal(round2(mine.reduce((a, i) => a + i.score, 0)));
   const m = fmtVal(round2(mine.reduce((a, i) => a + i.maxScore, 0)));
   const bad = mine.find((i) => tpsIndSt(i) !== 'ok');
   if (!bad) return { tone: 'good', strong: 'ผ่านเต็ม ' + s + '/' + m + ' คะแนน', text: mine.map((i) => i.name).join(' และ ') + ' อยู่ในเกณฑ์' };
@@ -82,6 +83,7 @@ export function tpsChartSpecs(t, tab) {
         type: 'bar', title: 'คะแนนได้เทียบคะแนนเต็ม', labels: cats.map((c) => c.label),
         series: [{ label: 'คะแนนได้', data: cats.map((c) => (isNum(c.score) && isNum(c.max) ? c.score : null)), color: AMBER },
           { label: 'คะแนนเต็ม', data: cats.map((c) => (isNum(c.score) && isNum(c.max) ? c.max : null)), color: SLATE }],
+        options: { yUnit: '' },
       },
     };
   }
@@ -95,7 +97,7 @@ export function tpsChartSpecs(t, tab) {
     if (bench.some((b) => b !== null)) series.push({ label: 'เกณฑ์/ค่ากลาง', data: bench, color: BENCH });
     specs['tps_' + tab + '_' + idx] = {
       type: 'bar', title: 'ค่าจริงเทียบเกณฑ์' + (u ? ' (' + u + ')' : ''), labels: mine.map((i) => i.code + ' ' + i.name), series,
-      options: u === '%' ? { yUnit: '%' } : {},
+      options: { yUnit: u === '%' ? '%' : '' },
     };
   });
   return specs;

@@ -80,8 +80,8 @@ export function ucSummary(u) {
   if (d.opdPass) good.push('OPD ผ่านเกณฑ์ Mean+1SD');
   if (d.opdPass === false) warn.push('OPD ' + fmtInt(o.opdCost) + ' เกิน Mean+1SD (' + fmtInt(o.opdMean) + ')');
   if (d.ipdPass === false) warn.push('IPD ' + fmtInt(o.ipdCost) + ' เกิน Mean+1SD (' + fmtInt(o.ipdMean) + ')');
-  if (d.opdPass === null) warn.push('OPD ยังประเมินไม่ได้ (ไม่มีค่า Mean+1SD)');
-  if (d.ipdPass === null) warn.push('IPD ยังประเมินไม่ได้ (ไม่มีค่า Mean+1SD)');
+  if (d.opdPass === null) warn.push('OPD ยังประเมินไม่ได้ (' + (isNum(o.opdCost) ? 'ไม่มีค่า Mean+1SD' : 'ไม่มีค่า Unit Cost') + ')');
+  if (d.ipdPass === null) warn.push('IPD ยังประเมินไม่ได้ (' + (isNum(o.ipdCost) ? 'ไม่มีค่า Mean+1SD' : 'ไม่มีค่า Unit Cost') + ')');
   const empty = d.opdPass === null && d.ipdPass === null ? 'ยังไม่มีข้อมูล' : 'ไม่มีรายการที่ผ่านเกณฑ์';
   return { good: good.length ? good : [empty], warn: warn.length ? warn : ['ผ่านเกณฑ์ทั้งหมด'] };
 }

@@ -12,7 +12,7 @@ globalThis.location = { hash: '#/chart', hostname: 'example.org' };
 const { chartKpiTiles, chartMonthSeries, chartHistSeries } = await import('../../web/js/views/chart-dashboard.js');
 const { lineReportText } = await import('../../web/js/views/chart-report.js');
 const { navFor, MODULES } = await import('../../web/js/nav.js');
-const { doughnutChart, barChart } = await import('../../web/js/ui/charts.js');
+const { doughnutChart, barChart, lineChart } = await import('../../web/js/ui/charts.js');
 
 const stat = { patients: 100, due: 80, notDue: 20, insSent: 70, dueNotSent: 10, onTime: 60, late: 20, lateDaysDist: { '10': 2, '2': 5, '1': 3 } };
 
@@ -139,4 +139,15 @@ test('chart registry destroys previous instances', async () => {
   assert.deepEqual(log, ['a', 'b']);
   reg.destroyAll();
   assert.deepEqual(log, ['a', 'b']);
+});
+
+test('lineChart honours a series pointRadius and leaves the default alone otherwise', () => {
+  let cfg;
+  globalThis.Chart = class { constructor(c, o) { cfg = o; } static getChart() { return null; } };
+  try {
+    lineChart({}, { labels: ['a'], series: [{ label: 'ref', data: [1], pointRadius: 0 }, { label: 'v', data: [2] }], yUnit: '' });
+    assert.equal(cfg.data.datasets[0].pointRadius, 0);
+    assert.ok(!('pointRadius' in cfg.data.datasets[1]));
+    assert.equal(cfg.options.plugins.tooltip.callbacks.label({ dataset: { label: 'v' }, parsed: { y: 1.06 } }), 'v: 1.06');
+  } finally { delete globalThis.Chart; }
 });

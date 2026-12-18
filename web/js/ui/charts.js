@@ -73,7 +73,7 @@ export function doughnutChart(canvas, { labels, values, colors }) {
   });
 }
 
-// null in data = no point drawn there (the line breaks instead of dropping to 0). s.dash = borderDash;
+// null in data = no point drawn there (the line breaks instead of dropping to 0). s.dash = borderDash; s.pointRadius = marker size (0 = none);
 // yUnit suffixes ticks and tooltips (and replaces the baht tooltip).
 export function lineChart(canvas, { labels, series, yUnit }) {
   const C = globalThis.Chart;
@@ -88,7 +88,7 @@ export function lineChart(canvas, { labels, series, yUnit }) {
     type: 'line',
     data: {
       labels,
-      datasets: series.map((s, i) => ({ label: s.label, data: s.data, borderColor: colorOf(s, i), backgroundColor: colorOf(s, i), spanGaps: false, tension: 0.2, ...(s.dash ? { borderDash: s.dash } : {}) })),
+      datasets: series.map((s, i) => ({ label: s.label, data: s.data, borderColor: colorOf(s, i), backgroundColor: colorOf(s, i), spanGaps: false, tension: 0.2, ...(s.dash ? { borderDash: s.dash } : {}), ...(typeof s.pointRadius === 'number' ? { pointRadius: s.pointRadius } : {}) })),
     },
     options,
   });

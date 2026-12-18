@@ -86,8 +86,8 @@ export function riskChartSpecs(r, tab) {
   const yLabels = yrs.map((y) => String(y.year));
   const ycol = (k) => yrs.map((y) => (isNum(y[k]) ? y[k] : null));
   if (tab === 'ov') {
-    const specs = { risk_monthly: { type: 'bar', title: 'Risk Score รายเดือน', labels, series: [{ label: 'Risk Score', data: col('riskScore'), colors: m.map((x) => colorOfScore(x.riskScore)) }], options: { yMax: 6 } } };
-    if (yrs.length) specs.risk_yearly = { type: 'bar', title: 'Risk Score รายปี', labels: yLabels, series: [{ label: 'Risk Score', data: ycol('riskScore'), colors: yrs.map((y) => colorOfScore(y.riskScore)) }], options: { yMax: 6 } };
+    const specs = { risk_monthly: { type: 'bar', title: 'Risk Score รายเดือน', labels, series: [{ label: 'Risk Score', data: col('riskScore'), colors: m.map((x) => colorOfScore(x.riskScore)) }], options: { yMax: 6, yUnit: '' } } };
+    if (yrs.length) specs.risk_yearly = { type: 'bar', title: 'Risk Score รายปี', labels: yLabels, series: [{ label: 'Risk Score', data: ycol('riskScore'), colors: yrs.map((y) => colorOfScore(y.riskScore)) }], options: { yMax: 6, yUnit: '' } };
     return specs;
   }
   if (tab === 'liq') {
@@ -97,23 +97,23 @@ export function riskChartSpecs(r, tab) {
       { label: 'Quick Ratio', data: col('quickRatio'), color: GREEN },
       { label: 'Cash Ratio', data: col('cashRatio'), color: CASH_COLOR },
       ref('ค่ากลาง CR 1.5', RISK_BENCH.currentRatio, 'rgba(99,102,241,.4)'), ref('ค่ากลาง QR 1.0', RISK_BENCH.quickRatio, 'rgba(16,185,129,.4)'), ref('ค่ากลาง Cash 0.8', RISK_BENCH.cashRatio, 'rgba(249,115,22,.4)'),
-    ] } };
+    ], options: { yUnit: '' } } };
   }
   if (tab === 'nwc') {
     return {
-      risk_nwc: { type: 'bar', title: 'NWC รายเดือน (ล้านบาท)', labels, series: [{ label: 'NWC', data: col('nwc'), colors: col('nwc').map(signColor) }] },
-      risk_netcash: { type: 'bar', title: 'เงินบำรุงคงเหลือสุทธิ (ล้านบาท)', labels, series: [{ label: 'เงินบำรุงคงเหลือสุทธิ', data: col('netCash'), colors: col('netCash').map(signColor) }] },
+      risk_nwc: { type: 'bar', title: 'NWC รายเดือน (ล้านบาท)', labels, series: [{ label: 'NWC', data: col('nwc'), colors: col('nwc').map(signColor) }], options: { yUnit: ' ลบ.' } },
+      risk_netcash: { type: 'bar', title: 'เงินบำรุงคงเหลือสุทธิ (ล้านบาท)', labels, series: [{ label: 'เงินบำรุงคงเหลือสุทธิ', data: col('netCash'), colors: col('netCash').map(signColor) }], options: { yUnit: ' ลบ.' } },
     };
   }
   if (tab === 'ebitda') {
-    return { risk_ebitda: { type: 'bar', title: 'EBITDA และ Ni+Dep รายเดือน (ล้านบาท)', labels, series: [{ label: 'EBITDA', data: col('ebitda'), color: GREEN }, { label: 'Ni+Dep', data: col('niDep'), color: INDIGO }] } };
+    return { risk_ebitda: { type: 'bar', title: 'EBITDA และ Ni+Dep รายเดือน (ล้านบาท)', labels, series: [{ label: 'EBITDA', data: col('ebitda'), color: GREEN }, { label: 'Ni+Dep', data: col('niDep'), color: INDIGO }], options: { yUnit: ' ลบ.' } } };
   }
   if (tab === 'year' && yrs.length) {
     return { risk_yrRatio: { type: 'line', title: 'Ratios รายปี', labels: yLabels, series: [
       { label: 'Current Ratio', data: ycol('currentRatio'), color: INDIGO },
       { label: 'Quick Ratio', data: ycol('quickRatio'), color: GREEN },
       { label: 'Cash Ratio', data: ycol('cashRatio'), color: CASH_COLOR },
-    ] } };
+    ], options: { yUnit: '' } } };
   }
   return {};
 }

@@ -1,10 +1,8 @@
 import { html } from '../html.js';
 import { tlmKpiTileHtml } from './tlm-dashboard.js';
-import { noteHtml, insightHtml, chartCard, emptyCard, tabsHtml, errorBox, specHasData } from '../fin/parts.js';
-import { mountFkpi } from '../fkpi/page.js';
+import { noteHtml, insightHtml, emptyCard, tabsHtml, errorBox } from '../fin/parts.js';
+import { mountFkpi, cardOf } from '../fkpi/page.js';
 import { RISK_TABS, riskTabOf, riskTiles, riskInsight, riskChartSpecs } from '../fkpi/risk.js';
-
-const cardOf = (id, s) => (specHasData(s) ? chartCard(id, s.title, 'กราฟ ' + s.title) : emptyCard(s.title));
 
 function tabHtml(r, k) {
   const specs = riskChartSpecs(r, k);

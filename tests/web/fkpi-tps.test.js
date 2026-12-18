@@ -86,6 +86,31 @@ test('tpsTiles: p2 tiles carry criteria, result and score', () => {
   assert.ok(lc.sub.includes('ไม่คิดคะแนน'));
 });
 
+test('unscored TPS indicators: none, never a fake zero (F2, F6)', () => {
+  const t = tpsOut();
+  t.indicators.filter((i) => i.code.startsWith('1.2.')).forEach((i) => { i.score = null; });
+  assert.equal(T.tpsAlert(t, 'p2'), null);
+  const p2 = T.tpsTiles(t, 'p2');
+  assert.ok(p2.every((x) => x.st === 'none' && x.sub.includes('ยังไม่ประเมิน') && !x.sub.includes('คะแนน 0')));
+  assert.equal(T.tpsIndSt({ maxScore: 1, score: null }), 'none');
+  const t2 = tpsOut();
+  t2.indicators.find((i) => i.code === '2.2.2').score = null;
+  const a = T.tpsAlert(t2, 'r2');
+  assert.ok(a === null || !a.strong.includes('/' + 0));
+  t2.cats.find((c) => c.key === 'asset').score = null;
+  const row = T.tpsCatRows(t2).find((r) => r.key === 'asset');
+  assert.equal(row.st, 'none'); assert.equal(row.pct, 0);
+  assert.ok(V.tpsBodyHtml(t2, 'ov', 2570).toString().includes('ยังไม่มีข้อมูล'));
+});
+
+test('TPS indicator without an actual value shows a bare dash (F6)', () => {
+  const t = tpsOut();
+  const ind = t.indicators.find((i) => i.code === '1.2.1'); ind.actual = null;
+  assert.equal(T.tpsTiles(t, 'p2')[0].value, '—');
+  const a = T.tpsAlert(t, 'p2');
+  if (a && a.text.includes('พบค่า')) assert.ok(!a.text.includes('— วัน') && !a.text.includes('— คะแนน'));
+});
+
 test('tpsAlert: full pass and first failure', () => {
   const t = tpsOut();
   const a = T.tpsAlert(t, 'p3');
@@ -110,7 +135,10 @@ test('tpsChartSpecs: one chart per unit', () => {
   assert.equal(score.series.length, 1);
   assert.ok(Object.values(s).some((x) => x.title === 'ค่าจริงเทียบเกณฑ์'));
   assert.deepEqual(Object.keys(s), ['tps_p3_0', 'tps_p3_1', 'tps_p3_2', 'tps_p3_3', 'tps_p3_4']);
+  assert.equal(pct.options.yUnit, '%'); assert.equal(score.options.yUnit, '');
+  assert.ok(Object.values(s).every((x) => x.options.yUnit === (x === pct ? '%' : '')));
   const ov = T.tpsChartSpecs(t, 'ov');
+  assert.equal(ov.tps_score.options.yUnit, '');
   assert.deepEqual(ov.tps_score.series[0].data, [1, 1.5, 1, 1, 2, 2, 1]);
   assert.equal(ov.tps_score.labels.length, 7);
   t.cats[0].score = null;

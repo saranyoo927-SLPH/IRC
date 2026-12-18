@@ -202,7 +202,7 @@ function fkpiHomeCard_(svc, fy) {
     ? { label: 'คะแนน TPS', value: tps.summary.totalScore, unit: tps.summary.totalMax === null ? '' : '/ ' + tps.summary.totalMax }
     : { label: 'คะแนน TPS', value: null, unit: '' };
   const riskMetric = riskOk
-    ? { label: 'Risk Score (' + risk.latest.month + ')', value: risk.latest.riskScore, unit: '/ 6' }
+    ? { label: risk.latest.month ? 'Risk Score (' + risk.latest.month + ')' : 'Risk Score', value: risk.latest.riskScore, unit: '/ 6' }
     : { label: 'Risk Score', value: null, unit: '' };
   return {
     state: 'ok',

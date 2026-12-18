@@ -33,6 +33,8 @@ test('erp.fin: GET action=all (no fy), only fin and planfin, whitelist cache, TT
   const parsed = JSON.parse(cached);
   assert.deepEqual(Object.keys(parsed).sort(), ['fetchedAt', 'fin', 'fiscalYear', 'planfin', 'risk', 'tps', 'uc']);
   assert.equal(parsed.fiscalYear, 2570);
+  // The cache holds the parsed TpsOut (the raw upstream `{ score: 1 }` is not parseable, so it is { state: 'nodata' }), never the raw object.
+  assert.equal(parsed.tps.state, 'nodata'); assert.ok(!('score' in parsed.tps));
   [JSON.stringify(r.data), cached].forEach((t) => ['hrd', 'debug', 'sources', 'table', 'secretRows'].forEach((w) => assert.ok(!t.includes('"' + w + '"'), w)));
   assert.ok(r.meta.cachedAt);
   call({ fy: 2570 });

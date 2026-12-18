@@ -93,7 +93,14 @@ test('riskChartSpecs: colours by level and sign, no annual means no yearly chart
   const ov = R.riskChartSpecs(r, 'ov');
   assert.deepEqual(Object.keys(ov), ['risk_monthly', 'risk_yearly']);
   assert.deepEqual(ov.risk_monthly.series[0].colors, ['#f59e0b', '#f97316', '#f59e0b']);
-  assert.deepEqual(ov.risk_monthly.options, { yMax: 6 });
+  assert.deepEqual(ov.risk_monthly.options, { yMax: 6, yUnit: '' });
+  assert.deepEqual(ov.risk_yearly.options, { yMax: 6, yUnit: '' });
+  assert.equal(R.riskChartSpecs(r, 'liq').risk_ratios.options.yUnit, '');
+  const nwcSpecs = R.riskChartSpecs(r, 'nwc');
+  assert.equal(nwcSpecs.risk_nwc.options.yUnit, ' ลบ.'); assert.equal(nwcSpecs.risk_netcash.options.yUnit, ' ลบ.');
+  assert.equal(R.riskChartSpecs(r, 'ebitda').risk_ebitda.options.yUnit, ' ลบ.');
+  assert.ok(R.riskChartSpecs(r, 'liq').risk_ratios.series.filter((x) => x.ref).every((x) => x.pointRadius === 0));
+  assert.equal(R.riskChartSpecs(r, 'year').risk_yrRatio.options.yUnit, '');
   assert.deepEqual(ov.risk_monthly.labels, ['ต.ค.69', 'พ.ย.69', 'ธ.ค.69']);
   assert.deepEqual(ov.risk_yearly.labels, ['2568', '2569']);
   assert.deepEqual(ov.risk_yearly.series[0].data, [6, 3]);

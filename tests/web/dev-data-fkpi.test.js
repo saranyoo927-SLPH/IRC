@@ -61,7 +61,11 @@ test('fkpi dev data: unit cost has 15 hospitals, own row, two provinces, mixed v
   assert.ok(others.some((h) => h.opdMean !== null));
   const own = u.own;
   const opdPass = own.opdCost <= own.opdMean, ipdPass = own.ipdCost <= own.ipdMean;
-  assert.ok(opdPass !== ipdPass || !opdPass);
+  assert.equal(opdPass, false);
+  assert.equal(ipdPass, true);
+  const blank = others.filter((h) => h.opdMean === null || h.ipdMean === null);
+  assert.ok(blank.length > 0);
+  assert.ok(blank.every((h) => h.opdMean === null && h.ipdMean === null));
 });
 
 test('fkpi dev data: deterministic per seed, differs across seeds', () => {
