@@ -83,7 +83,9 @@ function arSetupValidate_(raw, i) {
 }
 
 // Each SETUP row against CASES: new (neither AN nor AN:CR exists), same (MAIN has setup = gross − cr and the same
-// right, and the CR row's setup, 0 without one, equals cr), else conflict. An AN repeated in the import is refused.
+// HOSxP right, origin_right, and the CR row's setup, 0 without one, equals cr), else conflict. The MAIN's right_name is
+// not compared: a staff right change (right_name only) must not turn an overlapping weekly file into conflicts.
+// An AN repeated in the import is refused.
 function arSetupPlan_(rows, cases) {
   const byKey = Object.create(null);
   cases.forEach(function (c) { byKey[c.case_key] = c; });
@@ -94,7 +96,7 @@ function arSetupPlan_(rows, cases) {
     const main = byKey[r.an] || null;
     const crRow = byKey[r.an + ':CR'] || null;
     const old = {
-      right: main ? main.right_name : '',
+      right: main ? main.origin_right : '',
       setup: main ? arRound2_(Number(main.setup_amount) || 0) : 0,
       cr: crRow ? arRound2_(Number(crRow.setup_amount) || 0) : 0,
     };
@@ -148,9 +150,11 @@ function arSetupPreview_(job) {
 }
 
 // new → MAIN (setup gross − cr) and, when cr > 0, AN:CR (right cr_right). A chosen conflict sets the MAIN's setup,
-// gross and right and the CR's setup (creating the CR row when needed); adj_amount is never touched. Each change is
-// logged as 'resetup': a MAIN keeping its right logs the setup difference; a MAIN changing right logs −due old under
-// the old right and +due new under the new one; a CR change logs its difference under cr_right.
+// gross and origin_right, and its right_name only when the HOSxP right itself changed (old origin_right ≠ file right),
+// so a staff right change stands when only amounts differ; it sets the CR's setup (creating the CR row when needed);
+// adj_amount is never touched. Each change is logged as 'resetup': when right_name changes, −due old under the old
+// right_name and +due new under the new one; otherwise the setup difference under the current right_name; a CR
+// change logs its difference under cr_right.
 function arSetupCommit_(job, apply) {
   const store = job.store;
   const plan = arSetupPlan_(job.rows, store.read('CASES'));
@@ -193,12 +197,15 @@ function arSetupCommit_(job, apply) {
     res.applied++;
     if (p.main) {
       const adj = arRound2_(Number(p.main.adj_amount) || 0);
-      patches[r.an] = { setup_amount: String(p.next.setup), gross_amount: String(r.gross), right_name: r.right_name, origin_right: r.right_name, updated_at: now };
-      if (arNormRight_(p.old.right) !== r.right_name) {
-        log.push(logOf(r.an, p.old.right, -(p.old.setup + adj), p.old.setup, p.next.setup));
-        log.push(logOf(r.an, r.right_name, p.next.setup + adj, p.old.setup, p.next.setup));
+      const oldRight = p.main.right_name;
+      // right_name follows the file only when the HOSxP right itself changed; otherwise a staff right change stands.
+      const newRight = arNormRight_(p.old.right) !== r.right_name ? r.right_name : oldRight;
+      patches[r.an] = { setup_amount: String(p.next.setup), gross_amount: String(r.gross), right_name: newRight, origin_right: r.right_name, updated_at: now };
+      if (arNormRight_(oldRight) !== arNormRight_(newRight)) {
+        log.push(logOf(r.an, oldRight, -(p.old.setup + adj), p.old.setup, p.next.setup));
+        log.push(logOf(r.an, newRight, p.next.setup + adj, p.old.setup, p.next.setup));
       } else if (p.next.setup !== p.old.setup) {
-        log.push(logOf(r.an, r.right_name, p.next.setup - p.old.setup, p.old.setup, p.next.setup));
+        log.push(logOf(r.an, newRight, p.next.setup - p.old.setup, p.old.setup, p.next.setup));
       }
     } else {
       added.push(caseOf(r, r.an, 'MAIN', r.right_name, p.next.setup, r.gross));

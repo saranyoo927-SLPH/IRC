@@ -250,6 +250,42 @@ test('SETUP conflicts with only AN:CR on file, or with only the CR moved, log on
   assert.deepEqual(importAll(f, claim, rows).preview.counts, { new: 0, same: 2, conflict: 0 });
 });
 
+test('SETUP (R5): a staff right change stands — compared on origin_right; right_name follows only a HOSxP right change', () => {
+  const f = fake();
+  const claim = loginAs(f, G, 'CLAIM_STAFF');
+  importAll(f, claim, ROWS);
+  const main = caseOf(f, '9900001');
+  main.right_name = 'ประกันสังคม';
+  main.adj_amount = '-500';
+
+  // (a) same amount, same HOSxP right → same, nothing written
+  const same = importAll(f, claim, [ROWS[0]]);
+  assert.deepEqual(same.preview.counts, { new: 0, same: 1, conflict: 0 });
+  assert.deepEqual([caseOf(f, '9900001').right_name, caseOf(f, '9900001').origin_right], ['ประกันสังคม', 'UC ใน จังหวัด']);
+
+  // (b) different amount → conflict; old.right is the old origin_right; apply keeps right_name, logs under it
+  const changed = [{ ...ROWS[0], gross: 13000 }];
+  const b = importAll(f, claim, changed, { applyAll: true });
+  assert.deepEqual(b.preview.conflicts.map((c) => [c.old, c.new]), [[
+    { right: 'UC ใน จังหวัด', setup: 6720, cr: 5280 }, { right: 'UC ใน จังหวัด', setup: 7720, cr: 5280 },
+  ]]);
+  const m = caseOf(f, '9900001');
+  assert.deepEqual([m.right_name, m.origin_right, m.setup_amount, m.gross_amount, m.adj_amount], ['ประกันสังคม', 'UC ใน จังหวัด', '7720', '13000', '-500']);
+  assert.deepEqual(db(f).LOG.map((r) => [r.case_key, r.right, r.amount, r.before, r.after]), [['9900001', 'ประกันสังคม', '1000', '6720', '7720']]);
+  assert.deepEqual(importAll(f, claim, changed).preview.counts, { new: 0, same: 1, conflict: 0 });
+
+  // (c) the HOSxP right itself changed → right_name follows the file; −due old under the staff right, +due new under the new one
+  const moved = [{ ...ROWS[0], right_name: 'สิทธิลึกลับ', gross: 13000 }];
+  const c = importAll(f, claim, moved, { applyRows: [0] });
+  assert.deepEqual(c.preview.conflicts[0].old.right, 'UC ใน จังหวัด');
+  const m2 = caseOf(f, '9900001');
+  assert.deepEqual([m2.right_name, m2.origin_right, m2.setup_amount], ['สิทธิลึกลับ', 'สิทธิลึกลับ', '7720']);
+  assert.deepEqual(db(f).LOG.slice(1).map((r) => [r.case_key, r.right, r.amount, r.before, r.after]), [
+    ['9900001', 'ประกันสังคม', '-7220', '7720', '7720'],
+    ['9900001', 'สิทธิลึกลับ', '7220', '7720', '7720'],
+  ]);
+});
+
 test('SETUP conflicts: AN masked without view.hn; name shown only when unmasked', () => {
   const f = fake();
   const claim = loginAs(f, G, 'CLAIM_STAFF');
