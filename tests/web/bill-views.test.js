@@ -188,6 +188,8 @@ test('views: no back link to the dashboard on the report page; fund modal has a 
   const dash = readFileSync(new URL('../../web/js/views/bill-dashboard.js', import.meta.url), 'utf8');
   assert.match(dash, /data-close/);
   assert.match(dash, /querySelector\('\[data-close\]'\)\.addEventListener\('click', close\)/);
+  // The close button sits below the chart and stats: focusing it would open the modal scrolled to the bottom.
+  assert.match(dash, /focus: 'title'/);
   const det = readFileSync(new URL('../../web/js/views/bill-detail.js', import.meta.url), 'utf8');
   const catchPart = det.slice(det.indexOf('} catch (err) {'));
   assert.match(catchPart, /removeAttribute\('aria-busy'\)/);

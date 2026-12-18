@@ -64,6 +64,9 @@ test('nothing white-on-teal sits on a lightened background (AA 4.5:1)', () => {
   const side = css.slice(css.indexOf('/* ---------- เมนูซ้าย'), css.indexOf('/* ---------- แผงเนื้อหา'));
   assert.doesNotMatch(side, /background:\s*rgba\(255,\s*255,\s*255,\s*\.(12|2)\)/);
 });
+test('a modal heading focused on open (focus: title) draws no focus ring: it is not a control', () => {
+  assert.match(css, /\.modal h2\[tabindex="-1"\]:focus-visible\s*\{[^}]*outline:\s*none/);
+});
 test('KPI label is styled by its own class, not by position', () => {
   assert.match(css, /\.kpi-tile \.l\s*\{/);
   assert.doesNotMatch(css, /\.kpi-tile > \.muted:first-of-type/);
