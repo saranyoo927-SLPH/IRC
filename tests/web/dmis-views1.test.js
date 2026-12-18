@@ -164,7 +164,7 @@ test('lineChart and stacked barChart take the palette in order when a series has
 test('home metric with value2', () => {
   const s = { cards: { DMIS: { state: 'ok', badge: null, metrics: [{ label: 'REP · รายการ', value: 2, unit: 'REP', value2: 5, unit2: 'รายการ' }] } } };
   const out = renderHome(buildHomeModel(MODULES, s, {}, ['view.summary'], {}), { loggedIn: true }).toString();
-  assert.ok(out.includes('<strong>2 REP</strong><small>5 รายการ</small>'), out);
+  assert.ok(out.includes('<strong style="--fit-len:5">2 REP</strong><small>5 รายการ</small>'), out);
 });
 
 test('guide: load failure shows only the error, not an empty state', () => {
@@ -237,7 +237,7 @@ test('ชดเชยสุทธิ tile: pay + appeal add − recall, the appe
 test('dmisKpiTileHtml: Smart TB tile markup, escaped, sub line only when there is one', () => {
   const s = dmisKpiTileHtml({ icon: 'clock', st: 'warn', label: '<ค้าง>', value: '฿100', unit: '/ 1 รายการ' }).toString();
   assert.match(s, /^<div class="card kpi-tile" data-st="warn"><span class="ico" aria-hidden="true"><i data-lucide="clock"><\/i><\/span>/);
-  assert.match(s, /<span class="l">&lt;ค้าง&gt;<\/span><strong class="v">฿100<\/strong><small class="m muted">\/ 1 รายการ<\/small><\/div>$/);
+  assert.match(s, /<span class="l">&lt;ค้าง&gt;<\/span><strong class="v" style="--fit-len:4">฿100<\/strong><small class="m muted">\/ 1 รายการ<\/small><\/div>$/);
   const bare = dmisKpiTileHtml({ icon: 'banknote', st: 'ok', label: 'ชดเชย', value: '฿320', unit: '' }).toString();
   assert.doesNotMatch(bare, /<small/);
   const none = dmisKpiTileHtml(dashboardTiles({ claim: 0, pay: 0, deny: 0, pct: null, openCount: 0, openAmount: 0, recovered: 0 }, false)[0]).toString();

@@ -5,6 +5,7 @@ import { getFy } from '../session.js';
 import { currentFyBE } from './home.js';
 import { barChart, CHART_COLORS } from '../ui/charts.js';
 import { pageHead } from '../ui/page.js';
+import { fitStyle } from '../ui/fit.js';
 
 export function tlmKpiTiles(s) {
   return [
@@ -55,7 +56,7 @@ export function tlmGroupRows(s) {
 }
 
 export function tlmKpiTileHtml(t) {
-  return html`<div class="card kpi-tile" data-st="${t.st}"><span class="ico" aria-hidden="true"><i data-lucide="${t.icon}"></i></span><span class="l">${t.label}</span><strong class="v">${t.value}</strong><small class="m muted">${t.sub}</small></div>`;
+  return html`<div class="card kpi-tile" data-st="${t.st}"><span class="ico" aria-hidden="true"><i data-lucide="${t.icon}"></i></span><span class="l">${t.label}</span><strong class="v" style="${fitStyle(t.value)}">${t.value}</strong><small class="m muted">${t.sub}</small></div>`;
 }
 
 const skeleton = () => html`<div aria-busy="true"><div class="kpi-grid">${Array.from({ length: 8 }, () =>

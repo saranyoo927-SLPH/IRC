@@ -6,6 +6,7 @@ import { LEGACY_URLS } from '../config.js';
 import { fmtPct, fmtBaht, fmtNum, currentFyBE } from '../format.js';
 import { getSession, hasCap, getFy } from '../session.js';
 import { pageHead } from '../ui/page.js';
+import { fitStyle } from '../ui/fit.js';
 
 const FALLBACK_ERROR = 'ไม่มีข้อมูลจากเซิร์ฟเวอร์';
 export { currentFyBE };
@@ -81,7 +82,8 @@ const EMPTY = {
 
 function figHtml(x) {
   const sub = x.value2 === undefined || x.value2 === null ? '' : html`<small>${oneMetric(x.value2, x.unit2)}</small>`;
-  return html`<div class="fund-fig"><span>${x.label}</span><strong>${oneMetric(x.value, x.unit)}</strong>${sub}</div>`;
+  const fig = oneMetric(x.value, x.unit);
+  return html`<div class="fund-fig"><span>${x.label}</span><strong style="${fitStyle(fig)}">${fig}</strong>${sub}</div>`;
 }
 
 function rateHtml(b) {

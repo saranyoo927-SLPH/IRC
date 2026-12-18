@@ -164,5 +164,5 @@ test('kpi tile markup: label has its own class, value and sub keep theirs', asyn
   const { tlmKpiTileHtml } = await import('../../web/js/views/tlm-dashboard.js');
   const s = tlmKpiTileHtml({ icon: 'clock', st: 'warn', label: '<รอ>', value: '4', sub: 'x' }).toString();
   assert.match(s, /^<div class="card kpi-tile" data-st="warn">/);
-  assert.match(s, /<span class="l">&lt;รอ&gt;<\/span><strong class="v">4<\/strong><small class="m muted">x<\/small>/);
+  assert.match(s, /<span class="l">&lt;รอ&gt;<\/span><strong class="v" style="--fit-len:1">4<\/strong><small class="m muted">x<\/small>/);
 });
