@@ -232,3 +232,20 @@ test('parseRegister: CR-split key AN  dd/mm/yyyy-n follows F (R10)', () => {
   assert.equal(r.renamed, 2);
   for (const x of r.rows) assert.match(x.an, /^[0-9A-Za-z-]{1,20}$/);
 });
+
+test('toYmd: serials with a Buddhist-era year (R11)', () => {
+  assert.equal(toYmd(244390), '2026-02-10');
+  assert.equal(toYmd('244390'), '2026-02-10');
+  assert.equal(toYmd(45650.4104), '2024-12-24');
+  assert.equal(toYmd(244043), '2025-02-28');
+  assert.equal(toYmd(300000), '');
+  assert.equal(toYmd(45962), '2025-11-01');
+});
+
+test('parseRegister: admit and discharge dates stored as B.E. serials', () => {
+  const r0 = reg('UCS IP', 100, 0, 100, '', 0, 0, 0, 0, 'UC-IP', '9900088');
+  r0[3] = 244258; r0[4] = 244390;
+  const r = parseRegister(model({ 'ทะเบียนคุมลูกหนี้': [['t'], HEAD, r0] }), {});
+  assert.equal(r.rows[0].admit_date, '2025-10-01');
+  assert.equal(r.rows[0].disch_date, '2026-02-10');
+});

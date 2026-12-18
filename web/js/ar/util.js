@@ -14,18 +14,23 @@ function iso(y, m, d) {
   return `${String(y).padStart(4, '0')}-${pad2(m)}-${pad2(d)}`;
 }
 
+// Serial -> date. Staff typed B.E. years that Excel stored as year 25xx (serial ~244000): y >= 2400 is shifted to C.E.;
+// 29 Feb that does not exist in the C.E. year becomes 28 Feb.
 const fromSerial = (n) => {
   const t = new Date(Date.UTC(1899, 11, 30) + Math.floor(n) * 86400000);
-  return iso(t.getUTCFullYear(), t.getUTCMonth() + 1, t.getUTCDate());
+  let y = t.getUTCFullYear();
+  const m = t.getUTCMonth() + 1, d = t.getUTCDate();
+  if (y >= 2400) y -= 543;
+  return iso(y, m, d) || iso(y, m, d - 1);
 };
 
-// Excel serial (20000-100000), dd/mm/yyyy, yyyy-mm-dd or Date -> 'YYYY-MM-DD' (C.E.); years >= 2400 are B.E.; unreadable -> ''.
+// Excel serial (20000 <= n < 300000, time fraction dropped), dd/mm/yyyy, yyyy-mm-dd or Date -> 'YYYY-MM-DD' (C.E.); years >= 2400 are B.E.; unreadable -> ''.
 export function toYmd(v) {
   if (v == null || v === '') return '';
   if (v instanceof Date) return Number.isNaN(v.getTime()) ? '' : iso(v.getUTCFullYear(), v.getUTCMonth() + 1, v.getUTCDate());
-  if (typeof v === 'number') return v >= 20000 && v <= 100000 ? fromSerial(v) : '';
+  if (typeof v === 'number') return v >= 20000 && v < 300000 ? fromSerial(v) : '';
   const s = String(v).trim();
-  if (/^\d{5,6}(\.\d+)?$/.test(s)) { const n = Number(s); return n >= 20000 && n <= 100000 ? fromSerial(n) : ''; }
+  if (/^\d{5,6}(\.\d+)?$/.test(s)) { const n = Number(s); return n >= 20000 && n < 300000 ? fromSerial(n) : ''; }
   const ce = (y) => (y >= 2400 ? y - 543 : y);
   let m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s.*)?$/);
   if (m) return iso(ce(Number(m[3])), Number(m[2]), Number(m[1]));
