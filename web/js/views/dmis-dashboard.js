@@ -9,8 +9,16 @@ import { pageHead } from '../ui/page.js';
 
 const FUND_RE = /^(OVERVIEW|[A-Z]{2,8})$/;
 
+// What appeals changed: ชดเชยสุทธิ − ชดเชย (= จ่ายเพิ่ม − เรียกคืน), rounded to satang; '' when nothing changed or unknown.
+function appealLine(kpi) {
+  if (!Number.isFinite(kpi.netPay) || !Number.isFinite(kpi.pay)) return '';
+  const d = Math.round((kpi.netPay - kpi.pay) * 100) / 100;
+  return d === 0 ? '' : `อุทธรณ์ ${d > 0 ? '+' : ''}${fmtBaht(d)}`;
+}
+
 // hasFyData=false: the fiscal year has no REP, so the FY money tiles show a dash; ค้างแก้ (all years) and ได้คืน stay real.
 // icon/st are look only (Smart TB KPI tile): st is ok | warn | bad | info | none.
+// ชดเชยสุทธิ = ชดเชย + จ่ายเพิ่ม − เรียกคืน (spec 8.5), the same figure as the Summary report's last column.
 export function dashboardTiles(kpi, hasFyData = true) {
   const fy = (v) => (hasFyData ? v : '—');
   const unit = hasFyData ? '' : 'ยังไม่มีข้อมูลปีงบนี้';
@@ -20,6 +28,7 @@ export function dashboardTiles(kpi, hasFyData = true) {
     { label: 'ชดเชย', value: fy(fmtBaht(kpi.pay)), unit, icon: 'banknote', st: fySt('ok') },
     { label: 'ไม่ชดเชย', value: fy(fmtBaht(kpi.deny)), unit, icon: 'x-circle', st: fySt('bad') },
     { label: '% ชดเชย', value: fy(fmtPct(kpi.pct)), unit, icon: 'percent', st: fySt('ok') },
+    { label: 'ชดเชยสุทธิ', value: fy(fmtBaht(kpi.netPay)), unit: hasFyData ? appealLine(kpi) : unit, icon: 'wallet', st: fySt('ok') },
     { label: 'ค้างแก้', value: fmtBaht(kpi.openAmount), unit: `/ ${fmtNum(kpi.openCount)} รายการ`, icon: 'clock', st: kpi.openCount > 0 ? 'warn' : 'none' },
     { label: 'ได้คืน', value: fmtBaht(kpi.recovered), unit: '', icon: 'rotate-ccw', st: kpi.recovered > 0 ? 'ok' : 'none' },
   ];
