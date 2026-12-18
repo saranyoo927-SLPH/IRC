@@ -75,10 +75,27 @@ export function dedupeSetupFiles(files) {
   return { files: kept, dupFiles };
 }
 
+// INST / REFER rows of one kind where an AN seen in several files counts only from the last of them (a re-export
+// replaces, not adds). Returns the rows kept and the number of ANs that were in more than one file.
+export function lastFileCrRows(files, kind) {
+  const last = new Map();
+  const seen = new Map();
+  files.forEach((f, i) => {
+    if (f.kind !== kind) return;
+    for (const r of f.rows) {
+      if (last.has(r.an) && last.get(r.an) !== i) seen.set(r.an, true);
+      last.set(r.an, i);
+    }
+  });
+  const rows = [];
+  files.forEach((f, i) => { if (f.kind === kind) for (const r of f.rows) if (last.get(r.an) === i) rows.push(r); });
+  return { rows, dup: seen.size };
+}
+
 // files: results of parseSetupFile in file-name order. A later MAIN file wins for an AN seen before.
 export function combineSetup(allFiles) {
   const { files, dupFiles } = dedupeSetupFiles(allFiles);
-  const stats = { zero: 0, negative: 0, crOverGross: 0, crNoMain: 0, dupAcross: 0, dupFiles };
+  const stats = { zero: 0, negative: 0, crOverGross: 0, crNoMain: 0, dupAcross: 0, dupFiles, dupAcrossCr: 0 };
   const main = new Map();
   files.forEach((f, i) => {
     if (f.kind !== 'MAIN') return;
@@ -89,9 +106,10 @@ export function combineSetup(allFiles) {
     }
   });
   const cr = new Map();
-  for (const f of files) {
-    if (f.kind !== 'INST' && f.kind !== 'REFER') continue;
-    for (const r of f.rows) cr.set(r.an, (cr.get(r.an) || 0) + r.amount);
+  for (const kind of ['INST', 'REFER']) {
+    const { rows: kept, dup } = lastFileCrRows(files, kind);
+    stats.dupAcrossCr += dup;
+    for (const r of kept) cr.set(r.an, (cr.get(r.an) || 0) + r.amount);
   }
   for (const an of cr.keys()) if (!main.has(an)) stats.crNoMain++;
   const rows = [];

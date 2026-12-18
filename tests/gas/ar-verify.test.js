@@ -91,3 +91,14 @@ test('verifySetup: INST / REFER totals in range (skipping identical copies) and 
   assert.ok(lines.some((l) => /INSTRUMENT 200\.00 \| REFER 30\.00/.test(l)), lines.join('\n'));
   assert.match(lines.find((l) => l.startsWith('ข้อสังเกต')), /ไฟล์ซ้ำ 1/);
 });
+
+test('verifySetup R16: a re-exported INST file replaces the earlier one in totals and notes', () => {
+  const files = [
+    MAIN([row('9900001', 'สิทธิ ก', 5000, '2026-11-02')]),
+    { kind: 'INST', rows: [{ an: '9900001', amount: 300 }], skipped: 0 },
+    { kind: 'INST', rows: [{ an: '9900001', amount: 250 }], skipped: 0 },
+  ];
+  const lines = verifySetup({ mapping: M, files, from: '2026-11-01', to: '2026-11-30' });
+  assert.ok(lines.some((l) => /INSTRUMENT 250\.00/.test(l)));
+  assert.match(lines.find((l) => l.startsWith('ข้อสังเกต')), /INSTRUMENT\/REFER 1/);
+});

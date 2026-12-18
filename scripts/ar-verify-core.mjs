@@ -3,7 +3,7 @@
 import { loadGas } from '../tests/helpers/gas.js';
 import { makeFakeSvc } from '../tests/helpers/fakes.js';
 import { loginAs, call } from '../tests/helpers/dmis.js';
-import { combineSetup, dedupeSetupFiles } from '../web/js/ar/setup-parse.js';
+import { combineSetup, dedupeSetupFiles, lastFileCrRows } from '../web/js/ar/setup-parse.js';
 import { normText, round2 } from '../web/js/ar/util.js';
 import { chunkRows } from '../web/js/dmis/import-run.js';
 
@@ -90,9 +90,9 @@ export function verifySetup({ mapping, files, from, to }) {
   lines.push(`รวม ${from} ถึง ${to} | ${fmt(total)}`);
   // INSTRUMENT / REFER totals of the ANs discharged in range, to compare with the month report's columns
   const dischOf = new Map(rows.map((x) => [x.an, x.disch_date]));
-  const sumKind = (kind) => round2(dedupeSetupFiles(good).files.filter((f) => f.kind === kind)
-    .reduce((s, f) => s + f.rows.reduce((t, r) => { const d = dischOf.get(r.an); return d && d >= from && d <= to ? t + r.amount : t; }, 0), 0));
+  const sumKind = (kind) => round2(lastFileCrRows(dedupeSetupFiles(good).files, kind).rows
+    .reduce((t, r) => { const d = dischOf.get(r.an); return d && d >= from && d <= to ? t + r.amount : t; }, 0));
   lines.push(`ยอดไฟล์ตามวันจำหน่ายในช่วง | INSTRUMENT ${money(sumKind('INST'))} | REFER ${money(sumKind('REFER'))}`);
-  lines.push(`ข้อสังเกต: ภาระหนี้ 0 ${stats.zero} | ติดลบ ${stats.negative} | CR เกินภาระหนี้ ${stats.crOverGross} | CR ไม่มีไฟล์หลัก ${stats.crNoMain} | AN ซ้ำข้ามไฟล์ ${stats.dupAcross} | ไฟล์ซ้ำ ${stats.dupFiles}`);
+  lines.push(`ข้อสังเกต: ภาระหนี้ 0 ${stats.zero} | ติดลบ ${stats.negative} | CR เกินภาระหนี้ ${stats.crOverGross} | CR ไม่มีไฟล์หลัก ${stats.crNoMain} | AN ซ้ำข้ามไฟล์ ${stats.dupAcross} | ไฟล์ซ้ำ ${stats.dupFiles} | AN ซ้ำข้ามไฟล์ INSTRUMENT/REFER ${stats.dupAcrossCr}`);
   return lines;
 }

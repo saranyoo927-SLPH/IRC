@@ -82,7 +82,7 @@ test('combineSetup: cr from INST + REFER, cr over gross, dup across files, no ma
   assert.equal(by['9900001'].gross, 13000);
   assert.equal(by['9900001'].cr, 5280);
   assert.equal(by['9900002'].cr, 0);
-  assert.deepEqual(out.stats, { zero: 1, negative: 1, crOverGross: 1, crNoMain: 1, dupAcross: 1, dupFiles: 0 });
+  assert.deepEqual(out.stats, { zero: 1, negative: 1, crOverGross: 1, crNoMain: 1, dupAcross: 1, dupFiles: 0, dupAcrossCr: 0 });
 });
 
 test('findRepHeader: two header rows with a merge; pickRepSheet; columnIndex', () => {
@@ -274,7 +274,7 @@ test('R14: an OPD setup file is not read as IPD MAIN', () => {
   assert.equal(detectSetupKind(MAIN_HEAD), 'MAIN');
 });
 
-test('combineSetup R15: an identical copy of a file is skipped, partial overlaps are summed', () => {
+test('combineSetup R15: an identical copy of a file is skipped, partial overlaps are not skipped', () => {
   const mk = (an, gross) => ({ an, hn: '99', name: 'n', admit_date: '', disch_date: '', right_name: 'R', gross });
   const main = { kind: 'MAIN', rows: [mk('9900001', 5000)], skipped: 0 };
   const inst = (rows) => ({ kind: 'INST', rows, skipped: 0 });
@@ -284,7 +284,22 @@ test('combineSetup R15: an identical copy of a file is skipped, partial overlaps
   assert.equal(a.stats.dupFiles, 1);
   assert.equal(a.stats.crOverGross, 0);
   const b = combineSetup([main, inst([{ an: '9900001', amount: 1000 }]), inst([{ an: '9900001', amount: 2000 }])]);
-  assert.equal(b.rows[0].cr, 3000);
+  assert.equal(b.rows[0].cr, 2000); // R16: the later file replaces the AN
   assert.equal(b.stats.dupFiles, 0);
   assert.equal(combineSetup([main, { ...main }]).stats.dupFiles, 1);
+});
+
+test('combineSetup R16: a later INST / REFER file replaces the earlier one per AN', () => {
+  const mk = (an, gross) => ({ an, hn: '99', name: 'n', admit_date: '', disch_date: '', right_name: 'R', gross });
+  const main = { kind: 'MAIN', rows: [mk('9900001', 9000), mk('9900002', 9000)], skipped: 0 };
+  const f = (kind, rows) => ({ kind, rows, skipped: 0 });
+  const a = combineSetup([main, f('INST', [{ an: '9900001', amount: 3000 }, { an: '9900001', amount: 1500 }]), f('INST', [{ an: '9900001', amount: 3000 }, { an: '9900001', amount: 1200 }])]);
+  assert.equal(a.rows.find((r) => r.an === '9900001').cr, 4200);
+  assert.equal(a.stats.dupAcrossCr, 1);
+  const b = combineSetup([main, f('INST', [{ an: '9900001', amount: 100 }]), f('INST', [{ an: '9900002', amount: 200 }])]);
+  assert.deepEqual(b.rows.map((r) => r.cr), [100, 200]);
+  assert.equal(b.stats.dupAcrossCr, 0);
+  const c = combineSetup([main, f('REFER', [{ an: '9900001', amount: 780 }]), f('REFER', [{ an: '9900001', amount: 500 }])]);
+  assert.equal(c.rows[0].cr, 500);
+  assert.equal(c.stats.dupAcrossCr, 1);
 });
