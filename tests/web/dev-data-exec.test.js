@@ -30,6 +30,10 @@ test('exec dev data: execAnalysis through the Gemini fake gives the synthetic JS
   assert.equal(r.data.result.overallStatus, 'yellow');
   assert.equal(r.data.result.scorePercent, 68);
   assert.equal(r.data.result.anomalies.length, 2);
+  assert.deepEqual(r.data.result.anomalies.map((x) => x.level), ['medium', 'info']);
+  assert.equal(r.data.result.strengths.length, 2);
+  assert.equal(r.data.result.risks.length, 3);
+  assert.equal(r.data.result.recommendations.length, 2);
   assert.ok(r.data.result.executiveSummary.startsWith('[ตัวอย่างจากระบบทดลอง] '));
 });
 
