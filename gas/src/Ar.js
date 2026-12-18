@@ -151,6 +151,7 @@ function arData_(params, ctx, svc) {
 }
 
 // Receivables are cumulative, so the card ignores the fiscal year. Lets api errors propagate to the home summary.
+// The module card also names OPD UC, but its figures are the IPD register's only: each label says IPD.
 function arHomeCard_(svc) {
   const rows = arSource_(svc, 'IPD') === 'irc' ? arIrcRows_(svc, 'IPD').rows : arLoad_(svc).rows;
   if (rows.length === 0) return { state: 'nodata' };
@@ -160,10 +161,10 @@ function arHomeCard_(svc) {
   rows.forEach(function (r) { cp += r.cp; pd += r.pd; ou += r.ou; });
   return {
     state: 'ok',
-    badge: cp !== 0 ? { label: 'เก็บได้', value: (pd / cp) * 100, unit: '%' } : null,
+    badge: cp !== 0 ? { label: 'เก็บได้ (IPD)', value: (pd / cp) * 100, unit: '%' } : null,
     metrics: [
-      { label: 'ลูกหนี้คงเหลือ', value: ou, unit: 'บาท' },
-      { label: 'จำนวนราย', value: rows.length, unit: 'ราย' },
+      { label: 'ลูกหนี้คงเหลือ (IPD)', value: ou, unit: 'บาท' },
+      { label: 'จำนวนราย (IPD)', value: rows.length, unit: 'ราย' },
     ],
   };
 }

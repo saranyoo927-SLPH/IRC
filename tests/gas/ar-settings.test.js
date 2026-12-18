@@ -105,9 +105,9 @@ test('home AR card from the register; a register write invalidates the home cach
   const home = () => G.handle_({ action: 'home.summary', fy: 2570 }, f.svc).data.cards.AR;
   const c = JSON.parse(JSON.stringify(home()));
   assert.equal(c.state, 'ok');
-  assert.equal(c.badge.label, 'เก็บได้');
+  assert.equal(c.badge.label, 'เก็บได้ (IPD)');
   assert.ok(Math.abs(c.badge.value - (5000 / 15000) * 100) < 1e-9);
-  assert.deepEqual(c.metrics, [{ label: 'ลูกหนี้คงเหลือ', value: 11000, unit: 'บาท' }, { label: 'จำนวนราย', value: 3, unit: 'ราย' }]);
+  assert.deepEqual(c.metrics, [{ label: 'ลูกหนี้คงเหลือ (IPD)', value: 11000, unit: 'บาท' }, { label: 'จำนวนราย (IPD)', value: 3, unit: 'ราย' }]);
   f.sheets['ar:IPD'].CASES.pop();
   assert.equal(home().metrics[1].value, 3); // cached
   api(f, t, 'ar.settings.save', { cr_right: 'ใหม่' }); // bump
