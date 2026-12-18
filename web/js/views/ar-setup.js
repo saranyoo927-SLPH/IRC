@@ -68,7 +68,7 @@ function previewHtml(pv, stats, winners, selected) {
     ${pv.conflictTotal ? html`<h3>รายการขัดแย้ง ${fmtNum(pv.conflictTotal)} รายการ</h3>
       <p class="muted">ยอดต่างจากที่ตั้งไว้ ติ๊กรายการที่ต้องการปรับตามไฟล์ใหม่ รายการที่ไม่ติ๊กจะคงเดิม</p>
       ${pv.conflictTotal > (pv.conflicts || []).length ? html`<div class="imp-warn">แสดง ${fmtNum(pv.conflicts.length)} รายการแรก ใช้ "ปรับทุกรายการที่ขัดแย้ง" เพื่อครอบคลุมทั้งหมด</div>` : ''}
-      <label class="sel-all"><input type="checkbox" id="s-all"> ปรับทุกรายการที่ขัดแย้ง (${fmtNum(pv.conflictTotal)})</label>
+      <label class="ar-check"><input type="checkbox" id="s-all"> ปรับทุกรายการที่ขัดแย้ง (${fmtNum(pv.conflictTotal)})</label>
       <div id="s-conf">${raw(conflictTableHtml(pv.conflicts, selected))}</div>` : ''}`.toString();
 }
 

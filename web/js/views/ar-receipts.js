@@ -51,7 +51,7 @@ export async function mount(root, { params = {} } = {}) {
   if (!hasCap('view.reports')) { root.innerHTML = note('บัญชีนี้ไม่มีสิทธิ์เข้าหน้านี้'); return; }
   const canEdit = hasCap('ar.edit'), isAdmin = hasCap('admin');
   root.innerHTML = html`${pageHead({ eyebrow: 'ลูกหนี้ค่ารักษาพยาบาล', title: 'ลงรับเงินต่องวด' })}
-    <div class="card"><div class="filters"><label class="sel-all"><input type="checkbox" id="f-open" checked> เฉพาะงวดที่ยังไม่ลงรับเงิน</label></div>
+    <div class="card"><div class="filters"><label class="ar-check"><input type="checkbox" id="f-open" checked> เฉพาะงวดที่ยังไม่ลงรับเงิน</label></div>
       <div id="f-list" aria-live="polite">${skeletonRows(5)}</div></div>`.toString();
   const listEl = root.querySelector('#f-list'), openEl = root.querySelector('#f-open');
   let seq = 0;
@@ -95,7 +95,7 @@ export async function mount(root, { params = {} } = {}) {
   function reasonModal(ref, { title, warn, action, done }) {
     openModal({ title: `${title} งวด ${ref}`, bodyHtml: html`<form id="rs-form"><p class="imp-warn">${warn}</p>
       ${field('rs-reason', 'เหตุผล', html`<textarea id="rs-reason" maxlength="200" rows="3" required></textarea>`)}
-      <label class="sel-all"><input type="checkbox" id="rs-ok"> ยืนยัน${title}</label>
+      <label class="ar-check"><input type="checkbox" id="rs-ok"> ยืนยัน${title}</label>
       <p id="rs-err" class="imp-warn" role="alert"></p>
       <button type="submit" class="btn btn-primary">${title}</button></form>`.toString(),
     onMount(box, close) {

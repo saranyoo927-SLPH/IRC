@@ -452,7 +452,7 @@ tr.row-warn td { background:var(--amber-bg); }
 .check-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:4px 14px; max-height:180px; overflow:auto; padding:6px 0; }
 .check-grid label { font-size:13px; }
 .card-inner { margin:14px 0; }
-.sel-all { display:inline-flex; gap:8px; align-items:center; margin:8px 0; }
+.ar-check { display:inline-flex; align-items:center; gap:8px; margin:8px 0; font-size:13px; font-weight:600; color:var(--ink-2); }
 .cf-sel { width:18px; height:18px; }
 
 /* BILL detail: share bar (width is set inline from a clamped number) */

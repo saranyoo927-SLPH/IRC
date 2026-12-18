@@ -83,3 +83,10 @@ test('without icons the sidebar cannot collapse and the menu button has text', (
   assert.match(css, /body\.no-icons \.side-collapse\s*\{[^}]*display:\s*none/);
   assert.match(css, /body\.no-icons \.iconbtn \.fb\s*\{[^}]*display:\s*inline/);
 });
+test('AR checkbox labels have their own class; .sel-all keeps the one DMIS rule (M2)', () => {
+  assert.equal(css.match(/(^|\n)\.sel-all\s*\{/g).length, 1);
+  assert.match(css, /\.ar-check\s*\{[^}]*margin:\s*8px 0/);
+  for (const f of jsFiles(join(web, 'js', 'views')).filter((p) => /[\\/]ar-[^\\/]+\.js$/.test(p))) {
+    assert.doesNotMatch(readFileSync(f, 'utf8'), /sel-all/, f);
+  }
+});

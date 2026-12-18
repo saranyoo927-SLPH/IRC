@@ -86,14 +86,14 @@ export async function mount(root) {
     <p id="mg-msg" class="muted" aria-live="polite"></p>
     <div id="mg-prog" hidden><progress id="mg-bar" max="100" value="0"></progress> <span id="mg-prog-t" aria-live="polite"></span></div>
     <div id="mg-cmp"></div>
-    <div id="mg-act" hidden><label class="sel-all" id="mg-force-l" hidden><input type="checkbox" id="mg-force"> ยืนยันนำเข้าทั้งที่ยอดไม่ตรง</label>
+    <div id="mg-act" hidden><label class="ar-check" id="mg-force-l" hidden><input type="checkbox" id="mg-force"> ยืนยันนำเข้าทั้งที่ยอดไม่ตรง</label>
       <button type="button" class="btn btn-primary" id="mg-go" disabled>นำเข้าทะเบียนเดิม</button> <button type="button" class="btn" id="mg-cancel">ยกเลิก</button></div>
     <h2>3. ชื่อสิทธิ CR และ พ.ร.บ.</h2>
     <form id="rt-form" class="filters">${field('rt-cr', 'สิทธิ CR', html`<input id="rt-cr" value="${s.cr_right || ''}" maxlength="120" required>`)}
       ${field('rt-prb', 'สิทธิ พ.ร.บ.', html`<input id="rt-prb" value="${s.prb_right || ''}" maxlength="120" required>`)}<button type="submit" class="btn btn-primary">บันทึก</button></form>
     <h2>4. แหล่งข้อมูลหน้า "ลูกหนี้ IPD"</h2>
-    <form id="src-form" class="filters"><label class="sel-all"><input type="radio" name="src" value="legacy" ${meta.source === 'irc' ? '' : raw('checked')}> ชีตเดิม (legacy)</label>
-      <label class="sel-all"><input type="radio" name="src" value="irc" ${meta.source === 'irc' ? raw('checked') : ''}> ทะเบียนใน IRC</label><button type="submit" class="btn btn-primary">บันทึก</button></form>`.toString();
+    <form id="src-form" class="filters"><label class="ar-check"><input type="radio" name="src" value="legacy" ${meta.source === 'irc' ? '' : raw('checked')}> ชีตเดิม (legacy)</label>
+      <label class="ar-check"><input type="radio" name="src" value="irc" ${meta.source === 'irc' ? raw('checked') : ''}> ทะเบียนใน IRC</label><button type="submit" class="btn btn-primary">บันทึก</button></form>`.toString();
   const $ = (q) => body.querySelector(q);
 
   // ---- 1. mapping ----
