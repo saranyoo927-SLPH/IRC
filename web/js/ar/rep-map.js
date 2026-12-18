@@ -3,7 +3,8 @@ import { composeHeaders } from '../dmis/rep-parse.js';
 import { normText, toAmount, amountError, round2 } from './util.js';
 
 const isAn = (v) => /^\d{6,}$/.test(normText(v));
-const AN_RE = /^[0-9A-Za-z-]{1,20}$/;
+// An AN has at least one digit, so footer words (Total, Sum) are never read as one.
+const AN_RE = /^(?=[^\d]*\d)[0-9A-Za-z-]{1,20}$/;
 
 // { headers, dataStart (0-based row), anIndex } or null
 export function findRepHeader(sheet) {

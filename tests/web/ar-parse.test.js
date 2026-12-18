@@ -380,3 +380,10 @@ test('parseSetupFile (R20): amounts read by toAmount, blank ภาระหน�
   assert.deepEqual(ref.errors, ['ยอดในคอลัมน์ "เกิน 50 กม." อ่านไม่ได้ แถวที่ 3']);
   [...r.errors, ...inst.errors, ...ref.errors].forEach((e) => assert.ok(!/9900|ผู้ป่วย/.test(e)));
 });
+
+test('applyTemplate: footer words in the AN column are skipped, an AN needs a digit (M5)', () => {
+  const rows = [['AN', 'IP'], ['9900001', 10], ['Total', 10], ['Sum', 10], ['รวม', 10], ['TOTAL-ALL', 5], ['AN-99A', 1]];
+  const out = applyTemplate({ rows, merges: [] }, { headers: rows[0], dataStart: 1, anIndex: 0 }, { an: 'AN', ref: { fixed: true }, comp: ['IP'], cr: [] }, { fixedRef: 'R1' });
+  assert.deepEqual(out.rows.map((r) => r.an), ['9900001', 'AN-99A']);
+  assert.equal(out.skipped, 4);
+});
