@@ -1,0 +1,81 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { loadGas } from '../helpers/gas.js';
+import { makeArIpdDev, arIpdDevModel } from '../../scripts/dev-data.mjs';
+import { parseMapping, parseRegister } from '../../web/js/ar/migrate-parse.js';
+import { parseSetupFile } from '../../web/js/ar/setup-parse.js';
+import { verifyRegister, verifySetup } from '../../scripts/ar-verify-core.mjs';
+
+const { ev } = loadGas();
+const DEF = JSON.parse(JSON.stringify(ev('AR_SETTING_DEFAULTS')));
+const model = arIpdDevModel(makeArIpdDev({ today: '2026-12-15' }));
+const mapping = parseMapping(model);
+const parsed = parseRegister(model, { crRight: DEF.cr_right, prbRight: DEF.prb_right });
+const groupLines = (lines) => lines.filter((l) => l.startsWith('กลุ่ม '));
+
+test('verifyRegister on dev data: every group differs by 0.00 and the 6 groups all appear', () => {
+  const lines = verifyRegister({ mapping, parsed });
+  const gl = groupLines(lines);
+  assert.equal(gl.length, 6);
+  gl.forEach((l) => assert.match(l, /ส่วนต่าง 0\.00$/, l));
+  assert.ok(lines.some((l) => /ส่วนต่างรวม 0\.00/.test(l)));
+  assert.ok(!lines.some((l) => /ผิดพลาด/.test(l)));
+});
+
+test('verifyRegister shows a difference when the sheet totals are off', () => {
+  const bad = JSON.parse(JSON.stringify(parsed));
+  const g = Object.keys(bad.sheetTotals)[0];
+  bad.sheetTotals[g].outstanding += 12.5;
+  const gl = groupLines(verifyRegister({ mapping, parsed: bad }));
+  assert.equal(gl.filter((l) => /ส่วนต่าง 12\.50$/.test(l)).length, 1);
+});
+
+test('verifyRegister output never carries an AN, HN or name', () => {
+  const out = verifyRegister({ mapping, parsed }).join('\n');
+  const secrets = new Set();
+  parsed.rows.forEach((r) => { [r.an, r.hn, r.name].forEach((v) => { if (v) secrets.add(v); }); });
+  assert.ok(secrets.size > 300);
+  secrets.forEach((s) => assert.ok(!out.includes(s), 'leaked an identifier'));
+});
+
+test('verifyRegister reports a backend refusal as a line with the error code only', () => {
+  const lines = verifyRegister({ mapping: { rows: [] }, parsed });
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /^ผิดพลาด INVALID_INPUT/);
+});
+
+const MAIN = (rows) => ({ kind: 'MAIN', rows, skipped: 0 });
+const M = { rows: [
+  { right_name: 'สิทธิ ก', group: 'ก', ar_account: '1101', rev_account: '4101' },
+  { right_name: 'สิทธิ ข', group: 'ข', ar_account: '1102', rev_account: '4102' },
+] };
+const row = (an, right, gross, disch) => ({ an, hn: '990001', name: 'ผู้ป่วย ทดสอบ', admit_date: disch, disch_date: disch, right_name: right, gross });
+
+test('verifySetup: per-account gross / main / cr in the discharge window, counts by kind, errors skipped', () => {
+  const files = [
+    MAIN([row('9900001', 'สิทธิ ก', 1000, '2026-11-02'), row('9900002', 'สิทธิ ข', 500, '2026-11-20'), row('9900003', 'สิทธิ ก', 700, '2026-10-02'), row('9900004', 'สิทธิ  ลึกลับ', 300, '2026-11-05')]),
+    { kind: 'INST', rows: [{ an: '9900001', amount: 200 }], skipped: 0 },
+    { kind: 'REFER', rows: [{ an: '9900002', amount: 100 }], skipped: 0 },
+    { error: 'ไม่ใช่ไฟล์ตั้งหนี้ที่รู้จัก' },
+  ];
+  const lines = verifySetup({ mapping: M, files, from: '2026-11-01', to: '2026-11-30' });
+  const text = lines.join('\n');
+  assert.match(text, /MAIN 1/);
+  assert.match(text, /INST 1/);
+  assert.match(text, /REFER 1/);
+  assert.match(text, /ข้าม 1/);
+  const acc = (a) => lines.find((l) => l.startsWith(`บัญชี ${a} `));
+  assert.match(acc('1101'), /ราย 1 \| gross 1000\.00 \| main 800\.00 \| cr 200\.00/);
+  assert.match(acc('1102'), /ราย 1 \| gross 500\.00 \| main 400\.00 \| cr 100\.00/);
+  assert.match(text, /ยังไม่จับคู่สิทธิ \| ราย 1 \| gross 300\.00/);
+  assert.match(lines.find((l) => l.startsWith('รวม ')), /ราย 3 \| gross 1800\.00 \| main 1500\.00 \| cr 300\.00/);
+  ['9900001', '990001', 'ผู้ป่วย'].forEach((s) => assert.ok(!text.includes(s)));
+});
+
+test('verifySetup accepts real parseSetupFile results', () => {
+  const sheet = (rows) => ({ sheetNames: ['S'], sheets: { S: { rows, merges: [] } } });
+  const f = parseSetupFile(sheet([['ที่', 'AN', 'HN', 'ชื่อผู้ป่วย', 'วันรับรักษา', 'วันจำหน่าย', 'ชื่อสิทธิ', 'ภาระหนี้'],
+    [1, '9900001', '990001', 'ผู้ป่วย ทดสอบ', '01/11/2569', '05/11/2569', 'สิทธิ ก', '1,000.00']]));
+  const lines = verifySetup({ mapping: M, files: [f], from: '2026-11-01', to: '2026-11-30' });
+  assert.match(lines.join('\n'), /บัญชี 1101 \| ราย 1 \| gross 1000\.00 \| main 1000\.00 \| cr 0\.00/);
+});

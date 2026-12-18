@@ -381,3 +381,111 @@ export function makeLegacyFetch({ tlmUrl, chartUrl, arUrl, instUrl, seed = 1 }) 
     return { status: 404, text: '' };
   };
 }
+
+// ---- Synthetic IPD receivables register (the legacy sheet's rows + its MAPPING) for the local dev hub ----
+// All invented: AN 99xxxxx (7 digits), HN 99xxxx (6 digits), made-up names. Rows follow the legacy sheet layout that
+// web/js/ar/migrate-parse.js reads and its formulas (I = G+H; L, N, R, T as the sheet computes them), so the
+// migration compare (verifyRegister) checks IRC's own calculation. The names below equal AR_SETTING_DEFAULTS in Config.js.
+export const AR_DEV_CR_RIGHT = 'กองทุนย่อยCENTRAL REIMBURSE';
+export const AR_DEV_PRB_RIGHT = '32 รถมี พ.ร.บ. (ส่งหลักฐานครบ)';
+export const AR_DEV_REG_SHEET = 'ทะเบียนคุมลูกหนี้ '; // trailing space, as the real sheet
+const AR_DEV_RIGHTS = [ // [right, group, ar_account, rev_account]
+  ['UC ใน จังหวัด', 'UC', '1102.01', '4101.01'], ['UC นอก จังหวัด', 'UC', '1102.01', '4101.01'],
+  ['ประกันสังคม', 'SSS', '1102.02', '4101.02'], ['ประกันสังคม กองทุนทดแทน', 'SSS', '1102.02', '4101.02'],
+  ['จ่ายตรง กรมบัญชีกลาง', 'จ่ายตรง', '1102.03', '4101.03'], ['จ่ายตรง ตำรวจ', 'จ่ายตรง', '1102.03', '4101.03'],
+  ['อปท. เทศบาล', 'อปท.', '1102.04', '4101.04'], ['อปท. อบต.', 'อปท.', '1102.04', '4101.04'],
+  [AR_DEV_CR_RIGHT, 'CR', '1102.05', '4101.05'],
+  [AR_DEV_PRB_RIGHT, 'อื่น ๆ', '1102.06', '4101.06'], ['ชำระเงินเอง', 'อื่น ๆ', '1102.06', '4101.06'], ['ประกันเอกชน', 'อื่น ๆ', '1102.06', '4101.06'],
+];
+const AR_DEV_MAIN_RIGHTS = AR_DEV_RIGHTS.filter((r) => r[0] !== AR_DEV_CR_RIGHT && r[0] !== AR_DEV_PRB_RIGHT).map((r) => r[0]);
+const AR_DEV_HEAD = ['Key', 'HN', 'ชื่อ-สกุล', 'วันรับรักษา', 'วันจำหน่าย', 'สิทธิรักษา', 'ภาระหนี้', 'ปรับปรุง', 'ภาระหนี้ รอชำระ', 'งวด REP', 'ประมาณการชดเชย',
+  'ชดเชยต่ำกว่า', 'ชดเชยสูงกว่า', 'ชดเชยสุทธิ', 'หมายเหตุ', 'วันที่รับเงิน', 'เลขที่ใบเสร็จ', 'รับชำระลูกหนี้', 'หมายเหตุ 2', 'ลูกหนี้คงเหลือ', '', '', '', '', 'กลุ่ม'];
+
+const arSerial = (y, m, d) => (Date.UTC(y, m - 1, d) - Date.UTC(1899, 11, 30)) / 86400000;
+
+// Four shapes, as the real sheet has: B.E. serial (year 25xx), B.E. text dd/mm/yyyy, C.E. serial with a time fraction.
+function arDevDateCell(ymd, mode) {
+  const [y, m, d] = ymd.split('-').map(Number);
+  if (mode === 2) return arSerial(y, m, d) + 0.4375;
+  if (mode === 1 || (m === 2 && d === 29)) return `${pad(d)}/${pad(m)}/${y + 543}`;
+  return arSerial(y + 543, m, d);
+}
+
+export function makeArIpdDev({ today = '2026-12-15', seed = 11, n = 300 } = {}) {
+  const rnd = mulberry32(seed);
+  const pick = (a) => a[Math.floor(rnd() * a.length)];
+  const group = Object.fromEntries(AR_DEV_RIGHTS.map((r) => [r[0], r[1]]));
+  const mapping = [['ชื่อสิทธิ HOSxP', 'ชื่อสิทธิการเงิน', 'ลูกหนี้ IPD', 'รายรับ IPD'], ...AR_DEV_RIGHTS.map((r) => r.slice())];
+  const registerRows = [['ทะเบียนคุมลูกหนี้ผู้ป่วยใน (ข้อมูลทดลอง)'], [], AR_DEV_HEAD];
+  // the sheet's own formulas
+  const line = ({ key, hn, name, admit, disch, right, g, h = 0, ref, comp = 0, rcvDate = '', receipt = '', mode }) => {
+    const real = ref !== '';
+    const due = r2(g + h);
+    const high = real ? r2(Math.max(due - comp, 0)) : 0;
+    const low = real ? r2(Math.max(comp - due, 0)) : 0;
+    const net = r2(due - high);
+    const got = receipt !== '' ? net : 0;
+    const row = new Array(25).fill('');
+    Object.assign(row, {
+      0: key, 1: hn, 2: name, 3: arDevDateCell(admit, mode), 4: arDevDateCell(disch, mode), 5: right, 6: g, 7: h, 8: due,
+      9: real ? ref : ' รอ REP ', 10: real ? comp : 0, 11: high, 12: low, 13: net,
+      15: rcvDate ? arDevDateCell(rcvDate, mode) : '', 16: receipt, 17: got, 19: r2(net - got), 24: group[right],
+    });
+    return row;
+  };
+  const ym = (ymd) => ymd.slice(2, 4) + ymd.slice(5, 7);
+  for (let i = 1; i <= n; i++) {
+    const an = String(9900000 + i);
+    const personNo = 1 + Math.floor(rnd() * Math.round(n * 0.8));
+    const hn = 990000 + personNo; // a 6-digit number
+    const name = `${pick(PREFIXES)} ${pick(SURNAMES)} ${personNo}`;
+    const age = Math.floor(rnd() * 424); // days back: about 14 months
+    const disch = addDays(today, -age);
+    const admit = addDays(disch, -(1 + Math.floor(rnd() * 9)));
+    const mode = rnd() < 0.6 ? 0 : rnd() < 0.62 ? 1 : 2;
+    const right = pick(AR_DEV_MAIN_RIGHTS);
+    const waiting = rnd() < (age < 60 ? 0.55 : 0.07);
+    const g = r2((2 + Math.floor(rnd() * 60)) * 500 + (rnd() < 0.3 ? Math.floor(rnd() * 100) / 100 : 0));
+    const h = rnd() < 0.2 ? -r2((1 + Math.floor(rnd() * 20)) * 50) : 0;
+    const settle = (due) => { // ref, comp, receipt for one row of this case
+      if (waiting) return { ref: '' };
+      const ref = `R${ym(disch)}-${1 + Math.floor(rnd() * 3)}`;
+      const f = rnd() < 0.15 ? 1.06 : rnd() < 0.5 ? 1 : 0.7 + rnd() * 0.3;
+      const out = { ref, comp: r2(Math.max(due, 0) * f) };
+      if (age > 45 && rnd() < 0.7) {
+        out.rcvDate = addDays(disch, Math.min(age, 40 + Math.floor(rnd() * 30)));
+        out.receipt = `RC${ym(disch)}${pad(1 + Math.floor(rnd() * 99))}`;
+      }
+      return out;
+    };
+    const base = { admit, disch, mode };
+    const asNumber = i % 3 === 0; // some keys and HNs are numeric cells, others text
+    registerRows.push(line({ ...base, key: asNumber ? Number(an) : an, hn: i % 2 ? hn : String(hn), name, right, g, h, ...settle(g + h) }));
+    const cr = i % 97 === 5 ? 'split' : i % 8 === 0 ? 'row' : '';
+    if (cr) {
+      const cg = r2((1 + Math.floor(rnd() * 6)) * 1000);
+      const key = cr === 'split' ? `${an}  ${disch.slice(8)}/${disch.slice(5, 7)}/${Number(disch.slice(0, 4)) + 543}-1` : `${an}  ${disch.slice(8)}/${disch.slice(5, 7)}/${Number(disch.slice(0, 4)) + 543}`;
+      registerRows.push(line({ ...base, key, hn: '', name, right: AR_DEV_CR_RIGHT, g: cg, ...settle(cg) }));
+    }
+    let nextSplit = 1;
+    if (i % 17 === 3) { // PRB split: waiting for the payer most of the time
+      const pg = r2((2 + Math.floor(rnd() * 8)) * 1000);
+      registerRows.push(line({ ...base, key: `${an}-${nextSplit++}`, hn, name, right: AR_DEV_PRB_RIGHT, g: pg, ...(rnd() < 0.7 ? { ref: '' } : settle(pg)) }));
+    }
+    if (i % 13 === 4) { // EXTRA split with another right
+      const eg = r2((1 + Math.floor(rnd() * 4)) * 1000);
+      registerRows.push(line({ ...base, key: `${an}-${nextSplit++}`, hn, name, right: pick(AR_DEV_MAIN_RIGHTS), g: eg, ...settle(eg) }));
+    }
+  }
+  registerRows.push([]);
+  registerRows.push(['', '', 'รวม']);
+  return { mapping, registerRows };
+}
+
+// The workbook model parseMapping / parseRegister read (same shape as web/js/dmis/xlsx-model.js).
+export function arIpdDevModel(dev) {
+  return {
+    sheetNames: [AR_DEV_REG_SHEET, 'MAPPING'],
+    sheets: { [AR_DEV_REG_SHEET]: { rows: dev.registerRows, merges: [] }, MAPPING: { rows: dev.mapping, merges: [] } },
+  };
+}

@@ -5,8 +5,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadGas } from '../tests/helpers/gas.js';
 import { makeFakeSvc } from '../tests/helpers/fakes.js';
-import { makeDmisReps, makeLegacyFetch, CHART_DEV_USER, CHART_DEV_PIN } from './dev-data.mjs';
-import { importRep } from '../tests/helpers/dmis.js';
+import { makeDmisReps, makeLegacyFetch, makeArIpdDev, arIpdDevModel, CHART_DEV_USER, CHART_DEV_PIN } from './dev-data.mjs';
+import { importRep, loginAs, call } from '../tests/helpers/dmis.js';
+import { parseMapping, parseRegister } from '../web/js/ar/migrate-parse.js';
+import { chunkRows } from '../web/js/dmis/import-run.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../web');
 const HOST = '127.0.0.1';
@@ -49,6 +51,24 @@ for (const [username, role] of USERS) {
     if (out.ok) { reps += 1; rows += def.items.length; } else console.log(`DMIS seed: ${def.rep.rep_no} failed (${out.error.code})`);
   }
   console.log(`DMIS dev data: ${reps} REPs, ${rows} rows imported`);
+}
+
+// AR: as admin, save the synthetic MAPPING and migrate the synthetic legacy register through the real import actions.
+{
+  const token = loginAs(fake, ctx, 'ADMIN');
+  const defaults = JSON.parse(JSON.stringify(ev('AR_SETTING_DEFAULTS')));
+  const model = arIpdDevModel(makeArIpdDev({ today: new Date().toISOString().slice(0, 10) }));
+  const mapping = parseMapping(model);
+  const reg = parseRegister(model, { crRight: defaults.cr_right, prbRight: defaults.prb_right });
+  const api = (action, p) => call(fake, ctx, token, action, { reg: 'IPD', ...p });
+  let r = api('ar.mapping.save', { rows: mapping.rows });
+  if (r.ok) r = api('ar.import.begin', { kind: 'MIGRATE', fileNames: ['dev-register.xlsx'], rowCount: reg.rows.length, meta: {} });
+  const importId = r.ok && r.data.importId;
+  chunkRows(reg.rows).forEach((rows, seq) => { if (r.ok) r = api('ar.import.chunk', { importId, seq, rows }); });
+  if (r.ok) r = api('ar.import.preview', { importId });
+  if (r.ok) r = api('ar.import.commit', { importId });
+  if (r.ok) console.log(`AR dev data: ${reg.rows.filter((x) => x.kind === 'MAIN').length} cases (${r.data.cases} rows incl. CR/PRB/EXTRA splits)`);
+  else console.log(`AR dev data failed (${r.error.code})`);
 }
 
 function resolveStatic(urlPath) {

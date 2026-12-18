@@ -19,6 +19,7 @@
 4. [04 เปิดใช้ Seamless For DMIS](docs/setup/04-DMIS.md)
 5. [05 เปิดใช้ CHART และ AR](docs/setup/05-CHART-AR.md)
 6. [06 เปิดใช้ INST (Smart Instruments)](docs/setup/06-INST.md)
+7. [07 ทะเบียนลูกหนี้ IPD ใน IRC](docs/setup/07-AR-ทะเบียนลูกหนี้.md)
 
 ## พัฒนาในเครื่อง
 
