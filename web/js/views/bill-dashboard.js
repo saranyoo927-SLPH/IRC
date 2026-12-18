@@ -41,6 +41,7 @@ function showFund(d, code) {
   modalCharts.destroyAll();
   openModal({
     title: card.name,
+    focus: 'title',
     bodyHtml: billFundModalHtml({ code, monthly }).toString() + '<div class="modal-actions"><button type="button" class="btn btn-ghost" data-close>ปิด</button></div>',
     onMount: (box, close) => {
       box.querySelector('[data-close]').addEventListener('click', close);
@@ -81,7 +82,7 @@ export async function mount(root) {
   charts.destroyAll();
   modalCharts.destroyAll();
   const fy = getFy() ?? currentFyBE();
-  root.innerHTML = html`${pageHead({ eyebrow: 'รายได้-การเงิน', title: 'การเรียกเก็บ สปสช.', desc: `ปีงบ ${fy} · ยอดเรียกเก็บและเงินชดเชยจาก สปสช. แยกตามกองทุน`,
+  root.innerHTML = html`${pageHead({ eyebrow: 'รายได้-การเงิน', title: 'รายงานการเรียกเก็บชดเชยค่าบริการทางการแพทย์', desc: `ปีงบ ${fy} · ยอดเรียกเก็บและเงินชดเชยจาก สปสช. แยกตามกองทุน`,
     })}
     <p class="muted" id="bill-asof" aria-live="polite"></p>
     <div id="bill-body">${skeleton()}</div>`.toString();

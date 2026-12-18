@@ -64,6 +64,17 @@ test('nothing white-on-teal sits on a lightened background (AA 4.5:1)', () => {
   const side = css.slice(css.indexOf('/* ---------- เมนูซ้าย'), css.indexOf('/* ---------- แผงเนื้อหา'));
   assert.doesNotMatch(side, /background:\s*rgba\(255,\s*255,\s*255,\s*\.(12|2)\)/);
 });
+test('a note badge above a page body wraps: a long note (BILL data quality) must not widen the page on a phone', () => {
+  // .badge is nowrap for short pills; the note paragraph (.tlm-undated) holds sentence-length text.
+  assert.match(css, /\.badge\s*\{[^}]*white-space:\s*nowrap/);
+  assert.match(css, /\.tlm-undated \.badge\s*\{[^}]*white-space:\s*normal/);
+  // the dot stays beside the first line when the text wraps
+  assert.match(css, /\.tlm-undated \.badge\s*\{[^}]*align-items:\s*flex-start/);
+  assert.match(css, /\.tlm-undated \.badge::before\s*\{[^}]*margin-top:/);
+});
+test('a modal heading focused on open (focus: title) draws no focus ring: it is not a control', () => {
+  assert.match(css, /\.modal h2\[tabindex="-1"\]:focus-visible\s*\{[^}]*outline:\s*none/);
+});
 test('KPI label is styled by its own class, not by position', () => {
   assert.match(css, /\.kpi-tile \.l\s*\{/);
   assert.doesNotMatch(css, /\.kpi-tile > \.muted:first-of-type/);
