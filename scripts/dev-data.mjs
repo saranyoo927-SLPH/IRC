@@ -699,8 +699,69 @@ function d70FakeGet(url, seed) {
   return makeD70Upstream({ seed });
 }
 
+const KPI_STRATEGIES = ['PP&P Excellence', 'Service Excellence', 'People Excellence', 'Governance Excellence', 'Health Economic'];
+const KPI_MONTHS = ['ต.ค.69', 'พ.ย.69', 'ธ.ค.69', 'ม.ค.70', 'ก.พ.70', 'มี.ค.70', 'เม.ย.70', 'พ.ค.70', 'มิ.ย.70', 'ก.ค.70', 'ส.ค.70', 'ก.ย.70'];
+const KPI_OPS = ['>', '<', '>=', '<=', ''];
+const KPI_NO_TARGET = [9, 29, 49, 69];
+const PROJECT_STATUSES = ['ดำเนินโครงการ', 'เสร็จสิ้น', 'ปิดโครงการ', 'รอดำเนินการ', 'จัดทำโครงการ'];
+
+// Synthetic KPI70 `action=kpi` answer: 82 KPIs over 5 strategies and 30 budget projects, six months filled.
+export function makeKpiUpstream({ seed = 1 } = {}) {
+  const rnd = mulberry32(seed * 7919 + 31);
+  const r2 = (x) => Math.round(x * 100) / 100;
+  const items = [];
+  const kpiMonthly = {};
+  const warnings = [];
+  for (let i = 0; i < 82; i++) {
+    const n = i + 1;
+    const id = 'K' + String(n).padStart(2, '0');
+    const op = KPI_OPS[i % 5];
+    const noTarget = KPI_NO_TARGET.includes(i);
+    const target = noTarget ? null : 10 * (1 + (i % 9));
+    const lowerIsBetter = op === '' && i % 2 === 0;
+    const sym = op === '' ? (lowerIsBetter ? '<=' : '>=') : op;
+    items.push({
+      id, strategy: (i % 5) + 1, name: 'ตัวชี้วัดทดสอบ ' + n, target, targetOp: op,
+      targetText: noTarget ? '' : (sym === '>=' ? '≥ ' : sym === '<=' ? '≤ ' : sym + ' ') + target,
+      unit: i % 3 === 0 ? 'ร้อยละ' : 'ครั้ง', lastYear: r2(target === null ? 5 + rnd() * 20 : target * (0.8 + rnd() * 0.4)),
+      owner: 'กลุ่มงานทดสอบ ' + ((i % 7) + 1), lowerIsBetter,
+    });
+    if (noTarget) warnings.push('ตัวชี้วัด ' + id + ' ยังไม่มีเป้าหมาย');
+    // Every 11th KPI with a target is still waiting for data; the rest fill the first six months (the last one stays blank for a few).
+    if (i % 11 === 3 && !noTarget) continue;
+    const base = target === null ? 20 : target;
+    kpiMonthly[id] = Array.from({ length: 6 }, (_, m) => (i % 13 === 5 && m === 5 ? null : r2(base * (0.7 + rnd() * 0.6))));
+  }
+  const projects = Array.from({ length: 30 }, (_, i) => {
+    const n = i + 1;
+    const d = (i % 5) + 1;
+    const budget = 50000 * (1 + (i % 12)) + (i % 4 === 0 ? 1234.5 : 0);
+    const monthly = Array.from({ length: 6 }, () => r2(budget * rnd() * 0.12));
+    const spent = r2(monthly.reduce((a, b) => a + b, 0));
+    const p = {
+      name: 'โครงการทดสอบ ' + n, strategy: d + ' ' + KPI_STRATEGIES[d - 1], responsible: 'ผู้รับผิดชอบ ทดสอบ ' + ((i % 9) + 1),
+      budget, approved: budget, spent, monthly, projectType: i % 3 === 0 ? 'นอกแผน' : 'ในแผน',
+      planType: i % 2 === 0 ? 'เงินบำรุง' : 'งบ สปสช.', status: PROJECT_STATUSES[i % 5],
+    };
+    if (i % 4 !== 3) p.remain = r2(budget - spent);
+    return p;
+  });
+  return {
+    success: true, fiscalYear: 2570,
+    kpi: { months: KPI_MONTHS.slice(), lastYearLabel: '2569', warnings, items, kpiMonthly },
+    budget: { fiscalYear: 2570, warnings: [], projects },
+  };
+}
+
+function kpiFakeGet(url, seed) {
+  const q = url.indexOf('?') === -1 ? '' : url.slice(url.indexOf('?') + 1);
+  const p = new URLSearchParams(q);
+  if (p.get('action') !== 'kpi' || !p.get('fy')) return { success: false, error: 'bad action' };
+  return makeKpiUpstream({ seed });
+}
+
 // Legacy-endpoint fake shared by the dev hub and the tests: GET stats / register, POST login + patients.
-export function makeLegacyFetch({ tlmUrl, chartUrl, arUrl, instUrl, billUrl, d70Url, seed = 1 }) {
+export function makeLegacyFetch({ tlmUrl, chartUrl, arUrl, instUrl, billUrl, d70Url, kpiUrl, seed = 1 }) {
   const instPost = instUrl ? makeInstPost(seed) : null;
   const chart = makeChartUpstream({ seed });
   const json = (o) => ({ status: 200, text: JSON.stringify(o) });
@@ -723,6 +784,7 @@ export function makeLegacyFetch({ tlmUrl, chartUrl, arUrl, instUrl, billUrl, d70
     }
     if (billUrl && (url === billUrl || url.startsWith(billUrl + '?'))) return json(billFakeGet(url, seed));
     if (d70Url && (url === d70Url || url.startsWith(d70Url + '?'))) return json(d70FakeGet(url, seed));
+    if (kpiUrl && (url === kpiUrl || url.startsWith(kpiUrl + '?'))) return json(kpiFakeGet(url, seed));
     if (url === tlmUrl) return json(makeTlmUpstream({ seed }));
     if (url === chartUrl) return json(chart.summary);
     if (url === arUrl) return json(makeArUpstream({ seed }));

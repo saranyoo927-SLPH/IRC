@@ -22,6 +22,7 @@
 7. [07 เปิดใช้ BILL (Claim Center และรายงาน AI)](docs/setup/07-BILL.md)
 8. [08 เปิดใช้ FIN (แผนเงินบำรุงและ PlanFin)](docs/setup/08-FIN.md)
 9. [09 เปิดใช้ FKPI (ตัวชี้วัดการเงิน TPS, Risk Score, Unit Cost)](docs/setup/09-FKPI.md)
+10. [10 เปิดใช้ STRAT (KPI ยุทธศาสตร์ และแผนงบ/โครงการ)](docs/setup/10-STRAT.md)
 
 ## พัฒนาในเครื่อง
 
