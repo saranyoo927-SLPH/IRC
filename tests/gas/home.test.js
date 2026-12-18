@@ -3,12 +3,13 @@ import { loadGas, plain } from '../helpers/gas.js';
 import { makeFakeSvc } from '../helpers/fakes.js';
 import fx from '../fixtures/tlm-upstream.js';
 import { billBody } from '../fixtures/bill.js';
+import { kpiBody } from '../fixtures/strat.js';
 const { ctx: G } = loadGas();
 
 let svc, fetchCalls, cacheMap;
 const call = (p) => G.handle_({ action: 'home.summary', ...(p || {}) }, svc);
 const setup = (fetch) => ({ svc, fetchCalls, cacheMap } = makeFakeSvc({ props: { PIN_PEPPER: 'pep' }, fetch }));
-const route = (url) => ({ status: 200, text: JSON.stringify(String(url).includes('action=all') ? billBody : fx) });
+const route = (url) => ({ status: 200, text: JSON.stringify(String(url).includes('action=kpi') ? kpiBody() : String(url).includes('action=all') ? billBody : fx) });
 beforeEach(() => setup(route));
 
 test('home.summary ok: TLM card ok, public', () => {
@@ -60,7 +61,7 @@ test('home.summary validates fy like tlm.summary', () => {
   assert.equal(call({ fy: 'all' }).data.fy, 'all');
   assert.equal(call({ fy: '2570' }).data.fy, 2570);
 });
-test('homeProviders_ is fresh each call and has TLM, DMIS, CHART, AR, INST, BILL, FIN and FKPI', () => {
+test('homeProviders_ is fresh each call and has TLM, DMIS, CHART, AR, INST, BILL, FIN, FKPI and STRAT', () => {
   const a = G.homeProviders_(); a.X = 1;
-  assert.deepEqual(Array.from(Object.keys(G.homeProviders_())), ['TLM', 'DMIS', 'CHART', 'AR', 'INST', 'BILL', 'FIN', 'FKPI']);
+  assert.deepEqual(Array.from(Object.keys(G.homeProviders_())), ['TLM', 'DMIS', 'CHART', 'AR', 'INST', 'BILL', 'FIN', 'FKPI', 'STRAT']);
 });

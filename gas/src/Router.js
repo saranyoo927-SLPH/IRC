@@ -29,6 +29,8 @@ function actionTable_() {
     'erp.billing': { fn: billErp_, cap: 'view.summary' },
     'erp.fin': { fn: finErp_, cap: 'view.summary' },
     'erp.fkpi': { fn: fkpiErp_, cap: 'view.summary' },
+    'erp.kpi': { fn: stratKpiErp_, cap: 'view.summary' },
+    'erp.budget': { fn: stratBudgetErp_, cap: 'view.summary' },
     'erp.ai': { fn: aiErp_, cap: 'view.reports' },
     'chart.summary': { fn: chartSummary_, cap: 'view.summary' },
     'chart.patients': { fn: chartPatients_, cap: 'view.individual' },

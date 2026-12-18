@@ -2,6 +2,7 @@ import { test, beforeEach } from 'node:test'; import assert from 'node:assert/st
 import { loadGas, plain } from '../helpers/gas.js';
 import { makeFakeSvc } from '../helpers/fakes.js';
 import { billBody } from '../fixtures/bill.js';
+import { kpiBody } from '../fixtures/strat.js';
 const { ctx: G } = loadGas();
 
 const DENIED = 'ระบบต้นทางปฏิเสธการเข้าถึง';
@@ -168,7 +169,7 @@ test('home card: fy all or empty byMonth -> nodata (all makes no upstream call)'
 });
 
 test('home.summary: upstream failure makes only the BILL card an error', () => {
-  reply = (url) => (url.includes('action=all') && url.includes('fy=') ? json({ success: false }) : url.includes('action=all') ? json({ success: true, fiscalYear: 2570 }) : json({}));
+  reply = (url) => (url.includes('action=kpi') ? json(kpiBody()) : url.includes('action=all') && url.includes('fy=') ? json({ success: false }) : url.includes('action=all') ? json({ success: true, fiscalYear: 2570 }) : json({}));
   const r = G.handle_({ action: 'home.summary', fy: 2570 }, svc);
   assert.equal(r.ok, true);
   assert.equal(r.data.cards.BILL.state, 'error'); assert.equal(r.data.cards.BILL.message, FAILED);

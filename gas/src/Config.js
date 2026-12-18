@@ -65,4 +65,5 @@ const UPSTREAMS = {
   INST: { url: 'https://script.google.com/macros/s/AKfycbxLy8-GzLbliBTDsQBLa1D0vDxyNbdiGSSAtPeOuOwQvZ9qyu70SuVcwy-dHbciwPU2jQ/exec' },
   BILL: { url: 'https://script.google.com/macros/s/AKfycbx_yyoCV0PONUepW6R4jIYP_0dkepKBdk5AGQqEN-AouPLT2LaJDfBW_axvORe6gTN2HQ/exec' },
   D70: { url: 'https://script.google.com/macros/s/AKfycbyMOLe9Dv8tbAbDPlybZW0z1E8UekssbqQ1LMToivA_PvuGvKAIEcc9OF-qtxnQx2iPMA/exec' },
+  KPI: { url: 'https://script.google.com/macros/s/AKfycbzezVYrZszRyoPbmRzUg_Dwuc_Nwy6oTuCbBooS_RbIOUfygPaHvpusSaV3-JArfCpYlA/exec' },
 };

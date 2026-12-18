@@ -126,3 +126,96 @@ function stratBudgetParse_(src, fy) {
   if (projects.length === 0) return { state: 'nodata', fy, warnings };
   return { state: 'ok', fy, months: stratMonths_(fy), warnings, projects };
 }
+
+const STRAT_FAILED = 'โหลดข้อมูลแผนยุทธศาสตร์ไม่สำเร็จ';
+
+function stratRound1_(n) {
+  return Math.round(n * 10) / 10;
+}
+
+// Parsed kpi and budget blocks for one fiscal year, cached; a call-level failure is never cached.
+function stratLoad_(svc, fy) {
+  const cacheKey = 'up:KPI:' + fy;
+  const hit = cacheGetJson_(svc, cacheKey);
+  if (hit && hit.kpi && hit.budget && hit.fetchedAt) return hit;
+  const body = upstreamQueryOk_(svc, 'KPI', { action: 'kpi', fy: fy }, STRAT_FAILED);
+  const fyRaw = body.fiscalYear;
+  let fyRet = null;
+  if (typeof fyRaw === 'number' && Number.isFinite(fyRaw)) fyRet = fyRaw;
+  else if (typeof fyRaw === 'string' && /^\d{4}$/.test(fyRaw)) fyRet = Number(fyRaw);
+  const yr = fyRet === null ? fy : fyRet;
+  const out = {
+    kpi: stratKpiParse_(body.kpi, yr),
+    budget: stratBudgetParse_(body.budget, yr),
+    fyReturned: fyRet,
+    fetchedAt: svc.clock.nowIso(),
+  };
+  try { cachePutJson_(svc, cacheKey, out, CONFIG.UPSTREAM_TTL_SEC); } catch (e) { /* caching is best effort */ }
+  return out;
+}
+
+// Staff names go only to logged-in roles. Returns a copy when stripping; the cached object is never touched.
+function stratHideNames_(sec, ctx) {
+  if (can_(ctx.role, 'view.reports')) return sec;
+  const out = Object.assign({}, sec);
+  if (Array.isArray(sec.items)) out.items = sec.items.map(function (i) { return Object.assign({}, i, { owner: null }); });
+  if (Array.isArray(sec.projects)) out.projects = sec.projects.map(function (p) { return Object.assign({}, p, { responsible: null }); });
+  return out;
+}
+
+function stratKpiErp_(params, ctx, svc) {
+  const fy = billParseFy_(svc, params && params.fy);
+  const loaded = stratLoad_(svc, fy);
+  ctx.cachedAt = loaded.fetchedAt;
+  return { kpi: stratHideNames_(loaded.kpi, ctx), fyReturned: loaded.fyReturned, namesHidden: !can_(ctx.role, 'view.reports') };
+}
+
+function stratBudgetErp_(params, ctx, svc) {
+  const fy = billParseFy_(svc, params && params.fy);
+  const loaded = stratLoad_(svc, fy);
+  ctx.cachedAt = loaded.fetchedAt;
+  return { budget: stratHideNames_(loaded.budget, ctx), fyReturned: loaded.fyReturned, namesHidden: !can_(ctx.role, 'view.reports') };
+}
+
+function stratKpiCounts_(kpi) {
+  const c = { total: 0, pass: 0, fail: 0, wait: 0, notarget: 0 };
+  (kpi && Array.isArray(kpi.items) ? kpi.items : []).forEach(function (i) {
+    c.total++;
+    if (Object.prototype.hasOwnProperty.call(c, i.latestSt)) c[i.latestSt]++;
+  });
+  return c;
+}
+
+function stratBudgetTotals_(budget) {
+  let b = null;
+  let s = null;
+  (budget && Array.isArray(budget.projects) ? budget.projects : []).forEach(function (p) {
+    if (typeof p.budget === 'number') b = (b === null ? 0 : b) + p.budget;
+    if (typeof p.spent === 'number') s = (s === null ? 0 : s) + p.spent;
+  });
+  return { budget: b, spent: s };
+}
+
+// Lets api errors propagate; the home summary catches them per card.
+function stratHomeCard_(svc, fy) {
+  if (!billFyInRange_(svc, fy)) return { state: 'nodata' };
+  const loaded = stratLoad_(svc, fy);
+  if (typeof loaded.fyReturned === 'number' && loaded.fyReturned !== fy) return { state: 'nodata' };
+  const kpi = loaded.kpi;
+  const budget = loaded.budget;
+  if (kpi.state === 'error' && budget.state === 'error') throw apiError_('UPSTREAM_FAILED', kpi.message);
+  const kOk = kpi.state === 'ok';
+  const bOk = budget.state === 'ok';
+  if (!kOk && !bOk) return { state: 'nodata' };
+  const counts = kOk ? stratKpiCounts_(kpi) : null;
+  const totals = bOk ? stratBudgetTotals_(budget) : null;
+  const spentPct = totals !== null && totals.budget !== null && totals.budget > 0 && totals.spent !== null ? stratRound1_(totals.spent / totals.budget * 100) : null;
+  return {
+    state: 'ok',
+    badge: kOk ? { label: '% KPI ผ่าน', value: stratRound1_(counts.pass / counts.total * 100), unit: '%' } : null,
+    metrics: [
+      kOk ? { label: 'KPI ผ่าน', value: counts.pass, unit: '/ ' + counts.total } : { label: 'KPI ผ่าน', value: null, unit: '' },
+      { label: 'งบใช้ไป', value: spentPct, unit: '%' },
+    ],
+  };
+}
