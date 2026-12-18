@@ -37,8 +37,8 @@ export function refsRowsHtml(rows, { canEdit = false, isAdmin = false } = {}) {
       <td>${r.received_date ? fmtDateBE(r.received_date) : '-'}</td><td>${dash(r.receipt_no)}</td><td>${dash(r.voucher_no)}</td><td>${dash(r.note)}</td>
       ${canEdit || isAdmin ? html`<td class="row-actions">${btns}</td>` : ''}</tr>`;
   });
-  return html`<div class="table-wrap"><table><thead><tr><th>งวด</th><th>ผู้จ่าย</th><th class="num">ราย</th><th class="num">ชดเชย</th><th class="num">ชดเชยสุทธิ</th>
-    <th class="num">รับรู้รายได้</th><th>สถานะ</th><th>วันที่รับเงิน</th><th>เลขที่ใบเสร็จ</th><th>เลขที่ใบสำคัญ</th><th>หมายเหตุ</th>${canEdit || isAdmin ? html`<th><span class="sr-only">ดำเนินการ</span></th>` : ''}</tr></thead>
+  return html`<div class="table-wrap"><table><thead><tr><th>งวด</th><th>ผู้จ่าย</th><th class="num">ราย</th><th class="num">ยอดชดเชย</th><th class="num">ลูกหนี้รอชำระ</th>
+    <th class="num">รายได้ค้างรับ</th><th>สถานะ</th><th>วันที่รับเงิน</th><th>เลขที่ใบเสร็จ</th><th>เลขที่ใบสำคัญ</th><th>หมายเหตุ</th>${canEdit || isAdmin ? html`<th><span class="sr-only">ดำเนินการ</span></th>` : ''}</tr></thead>
     <tbody>${body}</tbody></table></div>`.toString();
 }
 

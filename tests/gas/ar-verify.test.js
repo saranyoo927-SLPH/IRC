@@ -22,6 +22,12 @@ test('verifyRegister on dev data: every group differs by 0.00 and the 6 groups a
   assert.ok(!lines.some((l) => /ผิดพลาด/.test(l)));
 });
 
+test('verifyRegister labels the measures with the spec 6.8.2 names (I3)', () => {
+  const gl = groupLines(verifyRegister({ mapping, parsed }));
+  for (const l of ['ภาระหนี้ ชีต', 'ประมาณการชดเชย ชีต', 'ลูกหนี้รอชำระ ชีต', 'รับชำระลูกหนี้ ชีต', 'ลูกหนี้คงเหลือ ชีต']) assert.ok(gl[0].includes(l), l);
+  assert.ok(!/ชดเชยสุทธิ|รับแล้ว/.test(gl.join('\n')));
+});
+
 test('verifyRegister shows a difference when the sheet totals are off', () => {
   const bad = JSON.parse(JSON.stringify(parsed));
   const g = Object.keys(bad.sheetTotals)[0];

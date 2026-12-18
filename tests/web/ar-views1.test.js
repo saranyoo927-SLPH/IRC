@@ -117,3 +117,13 @@ test('opBlocked: loading, failed, loaded-empty and loaded-with-values are told a
   for (const st of ['loading', 'failed', 'ok']) for (const op of ['amount', 'splitPrb', 'splitCr', 'note']) assert.equal(opBlocked(op, { status: st }), '');
   assert.equal(opBlocked('right', undefined), 'ยังไม่มีรายการสิทธิ');
 });
+
+test('case list and export label due / received / outstanding with the spec names (I3)', async () => {
+  const { CASE_EXPORT_HEADERS } = await import('../../web/js/views/ar-cases.js');
+  const out = caseRowsHtml([row()], { canEdit: false });
+  for (const l of ['ภาระหนี้', 'รับชำระลูกหนี้', 'ลูกหนี้คงเหลือ']) {
+    assert.ok(out.includes(l), l);
+    assert.ok(CASE_EXPORT_HEADERS.includes(l), l);
+  }
+  assert.ok(!/ชดเชยแล้ว|ยอดลูกหนี้/.test(out + CASE_EXPORT_HEADERS.join('|')));
+});

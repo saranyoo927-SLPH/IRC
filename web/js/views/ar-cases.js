@@ -20,11 +20,11 @@ const REASON_MAX = 200;
 const NOTE_MAX = 500;
 
 export const OP_LABEL = { right: 'เปลี่ยนสิทธิ', amount: 'ปรับยอด', splitPrb: 'แยก พ.ร.บ.', splitCr: 'แยก CR', result: 'บันทึกผลงวด', note: 'หมายเหตุ' };
-export const CASE_EXPORT_HEADERS = ['AN', 'HN', 'ชื่อ-สกุล', 'วันรับ', 'วันจำหน่าย', 'สิทธิ', 'กลุ่ม', 'ชนิด', 'ยอดลูกหนี้', 'ชดเชยแล้ว', 'ค้างชำระ', 'สถานะ', 'อายุหนี้', 'งวด', 'หมายเหตุ'];
+export const CASE_EXPORT_HEADERS = ['AN', 'HN', 'ชื่อ-สกุล', 'วันรับ', 'วันจำหน่าย', 'สิทธิ', 'กลุ่ม', 'ชนิด', 'ภาระหนี้', 'รับชำระลูกหนี้', 'ลูกหนี้คงเหลือ', 'สถานะ', 'อายุหนี้', 'งวด', 'หมายเหตุ'];
 
 export function caseRowsHtml(rows, { canEdit = false } = {}) {
-  const head = html`<tr><th>AN</th><th>HN</th><th>ชื่อ-สกุล</th><th>จำหน่าย</th><th>สิทธิ</th><th>ชนิด</th><th class="num">ยอดลูกหนี้</th>
-    <th class="num">ชดเชยแล้ว</th><th class="num">ค้างชำระ</th><th>สถานะ</th><th>งวด</th>${canEdit ? html`<th><span class="sr-only">ปรับปรุง</span></th>` : ''}</tr>`;
+  const head = html`<tr><th>AN</th><th>HN</th><th>ชื่อ-สกุล</th><th>จำหน่าย</th><th>สิทธิ</th><th>ชนิด</th><th class="num">ภาระหนี้</th>
+    <th class="num">รับชำระลูกหนี้</th><th class="num">ลูกหนี้คงเหลือ</th><th>สถานะ</th><th>งวด</th>${canEdit ? html`<th><span class="sr-only">ปรับปรุง</span></th>` : ''}</tr>`;
   const body = (rows || []).map((r) => html`<tr class="case-row" data-id="${r.id}"><td>${dash(r.an)}</td><td>${dash(r.hn)}</td>
     <td>${dash(r.name)}${r.note ? html`<div class="muted case-note">${r.note}</div>` : ''}</td><td>${r.disch_date ? fmtDateBE(r.disch_date) : '-'}</td>
     <td>${dash(r.right_name)}</td><td>${KIND_LABEL[r.kind] || dash(r.kind)}</td><td class="num">${fmtBaht(r.due)}</td><td class="num">${fmtBaht(r.received)}</td>
@@ -135,7 +135,7 @@ function detailHtml(d, canEdit, meta) {
   const results = (d.results || []).map((r) => html`<tr><td>${dash(r.ref)}</td><td>${dash(r.payer)}</td><td class="num">${fmtBaht(r.comp)}</td><td>${r.void === 'Y' ? 'ยกเลิก' : ''}</td></tr>`);
   const log = (d.log || []).map((l) => html`<li>${fmtDateTimeBE(l.ts)} · ${dash(l.username)} · ${dash(l.action)} · ${dash(l.field)}: ${dash(l.before)} → ${dash(l.after)}${l.ref ? html` · งวด ${l.ref}` : ''}${l.reason ? html` · ${l.reason}` : ''}</li>`);
   return html`<div id="d-main"><p>${dash(c.an)} · ${dash(c.hn)} · ${dash(c.name)} · ${dash(c.right_name)} · ${KIND_LABEL[c.kind] || dash(c.kind)}</p>
-    <p>ยอดลูกหนี้ ${fmtBaht(c.due)} · ชดเชยแล้ว ${fmtBaht(c.received)} · ค้างชำระ ${fmtBaht(c.outstanding)} · <span class="badge ${c.status === 'ชำระแล้ว' ? 'badge-ok' : 'st-todo'}">${dash(c.status)}</span></p>
+    <p>ภาระหนี้ ${fmtBaht(c.due)} · รับชำระลูกหนี้ ${fmtBaht(c.received)} · ลูกหนี้คงเหลือ ${fmtBaht(c.outstanding)} · <span class="badge ${c.status === 'ชำระแล้ว' ? 'badge-ok' : 'st-todo'}">${dash(c.status)}</span></p>
     ${c.note ? html`<p class="muted">${c.note}</p>` : ''}
     ${canEdit ? html`<div class="filters">${Object.keys(OP_LABEL).map((op) => html`<button type="button" class="btn adj-op" data-op="${op}" ${opBlocked(op, meta) ? raw('disabled') : ''} title="${opBlocked(op, meta)}">${OP_LABEL[op]}</button>`)}</div>` : ''}
     <h3>ผล REP</h3>${results.length ? html`<div class="table-wrap"><table><thead><tr><th>งวด</th><th>ผู้จ่าย</th><th class="num">ชดเชย</th><th></th></tr></thead><tbody>${results}</tbody></table></div>` : html`<p class="muted">ยังไม่มีข้อมูล</p>`}
@@ -188,7 +188,7 @@ export async function mount(root, { params = {}, query = {} } = {}) {
       const pages = Math.max(1, Math.ceil(total / (data.pageSize || PAGE_SIZE)));
       if (state.page > pages && !clamped) { state.page = pages; syncHash(); return load(true); }
       const t = data.totals || {};
-      headEl.textContent = `ผลกรอง ${fmtNum(total)} รายการ · ยอดลูกหนี้ ${fmtBaht(t.due)} · ชดเชยแล้ว ${fmtBaht(t.received)} · ค้างชำระ ${fmtBaht(t.outstanding)}`;
+      headEl.textContent = `ผลกรอง ${fmtNum(total)} รายการ · ภาระหนี้ ${fmtBaht(t.due)} · รับชำระลูกหนี้ ${fmtBaht(t.received)} · ลูกหนี้คงเหลือ ${fmtBaht(t.outstanding)}`;
       maskEl.textContent = meta && meta.masked === false ? '' : 'ข้อมูลถูกปิดบางส่วนตาม PDPA';
       listEl.innerHTML = (data.rows || []).length ? caseRowsHtml(data.rows, { canEdit }) : '<p class="muted">ยังไม่มีข้อมูล</p>';
       pagerEl.innerHTML = pagerHtml(state.page, pages);

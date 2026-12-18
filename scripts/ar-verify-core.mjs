@@ -7,7 +7,7 @@ import { combineSetup, dedupeSetupFiles, lastFileCrRows } from '../web/js/ar/set
 import { normText, round2 } from '../web/js/ar/util.js';
 import { chunkRows } from '../web/js/dmis/import-run.js';
 
-const MEASURES = [['due', 'ภาระหนี้'], ['comp', 'ชดเชย'], ['net', 'ชดเชยสุทธิ'], ['received', 'รับแล้ว'], ['outstanding', 'ค้าง']];
+const MEASURES = [['due', 'ภาระหนี้'], ['comp', 'ประมาณการชดเชย'], ['net', 'ลูกหนี้รอชำระ'], ['received', 'รับชำระลูกหนี้'], ['outstanding', 'ลูกหนี้คงเหลือ']];
 const money = (n) => (Math.round((Number(n) || 0) * 100) / 100).toFixed(2);
 const zero = () => ({ n: 0, due: 0, comp: 0, net: 0, received: 0, outstanding: 0 });
 const fail = (r) => `ผิดพลาด ${r.error.code}: ${r.error.message} ที่ขั้นนำเข้าจำลอง`;

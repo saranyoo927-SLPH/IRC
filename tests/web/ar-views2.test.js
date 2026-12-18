@@ -149,3 +149,21 @@ test('exportXlsxSheets writes one sheet per entry', () => {
   } finally { delete globalThis.XLSX; }
   assert.deepEqual(calls, [['aoa', [['h'], [1]]], ['app', 'wb', 'ws1', 'สรุป'], ['aoa', [['c'], [2]]], ['app', 'wb', 'ws3', 'รายตัว'], ['write', 'wb', 'f.xlsx']]);
 });
+
+// Spec 6.8.2 names (I3): the old labels must not name these fields anywhere on the pages or in exports.
+const SPEC_NAMES = ['ภาระหนี้', 'ประมาณการชดเชย', 'ส่วนสูง', 'ส่วนต่ำ', 'ลูกหนี้รอชำระ', 'รายได้ค้างรับ', 'รับชำระลูกหนี้', 'รับรายได้ค้างรับ', 'ลูกหนี้คงเหลือ', 'รายได้ค้างรับคงเหลือ'];
+const OLD_LABELS = /ชดเชยสูง|ชดเชยต่ำ|ชดเชยสุทธิ|รับรู้/;
+test('outstanding report columns use the spec 6.8.2 names in order', () => {
+  const t = reportTable('outstanding', { rows: [] });
+  assert.deepEqual(t.headers, ['กลุ่ม', 'เดือนตั้งหนี้', 'ราย', ...SPEC_NAMES]);
+});
+test('receipts list, migration compare and receipt report carry the spec names only', async () => {
+  const { compareHtml } = await import('../../web/js/views/ar-settings.js');
+  const refsHtml = refsRowsHtml([ref()], {});
+  assert.ok(refsHtml.includes('ลูกหนี้รอชำระ') && refsHtml.includes('รายได้ค้างรับ'));
+  const cmp = compareHtml(compareTotals({ UC: tot() }, [{ group: 'UC', ...tot() }]));
+  for (const l of ['ภาระหนี้', 'ประมาณการชดเชย', 'ลูกหนี้รอชำระ', 'รับชำระลูกหนี้', 'ลูกหนี้คงเหลือ']) assert.ok(cmp.includes(l), l);
+  const all = [refsHtml, cmp, ...['setup', 'outstanding', 'aging', 'receipt', 'adjust'].flatMap((k) => reportTable(k, {}).headers),
+    ...receiptCaseTable({ rows: [] }).headers, ...receiptCaseTable({ pending: true, rows: [] }).headers].join('|');
+  assert.ok(!OLD_LABELS.test(all), all.match(OLD_LABELS)?.[0]);
+});

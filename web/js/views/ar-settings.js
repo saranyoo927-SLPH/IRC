@@ -15,7 +15,7 @@ import { arRegOf, NO_ROWS_MSG } from '../ar/view-util.js';
 const msgOf = (e, fallback) => (e && e.message) || fallback;
 const MAX_LEGACY_BYTES = 60 * 1024 * 1024;
 const FIELDS = ['n', 'due', 'comp', 'net', 'received', 'outstanding'];
-const FIELD_LABEL = { n: 'ราย', due: 'ยอดลูกหนี้', comp: 'ชดเชย', net: 'ชดเชยสุทธิ', received: 'รับเงินแล้ว', outstanding: 'ค้างชำระ' };
+const FIELD_LABEL = { n: 'ราย', due: 'ภาระหนี้', comp: 'ประมาณการชดเชย', net: 'ลูกหนี้รอชำระ', received: 'รับชำระลูกหนี้', outstanding: 'ลูกหนี้คงเหลือ' };
 const TOLERANCE = 0.01;
 
 // Sheet totals (by the sheet's group label) against the IRC byGroup rows -> one row per group, either side.
