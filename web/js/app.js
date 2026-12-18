@@ -25,6 +25,7 @@ const ROUTES = [
   { pattern: 'fkpi/risk', view: () => import('./views/fkpi-risk.js') },
   { pattern: 'fkpi/unitcost', view: () => import('./views/fkpi-unitcost.js') },
   { pattern: 'strat', view: () => import('./views/strat-kpi.js') },
+  { pattern: 'strat/budget', view: () => import('./views/strat-budget.js') },
   { pattern: 'inst', view: () => import('./views/inst-dashboard.js') },
   { pattern: 'inst/table', view: () => import('./views/inst-table.js') },
   { pattern: 'inst/calc', view: () => import('./views/inst-calc.js') },
