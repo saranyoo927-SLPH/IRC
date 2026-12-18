@@ -5,10 +5,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadGas } from '../tests/helpers/gas.js';
 import { makeFakeSvc } from '../tests/helpers/fakes.js';
-import { makeDmisReps, makeLegacyFetch, makeGeminiFake, makeArIpdDev, arIpdDevModel, CHART_DEV_USER, CHART_DEV_PIN, BILL_DEV_GEMINI_KEY } from './dev-data.mjs';
+import { makeDmisReps, makeLegacyFetch, makeGeminiFake, makeArIpdDev, arIpdDevModel, makeArOpdDev, arOpdDevModel, arOpdDevSpec, AR_DEV_CR_RIGHT, CHART_DEV_USER, CHART_DEV_PIN, BILL_DEV_GEMINI_KEY } from './dev-data.mjs';
 import { importRep, loginAs, call } from '../tests/helpers/dmis.js';
 import { parseMapping, parseRegister } from '../web/js/ar/migrate-parse.js';
 import { chunkRows } from '../web/js/dmis/import-run.js';
+import { applyMigrateTemplate, findHeaderBySpec, specColumnsOf } from '../web/js/ar/opd-map.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../web');
 const HOST = '127.0.0.1';
@@ -70,6 +71,25 @@ for (const [username, role] of USERS) {
   if (r.ok) r = api('ar.import.commit', { importId });
   if (r.ok) console.log(`AR dev data: ${reg.rows.filter((x) => x.kind === 'MAIN').length} cases (${r.data.cases} rows incl. CR/PRB/EXTRA splits)`);
   else console.log(`AR dev data failed (${r.error.code})`);
+}
+
+// AR OPD UC: the same through the real actions: OPD MAPPING, a MIGRATE column template, then the synthetic OPD register.
+{
+  const token = loginAs(fake, ctx, 'ADMIN');
+  const model = arOpdDevModel(makeArOpdDev({ today: new Date().toISOString().slice(0, 10) }));
+  const mapping = parseMapping(model, { rule: 'OPD' });
+  const rows = model.sheets[model.sheetNames[0]].rows;
+  const parsed = applyMigrateTemplate(rows, findHeaderBySpec(rows, specColumnsOf(arOpdDevSpec)), arOpdDevSpec, { crRight: AR_DEV_CR_RIGHT });
+  const api = (action, p) => call(fake, ctx, token, action, { reg: 'OPD_UC', ...p });
+  let r = api('ar.mapping.save', { rows: mapping.rows });
+  if (r.ok) r = api('ar.templates.save', { name: 'ทะเบียนเดิม OPD UC (ทดลอง)', payer: '', spec: arOpdDevSpec });
+  if (r.ok) r = api('ar.import.begin', { kind: 'MIGRATE', fileNames: ['dev-opd-register.xlsx'], rowCount: parsed.rows.length, meta: {} });
+  const importId = r.ok && r.data.importId;
+  chunkRows(parsed.rows).forEach((chunk, seq) => { if (r.ok) r = api('ar.import.chunk', { importId, seq, rows: chunk }); });
+  if (r.ok) r = api('ar.import.preview', { importId });
+  if (r.ok) r = api('ar.import.commit', { importId });
+  if (r.ok) console.log(`AR OPD UC dev data: ${r.data.cases} visits`);
+  else console.log(`AR OPD UC dev data failed (${r.error.code})`);
 }
 
 function resolveStatic(urlPath) {
