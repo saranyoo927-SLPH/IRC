@@ -1,0 +1,106 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+globalThis.location = { hash: '#/', hostname: 'example.org' };
+
+const { caseRowsHtml, listParams, adjustPayload } = await import('../../web/js/views/ar-cases.js');
+const { fileKindsHtml, conflictTableHtml, commitPayload } = await import('../../web/js/views/ar-setup.js');
+const { templateFromForm, notFoundRows } = await import('../../web/js/views/ar-rep.js');
+const { arRegOf, fmtSigned } = await import('../../web/js/ar/view-util.js');
+const { navFor, MODULES } = await import('../../web/js/nav.js');
+
+const row = (o = {}) => ({ id: 'abcdefabcdefabcd', part: '', kind: 'MAIN', an: '99000001', hn: '9900001', name: 'สมชาย ทดสอบ',
+  admit_date: '2026-10-01', disch_date: '2026-10-05', right_name: 'UC', group: 'UC', ar_account: '1102', due: 1000, comp: 0,
+  received: 0, outstanding: 1000, refs: [], status: 'ค้างชำระ', ageBucket: '30 วัน', note: '', ...o });
+
+test('caseRowsHtml escapes name and note', () => {
+  const out = caseRowsHtml([row({ name: '<img src=x onerror=alert(1)>', note: '<img onerror=alert(2)>' })], { canEdit: true });
+  assert.ok(!out.includes('<img'));
+  assert.ok(out.includes('&lt;img'));
+  assert.ok(out.includes('case-adj'));
+});
+test('caseRowsHtml without edit has no adjust button', () => {
+  assert.ok(!caseRowsHtml([row()], { canEdit: false }).includes('case-adj'));
+});
+
+test('adjustPayload', () => {
+  assert.ok(adjustPayload('amount', { amount: '500', reason: '' }).error);
+  assert.deepEqual(adjustPayload('splitPrb', { amount: '30000', reason: 'แยก' }), { op: 'splitPrb', amount: 30000, reason: 'แยก' });
+  assert.ok(adjustPayload('amount', { amount: 'abc', reason: 'x' }).error);
+  assert.ok(adjustPayload('amount', { amount: '', reason: 'x' }).error);
+  assert.deepEqual(adjustPayload('amount', { amount: '-1,500.50', reason: ' ลด ' }), { op: 'amount', amount: -1500.5, reason: 'ลด' });
+  assert.ok(adjustPayload('splitCr', { amount: '0', reason: 'x' }).error);
+  assert.deepEqual(adjustPayload('note', { note: ' บันทึก ' }), { op: 'note', note: 'บันทึก' });
+  assert.ok(adjustPayload('note', { note: ' ' }).error);
+  assert.deepEqual(adjustPayload('result', { ref: '12/69', payer: 'UC', amount: '800', reason: 'r' }), { op: 'result', ref: '12/69', payer: 'UC', amount: 800, reason: 'r' });
+  assert.ok(adjustPayload('result', { ref: '', payer: 'UC', amount: '800', reason: 'r' }).error);
+  assert.deepEqual(adjustPayload('right', { right_name: 'ประกันสังคม', amount: '', reason: 'r' }), { op: 'right', right_name: 'ประกันสังคม', reason: 'r' });
+  assert.deepEqual(adjustPayload('right', { right_name: 'ประกันสังคม', amount: '90', reason: 'r' }), { op: 'right', right_name: 'ประกันสังคม', amount: 90, reason: 'r' });
+  assert.ok(adjustPayload('bogus', { reason: 'r' }).error);
+});
+
+test('listParams drops empties and numbers the page', () => {
+  assert.deepEqual(listParams({ q: '', group: 'UC', right: '', status: 'unpaid', page: '2' }), { group: 'UC', status: 'unpaid', page: 2 });
+  assert.deepEqual(listParams({ q: ' 99 ' }), { q: '99', page: 1 });
+});
+
+test('fileKindsHtml', () => {
+  const out = fileKindsHtml([{ name: 'a<b>.xlsx', error: 'ไม่ใช่ไฟล์ตั้งหนี้ที่รู้จัก' }, { name: 'ok.xlsx', kind: 'MAIN', rows: [{}, {}], skipped: 1 }]);
+  assert.ok(out.includes('ไม่ใช่ไฟล์ตั้งหนี้ที่รู้จัก'));
+  assert.ok(out.includes('a&lt;b&gt;.xlsx'));
+  assert.ok(out.includes('ok.xlsx'));
+});
+
+test('conflictTableHtml escapes and checks selected', () => {
+  const c = [{ i: 3, an: '99*<b>', name: '<i>x</i>', old: { setup: 100, cr: 0, right: 'UC' }, new: { setup: 150, cr: 0, right: 'UC' } },
+    { i: 4, an: '99', name: 'y', old: { setup: 1, cr: 0, right: 'UC' }, new: { setup: 2, cr: 0, right: 'UC' } }];
+  const out = conflictTableHtml(c, new Set([3]));
+  assert.ok(!out.includes('<b>') && !out.includes('<i>'));
+  assert.match(out, /data-i="3"[^>]*checked/);
+  assert.ok(!/data-i="4"[^>]*checked/.test(out));
+});
+
+test('commitPayload', () => {
+  assert.deepEqual(commitPayload('IPD', 'imp1', new Set([3]), false), { reg: 'IPD', importId: 'imp1', applyRows: [3] });
+  assert.deepEqual(commitPayload('IPD', 'imp1', new Set([3]), true), { reg: 'IPD', importId: 'imp1', applyAll: true });
+});
+
+test('templateFromForm', () => {
+  assert.ok(templateFromForm({ an: '', comp: ['ชดเชย'], refMode: 'file' }).error);
+  assert.ok(templateFromForm({ an: 'AN', comp: [], refMode: 'file' }).error);
+  assert.ok(templateFromForm({ an: 'AN', comp: ['ชดเชย'], refMode: 'col', refCol: '' }).error);
+  assert.deepEqual(templateFromForm({ an: 'AN', comp: ['ชดเชย'], cr: [], refMode: 'col', refCol: 'งวด' }),
+    { an: 'AN', ref: { col: 'งวด' }, comp: ['ชดเชย'], cr: [] });
+  assert.deepEqual(templateFromForm({ an: 'AN', comp: ['a', 'b'], cr: ['c'], refMode: 'fileName' }),
+    { an: 'AN', ref: { fileName: true }, comp: ['a', 'b'], cr: ['c'] });
+  assert.deepEqual(templateFromForm({ an: 'AN', comp: ['a'], refMode: 'fixed' }), { an: 'AN', ref: { fixed: true }, comp: ['a'], cr: [] });
+});
+
+test('notFoundRows returns full AN from browser rows by index', () => {
+  const rows = [{ an: '99001', ref: '12/69', comp: 5 }, { an: '99002', ref: '12/69', comp: 7.5 }];
+  assert.deepEqual(notFoundRows(rows, [{ i: 1, an: '99*' }]), [[2, '99002', '12/69', 7.5]]);
+  assert.deepEqual(notFoundRows(rows, [{ i: 9, an: 'x' }]), []);
+});
+
+test('view-util', () => {
+  assert.equal(arRegOf({ reg: 'IPD' }), 'IPD');
+  assert.equal(arRegOf({ reg: 'OPD' }), null);
+  assert.equal(arRegOf(undefined), null);
+  assert.equal(fmtSigned(5), '+5');
+  assert.equal(fmtSigned(-5), '-5');
+  assert.equal(fmtSigned(0), '0');
+});
+
+test('nav: AR extras', () => {
+  const ar = MODULES.find((m) => m.code === 'AR');
+  assert.equal(ar.extra.filter((x) => !x.tail).length, 5);
+  assert.equal(ar.extra.filter((x) => x.tail).length, 1);
+  assert.deepEqual(ar.extra.map((x) => x.href), ['#/ar/IPD/cases', '#/ar/IPD/setup', '#/ar/IPD/rep', '#/ar/IPD/receipts', '#/ar/IPD/reports', '#/ar/settings']);
+  const g = navFor(['view.summary']);
+  const items = g.flatMap((x) => x.items);
+  assert.equal(items.find((i) => i.href === '#/ar/IPD/cases').locked, true);
+  assert.equal(items.find((i) => i.href === '#/ar/IPD/reports').locked, true);
+  assert.equal(items.find((i) => i.href === '#/ar/settings').locked, true);
+  assert.equal(items.find((i) => i.href === '#/ar/settings').parent, undefined);
+  assert.equal(items.find((i) => i.href === '#/ar/IPD/cases').parent, 'ลูกหนี้ค่ารักษาพยาบาล');
+});

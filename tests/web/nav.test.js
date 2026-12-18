@@ -77,8 +77,8 @@ test('cmdk search Thai/English', () => {
   assert.ok(searchItems(idx, 'tlm').some((i) => i.href === '#/tlm'));
   assert.ok(searchItems(idx, 'TLM').some((i) => i.href === '#/tlm'));
   const ar = searchItems(idx, 'ลูกหนี้');
-  assert.equal(ar.length, 1);
   assert.equal(ar[0].href, '#/ar');
+  assert.ok(ar.every((i) => i.href.startsWith('#/ar')), 'only AR entries match the reserved word');
 });
 test('searchItems empty query returns all', () => {
   const idx = searchIndex(PUBLIC);
@@ -114,7 +114,7 @@ test('MODULES exact code/title/group/icon/live', () => {
     ['INST', 'อุปกรณ์/อวัยวะเทียม', 'เรียกเก็บ/ลูกหนี้', 'wrench', true],
   ];
   assert.deepEqual(MODULES.map((m) => [m.code, m.title, m.group, m.icon, m.live]), want);
-  assert.ok(MODULES.every((m) => m.desc && (m.live || Object.keys(m.routes).length === 0) && (['DMIS', 'CHART', 'TLM', 'INST'].includes(m.code) || !m.extra)));
+  assert.ok(MODULES.every((m) => m.desc && (m.live || Object.keys(m.routes).length === 0) && (['DMIS', 'AR', 'CHART', 'TLM', 'INST'].includes(m.code) || !m.extra)));
 });
 
 test('navFor and searchIndex cover dashboard, summary and individual routes', () => {

@@ -1,0 +1,36 @@
+import { html } from '../html.js';
+import { fmtNum, fmtDateTimeBE } from '../format.js';
+import { workbookToModel } from '../dmis/xlsx-model.js';
+import { MAX_FILE_BYTES } from '../dmis/import-run.js';
+
+// The only register this build serves; anything else is "not found".
+export const arRegOf = (params) => (params && params.reg === 'IPD' ? 'IPD' : null);
+
+// Money/count with an explicit '+' on positive values (for before/after differences).
+export const fmtSigned = (n) => (Number(n) > 0 ? '+' : '') + fmtNum(n);
+
+export const NO_ROWS_MSG = 'ไม่พบแถวข้อมูลที่นำเข้าได้';
+const KIND_TEXT = { SETUP: 'ตั้งหนี้', REP: 'REP/Statement', MIGRATE: 'ย้ายทะเบียนเดิม' };
+
+// A picked Excel file -> the sheet model the AR parsers read. Throws an Error whose message is Thai and fit to show.
+// No cellDates: toYmd expects raw serials or text.
+export async function readWorkbookModel(file) {
+  const XLSX = globalThis.XLSX;
+  if (!XLSX) throw new Error('โหลดตัวอ่านไฟล์ Excel ไม่สำเร็จ กรุณาตรวจการเชื่อมต่ออินเทอร์เน็ตแล้วรีเฟรชหน้า');
+  if (file.size > MAX_FILE_BYTES) throw new Error('ไฟล์ใหญ่เกิน 25 MB');
+  try {
+    return workbookToModel(XLSX, XLSX.read(await file.arrayBuffer(), { type: 'array' }));
+  } catch {
+    throw new Error('อ่านไฟล์ไม่ได้ ไฟล์อาจเสียหรือไม่ใช่ไฟล์ Excel');
+  }
+}
+
+// Import history table for one kind, from ar.imports.list's `imports`.
+export function importHistoryHtml(imports, kind) {
+  const rows = (imports || []).filter((r) => r.kind === kind).map((r) => html`<tr><td>${r.started_at ? fmtDateTimeBE(r.started_at) : '-'}</td>
+    <td>${r.username || '-'}</td><td>${r.file_names || '-'}</td><td class="num">${fmtNum(r.row_count)}</td>
+    <td>${r.state === 'done' ? 'สำเร็จ' : 'ยังไม่เสร็จ'}</td></tr>`);
+  return html`<h2>ประวัติการนำเข้า${kind in KIND_TEXT ? ' ' + KIND_TEXT[kind] : ''}</h2>${rows.length
+    ? html`<div class="table-wrap"><table><thead><tr><th>เมื่อ</th><th>ผู้นำเข้า</th><th>ไฟล์</th><th class="num">แถว</th><th>ผล</th></tr></thead><tbody>${rows}</tbody></table></div>`
+    : html`<p class="muted">ยังไม่มีข้อมูล</p>`}`.toString();
+}
