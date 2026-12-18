@@ -492,7 +492,25 @@ export function makeBillUpstream({ seed = 1 } = {}) {
 // Dev-only Gemini: a fixed multi-line answer, whatever the prompt is.
 export function makeGeminiFake() {
   const text = '[ตัวอย่างจากระบบทดลอง]\nสรุปผู้บริหาร (ข้อมูลสมมติ)\n- ยอดชดเชยรวมเป็นข้อมูลทดลอง ไม่ใช่ตัวเลขจริง\n- กองทุนที่มียอดสูงสุดคือตัวอย่างจากข้อมูลทดลอง\n- ข้อเสนอแนะ: ตรวจเทียบกับข้อมูลจริงก่อนนำไปใช้';
-  return () => ({ status: 200, text: JSON.stringify({ candidates: [{ content: { parts: [{ text }] }, finishReason: 'STOP' }] }) });
+  // JSON mode (execAnalysis) gets a synthetic structured answer; every other request keeps the plain text.
+  const json = {
+    executiveSummary: '[ตัวอย่างจากระบบทดลอง] สรุปภาพรวมผู้บริหารจากข้อมูลสมมติ ไม่ใช่ตัวเลขจริง',
+    overallStatus: 'yellow',
+    overallStatusText: 'ควรติดตาม (ข้อมูลทดลอง)',
+    scorePercent: 68,
+    anomalies: [
+      { level: 'medium', title: 'ตัวอย่างข้อสังเกตที่ 1', description: 'ข้อความสังเคราะห์สำหรับทดสอบหน้าจอ', recommendation: 'ตรวจเทียบกับข้อมูลจริงก่อนนำไปใช้' },
+      { level: 'info', title: 'ตัวอย่างข้อสังเกตที่ 2', description: 'ข้อความสังเคราะห์สำหรับทดสอบหน้าจอ', recommendation: 'ไม่ต้องดำเนินการ' },
+    ],
+    strengths: ['จุดแข็งตัวอย่างข้อ 1', 'จุดแข็งตัวอย่างข้อ 2'],
+    risks: ['ความเสี่ยงตัวอย่างข้อ 1', 'ความเสี่ยงตัวอย่างข้อ 2', 'ความเสี่ยงตัวอย่างข้อ 3'],
+    recommendations: ['ข้อเสนอแนะตัวอย่างข้อ 1', 'ข้อเสนอแนะตัวอย่างข้อ 2'],
+  };
+  return (url, body) => {
+    const isJson = !!(body && body.generationConfig && body.generationConfig.responseMimeType === 'application/json');
+    const t = isJson ? JSON.stringify(json) : text;
+    return { status: 200, text: JSON.stringify({ candidates: [{ content: { parts: [{ text: t }] }, finishReason: 'STOP' }] }) };
+  };
 }
 
 function billFakeGet(url, seed) {
