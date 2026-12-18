@@ -118,3 +118,12 @@ test('badge with a string value shows the text then the unit; dp:2 forces two de
   const c = m([{ label: 'ก', value: 120, unit: 'ล้านบาท' }, { label: 'ข', value: 1, unit: 'รายการ' }], null);
   assert.ok(c.includes('120 ล้านบาท') && !c.includes('120.00'));
 });
+
+test('signed metrics print a plus for positive percentages; unsigned ones do not', () => {
+  const m = (v, signed) => renderHome(build({ cards: { TLM: { state: 'ok', badge: null, metrics: [{ label: 'x', value: 1, unit: 'รายการ' }, { label: 'เทียบ', value: v, unit: '%', signed }] } } })).toString();
+  assert.ok(m(4, true).includes('+4.0%'));
+  const zero = m(0, true); assert.ok(zero.includes('0.0%') && !zero.includes('+0.0%'));
+  assert.ok(m(-2.5, true).includes('-2.5%') && !m(-2.5, true).includes('+-'));
+  assert.ok(m(null, true).includes('—'));
+  const plain = m(4, undefined); assert.ok(plain.includes('4.0%') && !plain.includes('+4.0%'));
+});

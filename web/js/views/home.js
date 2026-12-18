@@ -50,9 +50,9 @@ export function buildHomeModel(modules, summary, legacyUrls, caps, { filter = 'a
   return { counts, cards };
 }
 
-function oneMetric(value, unit, dp) {
+function oneMetric(value, unit, dp, signed) {
   if (unit === 'บาท') return fmtBaht(value);
-  if (unit === '%') return fmtPct(value);
+  if (unit === '%') return signed === true && Number.isFinite(value) && value > 0 ? '+' + fmtPct(value) : fmtPct(value);
   return (dp === 2 ? fmtNum2(value) : fmtNum(value)) + (unit ? ' ' + unit : '');
 }
 
@@ -82,7 +82,7 @@ const EMPTY = {
 
 function figHtml(x) {
   const sub = x.value2 === undefined || x.value2 === null ? '' : html`<small>${oneMetric(x.value2, x.unit2, x.dp)}</small>`;
-  return html`<div class="fund-fig"><span>${x.label}</span><strong>${oneMetric(x.value, x.unit, x.dp)}</strong>${sub}</div>`;
+  return html`<div class="fund-fig"><span>${x.label}</span><strong>${oneMetric(x.value, x.unit, x.dp, x.signed)}</strong>${sub}</div>`;
 }
 
 function rateHtml(b) {

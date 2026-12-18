@@ -207,3 +207,20 @@ test('list titles are the brief titles', async () => {
   assert.ok(strategyListHtml([], { state: 'nodata' }).toString().includes('สถานะ KPI 5 ยุทธศาสตร์'));
   assert.ok(topListHtml([], { state: 'nodata' }).toString().includes('โครงการใช้งบสูงสุด (10 อันดับ)'));
 });
+
+
+test('SMT charts and lists: error text, fy note, escaping', () => {
+  const sp = M.execChartSpecs(exec());
+  const err = P.execChartsHtml(sp, { state: 'error', message: 'ล้มเหลว <b>' }, FY).join('');
+  assert.ok(err.includes('ล้มเหลว &lt;b&gt;') && !err.includes('ยังไม่มีข้อมูล') && !err.includes('<canvas'));
+  const old = P.execChartsHtml(sp, { ...exec().smt, fy: FY - 1 }, FY).join('');
+  assert.ok(old.includes('ข้อมูลที่ได้เป็นของปีงบ ' + (FY - 1)) && old.includes('<canvas'));
+  const same = P.execChartsHtml(sp, exec().smt, FY).join('');
+  assert.ok(!same.includes('ข้อมูลที่ได้เป็นของปีงบ') && same.includes('<canvas'));
+  const nd = P.execChartsHtml(M.execChartSpecs(set({ smt: { state: 'nodata', fy: FY } })), { state: 'nodata', fy: FY }, FY).join('');
+  assert.ok(nd.includes('ยังไม่มีข้อมูล'));
+  const k = { ...exec().kpi, fy: FY - 1 }, b = { ...exec().budget, fy: FY - 1 };
+  assert.ok(P.strategyListHtml(M.strategyRows(k), k, FY).toString().includes('ข้อมูลที่ได้เป็นของปีงบ ' + (FY - 1)));
+  assert.ok(P.topListHtml(M.topProjectRows(b), b, FY).toString().includes('ข้อมูลที่ได้เป็นของปีงบ ' + (FY - 1)));
+  assert.ok(!P.topListHtml(M.topProjectRows(exec().budget), exec().budget, FY).toString().includes('ข้อมูลที่ได้เป็นของปีงบ'));
+});

@@ -7,10 +7,10 @@ import { pageHead } from '../ui/page.js';
 import { chartRegistry } from '../ui/charts.js';
 import { createIcons } from '../icons.js';
 import { skeleton, errorBox } from '../fin/parts.js';
-import { cardOf, drawSpecs } from '../fkpi/page.js';
+import { drawSpecs } from '../fkpi/page.js';
 import { tlmKpiTileHtml } from './tlm-dashboard.js';
 import { secOf, usableCount, execTiles, planfinCard, financeCard, tpsCard, riskCard, ucCards, execChartSpecs, strategyRows, topProjectRows } from '../exec/model.js';
-import { execCardHtml, strategyListHtml, topListHtml } from '../exec/parts.js';
+import { execCardHtml, execChartsHtml, strategyListHtml, topListHtml } from '../exec/parts.js';
 import { aiResultHtml, aiCardHtml } from '../exec/ai.js';
 
 let loadSeq = 0;
@@ -24,8 +24,8 @@ function bodyHtml(d, fy, specs) {
   return html`${label('ตัวชี้วัดหลัก')}<div class="kpi-grid">${execTiles(d, fy).map(tlmKpiTileHtml)}</div>
     ${label('สรุปผู้บริหาร')}<div class="exec-grid">${[planfinCard(secOf(d, 'planfin'), fy), financeCard(secOf(d, 'fin'), fy), tpsCard(secOf(d, 'tps'), fy), riskCard(secOf(d, 'risk'), fy)].map(execCardHtml)}</div>
     ${label('Unit Cost — OPD และ IPD')}<div class="exec-grid">${ucs.map(execCardHtml)}</div>
-    ${label('กราฟสรุป')}${Object.entries(specs).map(([id, s]) => cardOf(id, s))}
-    ${strategyListHtml(strategyRows(stratSec), stratSec)}${topListHtml(topProjectRows(budgetSec), budgetSec)}
+    ${label('กราฟสรุป')}${execChartsHtml(specs, secOf(d, 'smt'), fy)}
+    ${strategyListHtml(strategyRows(stratSec), stratSec, fy)}${topListHtml(topProjectRows(budgetSec), budgetSec, fy)}
     ${aiCardHtml({ session: getSession(), canReports: hasCap('view.reports'), usable: usableCount(d, fy) })}`;
 }
 

@@ -103,6 +103,11 @@ function execBudget_(sec, fyReturned) {
   });
 }
 
+// Non-API failures leave a trace in the log: the error name only, never the message (same as Router).
+function execLogInternal_(e) {
+  if (!isApiError_(e)) console.error('INTERNAL', 'erp.exec', e && e.name);
+}
+
 // Sections for one fiscal year plus the fetch stamp of each loader (null when it failed).
 function execData_(svc, fy) {
   const stamps = { bill: null, d70: null, kpi: null };
@@ -111,7 +116,7 @@ function execData_(svc, fy) {
     const b = billLoad_(svc, fy);
     stamps.bill = b.fetchedAt;
     smt = execSmt_(b);
-  } catch (e) { smt = execErr_(e); }
+  } catch (e) { smt = execErr_(e); execLogInternal_(e); }
   try {
     const d = d70Load_(svc);
     stamps.d70 = d.fetchedAt;
@@ -120,13 +125,13 @@ function execData_(svc, fy) {
     tps = execTps_(d.tps);
     risk = execRisk_(d.risk);
     uc = execUc_(d.uc);
-  } catch (e) { planfin = fin = tps = risk = uc = execErr_(e); }
+  } catch (e) { planfin = fin = tps = risk = uc = execErr_(e); execLogInternal_(e); }
   try {
     const k = stratLoad_(svc, fy);
     stamps.kpi = k.fetchedAt;
     kpi = execKpi_(k.kpi, k.fyReturned);
     budget = execBudget_(k.budget, k.fyReturned);
-  } catch (e) { kpi = budget = execErr_(e); }
+  } catch (e) { kpi = budget = execErr_(e); execLogInternal_(e); }
   return { sections: { smt: smt, planfin: planfin, fin: fin, tps: tps, risk: risk, uc: uc, kpi: kpi, budget: budget }, stamps: stamps };
 }
 
@@ -151,7 +156,7 @@ function execHomeCard_(svc, fy) {
     badge: null,
     metrics: [
       { label: 'รายได้รวม', value: pf.revenue.actual, unit: 'ล้านบาท', dp: 2 },
-      { label: '% เทียบแผน', value: typeof pf.revenue.pct === 'number' ? pf.revenue.pct : null, unit: '%' },
+      { label: '% เทียบแผน', value: typeof pf.revenue.pct === 'number' ? pf.revenue.pct : null, unit: '%', signed: true },
     ],
   };
 }

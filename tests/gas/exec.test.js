@@ -46,6 +46,13 @@ test('erp.exec: all three loaders ok gives 8 ok sections and exact keys', () => 
   assert.equal(d.kpi.counts.total, 7);
   assert.equal(d.kpi.strategies.length, 5);
   assert.deepEqual(d.kpi.strategies.map((s) => s.no), [1, 2, 3, 4, 5]);
+  const items = kpiBody().kpi.items.filter((i) => i && typeof i === 'object' && i.id);
+  const seen = new Set(); const uniq = items.filter((i) => (seen.has(i.id) ? false : seen.add(i.id)));
+  const total = (n) => uniq.filter((i) => Number(i.strategy) === n).length;
+  assert.deepEqual(d.kpi.strategies.map((s) => s.total), [1, 2, 3, 4, 5].map(total));
+  assert.ok(d.kpi.strategies.reduce((a, s) => a + s.total, 0) === d.kpi.counts.total);
+  // from the fixture: K01 (92 >= 90) passes; K02 (45 <= 60) and K07 (84.5 <= 85) pass; K04 (3 > 3) fails; K03/K05/K06 do not pass
+  assert.deepEqual(d.kpi.strategies.map((s) => s.pass), [1, 2, 0, 0, 0]);
 });
 
 test('erp.exec: whitelist', () => {
@@ -131,7 +138,7 @@ test('erp.exec: invalid fy; public caller allowed', () => {
 
 const homeCard = () => G.handle_({ action: 'home.summary', fy: 2570 }, svc).data.cards;
 test('home: EXEC card', () => {
-  assert.deepEqual(plain(homeCard().EXEC), { state: 'ok', badge: null, metrics: [{ label: 'รายได้รวม', value: 46.8, unit: 'ล้านบาท', dp: 2 }, { label: '% เทียบแผน', value: 4, unit: '%' }] });
+  assert.deepEqual(plain(homeCard().EXEC), { state: 'ok', badge: null, metrics: [{ label: 'รายได้รวม', value: 46.8, unit: 'ล้านบาท', dp: 2 }, { label: '% เทียบแผน', value: 4, unit: '%', signed: true }] });
 });
 test('home: EXEC card nodata on year mismatch, error isolated, null pct', () => {
   d70 = () => json(d70Body({ planfin: { ...pfSource(), fy: 2569 } }));
@@ -146,4 +153,17 @@ test('home: EXEC card nodata on year mismatch, error isolated, null pct', () => 
   d70 = () => json(d70Body({ planfin: pf }));
   const m = plain(homeCard().EXEC).metrics;
   assert.equal(m[0].value, 46.8); assert.equal(m[1].value, null);
+});
+
+test('erp.exec: a non-API throw in a builder marks the section error and logs only the error name', () => {
+  const orig = ev('execSmt_');
+  ev("execSmt_ = function () { throw new TypeError('SECRETWORD'); }");
+  const logged = []; const origErr = console.error; console.error = (...a) => logged.push(a);
+  let r;
+  try { r = call({ fy: 2570 }); } finally { console.error = origErr; G.execSmt_ = orig; }
+  assert.equal(r.ok, true);
+  assert.equal(r.data.smt.state, 'error');
+  assert.equal(r.data.planfin.state, 'ok');
+  assert.deepEqual(logged, [['INTERNAL', 'erp.exec', 'TypeError']]);
+  assert.ok(!JSON.stringify(r).includes('SECRETWORD'));
 });
