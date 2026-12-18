@@ -114,7 +114,31 @@ function arLoad_(svc) {
   return out;
 }
 
+// The 9 non-personal fields of every register case, cached per register version.
+function arIrcRows_(svc, reg) {
+  const key = 'ar:' + reg + ':rows:' + arVersion_(svc, reg);
+  const hit = cacheGetJson_(svc, key);
+  if (hit) return hit;
+  const L = arLoadCases_(svc, reg);
+  const rows = L.cases.map(function (c) {
+    const calc = arCaseCalc_(c, L.mapIdx, L.today);
+    return {
+      fn: calc.group, db: calc.due, cp: calc.comp, pd: calc.received, ou: calc.outstanding,
+      md: arMonthBE_(calc.setupMonth), st: calc.paid ? 'ชำระแล้ว' : 'ค้างชำระ', ag: calc.ageBucket,
+      cl: calc.hasRep ? 'ได้รับ REP แล้ว' : 'รอ REP',
+    };
+  });
+  const out = { builtAt: svc.clock.nowIso(), rows: rows };
+  cachePutJson_(svc, key, out, CONFIG.AR_CACHE_TTL_SEC);
+  return out;
+}
+
 function arData_(params, ctx, svc) {
+  if (arSource_(svc, 'IPD') === 'irc') {
+    const built = arIrcRows_(svc, 'IPD');
+    ctx.cachedAt = built.builtAt;
+    return { asOf: svc.clock.today(), rows: built.rows };
+  }
   const loaded = arLoad_(svc);
   ctx.cachedAt = loaded.fetchedAt;
   return { asOf: loaded.asOf, rows: loaded.rows };
@@ -122,7 +146,7 @@ function arData_(params, ctx, svc) {
 
 // Receivables are cumulative, so the card ignores the fiscal year. Lets api errors propagate to the home summary.
 function arHomeCard_(svc) {
-  const rows = arLoad_(svc).rows;
+  const rows = arSource_(svc, 'IPD') === 'irc' ? arIrcRows_(svc, 'IPD').rows : arLoad_(svc).rows;
   if (rows.length === 0) return { state: 'nodata' };
   let cp = 0;
   let pd = 0;

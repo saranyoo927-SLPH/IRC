@@ -84,7 +84,7 @@ function arMeta_(params, ctx, svc) {
   return {
     reg: reg, label: AR_REGISTERS[reg].label, payers: AR_PAYERS, settings: L.settings, mapping: mapping,
     groups: groups.sort(), counts: { cases: L.cases.length, unmapped: unmapped },
-    source: 'legacy', // Task 6 (legacy migration) replaces this with the stored source
+    source: arSource_(svc, reg),
   };
 }
 
