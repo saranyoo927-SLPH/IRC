@@ -68,7 +68,13 @@ export function toAmount(v) {
 // Text of the row error for an amount cell toAmount could not read.
 export const amountError = (column, rowNo) => `ยอดในคอลัมน์ "${column}" อ่านไม่ได้ แถวที่ ${rowNo}`;
 
-export const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
+// Money to 2 decimals like Excel ROUND and the backend's arRound2_: half away from zero on the 15-significant-digit
+// value (8.575 -> 8.58, -8.575 -> -8.58); never -0.
+export const round2 = (n) => {
+  const x = Number(n);
+  const r = Math.sign(x) * Math.round(Number((Math.abs(x) * 100).toPrecision(15))) / 100;
+  return r === 0 ? 0 : r;
+};
 
 // Index of the first row (within `limit` rows) holding every word of `required` as a cell, or -1.
 export function findHeaderRow(rows, required, limit = 15) {

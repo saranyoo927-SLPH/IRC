@@ -36,10 +36,10 @@ function arNewCaseId_(svc) {
   return String(svc.crypto.uuid()).replace(/-/g, '').toLowerCase().slice(0, 12);
 }
 
-// Money to 2 decimals, half away from zero; never -0.
+// Money to 2 decimals like Excel ROUND: half away from zero on the 15-significant-digit value (8.575 -> 8.58); never -0.
 function arRound2_(n) {
   const x = Number(n);
-  const r = Math.sign(x) * Math.round((Math.abs(x) + Number.EPSILON) * 100) / 100;
+  const r = Math.sign(x) * Math.round(Number((Math.abs(x) * 100).toPrecision(15))) / 100;
   return r === 0 ? 0 : r;
 }
 

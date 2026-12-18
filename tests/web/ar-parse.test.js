@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { toYmd, toNum, toAmount, normText, findHeaderRow } from '../../web/js/ar/util.js';
+import { toYmd, toNum, toAmount, normText, findHeaderRow, round2 } from '../../web/js/ar/util.js';
 import { detectSetupKind, parseSetupFile, combineSetup } from '../../web/js/ar/setup-parse.js';
 import { findRepHeader, pickRepSheet, columnIndex, matchTemplate, applyTemplate } from '../../web/js/ar/rep-map.js';
 import { parseMapping, parseRegister } from '../../web/js/ar/migrate-parse.js';
@@ -386,4 +386,13 @@ test('applyTemplate: footer words in the AN column are skipped, an AN needs a di
   const out = applyTemplate({ rows, merges: [] }, { headers: rows[0], dataStart: 1, anIndex: 0 }, { an: 'AN', ref: { fixed: true }, comp: ['IP'], cr: [] }, { fixedRef: 'R1' });
   assert.deepEqual(out.rows.map((r) => r.an), ['9900001', 'AN-99A']);
   assert.equal(out.skipped, 4);
+});
+
+test('round2 rounds like Excel ROUND, the same as the backend (M7)', () => {
+  assert.equal(round2(8.575), 8.58);
+  assert.equal(round2(-8.575), -8.58);
+  assert.equal(round2(1.005), 1.01);
+  assert.equal(round2(-1.005), -1.01);
+  assert.equal(round2(0.1 + 0.2), 0.3);
+  assert.ok(Object.is(round2(-0.001), 0));
 });

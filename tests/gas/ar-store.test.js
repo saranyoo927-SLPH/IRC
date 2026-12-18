@@ -10,6 +10,15 @@ test('arParseReg_ accepts IPD and rejects anything else', () => {
   assert.throws(() => G.arParseReg_('toString'), (e) => e.apiCode === 'INVALID_INPUT');
 });
 
+test('arRound2_ rounds like Excel ROUND (M7): 8.575, -8.575, 1.005, 0.1 + 0.2', () => {
+  assert.equal(G.arRound2_(8.575), 8.58);
+  assert.equal(G.arRound2_(-8.575), -8.58);
+  assert.equal(G.arRound2_(1.005), 1.01);
+  assert.equal(G.arRound2_(0.1 + 0.2), 0.3);
+  assert.equal(G.arRound2_(1234567.125), 1234567.13);
+  assert.equal(G.arRound2_(2.675), 2.68);
+});
+
 test('arRound2_ rounds half away from zero and never returns -0', () => {
   assert.equal(G.arRound2_(0.1 + 0.2), 0.3);
   assert.equal(G.arRound2_(-1.005), -1.01);
