@@ -153,6 +153,11 @@ test('exportXlsxSheets writes one sheet per entry', () => {
 // Spec 6.8.2 names (I3): the old labels must not name these fields anywhere on the pages or in exports.
 const SPEC_NAMES = ['ภาระหนี้', 'ประมาณการชดเชย', 'ส่วนสูง', 'ส่วนต่ำ', 'ลูกหนี้รอชำระ', 'รายได้ค้างรับ', 'รับชำระลูกหนี้', 'รับรายได้ค้างรับ', 'ลูกหนี้คงเหลือ', 'รายได้ค้างรับคงเหลือ'];
 const OLD_LABELS = /ชดเชยสูง|ชดเชยต่ำ|ชดเชยสุทธิ|รับรู้/;
+test('outstanding report shows the setup month in BE (M8)', () => {
+  const t = reportTable('outstanding', { rows: [{ group: 'UC', month: '2026-11', n: 1 }, { group: 'UC', month: '', n: 1 }] });
+  assert.equal(t.rows[0][1], 'พ.ย. 2569');
+  assert.equal(t.rows[1][1], 'ไม่ระบุ');
+});
 test('outstanding report columns use the spec 6.8.2 names in order', () => {
   const t = reportTable('outstanding', { rows: [] });
   assert.deepEqual(t.headers, ['กลุ่ม', 'เดือนตั้งหนี้', 'ราย', ...SPEC_NAMES]);

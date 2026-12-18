@@ -87,7 +87,8 @@ test('ar.data with source irc: no legacy call, 9 fields, no personal value', () 
   const r = call(f, G, undefined, 'ar.data');
   assert.equal(r.ok, true, JSON.stringify(r.error));
   assert.equal(f.fetchCalls.length, n);
-  assert.equal(r.data.asOf, '2026-12-15');
+  // d/m/yyyy (CE) is the shape the dashboard's arAsOfBE turns into BE (M8)
+  assert.equal(r.data.asOf, '15/12/2026');
   assert.equal(r.data.rows.length, 3);
   r.data.rows.forEach((x) => assert.deepEqual(Object.keys(x).sort(), ['ag', 'cl', 'cp', 'db', 'fn', 'md', 'ou', 'pd', 'st']));
   assert.deepEqual(r.data.rows[0], { fn: 'UC', db: 10000, cp: 8000, pd: 0, ou: 8000, md: '11/2569', st: 'ค้างชำระ', ag: '90 วัน', cl: 'ได้รับ REP แล้ว' });

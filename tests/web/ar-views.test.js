@@ -113,4 +113,5 @@ test('arAsOfBE: CE year in d/m/yyyy becomes BE, BE and other text stay', async (
   assert.equal(arAsOfBE('17/12/2026 12:08'), '17/12/2569 12:08');
   assert.equal(arAsOfBE('16/12/2569'), '16/12/2569');
   assert.equal(arAsOfBE('x'), 'x');
+  assert.equal(arAsOfBE('15/12/2026'), '15/12/2569'); // the irc-mode asOf (M8)
 });

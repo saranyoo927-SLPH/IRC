@@ -133,11 +133,17 @@ function arIrcRows_(svc, reg) {
   return out;
 }
 
+// 'YYYY-MM-DD' -> 'd/m/yyyy' (CE): the legacy asOf shape the dashboard shows in BE.
+function arAsOfText_(ymd) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(ymd || ''));
+  return m ? Number(m[3]) + '/' + Number(m[2]) + '/' + m[1] : String(ymd || '');
+}
+
 function arData_(params, ctx, svc) {
   if (arSource_(svc, 'IPD') === 'irc') {
     const built = arIrcRows_(svc, 'IPD');
     ctx.cachedAt = built.builtAt;
-    return { asOf: svc.clock.today(), rows: built.rows };
+    return { asOf: arAsOfText_(svc.clock.today()), rows: built.rows };
   }
   const loaded = arLoad_(svc);
   ctx.cachedAt = loaded.fetchedAt;

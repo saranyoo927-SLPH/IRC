@@ -1,6 +1,6 @@
 import { html } from '../html.js';
 import { api } from '../api.js';
-import { fmtNum, fmtBaht, fmtDateBE } from '../format.js';
+import { fmtNum, fmtBaht, fmtDateBE, monthLabelBE } from '../format.js';
 import { getSession, hasCap } from '../session.js';
 import { toast } from '../ui/toast.js';
 import { exportXlsxSheets } from '../ui/export.js';
@@ -31,7 +31,7 @@ export function reportTable(kind, data) {
   }
   if (kind === 'outstanding') {
     return { headers: ['กลุ่ม', 'เดือนตั้งหนี้', 'ราย', 'ภาระหนี้', 'ประมาณการชดเชย', 'ส่วนสูง', 'ส่วนต่ำ', 'ลูกหนี้รอชำระ', 'รายได้ค้างรับ', 'รับชำระลูกหนี้', 'รับรายได้ค้างรับ', 'ลูกหนี้คงเหลือ', 'รายได้ค้างรับคงเหลือ'],
-      rows: (d.rows || []).map((r) => [r.group ?? '', r.month || 'ไม่ระบุ', N(r.n), N(r.due), N(r.comp), N(r.high), N(r.low), N(r.net), N(r.accrued), N(r.received), N(r.accruedReceived), N(r.outstanding), N(r.accruedLeft)]) };
+      rows: (d.rows || []).map((r) => [r.group ?? '', r.month ? monthLabelBE(r.month) : 'ไม่ระบุ', N(r.n), N(r.due), N(r.comp), N(r.high), N(r.low), N(r.net), N(r.accrued), N(r.received), N(r.accruedReceived), N(r.outstanding), N(r.accruedLeft)]) };
   }
   if (kind === 'aging') {
     return { headers: ['บัญชี', 'กลุ่ม', ...AGE_LABELS.flatMap((l) => [`${l} (ราย)`, `${l} (บาท)`])],
