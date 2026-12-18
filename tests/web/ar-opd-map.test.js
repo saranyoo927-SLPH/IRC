@@ -123,8 +123,18 @@ test('combineOpdSetup: same key inside one file folds (gross summed); across fil
   const b = { name: 'b', lastModified: 2, rows: [S('990001', '0830', 'UC', 40), S('990001', '0830', 'UC', 60)] };
   const two = combineOpdSetup({ setupFiles: [a, b], crFiles: [] }, mapping);
   assert.equal(two.rows.length, 1); assert.equal(two.rows[0].gross, 100);
-  assert.equal(two.stats.dupWithin, 2); assert.equal(two.stats.dupAcross, 1);
+  assert.equal(two.stats.dupWithin, 1); assert.equal(two.stats.dupAcross, 1);
   assert.deepEqual(two.winners, [{ name: 'b', n: 1 }]);
+});
+
+test('combineOpdSetup: a newer file re-exporting a visit under an unmapped right removes it', () => {
+  const old = { name: 'old', lastModified: 1, rows: [S('990001', '0830', 'UC', 300)] };
+  const neu = { name: 'new', lastModified: 2, rows: [S('990001', '0830', 'ข้าราชการ', 300)] };
+  const r = combineOpdSetup({ setupFiles: [old, neu], crFiles: [] }, mapping);
+  assert.equal(r.rows.length, 0);
+  assert.deepEqual(r.skippedRights, [{ right: 'ข้าราชการ', n: 1 }]);
+  assert.deepEqual(r.winners, [{ name: 'new', n: 1 }]);
+  assert.equal(r.stats.dupAcross, 1);
 });
 
 test('applyOpdRepTemplate', () => {
