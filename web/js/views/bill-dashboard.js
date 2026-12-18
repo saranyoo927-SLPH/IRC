@@ -81,7 +81,7 @@ export async function mount(root) {
   charts.destroyAll();
   modalCharts.destroyAll();
   const fy = getFy() ?? currentFyBE();
-  root.innerHTML = html`${pageHead({ eyebrow: 'รายได้-การเงิน', title: 'การเรียกเก็บ สปสช.', desc: `ปีงบ ${fy} · ยอดเรียกเก็บและเงินชดเชยจาก สปสช. แยกตามกองทุน`,
+  root.innerHTML = html`${pageHead({ eyebrow: 'รายได้-การเงิน', title: 'รายงานการเรียกเก็บชดเชยค่าบริการทางการแพทย์', desc: `ปีงบ ${fy} · ยอดเรียกเก็บและเงินชดเชยจาก สปสช. แยกตามกองทุน`,
     })}
     <p class="muted" id="bill-asof" aria-live="polite"></p>
     <div id="bill-body">${skeleton()}</div>`.toString();

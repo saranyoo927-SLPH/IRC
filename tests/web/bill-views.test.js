@@ -157,7 +157,7 @@ test('fund cards: data-code, no inline handlers', () => {
 test('nav: BILL live with two extras under one submenu', () => {
   const b = MODULES.find((m) => m.code === 'BILL');
   assert.equal(b.live, true);
-  assert.deepEqual(b.sub, { label: 'การเรียกเก็บ สปสช.', icon: 'receipt' });
+  assert.deepEqual(b.sub, { label: 'Claim Center', icon: 'receipt' });
   assert.deepEqual(b.routes, { dashboard: '#/bill' });
   assert.deepEqual(b.extra, [
     { label: 'ตารางรายกองทุน', href: '#/bill/detail', cap: 'view.summary', icon: 'list-checks' },
@@ -166,7 +166,14 @@ test('nav: BILL live with two extras under one submenu', () => {
   const items = navFor(['view.summary']).flatMap((g) => g.items);
   assert.equal(items.find((i) => i.href === '#/bill').locked, false);
   assert.equal(items.find((i) => i.href === '#/bill/report').locked, true);
-  items.filter((i) => i.href.startsWith('#/bill')).forEach((i) => assert.equal(i.parent, 'การเรียกเก็บ สปสช.', i.href));
+  items.filter((i) => i.href.startsWith('#/bill')).forEach((i) => assert.equal(i.parent, 'Claim Center', i.href));
+});
+
+test('BILL dashboard head: group chip stays, title is the module title', () => {
+  const b = MODULES.find((m) => m.code === 'BILL');
+  assert.equal(b.title, 'รายงานการเรียกเก็บชดเชยค่าบริการทางการแพทย์');
+  const dash = readFileSync(new URL('../../web/js/views/bill-dashboard.js', import.meta.url), 'utf8');
+  assert.ok(dash.includes(`pageHead({ eyebrow: '${b.group}', title: '${b.title}',`));
 });
 
 test('billHeroTiles: fund total tile carries the unit, no developer jargon', () => {
