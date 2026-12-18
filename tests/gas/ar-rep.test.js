@@ -84,9 +84,12 @@ test('REP: the same file again is dup and changes nothing', () => {
   assert.equal(s.preview.matched.n, 0);
   const r = ok(api(f, t, 'ar.import.commit', { importId: s.importId }));
   assert.equal(r.results, 0);
+  assert.equal(r.cases, 0);
   assert.equal(caseOf(f, '9900001').comp, '6100');
   assert.equal(db(f).RESULTS.length, 2);
+  assert.equal(db(f).REFS.length, 1);
   assert.equal(db(f).REFS[0].total_comp, '11100');
+  assert.equal(db(f).LOG.length, 2);
 });
 
 test('REP: CR already holding the ref is skipped as crDup', () => {
@@ -191,4 +194,47 @@ test('void: a received ref is a CONFLICT', () => {
   const adm = loginAs(f, G, 'ADMIN');
   const r = api(f, adm, 'ar.refs.void', { ref: 'R1', reason: 'x' });
   assert.deepEqual([r.error.code, r.error.message], ['CONFLICT', 'ยกเลิกการลงรับเงินของงวดนี้ก่อน']);
+});
+
+test('REP: a commit that fails after RESULTS is repaired by the retry (I1)', () => {
+  const f = fake();
+  const t = loginAs(f, G, 'CLAIM_STAFF');
+  const s = stage(f, t, [R('9900001', 'R1', 6000, 5000)]);
+  f.failAppend.add('REFS');
+  const first = api(f, t, 'ar.import.commit', { importId: s.importId });
+  assert.equal(first.ok, false);
+  f.failAppend.delete('REFS');
+  assert.equal(db(f).RESULTS.length, 2);
+  assert.equal(db(f).REFS.length, 0);
+  assert.equal(caseOf(f, '9900001').comp, '0');
+  assert.equal(db(f).IMPORTS[0].state, 'staging');
+  const r = ok(api(f, t, 'ar.import.commit', { importId: s.importId }));
+  assert.equal(r.results, 0);
+  assert.equal(r.cases, 2);
+  assert.deepEqual(db(f).RESULTS.map((x) => [x.case_key, x.ref, x.comp]), [['9900001', 'R1', '6000'], ['9900001:CR', 'R1', '5000']]);
+  const ref = db(f).REFS[0];
+  assert.deepEqual([db(f).REFS.length, ref.ref, ref.payer, ref.n_cases, ref.total_comp], [1, 'R1', 'UC', '2', '11000']);
+  assert.deepEqual([caseOf(f, '9900001').comp, caseOf(f, '9900001').refs], ['6000', 'R1']);
+  assert.deepEqual([caseOf(f, '9900001:CR').comp, caseOf(f, '9900001:CR').refs], ['5000', 'R1']);
+  assert.deepEqual(db(f).LOG.map((x) => [x.case_key, x.action, x.before, x.after, x.ref]),
+    [['9900001', 'result', '0', '6000', 'R1'], ['9900001:CR', 'result', '0', '5000', 'R1']]);
+  assert.equal(db(f).IMPORTS[0].state, 'done');
+});
+
+test('REP: a refused CASES write is repaired by the retry too (I1)', () => {
+  const f = fake();
+  const t = loginAs(f, G, 'CLAIM_STAFF');
+  const s = stage(f, t, [R('9900001', 'R1', 6000)]);
+  const store = f.svc.store;
+  f.svc.store = (name) => {
+    const st = store(name);
+    return { ...st, patchMany: (sheet, ...a) => { if (sheet === 'CASES') throw new Error('patch failed'); return st.patchMany(sheet, ...a); } };
+  };
+  assert.equal(api(f, t, 'ar.import.commit', { importId: s.importId }).ok, false);
+  f.svc.store = store;
+  assert.equal(db(f).REFS[0].n_cases, '1');
+  ok(api(f, t, 'ar.import.commit', { importId: s.importId }));
+  assert.equal(db(f).RESULTS.length, 1);
+  assert.deepEqual([caseOf(f, '9900001').comp, caseOf(f, '9900001').refs], ['6000', 'R1']);
+  assert.equal(db(f).REFS.length, 1);
 });

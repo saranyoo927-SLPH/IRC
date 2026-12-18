@@ -168,8 +168,10 @@ function arLogRow_(now, username, key, action, before, after, ref, reason) {
   };
 }
 
-// Appends RESULTS for the matched rows (MAIN comp; CR part on AN:CR), refreshes the REFS, recomputes the affected
-// CASES with one patchMany and logs one 'result' row per case whose comp or refs changed.
+// Appends RESULTS for the matched rows (MAIN comp; CR part on AN:CR), then refreshes the REFS of every ref that hit a
+// case (matched or dup) and recomputes every existing case among them (and its AN:CR) with one patchMany, logging one
+// 'result' row per case whose comp or refs changed. Idempotent: a retry after a commit that stopped part way (RESULTS
+// written, REFS or CASES not) sees its rows as dup, adds nothing and repairs REFS and CASES from RESULTS.
 function arRepCommit_(job) {
   const store = job.store;
   const plan = arRepPlan_(job);
@@ -178,30 +180,43 @@ function arRepCommit_(job) {
   const importId = job.imp.import_id;
   const payer = job.meta.payer;
   const add = [];
-  const newRefs = Object.create(null);
+  const refNames = [];
   const refsOf = Object.create(null);
+  const touch = function (key, ref) {
+    if (refNames.indexOf(ref) === -1) refNames.push(ref);
+    const list = refsOf[key] || (refsOf[key] = []);
+    if (list.indexOf(ref) === -1) list.push(ref);
+  };
   const put = function (key, ref, comp) {
     add.push({ case_key: key, ref: ref, payer: payer, comp: String(comp), import_id: importId, created_at: now, void: '' });
-    newRefs[ref] = true;
-    (refsOf[key] || (refsOf[key] = [])).push(ref);
+    touch(key, ref);
   };
   plan.matched.forEach(function (e) {
     put(e.it.an, e.it.ref, e.it.comp);
     if (e.cr > 0) put(e.it.an + ':CR', e.it.ref, e.cr);
   });
-  const res = { results: add.length, cases: 0, notFound: plan.notFound.length, dup: plan.dup.length, crMissing: plan.crMissing.length };
-  if (!add.length) return { result: res, audit: { results: 0, comp: 0 } };
   const before = Object.create(null);
   store.read('CASES').forEach(function (c) { before[c.case_key] = c; });
-  store.append('RESULTS', add);
-  arRefreshRefs_(store, Object.keys(newRefs), payer, now, username);
-  const patches = arRecomputeFromResults_(store, Object.keys(refsOf), arRefMap_(store), now);
-  store.patchMany('CASES', 'case_key', patches);
+  plan.dup.concat(plan.matched.map(function (e) { return e.it; })).forEach(function (it) {
+    touch(it.an, it.ref);
+    if (before[it.an + ':CR']) touch(it.an + ':CR', it.ref);
+  });
+  const res = { results: add.length, cases: 0, notFound: plan.notFound.length, dup: plan.dup.length, crMissing: plan.crMissing.length };
+  if (add.length) store.append('RESULTS', add);
+  if (refNames.length) arRefreshRefs_(store, refNames, payer, now, username);
+  const all = arRecomputeFromResults_(store, Object.keys(refsOf).filter(function (k) { return before[k]; }), arRefMap_(store), now);
+  const patches = {};
+  Object.keys(all).forEach(function (k) {
+    const b = before[k];
+    const p = all[k];
+    if (String(b.comp) !== p.comp || b.refs !== p.refs || b.received_date !== p.received_date || b.receipt_no !== p.receipt_no) patches[k] = p;
+  });
+  if (Object.keys(patches).length) store.patchMany('CASES', 'case_key', patches);
   const log = [];
   Object.keys(patches).forEach(function (k) {
     const b = before[k];
     const p = patches[k];
-    if (b && (String(b.comp) !== p.comp || b.refs !== p.refs)) {
+    if (String(b.comp) !== p.comp || b.refs !== p.refs) {
       log.push(arLogRow_(now, username, k, 'result', b.comp, p.comp, refsOf[k].join('|'), ''));
     }
   });
