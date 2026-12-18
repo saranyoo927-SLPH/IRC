@@ -66,8 +66,7 @@ test('budgetChartSpecs', () => {
   assert.equal(sp.strat_inOut.series[2].line, true);
   assert.deepEqual(sp.strat_inOut.series.map((s) => s.label), ['ในแผน', 'นอกแผน', 'สะสมรวม']);
   assert.equal(sp.strat_monthly.series[1].line, true);
-  assert.equal(sp.strat_perProject.labels.length, 3);
-  assert.equal(sp.strat_perProject.labels[0], 'โครงการทดสอบ ก');
+  assert.deepEqual(sp.strat_perProject.labels, ['โครงการทดสอบ ก', 'โครงการทดสอบ ข', 'โครงการทดสอบ ค']);
   assert.equal(sp.strat_perProject.options.horizontal, true);
   const long = [{ ...ps[0], name: 'ก'.repeat(40), strategy: 'ข'.repeat(40) }];
   const l = B.budgetChartSpecs(long, null);
@@ -110,6 +109,9 @@ test('strat-budget view: escapes, names hidden, pager, empty states', () => {
   const p1 = V.budgetBodyHtml(secOf(many), { tab: 'projects' }, info).toString();
   assert.equal((p1.match(/data-pid=/g) || []).length, 25);
   assert.ok(p1.includes('หน้า 1 / 3'));
+  assert.match(p1, /<button[^>]*data-pg="1"/);
+  assert.ok(!p1.includes('&lt;div'));
+  assert.ok(!V.budgetBodyHtml(secOf(projects()), { tab: 'projects' }, info).toString().includes('data-pg'));
   const p3 = V.budgetBodyHtml(secOf(many), { tab: 'projects', page: 3 }, info).toString();
   assert.equal((p3.match(/data-pid=/g) || []).length, 10);
   const none2 = V.budgetBodyHtml(secOf(many), { tab: 'projects', q: 'ไม่มีชื่อนี้' }, info).toString();
@@ -162,4 +164,20 @@ test('group cards match the legacy tab', () => {
   assert.ok(ov.includes('เบิกจ่าย —'));
   const x = V.budgetBodyHtml(secOf([xssProject()]), { tab: 'ov' }, info).toString();
   assert.ok(!x.includes('<img'));
+});
+
+test('fix round 1: filter trim, month fallback, modal names and dashes', () => {
+  const ps = projects();
+  const sp = [{ ...ps[0], status: '  ปิดโครงการ ' }];
+  assert.equal(B.budgetFilter(sp, { ...none, status: 'ปิดโครงการ' }).length, 1);
+  assert.equal(B.budgetFilter(sp, { ...none, status: '  ปิดโครงการ ' }).length, 1);
+  const f = B.budgetChartSpecs(ps, null).strat_monthly.labels;
+  assert.equal(f.length, 12); assert.equal(f[0], 'เดือนที่ 1'); assert.equal(f[11], 'เดือนที่ 12');
+  assert.equal(B.budgetChartSpecs(ps, ['ก']).strat_inOut.labels.length, 12);
+  const hid = B.projectDetailHtml(ps[0], budgetOut().months, { namesHidden: true }).toString();
+  assert.ok(!hid.includes('ผู้รับผิดชอบ ทดสอบ 1'));
+  assert.ok(B.projectDetailHtml(ps[0], budgetOut().months).toString().includes('ผู้รับผิดชอบ ทดสอบ 1'));
+  const d = B.projectDetailHtml(ps[1], budgetOut().months).toString();
+  const rows = d.split('<tr>').slice(2, 4);
+  for (const r of rows) assert.equal((r.match(/<td class="num">—<\/td>/g) || []).length, 2, r);
 });

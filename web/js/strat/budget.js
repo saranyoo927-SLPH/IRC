@@ -63,7 +63,7 @@ export const budgetFilterOptions = (projects) => ({
 export function budgetFilter(projects, { q = '', status = '', strategy = '' } = {}) {
   const needle = String(q || '').trim().toLowerCase();
   return list(projects).filter((p) => (!needle || String(p.name || '').toLowerCase().includes(needle) || String(p.responsible || '').toLowerCase().includes(needle))
-    && (!status || p.status === status) && (!strategy || p.strategy === strategy));
+    && (!status || String(p.status ?? '').trim() === String(status).trim()) && (!strategy || String(p.strategy ?? '').trim() === String(strategy).trim()));
 }
 
 const monthOf = (p, i) => (Array.isArray(p.monthly) && isNum(p.monthly[i]) ? p.monthly[i] : null);
@@ -98,7 +98,7 @@ export function budgetTimeline(projects) {
 
 export function budgetChartSpecs(projects, months) {
   const ps = list(projects);
-  const labels = Array.isArray(months) ? months : [];
+  const labels = Array.isArray(months) && months.length === 12 ? months : Array.from({ length: 12 }, (_, i) => 'เดือนที่ ' + (i + 1));
   const groups = new Map();
   for (const p of ps) {
     const label = String(p.strategy ?? '').trim() || NONE;
@@ -133,15 +133,15 @@ export function budgetChartSpecs(projects, months) {
 const dash = (v) => (String(v ?? '').trim() === '' ? '—' : v);
 
 // Detail body for the modal. `months` (optional) are the 12 month labels.
-export function projectDetailHtml(p, months) {
+export function projectDetailHtml(p, months, { namesHidden = false } = {}) {
   const pr = p && typeof p === 'object' ? p : {};
   const labels = Array.isArray(months) ? months : [];
   const monthly = Array.from({ length: 12 }, (_, i) => monthOf(pr, i));
   const total = sumOf(monthly);
   const row = (k, v) => html`<div class="fkpi-cat-row"><span class="muted">${k}</span><strong>${v}</strong></div>`;
   const hasMonths = monthly.some((v) => v !== null && v > 0);
-  return html`${row('ยุทธศาสตร์', dash(pr.strategy))}${row('ผู้รับผิดชอบ', dash(pr.responsible))}${row('ประเภทโครงการ', dash(pr.projectType))}${row('ประเภทแผน', dash(pr.planType))}${row('สถานะ', dash(pr.status))}
+  return html`${row('ยุทธศาสตร์', dash(pr.strategy))}${row('ผู้รับผิดชอบ', namesHidden ? '—' : dash(pr.responsible))}${row('ประเภทโครงการ', dash(pr.projectType))}${row('ประเภทแผน', dash(pr.planType))}${row('สถานะ', dash(pr.status))}
     ${row('งบที่ขออนุมัติ', fmtNum(pr.approved))}${row('งบประมาณ', fmtNum(pr.budget))}${row('เบิกจ่ายแล้ว', fmtNum(pr.spent))}${row('คงเหลือ', fmtNum(pr.remaining))}${row('อัตราเบิกจ่าย', fmtPct(projectPct(pr)))}
-    ${hasMonths ? html`<div class="table-wrap"><table><thead><tr><th>เดือน</th><th class="num">จำนวนเงิน (บาท)</th><th class="num">สัดส่วน</th></tr></thead><tbody>${monthly.map((v, i) => html`<tr><td>${labels[i] ?? 'เดือนที่ ' + (i + 1)}</td><td class="num">${fmtNum(v)}</td><td class="num">${v !== null && total > 0 ? fmtPct(round1(v / total * 100)) : '—'}</td></tr>`)}
+    ${hasMonths ? html`<div class="table-wrap"><table><thead><tr><th>เดือน</th><th class="num">จำนวนเงิน (บาท)</th><th class="num">สัดส่วน</th></tr></thead><tbody>${monthly.map((v, i) => html`<tr><td>${labels[i] ?? 'เดือนที่ ' + (i + 1)}</td><td class="num">${v > 0 ? fmtNum(v) : '—'}</td><td class="num">${v > 0 && total > 0 ? fmtPct(round1(v / total * 100)) : '—'}</td></tr>`)}
       <tr><td><strong>รวม</strong></td><td class="num"><strong>${fmtNum(total)}</strong></td><td class="num">${total > 0 ? '100.0%' : '—'}</td></tr></tbody></table></div>` : html`<p class="muted">ยังไม่มีข้อมูลการเบิกจ่ายรายเดือน</p>`}`;
 }

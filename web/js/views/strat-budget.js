@@ -1,4 +1,4 @@
-import { html } from '../html.js';
+import { html, raw } from '../html.js';
 import { createIcons } from '../icons.js';
 import { chartRegistry } from '../ui/charts.js';
 import { openModal } from '../ui/modal.js';
@@ -70,7 +70,7 @@ export function budgetResultsHtml(sec, ui, info) {
   const from = (pg.page - 1) * BUDGET_PAGE_SIZE;
   return html`<div class="card"><h2>รายการโครงการ</h2><div class="table-wrap"><table><thead><tr><th>#</th><th>โครงการ</th><th>ยุทธศาสตร์</th><th>ผู้รับผิดชอบ</th><th class="num">งบประมาณ</th><th class="num">เบิกจ่าย</th><th class="num">คงเหลือ</th><th class="num">% เบิกจ่าย</th><th>สถานะ</th></tr></thead>
     <tbody>${pg.rows.length ? pg.rows.map((p, i) => html`<tr><td>${from + i + 1}</td><td><button type="button" class="btn" data-pid="${p.id}">${p.name}</button></td><td>${p.strategy || '—'}</td><td>${info.namesHidden || !p.responsible ? '—' : p.responsible}</td><td class="num">${fmtNum(p.budget)}</td><td class="num">${fmtNum(p.spent)}</td><td class="num">${fmtNum(p.remaining)}</td><td class="num">${fmtPct(projectPct(p))}</td><td>${p.status ? html`<span class="${TONE_CLASS[statusTone(p.status)]}">${p.status}</span>` : '—'}</td></tr>`)
-    : html`<tr><td colspan="9" class="muted">ไม่พบโครงการ</td></tr>`}</tbody></table></div>${pagerHtml(pg.page, pg.pages)}</div>`;
+    : html`<tr><td colspan="9" class="muted">ไม่พบโครงการ</td></tr>`}</tbody></table></div>${pg.pages > 1 ? raw(pagerHtml(pg.page, pg.pages)) : ''}</div>`;
 }
 
 const dashZero = (v) => (typeof v === 'number' && v > 0 ? fmtNum(v) : '—');
@@ -128,11 +128,23 @@ export function mount(root, query) {
           return;
         }
         const pg = e.target.closest('[data-pg]');
-        if (pg && !pg.disabled) { ui.page = Math.max(1, ui.page + Number(pg.dataset.pg)); drawResults(); return; }
+        if (pg && !pg.disabled) { const dir = pg.dataset.pg;
+          ui.page = Math.max(1, ui.page + Number(dir));
+          drawResults();
+          const next = body.querySelector(`[data-pg="${dir}"]:not([disabled])`) || body.querySelector('[data-pg]:not([disabled])');
+          if (next) next.focus();
+          return;
+        }
         const pid = e.target.closest('[data-pid]');
         if (pid) {
           const p = projectsOf(sec).find((x) => String(x.id) === pid.getAttribute('data-pid'));
-          if (p) openModal({ title: p.name, bodyHtml: projectDetailHtml(p, sec.months).toString() });
+          if (p) {
+            openModal({
+              title: p.name,
+              bodyHtml: projectDetailHtml(p, sec.months, { namesHidden: info.namesHidden }).toString() + '<div class="modal-actions"><button type="button" class="btn btn-ghost" data-close>ปิด</button></div>',
+              onMount: (box, close) => box.querySelector('[data-close]').addEventListener('click', close),
+            });
+          }
         }
       });
       const read = () => {
