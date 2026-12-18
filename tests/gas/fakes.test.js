@@ -48,3 +48,18 @@ test('fake dmis store: writeAll / ensureSheet / cellCount under the lock', async
   assert.equal(makeFakeSvc({ cellCountOverride: 9000000 }).svc.store('core').cellCount(), 9000000);
   assert.deepEqual(Object.keys(makeFakeSvc().sheets.dmis), ['REPS', 'CASES', 'CASE_LOG', 'DENY_CODES', 'FUNDS', 'AGG', 'IMPORTS']);
 });
+
+test('fake ar:IPD store has every SCHEMA.ar sheet empty and patchMany runs under the lock', async () => {
+  const { loadGas } = await import('../helpers/gas.js');
+  const { ev } = loadGas();
+  const f = makeFakeSvc(); const st = f.svc.store('ar:IPD');
+  assert.deepEqual(st.read('CASES'), []);
+  assert.deepEqual(Object.keys(f.sheets['ar:IPD']), Object.keys(JSON.parse(JSON.stringify(ev('SCHEMA.ar')))));
+  st.append('CASES', [{ case_key: 'K1', comp: '1' }, { case_key: 'K2', comp: '2' }]);
+  f.appendLog.length = 0;
+  assert.equal(st.patchMany('CASES', 'case_key', { K2: { comp: 7, ghost: 'x' }, NOPE: { comp: 1 } }), 1);
+  assert.equal(st.read('CASES')[1].comp, '7');
+  assert.equal(st.read('CASES')[0].comp, '1');
+  assert.ok(f.appendLog.length >= 1 && f.appendLog.every((a) => a.held));
+  assert.equal(st.read('CASES')[1].ghost, undefined);
+});

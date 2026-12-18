@@ -18,8 +18,9 @@ export function makeFakeSvc({ now = '2026-12-15T10:00:00+07:00', props = {}, fet
   const sheets = {
     core: { USERS: [], AUDIT: [], SETTINGS: [] },
     dmis: { REPS: [], CASES: [], CASE_LOG: [], DENY_CODES: [], FUNDS: [], AGG: [], IMPORTS: [] },
+    'ar:IPD': Object.fromEntries(Object.keys(SCHEMA.ar).map((n) => [n, []])),
   };
-  const sheetColumns = (db, sheet) => (db === 'dmis' && sheet.startsWith('ITEMS_') ? ITEM_COLUMNS : (SCHEMA[db] && SCHEMA[db][sheet]) || extraColumns[db + '.' + sheet] || []);
+  const sheetColumns = (db, sheet) => (db === 'dmis' && sheet.startsWith('ITEMS_') ? ITEM_COLUMNS : ((db.startsWith('ar:') ? SCHEMA.ar : SCHEMA[db]) && (db.startsWith('ar:') ? SCHEMA.ar : SCHEMA[db])[sheet]) || extraColumns[db + '.' + sheet] || []);
   const extraColumns = {};
   const cacheMap = new Map(); // key -> { value, exp }
   const propsMap = new Map(Object.entries(props));
@@ -82,6 +83,19 @@ export function makeFakeSvc({ now = '2026-12-15T10:00:00+07:00', props = {}, fet
         cellCount: () => {
           if (cellCountOverride !== undefined) return cellCountOverride;
           return Object.keys(db_).reduce((sum, sheet) => sum + (db_[sheet].length + 1) * sheetColumns(db, sheet).length, 0);
+        },
+        patchMany: (sheet, keyCol, patches) => {
+          appendLog.push({ sheet, depth: lock.depth(), held: lockHeld });
+          const cols = sheetColumns(db, sheet);
+          let found = 0;
+          Object.keys(patches).forEach((key) => {
+            const row = db_[sheet].find((r) => r[keyCol] === String(key));
+            if (!row) return;
+            found++;
+            const p = Object.fromEntries(Object.entries(patches[key]).filter(([c]) => cols.includes(c)));
+            Object.assign(row, str(p));
+          });
+          return found;
         },
         update: (sheet, keyCol, key, patch) => {
           if (failUpdate.has(sheet)) return false;

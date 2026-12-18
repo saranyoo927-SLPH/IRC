@@ -119,5 +119,39 @@ function makeSheetStore_(spreadsheetId) {
       });
       return true;
     },
+    // Patches the first row per key in one read and one setValues per touched column. Returns keys found.
+    patchMany: function (name, keyCol, patches) {
+      const sh = sheet_(name);
+      const values = sh.getDataRange().getDisplayValues();
+      if (values.length < 2) return 0;
+      const head = values[0].map(String);
+      const keyIdx = head.indexOf(keyCol);
+      if (keyIdx === -1) throw new Error('missing column: ' + keyCol);
+      const rowOf = {};
+      for (let i = 1; i < values.length; i++) {
+        const k = sheetValue_(String(values[i][keyIdx]));
+        if (Object.prototype.hasOwnProperty.call(patches, k) && !Object.prototype.hasOwnProperty.call(rowOf, k)) rowOf[k] = i;
+      }
+      const keys = Object.keys(rowOf);
+      if (keys.length === 0) return 0;
+      const touched = {};
+      keys.forEach(function (k) {
+        Object.keys(patches[k]).forEach(function (col) {
+          if (head.indexOf(col) !== -1) touched[col] = true;
+        });
+      });
+      Object.keys(touched).forEach(function (col) {
+        const idx = head.indexOf(col);
+        const column = [];
+        for (let i = 1; i < values.length; i++) column.push([sheetCell_(sheetValue_(String(values[i][idx] === undefined ? '' : values[i][idx])))]);
+        keys.forEach(function (k) {
+          if (Object.prototype.hasOwnProperty.call(patches[k], col)) column[rowOf[k] - 1][0] = sheetCell_(patches[k][col]);
+        });
+        const range = sh.getRange(2, idx + 1, column.length, 1);
+        range.setNumberFormat('@');
+        range.setValues(column);
+      });
+      return keys.length;
+    },
   };
 }

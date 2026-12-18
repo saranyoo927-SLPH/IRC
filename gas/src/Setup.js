@@ -33,10 +33,10 @@ function createSchemaSheets_(ss, schema, log) {
 }
 
 // Fills a sheet with seed rows when it has no data rows yet (a rerun after a partial setup still seeds).
-function seedIfEmpty_(ss, name, rows, log) {
+function seedIfEmpty_(ss, name, rows, log, schema) {
   const sh = ss.getSheetByName(name);
   if (!sh || sh.getLastRow() >= 2) return;
-  const cols = SCHEMA.dmis[name];
+  const cols = (schema || SCHEMA.dmis)[name];
   const data = rowsToValues_(cols, rows);
   sh.getRange(2, 1, data.length, cols.length).setValues(data);
   log.push('ใส่ค่าตั้งต้นในชีต ' + name);
@@ -75,6 +75,13 @@ function setup() {
   const seed = dmisSeedRows_();
   seedIfEmpty_(dmis.ss, 'FUNDS', seed.FUNDS, log);
   seedIfEmpty_(dmis.ss, 'DENY_CODES', seed.DENY_CODES, log);
+  Object.keys(AR_REGISTERS).forEach(function (reg) {
+    const r = AR_REGISTERS[reg];
+    const ar = provisionSpreadsheet_(props, r.prop, r.title, SCHEMA.ar, log);
+    const arSeed = arSetupRows_();
+    seedIfEmpty_(ar.ss, 'SETTINGS', arSeed.SETTINGS, log, SCHEMA.ar);
+    seedIfEmpty_(ar.ss, 'TEMPLATES', arSeed.TEMPLATES, log, SCHEMA.ar);
+  });
 
   if (!props.getProperty('PIN_PEPPER')) {
     props.setProperty('PIN_PEPPER', Utilities.getUuid() + Utilities.getUuid());

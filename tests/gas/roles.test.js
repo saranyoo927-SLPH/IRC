@@ -17,6 +17,8 @@ const MATRIX = {
   'dmis.import': [0, 0, 0, 0, 1, 1],
   'inst.price.edit': [0, 0, 0, 0, 1, 1],
   'dmis.dnap.individual': [0, 0, 0, 0, 1, 1],
+  'ar.import': [0, 0, 0, 0, 1, 1],
+  'ar.edit': [0, 0, 0, 0, 1, 1],
   'admin': [0, 0, 0, 0, 0, 1],
 };
 

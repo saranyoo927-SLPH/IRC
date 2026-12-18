@@ -121,3 +121,34 @@ test('seedIfEmpty_ seeds an empty sheet once and never overwrites data', () => {
   assert.equal(sh.getLastRow(), 9);
   assert.equal(sh.getRange(2, 2).getDisplayValues()[0][0], 'edited');
 });
+
+test('makeSheetStore_ patchMany patches matched keys, skips unknown columns, one setValues per touched column', () => {
+  const { stub, G } = boot();
+  const ss = bookWith(stub, G, { CASES: ['case_key', 'comp', 'refs', 'note'] });
+  const st = G.makeSheetStore_(ss.getId());
+  st.append('CASES', [
+    { case_key: 'K1', comp: '1', refs: '', note: 'a' },
+    { case_key: 'K2', comp: '2', refs: '', note: '=1+1' },
+    { case_key: 'K3', comp: '3', refs: '', note: 'c' },
+  ]);
+  stub.calls.length = 0;
+  const n = st.patchMany('CASES', 'case_key', { K1: { comp: '5' }, K3: { refs: 'R1', ghost: 'x' }, NOPE: { comp: '1' } });
+  assert.equal(n, 2);
+  assert.equal(stub.calls.filter((c) => c.op === 'setValues').length, 2);
+  const rows = plain(st.read('CASES'));
+  assert.deepEqual(rows.map((r) => [r.case_key, r.comp, r.refs, r.note]), [['K1', '5', '', 'a'], ['K2', '2', '', '=1+1'], ['K3', '3', 'R1', 'c']]);
+  const raw = ss.getSheetByName('CASES').getRange(3, 4).getDisplayValues()[0][0];
+  assert.equal(raw, "'=1+1");
+});
+
+test('makeSheetStore_ patchMany writes nothing for an empty sheet or no match', () => {
+  const { stub, G } = boot();
+  const ss = bookWith(stub, G, { CASES: ['case_key', 'comp'] });
+  const st = G.makeSheetStore_(ss.getId());
+  stub.calls.length = 0;
+  assert.equal(st.patchMany('CASES', 'case_key', { K1: { comp: '1' } }), 0);
+  st.append('CASES', [{ case_key: 'K1', comp: '1' }]);
+  stub.calls.length = 0;
+  assert.equal(st.patchMany('CASES', 'case_key', { X: { comp: '9' } }), 0);
+  assert.equal(stub.calls.filter((c) => c.op === 'setValues').length, 0);
+});

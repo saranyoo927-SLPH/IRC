@@ -1,0 +1,71 @@
+// Receivable register storage helpers: register parsing, version counter, settings, ids and pure value rules.
+
+// 'IPD' for a known register key, else INVALID_INPUT.
+function arParseReg_(v) {
+  if (typeof v === 'string' && Object.prototype.hasOwnProperty.call(AR_REGISTERS, v)) return v;
+  throw apiError_('INVALID_INPUT', 'ไม่พบทะเบียนนี้');
+}
+
+function arStore_(svc, reg) {
+  return svc.store('ar:' + reg);
+}
+
+function arVersion_(svc, reg) {
+  return svc.props.get('AR_' + reg + '_VER') || '0';
+}
+
+// Called once per action that changes register data; summary caches key on this number.
+function arBumpVersion_(svc, reg) {
+  const next = String((parseInt(arVersion_(svc, reg), 10) || 0) + 1);
+  svc.props.set('AR_' + reg + '_VER', next);
+  return next;
+}
+
+// Register settings: SETTINGS rows laid over AR_SETTING_DEFAULTS; a blank value keeps the default.
+function arRegSettings_(store) {
+  const out = {};
+  Object.keys(AR_SETTING_DEFAULTS).forEach(function (k) { out[k] = AR_SETTING_DEFAULTS[k]; });
+  store.read('SETTINGS').forEach(function (r) {
+    if (Object.prototype.hasOwnProperty.call(AR_SETTING_DEFAULTS, r.key) && r.value !== '' && r.value !== undefined) out[r.key] = r.value;
+  });
+  return out;
+}
+
+// Random case id: first 12 hex chars of a UUID.
+function arNewCaseId_(svc) {
+  return String(svc.crypto.uuid()).replace(/-/g, '').toLowerCase().slice(0, 12);
+}
+
+// Money to 2 decimals, half away from zero; never -0.
+function arRound2_(n) {
+  const x = Number(n);
+  const r = Math.sign(x) * Math.round((Math.abs(x) + Number.EPSILON) * 100) / 100;
+  return r === 0 ? 0 : r;
+}
+
+// Right name with inner whitespace collapsed and ends trimmed.
+function arNormRight_(s) {
+  return String(s === null || s === undefined ? '' : s).replace(/\s+/g, ' ').trim();
+}
+
+// Columns a template spec refers to (an, ref.col, comp, cr): unique, sorted, joined by '|'.
+function arTemplateSignature_(spec) {
+  const cols = [];
+  if (spec.an) cols.push(spec.an);
+  if (spec.ref && spec.ref.col) cols.push(spec.ref.col);
+  (spec.comp || []).forEach(function (c) { cols.push(c); });
+  (spec.cr || []).forEach(function (c) { cols.push(c); });
+  return cols.filter(function (c, i) { return cols.indexOf(c) === i; }).sort().join('|');
+}
+
+// Seed rows for a fresh register spreadsheet (pure: no Google calls).
+function arSetupRows_() {
+  return {
+    SETTINGS: Object.keys(AR_SETTING_DEFAULTS).map(function (k) {
+      return { key: k, value: AR_SETTING_DEFAULTS[k], updated_at: '', updated_by: 'setup' };
+    }),
+    TEMPLATES: AR_TEMPLATE_SEED.map(function (t) {
+      return { name: t.name, payer: t.payer, signature: arTemplateSignature_(t.spec), spec: JSON.stringify(t.spec), updated_at: '', updated_by: 'setup' };
+    }),
+  };
+}

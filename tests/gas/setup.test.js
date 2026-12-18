@@ -32,3 +32,38 @@ test('dmisSeedRows_', () => {
   s.FUNDS.forEach(f => assert.deepEqual(Object.keys(f), schema.FUNDS));
   s.DENY_CODES.forEach(c => assert.deepEqual(Object.keys(c), schema.DENY_CODES));
 });
+
+test('setup() provisions IRC-AR-IPD with 9 sheets, seeds once, and is idempotent', async () => {
+  const { makeSheetsStub } = await import('../helpers/sheets-stub.js');
+  const stub = makeSheetsStub();
+  const store = { ADMIN_USERNAME: 'admin', PIN_PEPPER: 'pep' };
+  const { ctx: GG, ev } = loadGas({
+    SpreadsheetApp: stub.SpreadsheetApp,
+    PropertiesService: { getScriptProperties: () => ({
+      getProperty: (k) => (k in store ? store[k] : null),
+      setProperty: (k, v) => { store[k] = String(v); },
+      deleteProperty: (k) => { delete store[k]; },
+    }) },
+    Logger: { log: () => {} },
+    Utilities: { getUuid: () => 'u' },
+  });
+  store.ADMIN_PIN = '123456';
+  GG.makeServices_ = () => makeFakeSvc({ props: { PIN_PEPPER: 'pep' } }).svc;
+  GG.setup();
+  const arId = store.AR_IPD_SPREADSHEET_ID;
+  assert.ok(arId);
+  const book = stub.books.get(arId);
+  assert.equal(book.title, 'IRC-AR-IPD');
+  const schema = JSON.parse(JSON.stringify(ev('SCHEMA.ar')));
+  assert.deepEqual(book.api.getSheets().map((s) => s.getName()), Object.keys(schema));
+  assert.equal(book.api.getSheets().length, 9);
+  const st = GG.makeSheetStore_(arId);
+  assert.equal(st.read('SETTINGS').length, 2);
+  assert.equal(st.read('TEMPLATES').length, 4);
+  const books = stub.books.size;
+  GG.setup();
+  assert.equal(stub.books.size, books);
+  assert.equal(store.AR_IPD_SPREADSHEET_ID, arId);
+  assert.equal(st.read('SETTINGS').length, 2);
+  assert.equal(st.read('TEMPLATES').length, 4);
+});
