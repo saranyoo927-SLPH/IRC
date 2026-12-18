@@ -286,6 +286,53 @@ test('SETUP (R5): a staff right change stands — compared on origin_right; righ
   ]);
 });
 
+test('SETUP (R6): setup-time cr = gross − setup of the MAIN; staff and migrated splits on CR/PRB rows stay same; CR moves by the delta', () => {
+  const f = fake();
+  const claim = loginAs(f, G, 'CLAIM_STAFF');
+  const at = (an, right) => ({ an, right_name: right, origin_right: right, disch_date: '2026-11-05' });
+  seedAr(f, { cases: [
+    // (a) MAIN 12000 with a staff splitCr of 1000 (adj −1000, AN:CR 1000 source SPLIT)
+    { ...at('9900001', 'UC ใน จังหวัด'), case_key: '9900001', case_id: 'a1', kind: 'MAIN', setup_amount: '12000', gross_amount: '12000', adj_amount: '-1000', source: 'SETUP' },
+    { ...at('9900001', 'UC ใน จังหวัด'), case_key: '9900001:CR', case_id: 'a2', kind: 'CR', right_name: CR_RIGHT, setup_amount: '1000', adj_amount: '0', source: 'SPLIT' },
+    // (b) migrated: MAIN gross 45280 setup 40000 adj −30000, AN:CR 5280, AN:PRB 30000
+    { ...at('9900002', 'ประกันสังคม'), case_key: '9900002', case_id: 'b1', kind: 'MAIN', setup_amount: '40000', gross_amount: '45280', adj_amount: '-30000', source: 'MIGRATE' },
+    { ...at('9900002', 'ประกันสังคม'), case_key: '9900002:CR', case_id: 'b2', kind: 'CR', right_name: CR_RIGHT, setup_amount: '5280', adj_amount: '0', source: 'MIGRATE' },
+    { ...at('9900002', 'ประกันสังคม'), case_key: '9900002:PRB', case_id: 'b3', kind: 'PRB', right_name: PRB_RIGHT, setup_amount: '30000', adj_amount: '0', source: 'MIGRATE' },
+    // (c) MAIN gross 12000 setup 6720; AN:CR 6280 = 5280 at setup + 1000 split
+    { ...at('9900003', 'สิทธิลึกลับ'), case_key: '9900003', case_id: 'c1', kind: 'MAIN', setup_amount: '6720', gross_amount: '12000', adj_amount: '-1000', source: 'SETUP' },
+    { ...at('9900003', 'สิทธิลึกลับ'), case_key: '9900003:CR', case_id: 'c2', kind: 'CR', right_name: CR_RIGHT, setup_amount: '6280', adj_amount: '0', source: 'SETUP' },
+    // legacy MAIN without gross_amount: the CR row's setup is still compared
+    { ...at('9900004', 'UC ใน จังหวัด'), case_key: '9900004', case_id: 'd1', kind: 'MAIN', setup_amount: '6720', gross_amount: '', adj_amount: '0', source: 'MIGRATE' },
+    { ...at('9900004', 'UC ใน จังหวัด'), case_key: '9900004:CR', case_id: 'd2', kind: 'CR', right_name: CR_RIGHT, setup_amount: '5280', adj_amount: '0', source: 'MIGRATE' },
+  ] });
+  const rows = [
+    { ...ROWS[0], gross: 12000, cr: 0 },
+    { ...ROWS[1], gross: 45280, cr: 5280 },
+    { ...ROWS[2], gross: 12000, cr: 5780 },
+    { ...ROWS[0], an: '9900004', gross: 12000, cr: 5280 },
+  ];
+  const s = importAll(f, claim, rows, { applyRows: [2] });
+  assert.deepEqual(s.preview.counts, { new: 0, same: 3, conflict: 1 });
+  assert.deepEqual(s.preview.conflicts.map((c) => [c.i, c.old, c.new]), [[2,
+    { right: 'สิทธิลึกลับ', setup: 6720, cr: 5280 }, { right: 'สิทธิลึกลับ', setup: 6220, cr: 5780 }]]);
+  assert.deepEqual(s.result, { created: 0, crCreated: 0, same: 3, conflicts: 1, applied: 1, capacityWarn: false });
+
+  const amounts = (key) => [caseOf(f, key).setup_amount, caseOf(f, key).gross_amount, caseOf(f, key).adj_amount];
+  assert.deepEqual(amounts('9900001'), ['12000', '12000', '-1000']);
+  assert.deepEqual(amounts('9900001:CR'), ['1000', '', '0']);
+  assert.deepEqual(amounts('9900002:CR'), ['5280', '', '0']);
+  assert.deepEqual(amounts('9900003'), ['6220', '12000', '-1000']);
+  assert.deepEqual(amounts('9900003:CR'), ['6780', '', '0']);
+  assert.deepEqual(db(f).LOG.map((r) => [r.case_key, r.right, r.amount, r.before, r.after]), [
+    ['9900003', 'สิทธิลึกลับ', '-500', '6720', '6220'],
+    ['9900003:CR', CR_RIGHT, '500', '6280', '6780'],
+  ]);
+  assert.deepEqual(importAll(f, claim, rows).preview.counts, { new: 0, same: 4, conflict: 0 });
+
+  const legacy = stage(f, claim, [{ ...ROWS[0], an: '9900004', gross: 12000, cr: 4280 }]).preview;
+  assert.deepEqual(legacy.conflicts.map((c) => c.old), [{ right: 'UC ใน จังหวัด', setup: 6720, cr: 5280 }]);
+});
+
 test('SETUP conflicts: AN masked without view.hn; name shown only when unmasked', () => {
   const f = fake();
   const claim = loginAs(f, G, 'CLAIM_STAFF');
