@@ -1,6 +1,6 @@
 // Finds the header of a REP/Statement sheet and applies a column template to it.
 import { composeHeaders } from '../dmis/rep-parse.js';
-import { normText, toNum, round2 } from './util.js';
+import { normText, toAmount, amountError, round2 } from './util.js';
 
 const isAn = (v) => /^\d{6,}$/.test(normText(v));
 const AN_RE = /^[0-9A-Za-z-]{1,20}$/;
@@ -52,9 +52,18 @@ export function applyTemplate(sheet, block, spec, { fileName = '', fixedRef = ''
   const refC = spec.ref.col !== undefined ? columnIndex(block.headers, spec.ref.col) : -1;
   const compCs = (spec.comp || []).map((c) => columnIndex(block.headers, c));
   const crCs = (spec.cr || []).map((c) => columnIndex(block.headers, c));
-  const sum = (row, cs) => round2(cs.reduce((s, c) => s + (toNum(row[c]) || 0), 0));
   const out = [];
   const errors = [];
+  // R20: each amount cell through toAmount; the first unreadable one makes a row error (column and row number only).
+  const sum = (row, cs, names, rowNo) => {
+    let total = 0;
+    for (let k = 0; k < cs.length; k++) {
+      const v = toAmount(row[cs[k]]);
+      if (v === null) { errors.push(amountError(names[k], rowNo)); return null; }
+      total += v;
+    }
+    return round2(total);
+  };
   let skipped = 0;
   for (let r = block.dataStart; r < rows.length; r++) {
     const row = rows[r] || [];
@@ -66,7 +75,11 @@ export function applyTemplate(sheet, block, spec, { fileName = '', fixedRef = ''
     else if (spec.ref.fixed) ref = normText(fixedRef);
     else if (spec.ref.fileName) ref = normText(fileName).replace(/\.[^./\\]+$/, '');
     if (!ref) { errors.push(`ไม่มีงวด แถวที่ ${r + 1}`); continue; }
-    out.push({ an, ref, comp: sum(row, compCs), cr: crCs.length ? sum(row, crCs) : null });
+    const comp = sum(row, compCs, spec.comp || [], r + 1);
+    if (comp === null) continue;
+    const cr = crCs.length ? sum(row, crCs, spec.cr, r + 1) : null;
+    if (crCs.length && cr === null) continue;
+    out.push({ an, ref, comp, cr });
   }
   return { rows: out, skipped, errors };
 }

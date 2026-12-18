@@ -155,3 +155,12 @@ test('importHistoryHtml: done, cancelled and still staging read differently (M3)
   assert.equal(cell('cancelled'), 'ยกเลิก');
   assert.equal(cell('staging'), 'ยังไม่เสร็จ');
 });
+
+test('fileKindsHtml lists unreadable amount rows of a file (R20)', () => {
+  const errors = Array.from({ length: 7 }, (_, i) => `ยอดในคอลัมน์ "ภาระหนี้" อ่านไม่ได้ แถวที่ ${i + 2}`);
+  const out = fileKindsHtml([{ name: 'm.xlsx', kind: 'MAIN', rows: [{}], skipped: 0, errors }]);
+  assert.ok(out.includes('อ่านยอดไม่ได้ 7 แถว'));
+  assert.ok(out.includes('แถวที่ 2') && out.includes('แถวที่ 6') && !out.includes('แถวที่ 7'));
+  assert.ok(out.includes('และอีก 2 แถว'));
+  assert.ok(!fileKindsHtml([{ name: 'm.xlsx', kind: 'MAIN', rows: [{}], skipped: 0, errors: [] }]).includes('อ่านยอดไม่ได้'));
+});

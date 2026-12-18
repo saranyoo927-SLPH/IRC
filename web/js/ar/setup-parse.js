@@ -1,5 +1,5 @@
 // Readers for the three HOSxP setup files (main list, INSTRUMENT, REFER) and the merge into one row per AN.
-import { normText, toYmd, toNum, round2, findHeaderRow } from './util.js';
+import { normText, toYmd, toAmount, amountError, round2, findHeaderRow } from './util.js';
 
 const BAD_FILE = 'ไม่ใช่ไฟล์ตั้งหนี้ที่รู้จัก';
 const OPD_FILE = 'ไฟล์นี้เป็นทะเบียนตั้งหนี้ผู้ป่วยนอก (OPD) — หน้านี้รับเฉพาะไฟล์ผู้ป่วยใน';
@@ -36,27 +36,40 @@ export function parseSetupFile(model) {
     const col = firstIndex(headers);
     const cell = (row, name) => { const c = col(name); return c < 0 ? undefined : row[c]; };
     const out = [];
+    const errors = [];
     let skipped = 0;
     for (let r = hr + 1; r < rows.length; r++) {
       const row = rows[r] || [];
       if (!row.some((v) => normText(v) !== '')) continue;
       const an = normText(cell(row, 'AN'));
       if (!an || normText(cell(row, 'ที่')) === 'รวม') { skipped++; continue; }
+      // R20: amount cells through toAmount; an unreadable one drops the row with an error (column and row number only).
+      let bad = false;
+      const amount = (name) => {
+        const v = toAmount(cell(row, name));
+        if (v === null) { if (!bad) errors.push(amountError(name, r + 1)); bad = true; return 0; }
+        return v;
+      };
       if (kind === 'MAIN') {
-        let gross = toNum(cell(row, 'ภาระหนี้'));
-        if (gross === null) gross = round2((toNum(cell(row, 'ค่าใช้จ่าย')) || 0) - (toNum(cell(row, 'ส่วนลด')) || 0) - (toNum(cell(row, 'ชำระแล้ว')) || 0));
+        // A blank ภาระหนี้ is computed from ค่าใช้จ่าย − ส่วนลด − ชำระแล้ว (spec 6.3); a '-' is the accounting zero.
+        const gross = normText(cell(row, 'ภาระหนี้')) === ''
+          ? round2(amount('ค่าใช้จ่าย') - amount('ส่วนลด') - amount('ชำระแล้ว'))
+          : amount('ภาระหนี้');
+        if (bad) continue;
         out.push({
           an, hn: normText(cell(row, 'HN')), name: normText(cell(row, 'ชื่อผู้ป่วย')),
           admit_date: toYmd(cell(row, 'วันรับรักษา')), disch_date: toYmd(cell(row, 'วันจำหน่าย')),
           right_name: normText(cell(row, 'ชื่อสิทธิ')), gross,
         });
       } else if (kind === 'INST') {
-        out.push({ an, amount: toNum(cell(row, 'Instrument')) || 0 });
+        const v = amount('Instrument');
+        if (!bad) out.push({ an, amount: v });
       } else {
-        out.push({ an, amount: round2((toNum(cell(row, '50 กม.แรก')) || 0) + (toNum(cell(row, 'เกิน 50 กม.')) || 0)) });
+        const v = round2(amount('50 กม.แรก') + amount('เกิน 50 กม.'));
+        if (!bad) out.push({ an, amount: v });
       }
     }
-    return { kind, rows: out, skipped };
+    return { kind, rows: out, skipped, errors };
   }
   return { error: BAD_FILE };
 }

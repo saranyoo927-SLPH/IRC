@@ -12,11 +12,15 @@ import { arRegOf, fmtSigned, readWorkbookModel, importHistoryHtml, NO_ROWS_MSG }
 const KIND_TEXT = { MAIN: 'ไฟล์ตั้งหนี้หลัก', INST: 'ไฟล์ INSTRUMENT (CR)', REFER: 'ไฟล์ REFER (CR)' };
 const msgOf = (e, fallback) => (e && e.message) || fallback;
 
-// results: [{ name, kind, rows, skipped } | { name, error }] -> one line per file with the kind detected.
+// Rows of a file whose amount could not be read (R20): left out of the import, listed by column and row number.
+const rowErrorsHtml = (errors) => (errors && errors.length ? html`<div class="imp-warn">อ่านยอดไม่ได้ ${fmtNum(errors.length)} แถว (ไม่นำเข้า แก้ไฟล์แล้วเลือกใหม่)
+  ${errors.slice(0, 5).map((e) => html`<div>${e}</div>`)}${errors.length > 5 ? html`<div>และอีก ${fmtNum(errors.length - 5)} แถว</div>` : ''}</div>` : '');
+
+// results: [{ name, kind, rows, skipped, errors } | { name, error }] -> one line per file with the kind detected.
 export function fileKindsHtml(results) {
   return html`<ul>${(results || []).map((r) => (r.error
     ? html`<li><strong>${r.name}</strong> · <span class="badge badge-error">อ่านไม่ได้</span> ${r.error}</li>`
-    : html`<li><strong>${r.name}</strong> · <span class="badge badge-ok">${KIND_TEXT[r.kind] || r.kind}</span> ${fmtNum((r.rows || []).length)} แถว${r.skipped ? html` · ข้าม ${fmtNum(r.skipped)} แถว` : ''}</li>`))}</ul>`.toString();
+    : html`<li><strong>${r.name}</strong> · <span class="badge badge-ok">${KIND_TEXT[r.kind] || r.kind}</span> ${fmtNum((r.rows || []).length)} แถว${r.skipped ? html` · ข้าม ${fmtNum(r.skipped)} แถว` : ''}${rowErrorsHtml(r.errors)}</li>`))}</ul>`.toString();
 }
 
 const rightChange = (o, n) => (o.right !== n.right ? html`<div class="imp-warn">สิทธิ ${o.right || '-'} → ${n.right || '-'}</div>` : '');

@@ -48,6 +48,26 @@ export function toNum(v) {
   return Number(s);
 }
 
+// Ruling R20: an amount cell of a REP or setup file. Blank and a lone '-' (accounting zero) are 0; '(1,000)' is −1000;
+// the Unicode minus '−' counts as '-'; ',', spaces and '฿' are ignored. Anything else that is not a number -> null,
+// which the parsers turn into a row error naming the column and the row number.
+export function toAmount(v) {
+  if (v == null) return 0;
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  if (typeof v !== 'string') return null;
+  let s = v.replace(/[,\s฿]/g, '').replace(/\u2212/g, '-');
+  if (s === '' || s === '-') return 0;
+  let sign = 1;
+  const paren = /^\((.*)\)$/.exec(s);
+  if (paren) { s = paren[1]; sign = -1; if (!/^\d/.test(s)) return null; }
+  if (!/^-?\d+(\.\d+)?$/.test(s)) return null;
+  const n = sign * Number(s);
+  return n === 0 ? 0 : n;
+}
+
+// Text of the row error for an amount cell toAmount could not read.
+export const amountError = (column, rowNo) => `ยอดในคอลัมน์ "${column}" อ่านไม่ได้ แถวที่ ${rowNo}`;
+
 export const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
 
 // Index of the first row (within `limit` rows) holding every word of `required` as a cell, or -1.

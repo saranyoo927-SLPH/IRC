@@ -121,3 +121,9 @@ test('verifySetup R19: files apply by lastModified then name and the winner of e
   assert.ok(lines.some((l) => /INSTRUMENT 40\.00/.test(l)), lines.join('\n'));
   assert.equal(lines.find((l) => l.startsWith('ไฟล์ที่ใช้เมื่อ AN ซ้ำ')), 'ไฟล์ที่ใช้เมื่อ AN ซ้ำ (ใหม่สุด) | MAIN A.xlsx | INST i-new.xlsx | REFER -');
 });
+
+test('verifySetup counts rows whose amount could not be read (R20)', () => {
+  const files = [{ ...MAIN([row('9900001', 'สิทธิ ก', 500, '2026-11-02')]), errors: ['ยอดในคอลัมน์ "ภาระหนี้" อ่านไม่ได้ แถวที่ 3', 'ยอดในคอลัมน์ "ภาระหนี้" อ่านไม่ได้ แถวที่ 4'] }];
+  const lines = verifySetup({ mapping: M, files, from: '2026-11-01', to: '2026-11-30' });
+  assert.match(lines[0], /\| แถวที่อ่านยอดไม่ได้ 2$/);
+});

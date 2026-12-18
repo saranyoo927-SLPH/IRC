@@ -68,7 +68,8 @@ export function verifySetup({ mapping, files, from, to }) {
   const byKind = {};
   good.forEach((x) => { byKind[x.kind] = (byKind[x.kind] || 0) + 1; });
   const kinds = ['MAIN', 'INST', 'REFER'].map((k) => `${k} ${byKind[k] || 0}`).join(' | ');
-  const lines = [`ไฟล์ ${files.length} | ${kinds} | ข้าม ${files.length - good.length} (ไม่ใช่ไฟล์ตั้งหนี้หรืออ่านไม่ได้)`];
+  const rowErrors = good.reduce((n, x) => n + (x.errors || []).length, 0);
+  const lines = [`ไฟล์ ${files.length} | ${kinds} | ข้าม ${files.length - good.length} (ไม่ใช่ไฟล์ตั้งหนี้หรืออ่านไม่ได้) | แถวที่อ่านยอดไม่ได้ ${rowErrors}`];
   const { rows, stats, winners } = combineSetup(good);
   const acct = new Map();
   (mapping.rows || []).forEach((m) => { const k = normText(m.right_name); if (!acct.has(k)) acct.set(k, m.ar_account); }); // first wins, like the sheet's VLOOKUP

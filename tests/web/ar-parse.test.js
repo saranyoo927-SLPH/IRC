@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { toYmd, toNum, normText, findHeaderRow } from '../../web/js/ar/util.js';
+import { toYmd, toNum, toAmount, normText, findHeaderRow } from '../../web/js/ar/util.js';
 import { detectSetupKind, parseSetupFile, combineSetup } from '../../web/js/ar/setup-parse.js';
 import { findRepHeader, pickRepSheet, columnIndex, matchTemplate, applyTemplate } from '../../web/js/ar/rep-map.js';
 import { parseMapping, parseRegister } from '../../web/js/ar/migrate-parse.js';
@@ -337,4 +337,46 @@ test('combineSetup R19: same-kind files apply by lastModified then name; the new
   const out3 = combineSetup([A, instOld, instNew]);
   assert.equal(out3.rows.find((r) => r.an === '9900001').cr, 25);
   assert.deepEqual(out3.winners, { MAIN: [], INST: ['a-inst.xlsx'], REFER: [] });
+});
+
+test('toAmount (R20): blank and a lone "-" are 0, accounting brackets and Unicode minus are negative, the rest null', () => {
+  for (const v of [null, undefined, '', '   ', '-', ' - ']) assert.equal(toAmount(v), 0, JSON.stringify(v));
+  assert.equal(toAmount('(1,000)'), -1000);
+  assert.equal(toAmount('(1,234.50)'), -1234.5);
+  assert.equal(toAmount('\u2212500'), -500);
+  assert.equal(toAmount('-500'), -500);
+  assert.equal(toAmount('1,234.50'), 1234.5);
+  assert.equal(toAmount('฿ 1,000'), 1000);
+  assert.equal(toAmount(12.5), 12.5);
+  assert.equal(toAmount(0), 0);
+  for (const v of ['abc', '12x', '--', '(abc)', '()', '(-5)', '1.2.3', NaN, Infinity, true]) assert.equal(toAmount(v), null, String(v));
+});
+
+test('applyTemplate (R20): amount cells read by toAmount; an unreadable one is a row error naming the column and row only', () => {
+  const rows = [['AN', 'IP', 'CRcol'], ['9900001', '(1,000)', '-'], ['9900002', '\u2212500', ''], ['9900003', 'abc', 5], ['9900004', 10, 'x1']];
+  const out = applyTemplate({ rows, merges: [] }, { headers: rows[0], dataStart: 1, anIndex: 0 }, { an: 'AN', ref: { fixed: true }, comp: ['IP'], cr: ['CRcol'] }, { fixedRef: 'R1' });
+  assert.deepEqual(out.rows, [{ an: '9900001', ref: 'R1', comp: -1000, cr: 0 }, { an: '9900002', ref: 'R1', comp: -500, cr: 0 }]);
+  assert.deepEqual(out.errors, ['ยอดในคอลัมน์ "IP" อ่านไม่ได้ แถวที่ 4', 'ยอดในคอลัมน์ "CRcol" อ่านไม่ได้ แถวที่ 5']);
+  assert.ok(!out.errors.join().includes('99000'));
+});
+
+test('parseSetupFile (R20): amounts read by toAmount, blank ภาระหนี้ still falls back, unreadable cells are row errors', () => {
+  const m = model({ S: [
+    MAIN_HEAD,
+    [1, '9900001', '9900101', 'ผู้ป่วย ก', '', '15/11/2569', 'UC', '', '', '', '(1,000)'],
+    [2, '9900002', '9900102', 'ผู้ป่วย ข', '', '15/11/2569', 'UC', 900, '-', '\u2212100', ''],
+    [3, '9900003', '9900103', 'ผู้ป่วย ค', '', '15/11/2569', 'UC', '', '', '', '-'],
+    [4, '9900004', '9900104', 'ผู้ป่วย ง', '', '15/11/2569', 'UC', '', '', '', '1O0'],
+    [5, '9900005', '9900105', 'ผู้ป่วย จ', '', '15/11/2569', 'UC', 'x', '', '', ''],
+  ] });
+  const r = parseSetupFile(m);
+  assert.deepEqual(r.rows.map((x) => [x.an, x.gross]), [['9900001', -1000], ['9900002', 1000], ['9900003', 0]]);
+  assert.deepEqual(r.errors, ['ยอดในคอลัมน์ "ภาระหนี้" อ่านไม่ได้ แถวที่ 5', 'ยอดในคอลัมน์ "ค่าใช้จ่าย" อ่านไม่ได้ แถวที่ 6']);
+  const inst = parseSetupFile(model({ S: [['ที่', 'AN', 'Instrument'], [1, '9900001', '(300)'], [2, '9900002', 'n/a'], [3, '9900003', '']] }));
+  assert.deepEqual(inst.rows, [{ an: '9900001', amount: -300 }, { an: '9900003', amount: 0 }]);
+  assert.deepEqual(inst.errors, ['ยอดในคอลัมน์ "Instrument" อ่านไม่ได้ แถวที่ 3']);
+  const ref = parseSetupFile(model({ S: [['ที่', 'AN', '50 กม.แรก', 'เกิน 50 กม.'], [1, '9900001', '-', '\u221220'], [2, '9900002', 5, '?']] }));
+  assert.deepEqual(ref.rows, [{ an: '9900001', amount: -20 }]);
+  assert.deepEqual(ref.errors, ['ยอดในคอลัมน์ "เกิน 50 กม." อ่านไม่ได้ แถวที่ 3']);
+  [...r.errors, ...inst.errors, ...ref.errors].forEach((e) => assert.ok(!/9900|ผู้ป่วย/.test(e)));
 });
