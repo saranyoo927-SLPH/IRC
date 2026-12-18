@@ -146,3 +146,12 @@ test('setupWarnings names the winning file of each kind for duplicates (R19)', a
   assert.ok(w.some((x) => x.includes('REFER') && x.includes('r2.xlsx')), w.join('\n'));
   assert.deepEqual(setupWarnings({}, { ...stats, dupAcross: 0, dupAcrossCr: 0 }, {}), []);
 });
+
+test('importHistoryHtml: done, cancelled and still staging read differently (M3)', async () => {
+  const { importHistoryHtml } = await import('../../web/js/ar/view-util.js');
+  const r = (state) => ({ kind: 'REP', state, started_at: '', username: 'u', file_names: 'f.xlsx', row_count: 1 });
+  const cell = (state) => importHistoryHtml([r(state)], 'REP').match(/<td>([^<]*)<\/td>\s*<\/tr>/)[1];
+  assert.equal(cell('done'), 'สำเร็จ');
+  assert.equal(cell('cancelled'), 'ยกเลิก');
+  assert.equal(cell('staging'), 'ยังไม่เสร็จ');
+});
