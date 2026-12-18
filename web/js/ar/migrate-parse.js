@@ -4,6 +4,7 @@ import { normText, toYmd, toNum, round2, findHeaderRow } from './util.js';
 const REG_SHEET = 'ทะเบียนคุมลูกหนี้';
 const DUE_HEAD = 'ภาระหนี้ รอชำระ';
 const CR_KEY = /^(\S+)\s+\d{1,2}\/\d{1,2}\/\d{4}$/;
+const CR_SPLIT_KEY = /^(\S+)\s+\d{1,2}\/\d{1,2}\/\d{4}-(\d+)$/;
 const SPLIT_KEY = /^(\S+)-(\d+)$/;
 const WAIT_REP = /รอ\s*REP/;
 // 0-based columns: A key, B HN, C name, D admit, E disch, F right, G gross, H adj, I due, J ref, K comp, N net, P date, Q receipt, R received, T outstanding, Y group
@@ -30,8 +31,7 @@ export function parseMapping(model) {
   return { rows: out };
 }
 
-// crRight is accepted for the caller's convenience; CR rows are recognised by their key, not by F.
-export function parseRegister(model, { prbRight = '' } = {}) {
+export function parseRegister(model, { crRight = '', prbRight = '' } = {}) {
   const sheet = findSheet(model, REG_SHEET);
   if (!sheet) return { error: `ไม่พบแผ่น "${REG_SHEET}" ในไฟล์` };
   const rows = sheet.rows || [];
@@ -39,6 +39,7 @@ export function parseRegister(model, { prbRight = '' } = {}) {
   for (let r = 0; r < Math.min(rows.length, 15); r++) if (normText((rows[r] || [])[C.i]) === DUE_HEAD) { hr = r; break; }
   if (hr < 0) return { error: `ไม่พบแถวหัวที่มี "${DUE_HEAD}" ในคอลัมน์ I` };
   const prb = normText(prbRight);
+  const crr = normText(crRight);
   const used = new Set();
   let renamed = 0;
   const nextKey = (an) => { for (let n = 1; ; n++) if (!used.has(`${an}:${n}`)) return `${an}:${n}`; };
@@ -50,7 +51,13 @@ export function parseRegister(model, { prbRight = '' } = {}) {
     if (!raw) continue;
     const right = normText(row[C.right]);
     let an = raw, kind = 'MAIN', key = raw, m;
-    if ((m = raw.match(CR_KEY))) { an = m[1]; kind = 'CR'; key = `${an}:CR`; }
+    if ((m = raw.match(CR_SPLIT_KEY))) {
+      // 'AN  dd/mm/yyyy-n': a split of a CR row; kind follows F (CR right first, then PRB right, else EXTRA)
+      an = m[1];
+      if (crr && right === crr) { kind = 'CR'; key = `${an}:CR`; }
+      else if (prb && right === prb) { kind = 'PRB'; key = `${an}:PRB`; }
+      else { kind = 'EXTRA'; key = `${an}:${Number(m[2])}`; }
+    } else if ((m = raw.match(CR_KEY))) { an = m[1]; kind = 'CR'; key = `${an}:CR`; }
     else if ((m = raw.match(SPLIT_KEY))) {
       an = m[1];
       if (prb && right === prb) { kind = 'PRB'; key = `${an}:PRB`; } else { kind = 'EXTRA'; key = `${an}:${Number(m[2])}`; }

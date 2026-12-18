@@ -202,3 +202,33 @@ test('parseRegister: wrong sheet or header is a Thai error', () => {
   assert.ok(parseRegister(model({ X: [['a']] }), {}).error);
   assert.ok(parseRegister(model({ 'ทะเบียนคุมลูกหนี้': [['a', 'b']] }), {}).error);
 });
+
+test('parseRegister: CR-split key AN  dd/mm/yyyy-n follows F (R10)', () => {
+  const CRR = 'กองทุนย่อยCENTRAL REIMBURSE';
+  const rows = [
+    ['title'], HEAD,
+    reg('UCS IP', 10000, 0, 10000, '', 0, 0, 0, 0, 'UC-IP', '9900077'),
+    reg(CRR, 2000, 0, 2000, '', 0, 0, 0, 0, 'CR', '9900077  15/11/2569'),
+    reg(CRR, -500, 0, -500, '', 0, 0, 0, 0, 'CR', '9900077  15/11/2569-1'),
+    reg('อื่นๆ', 300, 0, 300, '', 0, 0, 0, 0, 'X', '9900077-1'),
+    reg(PRB, 40, 0, 40, '', 0, 0, 0, 0, 'PRB', '9900077  16/11/2569-2'),
+  ];
+  const r = parseRegister(model({ 'ทะเบียนคุมลูกหนี้': rows }), { crRight: CRR, prbRight: PRB });
+  const by = (f) => r.rows.find(f);
+  const split = by((x) => x.key === '9900077:1');
+  assert.equal(split.kind, 'CR');
+  assert.equal(split.an, '9900077');
+  assert.equal(split.setup_amount, -500);
+  assert.equal(split.origin_right, 'UCS IP');
+  const extra = by((x) => x.kind === 'EXTRA');
+  assert.equal(extra.key, '9900077:2');
+  const prbRow = by((x) => x.kind === 'PRB');
+  assert.equal(prbRow.key, '9900077:PRB');
+  assert.equal(prbRow.an, '9900077');
+  const main = by((x) => x.kind === 'MAIN');
+  assert.equal(main.gross_amount, 10000 + 2000 - 500 + 40);
+  assert.equal(main.setup_amount, 10040);
+  assert.equal(main.adj_amount, -40);
+  assert.equal(r.renamed, 2);
+  for (const x of r.rows) assert.match(x.an, /^[0-9A-Za-z-]{1,20}$/);
+});
