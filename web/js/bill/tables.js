@@ -188,8 +188,9 @@ function cardOf(t, group, name, valueOf) {
   if (!isNum(amount) || amount === 0) return null;
   const hasMonth = t.columns[0] && t.columns[0].key === 'month';
   const counted = (r) => { const v = valueOf(r); return isNum(v) && v !== 0 && !!r.month && r.month !== '—'; };
-  const months = hasMonth ? new Set(t.rows.filter(counted).map((r) => r.month)).size : null;
-  return { id: t.id, group, name, amount, months, pct: null };
+  // 0 months next to a non-zero amount reads as a contradiction (amount from a summary, or undated rows): show no count.
+  const n = hasMonth ? new Set(t.rows.filter(counted).map((r) => r.month)).size : 0;
+  return { id: t.id, group, name, amount, months: n > 0 ? n : null, pct: null };
 }
 
 export function billTableCards(tables) {
