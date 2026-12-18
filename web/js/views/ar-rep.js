@@ -12,6 +12,7 @@ import { runArImport, commitArImport } from '../ar/import-run.js';
 import { arRegOf, readWorkbookModel, importHistoryHtml, NO_ROWS_MSG } from '../ar/view-util.js';
 
 export const NOT_REP_MSG = 'ไม่พบหัวคอลัมน์ AN ในไฟล์นี้ — ไม่ใช่ไฟล์ REP/Statement ที่อ่านได้';
+export const MANY_TEMPLATES_MSG = 'ไฟล์นี้ตรงกับหลายแม่แบบ — เลือกแม่แบบ/ผู้จ่าย';
 const TEMPLATE_NAME_MAX = 60;
 const COLS_MAX = 10;
 const msgOf = (e, fallback) => (e && e.message) || fallback;
@@ -52,6 +53,12 @@ export function notFoundRows(rows, notFound) {
 const optionList = (headers, sel) => headers.map((h, i) => html`<option value="${h}" ${h === sel ? raw('selected') : ''}>${h || `(คอลัมน์ ${i + 1})`}</option>`);
 const checkList = (name, headers, picked) => html`<div class="check-grid">${headers.map((h, i) => (h ? html`<label><input type="checkbox" name="${name}" value="${h}" ${picked.includes(h) ? raw('checked') : ''}> ${h}</label>` : ''))}</div>`;
 
+// The chooser shown when a file matches several templates: nothing is picked until the user picks.
+export function templateChoiceHtml(candidates) {
+  return html`<div class="filters"><div class="field"><label for="r-tpl">${MANY_TEMPLATES_MSG}</label><select id="r-tpl"><option value="">เลือกแม่แบบ</option>
+    ${(candidates || []).map((t, i) => html`<option value="${i}">${t.name} (ผู้จ่าย ${t.payer || '-'})</option>`)}</select></div></div>`.toString();
+}
+
 function mappingFormHtml(headers, spec, payers, tplName) {
   const s = spec || { an: '', ref: { fileName: true }, comp: [], cr: [] };
   const mode = s.ref.col !== undefined ? 'col' : s.ref.fixed ? 'fixed' : 'fileName';
@@ -66,7 +73,7 @@ function mappingFormHtml(headers, spec, payers, tplName) {
         <option value="fixed" ${mode === 'fixed' ? raw('selected') : ''}>พิมพ์เอง</option></select></div>
       <div class="field" id="m-refcol-f"><label for="m-refcol">คอลัมน์เลขงวด</label><select id="m-refcol"><option value="">เลือก</option>${optionList(named, s.ref.col || '')}</select></div>
       <div class="field" id="m-fixed-f" hidden><label for="m-fixed">เลขงวด</label><input id="m-fixed" maxlength="64" autocomplete="off"></div>
-      <div class="field"><label for="m-payer">ผู้จ่าย</label><select id="m-payer">${payers.map((p) => html`<option value="${p.v}" ${p.sel ? raw('selected') : ''}>${p.v}</option>`)}</select></div>
+      <div class="field"><label for="m-payer">ผู้จ่าย</label><select id="m-payer">${payers.some((p) => p.sel) ? '' : html`<option value="">เลือกผู้จ่าย</option>`}${payers.map((p) => html`<option value="${p.v}" ${p.sel ? raw('selected') : ''}>${p.v}</option>`)}</select></div>
     </div>
     <fieldset><legend>คอลัมน์ยอดชดเชย (รวมกัน)</legend>${checkList('m-comp', named, s.comp)}</fieldset>
     <fieldset><legend>คอลัมน์ส่วน CR (ถ้ามี)</legend>${checkList('m-cr', named, s.cr)}</fieldset>
@@ -122,6 +129,7 @@ export async function mount(root, { params = {} } = {}) {
         <p class="muted">ไฟล์ละไม่เกิน 25 MB ระบบอ่านไฟล์ในเบราว์เซอร์แล้วส่งเป็นชุด</p>
       </div>
       <p id="r-msg" class="muted" aria-live="polite"></p>
+      <div id="r-tplbox"></div>
       <div id="r-mapbox"></div>
       <div id="r-rows"></div>
       <div id="r-act" hidden><button type="button" class="btn btn-primary" id="r-check">ตรวจกับทะเบียน</button></div>
@@ -134,7 +142,7 @@ export async function mount(root, { params = {} } = {}) {
   const $ = (s) => root.querySelector(s);
   const msgEl = $('#r-msg'), mapEl = $('#r-mapbox'), rowsEl = $('#r-rows'), actEl = $('#r-act'), checkBtn = $('#r-check'), progEl = $('#r-prog'),
     barEl = $('#r-bar'), progT = $('#r-prog-t'), previewEl = $('#r-preview'), commitEl = $('#r-commit'), goBtn = $('#r-go'), cancelBtn = $('#r-cancel'),
-    sumEl = $('#r-sum'), histEl = $('#r-hist'), fileEl = $('#r-file'), dropEl = $('#r-drop');
+    sumEl = $('#r-sum'), histEl = $('#r-hist'), fileEl = $('#r-file'), dropEl = $('#r-drop'), tplEl = $('#r-tplbox');
   const st = { busy: false, fileName: '', sheet: null, block: null, templates: [], payers: [], read: null, tplName: '', payer: '', importId: null, preview: null };
 
   const refresh = () => {
@@ -181,6 +189,7 @@ export async function mount(root, { params = {} } = {}) {
     const spec = specOrToast();
     if (!spec) return;
     if (!st.payers.length) { toast('โหลดรายชื่อผู้จ่ายไม่สำเร็จ กรุณารีเฟรชหน้า', 'error'); return; }
+    if (!$('#m-payer').value) { toast('กรุณาเลือกผู้จ่าย', 'error'); return; }
     dropPending(); sumEl.innerHTML = '';
     // a header the user picked must exist in this file
     if ([spec.an, ...spec.comp, ...spec.cr, ...(spec.ref.col ? [spec.ref.col] : [])].some((c) => columnIndex(st.block.headers, c) < 0)) {
@@ -212,7 +221,7 @@ export async function mount(root, { params = {} } = {}) {
     if (!f) return;
     st.busy = true; refresh();
     await dropPending();
-    sumEl.innerHTML = ''; rowsEl.innerHTML = ''; mapEl.innerHTML = ''; st.read = null;
+    sumEl.innerHTML = ''; rowsEl.innerHTML = ''; mapEl.innerHTML = ''; tplEl.innerHTML = ''; st.read = null;
     msgEl.textContent = 'กำลังอ่านไฟล์...';
     try {
       const model = await readWorkbookModel(f);
@@ -221,7 +230,21 @@ export async function mount(root, { params = {} } = {}) {
       msgEl.textContent = '';
       st.fileName = f.name; st.sheet = model.sheets[pick.name]; st.block = pick.block;
       try { st.templates = (await api('ar.templates.list', { reg })).templates || []; } catch { st.templates = []; }
-      const hit = matchTemplate(pick.block.headers, st.templates);
+      const { template: hit, candidates } = matchTemplate(pick.block.headers, st.templates);
+      if (candidates.length > 1) {
+        // Several templates fit (e.g. จ่ายตรง IP and ประกันสังคม IP share columns): the user picks before anything is read.
+        tplEl.innerHTML = templateChoiceHtml(candidates);
+        msgEl.textContent = MANY_TEMPLATES_MSG;
+        $('#r-tpl').addEventListener('change', (e) => {
+          const t = candidates[Number(e.target.value)];
+          dropPending(); st.read = null; rowsEl.innerHTML = '';
+          if (!t) { mapEl.innerHTML = ''; refresh(); return; }
+          renderMapping(t.spec, t.payer, t.name);
+          msgEl.textContent = `ใช้แม่แบบ "${t.name}" ตรวจสอบคอลัมน์แล้วกด "อ่านข้อมูล"`;
+          refresh();
+        });
+        return;
+      }
       renderMapping(hit ? hit.spec : null, hit ? hit.payer : '', hit ? hit.name : '');
       if (hit) msgEl.textContent = `ใช้แม่แบบ "${hit.name}" ตรวจสอบคอลัมน์แล้วกด "อ่านข้อมูล"`;
     } catch (e) {
@@ -264,7 +287,7 @@ export async function mount(root, { params = {} } = {}) {
       const res = await commitArImport(api, { reg, importId: st.importId });
       sumEl.innerHTML = summaryHtml(res);
       toast('นำเข้าแล้ว', 'success');
-      resetImport(); st.read = null; rowsEl.innerHTML = ''; mapEl.innerHTML = '';
+      resetImport(); st.read = null; rowsEl.innerHTML = ''; mapEl.innerHTML = ''; tplEl.innerHTML = '';
       loadHistory();
     } catch (e) { msgEl.textContent = msgOf(e, 'นำเข้าไม่สำเร็จ'); }
     st.busy = false; refresh();

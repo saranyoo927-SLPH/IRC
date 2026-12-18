@@ -127,3 +127,13 @@ test('case list and export label due / received / outstanding with the spec name
   }
   assert.ok(!/ชดเชยแล้ว|ยอดลูกหนี้/.test(out + CASE_EXPORT_HEADERS.join('|')));
 });
+
+test('templateChoiceHtml: the ambiguous-template chooser starts with nothing picked and escapes names (I4)', async () => {
+  const { templateChoiceHtml, MANY_TEMPLATES_MSG } = await import('../../web/js/views/ar-rep.js');
+  assert.equal(MANY_TEMPLATES_MSG, 'ไฟล์นี้ตรงกับหลายแม่แบบ — เลือกแม่แบบ/ผู้จ่าย');
+  const out = templateChoiceHtml([{ name: 'จ่ายตรง IP', payer: 'จ่ายตรง' }, { name: '<b>x</b>', payer: 'ประกันสังคม' }]);
+  assert.ok(out.includes(MANY_TEMPLATES_MSG));
+  assert.ok(out.includes('<option value="">เลือกแม่แบบ</option>'));
+  assert.ok(!out.includes('selected'));
+  assert.ok(out.includes('value="1"') && out.includes('&lt;b&gt;x&lt;/b&gt;') && !out.includes('<b>'));
+});

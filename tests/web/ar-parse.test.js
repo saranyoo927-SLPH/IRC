@@ -107,14 +107,26 @@ test('findRepHeader: two header rows with a merge; pickRepSheet; columnIndex', (
   assert.equal(columnIndex(h.headers, 'nope'), -1);
 });
 
+test('matchTemplate: two templates on the same columns (จ่ายตรง IP / ประกันสังคม IP) give no automatic choice (I4)', () => {
+  const headers = ['REP', 'AN', 'พึงรับทั้งหมด'];
+  const spec = { an: 'AN', ref: { col: 'REP' }, comp: ['พึงรับทั้งหมด'], cr: [] };
+  const ofc = { name: 'จ่ายตรง IP', payer: 'จ่ายตรง', spec };
+  const sss = { name: 'ประกันสังคม IP', payer: 'ประกันสังคม', spec };
+  const other = { name: 'อปท. IP', payer: 'อปท.', spec: { ...spec, comp: ['ชดเชยสุทธิ'] } };
+  assert.deepEqual(matchTemplate(headers, [ofc, other, sss]), { template: null, candidates: [ofc, sss] });
+  assert.deepEqual(matchTemplate(headers, [other, sss]), { template: sss, candidates: [sss] });
+  assert.deepEqual(matchTemplate(headers, []), { template: null, candidates: [] });
+  assert.deepEqual(matchTemplate(headers, null), { template: null, candidates: [] });
+});
+
 test('matchTemplate + applyTemplate (ref from file name, from column, fixed)', () => {
   const rows = [['ที่', 'AN', 'IP', 'CRcol'], [1, '9900001', '1,000', 200], [2, 9900002, 50, ''], ['รวม', '', 1050, 200], [3, '9900001', 5, 5]];
   const sheet = { rows, merges: [] };
   const block = findRepHeader(sheet);
   const t1 = { name: 'a', spec: { an: 'AN', ref: { fileName: true }, comp: ['ไม่มี'], cr: [] } };
   const t2 = { name: 'b', spec: { an: 'AN', ref: { fileName: true }, comp: ['IP'], cr: ['CRcol'] } };
-  assert.equal(matchTemplate(block.headers, [t1, t2]), t2);
-  assert.equal(matchTemplate(block.headers, [t1]), null);
+  assert.deepEqual(matchTemplate(block.headers, [t1, t2]), { template: t2, candidates: [t2] });
+  assert.deepEqual(matchTemplate(block.headers, [t1]), { template: null, candidates: [] });
   const r = applyTemplate(sheet, block, t2.spec, { fileName: 'REP_123.xls' });
   assert.deepEqual(r.rows, [
     { an: '9900001', ref: 'REP_123', comp: 1000, cr: 200 },

@@ -38,8 +38,11 @@ export function columnIndex(headers, name) {
 
 const specColumns = (spec) => [spec.an, ...(spec.ref && spec.ref.col !== undefined ? [spec.ref.col] : []), ...(spec.comp || []), ...(spec.cr || [])];
 
+// Templates whose columns all exist in the headers -> { template, candidates }. template is set only when exactly one
+// matches; with several (e.g. two payers on the same columns) the user has to choose, so there is no automatic pick.
 export function matchTemplate(headers, templates) {
-  return templates.find((t) => specColumns(t.spec).every((c) => columnIndex(headers, c) >= 0)) || null;
+  const candidates = (templates || []).filter((t) => specColumns(t.spec).every((c) => columnIndex(headers, c) >= 0));
+  return { template: candidates.length === 1 ? candidates[0] : null, candidates };
 }
 
 // -> { rows: [{ an, ref, comp, cr }], skipped, errors }. Rows are cited by number (1-based sheet row) only.
