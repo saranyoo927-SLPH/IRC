@@ -30,6 +30,7 @@ function actionTable_() {
     'erp.fin': { fn: finErp_, cap: 'view.summary' },
     'erp.fkpi': { fn: fkpiErp_, cap: 'view.summary' },
     'erp.kpi': { fn: stratKpiErp_, cap: 'view.summary' },
+    'erp.exec': { fn: execErp_, cap: 'view.summary' },
     'erp.budget': { fn: stratBudgetErp_, cap: 'view.summary' },
     'erp.ai': { fn: aiErp_, cap: 'view.reports' },
     'chart.summary': { fn: chartSummary_, cap: 'view.summary' },
