@@ -40,7 +40,7 @@ function tile(d, fy, key, icon, label, build) {
   const sec = secOf(d, key);
   if (sec.state === 'error') return emptyTile(icon, label, 'bad', msgOf(sec));
   const note = secNote(sec, fy);
-  const withNote = (t) => (note ? { ...t, sub: t.sub + ' · ' + note } : t);
+  const withNote = (t) => (note ? { ...t, sub: [t.sub, note].filter(Boolean).join(' · ') } : t);
   if (sec.state === 'nodata') return withNote(emptyTile(icon, label, 'none', NODATA));
   return withNote(build(sec));
 }
@@ -154,7 +154,7 @@ export function tpsCard(sec, fy) {
 }
 
 export function riskCard(sec, fy) {
-  return card({ risk: sec }, fy, 'risk', 'shield-check', 'Risk Score', 'ลบ.', (c, s) => {
+  return card({ risk: sec }, fy, 'risk', 'shield-check', 'Risk Score', '', (c, s) => {
     const l = s.latest;
     if (!l || typeof l !== 'object') return nodataCard(c);
     const lvl = isNum(l.riskScore) && RISK_LABELS[l.riskScore] ? l.riskScore : null;
@@ -162,7 +162,7 @@ export function riskCard(sec, fy) {
       const v = l[k];
       const row = { label, value: money(v) };
       if (isNum(v)) {
-        row.plan = 'เกณฑ์ ' + RISK_BENCH[k];
+        row.plan = 'เกณฑ์ ' + Number(RISK_BENCH[k]).toFixed(1);
         row.diff = v >= RISK_BENCH[k] ? diffOf('ผ่านเกณฑ์', 'ok') : diffOf('ต่ำกว่าเกณฑ์', 'warn');
       }
       return row;
@@ -174,7 +174,7 @@ export function riskCard(sec, fy) {
       sub: l.month || '',
       badge: lvl ? { text: 'ระดับ ' + lvl + ' ' + RISK_LABELS[lvl], tone: riskSt(lvl) } : null,
       rows: [ratio('Current Ratio', 'currentRatio'), ratio('Quick Ratio', 'quickRatio'), ratio('Cash Ratio', 'cashRatio'), nwc],
-      foot: [{ label: 'เงินบำรุงสุทธิ', value: signMoney(l.netCash), tone: signTone(l.netCash) }],
+      foot: [{ label: 'เงินบำรุงสุทธิ', value: isNum(l.netCash) ? signMoney(l.netCash) + ' ลบ.' : DASH, tone: signTone(l.netCash) }],
     };
   });
 }
@@ -194,7 +194,7 @@ export function ucCards(sec, fy) {
     if (hasBoth) diffRow.diff = diffOf((diff > 0 ? '+' : '') + (diff / mean * 100).toFixed(1) + '%', diff > 0 ? 'warn' : 'ok');
     return {
       ...c,
-      sub: (s.period || (s.quarter ? 'ไตรมาส ' + s.quarter : '')) + ' · เทียบ Mean+1SD จังหวัด',
+      sub: [s.period || (s.quarter ? 'ไตรมาส ' + s.quarter : ''), 'เทียบ Mean+1SD จังหวัด'].filter(Boolean).join(' · '),
       badge: hasBoth ? (cost <= mean ? { text: 'ผ่านเกณฑ์', tone: 'ok' } : { text: 'เกิน Mean+1SD', tone: 'warn' }) : null,
       rows: [{ label: 'Unit Cost', value: money(cost) }, { label: 'Mean+1SD จังหวัด', value: hasMean ? fmtNum2(mean) : DASH }, diffRow],
     };
@@ -238,11 +238,12 @@ const barColor = (pct) => (pct === null ? '#cbd5e1' : pct > 80 ? '#10b981' : pct
 export function topProjectRows(sec) {
   if (!sec || sec.state !== 'ok' || !Array.isArray(sec.top)) return [];
   return sec.top.map((p, i) => {
-    const spent = isNum(p.spent) ? p.spent : 0;
-    const pct = isNum(p.budget) && p.budget > 0 ? spent / p.budget * 100 : null;
+    const hasSpent = isNum(p.spent);
+    const spent = hasSpent ? p.spent : null;
+    const pct = hasSpent && isNum(p.budget) && p.budget > 0 ? spent / p.budget * 100 : null;
     return {
       rank: i + 1, name: p.name,
-      spentText: spent >= 1e6 ? (spent / 1e6).toFixed(2) + 'M' : fmtNum(spent),
+      spentText: !hasSpent ? DASH : spent >= 1e6 ? (spent / 1e6).toFixed(2) + ' ลบ.' : fmtNum(spent) + ' บาท',
       pctText: pct === null ? DASH : pct.toFixed(1) + '%',
       barPct: pct === null ? 0 : Math.min(pct, 100),
       color: barColor(pct),

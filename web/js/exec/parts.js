@@ -26,7 +26,7 @@ export function execCardHtml(card) {
   if (card.state !== 'ok') return html`<div class="card exec-card" data-key="${card.key}" data-state="nodata">${head}${note}<p class="muted">${NODATA}</p></div>`;
   const bars = Array.isArray(card.bars) && card.bars.length ? html`<div class="exec-bars">${card.bars.map(barHtml)}</div>` : '';
   const foot = card.foot && card.foot.length ? html`<div class="exec-foot">${card.foot.map(footHtml)}</div>` : '';
-  return html`<div class="card exec-card" data-key="${card.key}" data-state="ok">${head}<p class="muted">${card.sub}</p>${note}${badgeHtml(card.badge)}${card.rows.map(rowHtml)}${bars}${foot}</div>`;
+  return html`<div class="card exec-card" data-key="${card.key}" data-state="ok">${head}${card.sub ? html`<p class="muted">${card.sub}</p>` : ''}${note}${badgeHtml(card.badge)}${card.rows.map(rowHtml)}${bars}${foot}</div>`;
 }
 
 function listShell(title, sec, body, rows) {

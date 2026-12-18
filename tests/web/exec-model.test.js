@@ -97,7 +97,8 @@ test('riskCard', () => {
   assert.deepEqual(c.rows[0].diff, { text: 'ผ่านเกณฑ์', tone: 'ok' }); assert.equal(c.rows[0].plan, 'เกณฑ์ 1.5');
   assert.deepEqual(c.rows[2].diff, { text: 'ต่ำกว่าเกณฑ์', tone: 'warn' });
   assert.equal(c.rows[3].value, '4.50 ลบ.'); assert.equal(c.rows[3].diff.tone, 'ok');
-  assert.deepEqual(c.foot[0], { label: 'เงินบำรุงสุทธิ', value: '-1.20', tone: 'bad' });
+  assert.deepEqual(c.foot[0], { label: 'เงินบำรุงสุทธิ', value: '-1.20 ลบ.', tone: 'bad' });
+  assert.equal(c.unit, ''); assert.equal(c.rows[1].plan, 'เกณฑ์ 1.0');
   const nl = M.riskCard({ ...exec().risk, latest: null }, FY);
   assert.equal(nl.state, 'nodata'); assert.deepEqual(nl.rows, []);
 });
@@ -148,9 +149,9 @@ test('strategyRows / topProjectRows', () => {
   assert.equal(r[4].total, 0); assert.equal(r[4].pct, null);
   assert.deepEqual(M.strategyRows({ state: 'nodata' }), []);
   const t = M.topProjectRows(exec().budget);
-  assert.equal(t[0].rank, 1); assert.equal(t[0].spentText, '850,000'); assert.equal(t[0].pctText, '85.0%'); assert.equal(t[0].color, '#10b981'); assert.equal(t[0].barPct, 85);
+  assert.equal(t[0].rank, 1); assert.equal(t[0].spentText, '850,000 บาท'); assert.equal(t[0].pctText, '85.0%'); assert.equal(t[0].color, '#10b981'); assert.equal(t[0].barPct, 85);
   const big = M.topProjectRows({ state: 'ok', top: [{ name: 'x', budget: 1000000, spent: 1250000 }, { name: 'y', budget: null, spent: 5 }, { name: 'z', budget: 100, spent: 50 }, { name: 'w', budget: 100, spent: 10 }, { name: 'v', budget: 100, spent: 0 }] });
-  assert.equal(big[0].spentText, '1.25M'); assert.equal(big[0].barPct, 100);
+  assert.equal(big[0].spentText, '1.25 ลบ.'); assert.equal(big[0].barPct, 100);
   assert.equal(big[1].pctText, '—'); assert.equal(big[1].barPct, 0); assert.equal(big[1].color, '#cbd5e1');
   assert.equal(big[2].color, '#6366f1'); assert.equal(big[3].color, '#f59e0b'); assert.equal(big[4].color, '#cbd5e1');
   assert.deepEqual(M.topProjectRows({ state: 'error', message: 'x' }), []);
@@ -178,4 +179,25 @@ test('parts escape sheet text and handle empty/error', () => {
   const e = P.execCardHtml(M.planfinCard({ state: 'error', message: 'ล้ม' }, FY)).toString();
   assert.ok(e.includes('ล้ม') && e.includes('data-state="error"'));
   assert.ok(P.execCardHtml(M.planfinCard({ state: 'nodata' }, FY)).toString().includes('ยังไม่มีข้อมูล'));
+});
+
+test('missing spent never prints 0', () => {
+  const r = M.topProjectRows({ state: 'ok', top: [{ name: 'x', budget: 100, spent: null }] })[0];
+  assert.equal(r.spentText, '—'); assert.equal(r.pctText, '—'); assert.equal(r.barPct, 0);
+});
+
+test('no leading separator or empty sub', () => {
+  const t = M.execTiles(set({ smt: { ...exec().smt, fy: 2569, months: [] } }), FY)[0];
+  assert.equal(t.sub, 'ข้อมูลที่ได้เป็นของปีงบ 2569');
+  const u = M.ucCards({ ...exec().uc, period: '', quarter: null }, FY)[0];
+  assert.equal(u.sub, 'เทียบ Mean+1SD จังหวัด');
+  const h = P.execCardHtml({ ...M.tpsCard({ ...exec().tps, quarter: null, period: '' }, FY) }).toString();
+  assert.ok(!h.includes('<p class="muted"></p>'));
+});
+
+test('every icon is known', async () => {
+  const { hasIcon } = await import('../../web/js/icons.js');
+  const d = exec();
+  const items = [...M.execTiles(d, FY), M.planfinCard(d.planfin, FY), M.financeCard(d.fin, FY), M.tpsCard(d.tps, FY), M.riskCard(d.risk, FY), ...M.ucCards(d.uc, FY)];
+  for (const i of items) assert.ok(hasIcon(i.icon), i.icon);
 });
