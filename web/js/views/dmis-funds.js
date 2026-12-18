@@ -18,23 +18,49 @@ function actionsOf(code, caps) {
   ];
 }
 
-// The thalassemia fund pays for screening: it has its own card above the grid, so the grid leaves it out.
+// The thalassemia fund becomes two cards where it stands in the grid (funds come sorted by their `sort` setting):
+// treatment (TLM, from tlm.summary, loaded on its own) and screening (the fund itself, which pays for it).
+// With the fund switched off in settings both cards go last.
 export const THAL_FUND = 'DTDT';
+const TREAT = { code: 'TLM', name: 'รักษาธาลัสซีเมีย', description: 'ติดตามการเบิกและเงินชดเชยการรักษาผู้ป่วยธาลัสซีเมีย', icon: 'stethoscope' };
+const SCREEN = { name: 'คัดกรองธาลัสซีเมีย', description: 'เงินชดเชยการคัดกรองธาลัสซีเมียจากกองทุน DMIS', icon: 'test-tube' };
+const LOAD_FAILED = 'ไม่มีข้อมูลจากเซิร์ฟเวอร์';
 
 const fundCardOf = (c, caps) => ({
-  code: c.code, name: c.name, description: c.description, icon: c.icon, hasData: c.hasData === true,
+  code: c.code, name: c.name, description: c.description, icon: c.icon, state: 'ok', hasData: c.hasData === true,
   repCount: c.repCount, itemCount: c.itemCount, claim: c.claim, pay: c.pay, deny: c.deny, pct: c.pct,
   openCount: c.openCount, openAmount: c.openAmount, recovered: c.recovered,
   actions: actionsOf(c.code, caps),
 });
 
-export function buildFundCards(data, caps, { filter = 'all', q = '' } = {}) {
+// 'loading' until tlm.summary answers, 'error' when it failed; the links work in every state.
+function treatCardOf(tlm, tlmError, caps) {
+  const s = tlm && tlm.stats;
+  const card = { ...TREAT, state: tlmError ? 'error' : tlm ? 'ok' : 'loading', message: tlmError || '', hasData: !!s && s.totalRecords > 0,
+    actions: [
+      { label: 'แดชบอร์ด →', href: '#/tlm', locked: false },
+      { label: 'รายชื่อผู้ป่วย', href: '#/tlm/patients', locked: !has(caps, 'view.individual') },
+    ] };
+  if (card.hasData) {
+    Object.assign(card, { claim: s.totalClaim, pay: s.totalPaid, pct: s.claimAmountRate, patients: s.uniquePatientCount,
+      errorCCount: s.errorCCount, errorCAmount: s.errorCAmount, pendingCount: s.pendingCount, pendingAmount: s.pendingAmount });
+  }
+  return card;
+}
+
+export function buildFundCards(data, caps, { filter = 'all', q = '', tlm = null, tlmError = '' } = {}) {
   const needle = String(q || '').trim().toLowerCase();
-  let cards = ((data && data.cards) || []).filter((c) => c.code !== THAL_FUND).map((c) => fundCardOf(c, caps));
+  const rows = (data && data.cards) || [];
+  const thal = (c) => [treatCardOf(tlm, tlmError, caps), { ...fundCardOf(c, caps), ...SCREEN }];
+  let cards = rows.flatMap((c) => (c.code === THAL_FUND ? thal(c) : [fundCardOf(c, caps)]));
+  if (!rows.some((c) => c.code === THAL_FUND)) cards.push(...thal({ code: THAL_FUND }));
   if (needle) cards = cards.filter((c) => [c.code, c.name, c.description].some((s) => String(s ?? '').toLowerCase().includes(needle)));
-  const counts = { all: cards.length, has: cards.filter((c) => c.hasData).length, none: cards.filter((c) => !c.hasData).length };
-  if (filter === 'has') cards = cards.filter((c) => c.hasData);
-  else if (filter === 'none') cards = cards.filter((c) => !c.hasData);
+  // A card still loading or failed has nothing to filter by, so it counts in "all" only.
+  const withData = (c) => c.state === 'ok' && c.hasData;
+  const noData = (c) => c.state === 'ok' && !c.hasData;
+  const counts = { all: cards.length, has: cards.filter(withData).length, none: cards.filter(noData).length };
+  if (filter === 'has') cards = cards.filter(withData);
+  else if (filter === 'none') cards = cards.filter(noData);
   return { counts, cards };
 }
 
@@ -91,35 +117,6 @@ function cardHtml(c, li, body) {
   </article>`;
 }
 
-export function renderFundCards(model, { loggedIn } = {}) {
-  const li = loggedIn === undefined ? !!getSession() : loggedIn;
-  if (!model.cards.length) return html`<p class="muted">ไม่พบกองทุนที่ค้นหา</p>`;
-  return html`${model.cards.map((c) => cardHtml(c, li, bodyHtml(c)))}`;
-}
-
-const LOAD_FAILED = 'ไม่มีข้อมูลจากเซิร์ฟเวอร์';
-const TREAT = { code: 'TLM', name: 'รักษาธาลัสซีเมีย', description: 'ติดตามการเบิกและเงินชดเชยการรักษาผู้ป่วยธาลัสซีเมีย', icon: 'stethoscope' };
-const SCREEN = { code: THAL_FUND, name: 'คัดกรองธาลัสซีเมีย', description: 'เงินชดเชยการคัดกรองธาลัสซีเมียจากกองทุน DMIS', icon: 'test-tube' };
-
-// Treatment (TLM, from tlm.summary) and screening (the thalassemia fund, from dmis.funds), one card each.
-// A card is 'loading' until its answer arrives and 'error' when its request failed; the links work in every state.
-export function buildThalCards({ funds, fundsError, tlm, tlmError } = {}, caps) {
-  const stateOf = (data, err) => (err ? 'error' : data ? 'ok' : 'loading');
-  const s = tlm && tlm.stats;
-  const treat = { ...TREAT, state: stateOf(tlm, tlmError), message: tlmError || '', hasData: !!s && s.totalRecords > 0,
-    actions: [
-      { label: 'แดชบอร์ด →', href: '#/tlm', locked: false },
-      { label: 'รายชื่อผู้ป่วย', href: '#/tlm/patients', locked: !has(caps, 'view.individual') },
-    ] };
-  if (treat.hasData) {
-    Object.assign(treat, { claim: s.totalClaim, pay: s.totalPaid, pct: s.claimAmountRate, patients: s.uniquePatientCount,
-      errorCCount: s.errorCCount, errorCAmount: s.errorCAmount, pendingCount: s.pendingCount, pendingAmount: s.pendingAmount });
-  }
-  const fund = ((funds && funds.cards) || []).find((c) => c.code === THAL_FUND) || { code: THAL_FUND };
-  const screen = { ...fundCardOf(fund, caps), ...SCREEN, state: stateOf(funds, fundsError), message: fundsError || '' };
-  return [treat, screen];
-}
-
 const countLine = (n, amount) => (n ? html`<strong>${fmtNum(n)} รายการ · ${fmtBaht(amount)}</strong>` : html`<strong class="fund-nil">ไม่มี</strong>`);
 
 function treatBodyHtml(c) {
@@ -135,14 +132,16 @@ const LOADING_BODY = html`<div class="fund-hero" aria-hidden="true"><div class="
 const errorBodyHtml = (message) => html`<div class="fund-hero fund-hero-empty home-error"><i data-lucide="alert-circle"></i><span>โหลดไม่สำเร็จ</span>${
   message ? html`<small>${message}</small>` : ''}</div>`;
 
-export function renderThalCards(cards, { loggedIn } = {}) {
+function cardBodyHtml(c) {
+  if (c.state === 'loading') return LOADING_BODY;
+  if (c.state === 'error') return errorBodyHtml(c.message);
+  return c.code === TREAT.code ? treatBodyHtml(c) : bodyHtml(c);
+}
+
+export function renderFundCards(model, { loggedIn } = {}) {
   const li = loggedIn === undefined ? !!getSession() : loggedIn;
-  const body = (c) => {
-    if (c.state === 'loading') return LOADING_BODY;
-    if (c.state === 'error') return errorBodyHtml(c.message);
-    return c.code === TREAT.code ? treatBodyHtml(c) : bodyHtml(c);
-  };
-  return html`${cards.map((c) => cardHtml(c, li, body(c)))}`;
+  if (!model.cards.length) return html`<p class="muted">ไม่พบกองทุนที่ค้นหา</p>`;
+  return html`${model.cards.map((c) => cardHtml(c, li, cardBodyHtml(c)))}`;
 }
 
 const FILTERS = [['all', 'ทั้งหมด'], ['has', 'มีข้อมูล'], ['none', 'ยังไม่มีข้อมูล']];
@@ -154,14 +153,10 @@ function chipsHtml(counts, filter) {
 
 export async function mount(root) {
   const fy = getFy() ?? currentFyBE();
-  const state = { q: '', filter: 'all', data: null, dataError: '', tlm: null, tlmError: '' };
+  const state = { q: '', filter: 'all', data: null, tlm: null, tlmError: '' };
   root.innerHTML = html`${pageHead({ eyebrow: 'Seamless For DMIS', title: `Seamless For DMIS · ปีงบ ${fy}`,
     actions: hasCap('dmis.import') ? html`<a class="btn btn-primary" href="#/dmis/import">นำเข้าไฟล์ REP</a>` : '' })}
-    <section class="page-sec" aria-labelledby="thal-h">
-      <h2 id="thal-h" class="sec-head">ธาลัสซีเมีย</h2>
-      <div id="thal-grid" class="home-grid"></div>
-    </section>
-    <section class="page-sec" aria-labelledby="fund-h">
+    <section aria-labelledby="fund-h">
       <h2 id="fund-h" class="sec-head">กองทุน DMIS</h2>
       <div class="home-tools">
         <input id="dmis-q" type="search" placeholder="ค้นหากองทุน…" aria-label="ค้นหากองทุน">
@@ -170,27 +165,20 @@ export async function mount(root) {
       <div id="dmis-grid" class="home-grid" aria-busy="true">${skeletonRows(6)}</div>
     </section>`.toString();
   const gridEl = root.querySelector('#dmis-grid');
-  const thalEl = root.querySelector('#thal-grid');
   const chipsEl = root.querySelector('#dmis-chips');
   const qEl = root.querySelector('#dmis-q');
-  const caps = () => (getSession()?.caps) || ['view.summary'];
   const draw = () => {
-    const model = buildFundCards(state.data, caps(), { filter: state.filter, q: state.q });
+    const caps = (getSession()?.caps) || ['view.summary'];
+    const model = buildFundCards(state.data, caps, { filter: state.filter, q: state.q, tlm: state.tlm, tlmError: state.tlmError });
     chipsEl.innerHTML = chipsHtml(model.counts, state.filter).toString();
     gridEl.innerHTML = renderFundCards(model).toString();
     gridEl.removeAttribute('aria-busy');
     createIcons();
   };
-  const drawThal = () => {
-    const cards = buildThalCards({ funds: state.data, fundsError: state.dataError, tlm: state.tlm, tlmError: state.tlmError }, caps());
-    thalEl.innerHTML = renderThalCards(cards).toString();
-    thalEl.toggleAttribute('aria-busy', cards.some((c) => c.state === 'loading'));
-    createIcons();
-  };
-  const failText = (err) => (err && err.message) || LOAD_FAILED;
-  drawThal();
   // Treatment numbers come from the legacy TLM sheet: loaded beside the funds, never holding them up.
-  const tlmDone = api('tlm.summary', { fy }).then((d) => { state.tlm = d; }, (err) => { state.tlmError = failText(err); }).then(drawThal);
+  const tlmDone = api('tlm.summary', { fy })
+    .then((d) => { state.tlm = d; }, (err) => { state.tlmError = (err && err.message) || LOAD_FAILED; })
+    .then(() => { if (state.data) draw(); });
   qEl.addEventListener('input', () => { state.q = qEl.value; if (state.data) draw(); });
   chipsEl.addEventListener('click', (e) => {
     const b = e.target.closest('[data-filter]');
@@ -202,10 +190,8 @@ export async function mount(root) {
     state.data = await api('dmis.funds', { fy });
     draw();
   } catch (err) {
-    state.dataError = failText(err);
     gridEl.removeAttribute('aria-busy');
     gridEl.innerHTML = html`<div class="card error-box" role="alert"><h2>โหลดข้อมูลไม่สำเร็จ</h2><p class="muted">${(err && err.message) || ''}</p></div>`.toString();
   }
-  drawThal();
   await tlmDone;
 }

@@ -257,8 +257,7 @@ select:disabled, input:disabled { opacity:.7; }
 .home-card-head { display:flex; gap:12px; align-items:flex-start; }
 .fund-title { flex:1; min-width:0; }
 .home-card :is(h2, h3) { margin:1px 0 0; font-size:16px; line-height:1.35; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-/* หน้า Seamless DMIS: หมวดธาลัสซีเมีย (2 การ์ด) แล้วจึงหมวดกองทุน */
-.page-sec + .page-sec { margin-top:28px; }
+/* หัวข้อหมวดเหนือแถบค้นหา (หน้า Seamless DMIS: กองทุน DMIS) */
 .sec-head { font-size:16px; margin:0 0 12px; color:var(--ink-2); }
 .home-desc { margin:0; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .home-card .home-card-head .badge { font-size:11px; padding:3px 8px; letter-spacing:.3px; }
