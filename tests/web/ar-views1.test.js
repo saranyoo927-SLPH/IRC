@@ -187,3 +187,11 @@ test('repPreviewHtml warns with counts when the file holds a ref already receive
   const out = repPreviewHtml({ ...pv, received: { refs: 1, cases: 2 } });
   assert.ok(out.includes('1 งวดที่ลงรับเงินแล้ว') && out.includes('2 รายที่จับคู่ได้') && out.includes('ชำระแล้วทันที'));
 });
+
+test('template form warns not to add CR columns when the comp column is already the total (M11)', async () => {
+  const { mappingFormHtml, CR_HINT } = await import('../../web/js/views/ar-rep.js');
+  assert.match(CR_HINT, /ยอดชดเชยทั้งสิ้น/);
+  assert.match(CR_HINT, /1 ไฟล์ต่อผู้จ่าย/);
+  const out = mappingFormHtml(['AN', 'ยอดชดเชยทั้งสิ้น', 'CR'], { an: 'AN', ref: { fixed: true }, comp: ['ยอดชดเชยทั้งสิ้น'], cr: [] }, [{ v: 'UC', sel: true }], 'UC IP Statement');
+  assert.ok(out.includes(CR_HINT.replace(/"/g, '&quot;')) || out.includes(CR_HINT));
+});

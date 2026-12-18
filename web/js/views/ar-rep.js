@@ -13,6 +13,9 @@ import { arRegOf, readWorkbookModel, importHistoryHtml, NO_ROWS_MSG, unmappedBan
 
 export const NOT_REP_MSG = 'ไม่พบหัวคอลัมน์ AN ในไฟล์นี้ — ไม่ใช่ไฟล์ REP/Statement ที่อ่านได้';
 export const MANY_TEMPLATES_MSG = 'ไฟล์นี้ตรงกับหลายแม่แบบ — เลือกแม่แบบ/ผู้จ่าย';
+// CR columns add a second amount on AN:CR; when the comp column is already the total (UC IP Statement's
+// "ยอดชดเชยทั้งสิ้น" may include CR) they would count the CR twice.
+export const CR_HINT = 'เลือกคอลัมน์ CR เฉพาะเมื่อคอลัมน์ยอดชดเชยที่เลือกไม่รวม CR ถ้าคอลัมน์ยอดชดเชยเป็นยอดรวมอยู่แล้ว (เช่น "ยอดชดเชยทั้งสิ้น" ของ UC IP Statement ซึ่งอาจรวม CR) อย่าเพิ่มคอลัมน์ CR เพราะยอด CR จะถูกนับซ้ำ เดือนแรกให้ตรวจกับไฟล์จริงอย่างน้อย 1 ไฟล์ต่อผู้จ่าย';
 const TEMPLATE_NAME_MAX = 60;
 const COLS_MAX = 10;
 const msgOf = (e, fallback) => (e && e.message) || fallback;
@@ -59,7 +62,7 @@ export function templateChoiceHtml(candidates) {
     ${(candidates || []).map((t, i) => html`<option value="${i}">${t.name} (ผู้จ่าย ${t.payer || '-'})</option>`)}</select></div></div>`.toString();
 }
 
-function mappingFormHtml(headers, spec, payers, tplName) {
+export function mappingFormHtml(headers, spec, payers, tplName) {
   const s = spec || { an: '', ref: { fileName: true }, comp: [], cr: [] };
   const mode = s.ref.col !== undefined ? 'col' : s.ref.fixed ? 'fixed' : 'fileName';
   const named = headers.filter(Boolean);
@@ -76,7 +79,7 @@ function mappingFormHtml(headers, spec, payers, tplName) {
       <div class="field"><label for="m-payer">ผู้จ่าย</label><select id="m-payer">${payers.some((p) => p.sel) ? '' : html`<option value="">เลือกผู้จ่าย</option>`}${payers.map((p) => html`<option value="${p.v}" ${p.sel ? raw('selected') : ''}>${p.v}</option>`)}</select></div>
     </div>
     <fieldset><legend>คอลัมน์ยอดชดเชย (รวมกัน)</legend>${checkList('m-comp', named, s.comp)}</fieldset>
-    <fieldset><legend>คอลัมน์ส่วน CR (ถ้ามี)</legend>${checkList('m-cr', named, s.cr)}</fieldset>
+    <fieldset><legend>คอลัมน์ส่วน CR (ถ้ามี)</legend><p class="imp-warn">${CR_HINT}</p>${checkList('m-cr', named, s.cr)}</fieldset>
     <div class="filters"><div class="field"><label for="m-name">ชื่อแม่แบบ</label><input id="m-name" maxlength="${TEMPLATE_NAME_MAX}" value="${tplName}" autocomplete="off"></div>
       <button type="button" class="btn" id="m-save">บันทึกแม่แบบ</button>
       <button type="submit" class="btn btn-primary">อ่านข้อมูล</button></div></form>`.toString();
