@@ -82,7 +82,7 @@ function arReportOutstanding_(L) {
     }
     r.n++;
     ['due', 'comp', 'high', 'low', 'net', 'accrued', 'received', 'outstanding', 'accruedLeft'].forEach(function (f) { r[f] += calc[f]; });
-    r.accruedReceived += calc.paid ? calc.low : 0;
+    r.accruedReceived += calc.accrued - calc.accruedLeft;
   });
   return {
     rows: Object.keys(acc).sort().map(function (k) {

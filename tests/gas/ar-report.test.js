@@ -167,6 +167,7 @@ function fakeOpd() {
       { ...o, case_key: OPD_K, case_id: 'o1o1o1o1o1o1', setup_amount: 1000, gross_amount: 1500, comp: 1300, refs: 'R1' },
       { ...o, case_key: OPD_K + ':CR', case_id: 'o2o2o2o2o2o2', kind: 'CR', right_name: CRR, setup_amount: 500, gross_amount: '' },
       { ...o, case_key: '990100202|2026-11-06|1405', case_id: 'o3o3o3o3o3o3', hn: '990100202', disch_date: '2026-11-06', setup_amount: 700, gross_amount: 700, comp: 600, refs: 'R1' },
+      { ...o, case_key: '990100203|2026-11-07|0900', case_id: 'o4o4o4o4o4o4', hn: '990100203', disch_date: '2026-11-07', setup_amount: 1000, gross_amount: 1000, comp: 1200, refs: 'R1', receipt_no: 'RC9', received_date: '2026-12-01' },
     ],
   }, 'OPD_UC');
   return f;
@@ -176,12 +177,13 @@ test('OPD_UC outstanding: accrued and accruedLeft are zero on every row', () => 
   const d = ok(call(f, G, loginAs(f, G, 'VIEWER'), 'ar.report', { reg: 'OPD_UC', kind: 'outstanding' }));
   assert.ok(d.rows.length > 0);
   d.rows.forEach((r) => assert.deepEqual([r.accrued, r.accruedLeft], [0, 0]));
-  assert.equal(d.rows.reduce((s, r) => s + r.low, 0), 300);
+  assert.equal(d.rows.reduce((s, r) => s + r.low, 0), 500);
+  d.rows.forEach((r) => assert.equal(r.accruedReceived, 0));
 });
 test('OPD_UC setup report: MAIN + CR of one visit is one case', () => {
   const f = fakeOpd();
   const d = ok(call(f, G, loginAs(f, G, 'VIEWER'), 'ar.report', { reg: 'OPD_UC', kind: 'setup', from: '2026-11-01', to: '2026-11-30' }));
-  assert.equal(d.totals.n, 2);
+  assert.equal(d.totals.n, 3);
   assert.equal(d.totals.cr, 500);
-  assert.equal(d.totals.gross, 2200);
+  assert.equal(d.totals.gross, 3200);
 });
