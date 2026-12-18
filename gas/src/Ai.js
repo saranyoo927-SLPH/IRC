@@ -22,8 +22,9 @@ function geminiKey_(svc) {
   return key;
 }
 
-// Never relays Gemini's own text or error; every failure becomes one of the fixed Thai messages.
-function geminiGenerate_(svc, prompt) {
+// Shared Gemini call; gen is merged over the default generationConfig. Never relays Gemini's own text or error:
+// every failure becomes one of the fixed Thai messages.
+function geminiCall_(svc, prompt, gen) {
   const key = geminiKey_(svc);
   const model = geminiModel_(svc);
   const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent';
@@ -31,6 +32,7 @@ function geminiGenerate_(svc, prompt) {
     contents: [{ role: 'user', parts: [{ text: String(prompt) }] }],
     generationConfig: { temperature: 0.4, topP: 0.95, maxOutputTokens: 8192 },
   };
+  Object.keys(gen || {}).forEach(function (k) { body.generationConfig[k] = gen[k]; });
   // 2.5 flash counts thinking tokens against maxOutputTokens; pro rejects a zero budget, so only flash gets it.
   if (/^gemini-2\.5-flash/.test(model)) body.generationConfig.thinkingConfig = { thinkingBudget: 0 };
   let res;
@@ -52,8 +54,13 @@ function geminiGenerate_(svc, prompt) {
     throw apiError_('UPSTREAM_FAILED', AI_FAILED);
   }
   if (text.trim() === '') throw apiError_('UPSTREAM_FAILED', AI_FAILED);
-  text = text.slice(0, AI_TEXT_MAX);
-  return truncated ? text + AI_TRUNC_NOTE : text;
+  return { text: text, truncated: truncated };
+}
+
+function geminiGenerate_(svc, prompt) {
+  const r = geminiCall_(svc, prompt);
+  const text = r.text.slice(0, AI_TEXT_MAX);
+  return r.truncated ? text + AI_TRUNC_NOTE : text;
 }
 
 // The sections of the legacy collectNHSOData; pivot, pivotMap and quality are never sent.
@@ -95,6 +102,7 @@ function billAiPrompt_(fy, mode, aiData) {
 // Only the fixed kind/mode/fy are read from the request; anything else the caller sends is ignored.
 function aiErp_(params, ctx, svc) {
   const p = params || {};
+  if (p.kind === 'execAnalysis') return execAiErp_(p, ctx, svc);
   if (p.kind !== 'billReport') throw apiError_('INVALID_INPUT');
   if (typeof p.mode !== 'string' || AI_MODES.indexOf(p.mode) === -1) throw apiError_('INVALID_INPUT');
   const fy = billParseFy_(svc, p.fy);
