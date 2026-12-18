@@ -15,11 +15,11 @@ function findSheet(model, wanted) {
   return name === undefined ? null : model.sheets[name];
 }
 
-export function parseMapping(model) {
+export function parseMapping(model, { rule = 'IPD' } = {}) {
   const sheet = findSheet(model, 'MAPPING');
   if (!sheet) return { error: 'ไม่พบแผ่น MAPPING ในไฟล์' };
   const rows = sheet.rows || [];
-  const heads = ['ชื่อสิทธิ HOSxP', 'ชื่อสิทธิการเงิน', 'ลูกหนี้ IPD', 'รายรับ IPD'];
+  const heads = ['ชื่อสิทธิ HOSxP', 'ชื่อสิทธิการเงิน', `ลูกหนี้ ${rule}`, `รายรับ ${rule}`];
   const hr = findHeaderRow(rows, heads);
   if (hr < 0) return { error: 'แผ่น MAPPING ไม่มีหัวคอลัมน์ที่ต้องใช้' };
   const idx = heads.map((h) => (rows[hr] || []).map(normText).indexOf(h));

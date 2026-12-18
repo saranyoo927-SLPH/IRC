@@ -1,0 +1,169 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  parseTime, vnDateTime, visitKey, findHeaderBySpec, specColumnsOf, matchTypedTemplate, readKey,
+  applySetupTemplate, applyCrTemplate, combineOpdSetup, applyOpdRepTemplate, applyMigrateTemplate,
+} from '../../web/js/ar/opd-map.js';
+import { parseMapping } from '../../web/js/ar/migrate-parse.js';
+
+const HNS = ['990001', '990002', '990003', '990004'];
+const model = (sheets) => ({ sheetNames: Object.keys(sheets), sheets: Object.fromEntries(Object.entries(sheets).map(([k, v]) => [k, { rows: v }])) });
+
+test('parseTime: formats, fractions, date-times, invalid', () => {
+  for (const v of ['08:30', '8:30', '0830', '08.30', '08:30:15', '8.30 น.', 830, '830', 0.3541666667, 0.35416666, '05/11/2569 08:30', '05/11/2026  08:30:59', '2026-11-05 08:30', '2026-11-05  8:30:10', 46000.35416666667])
+    assert.equal(parseTime(v), '0830', String(v));
+  assert.equal(parseTime(0.5), '1200');
+  assert.equal(parseTime(0), '0000');
+  for (const v of ['24:00', '08:60', 'abc', '', null, 46000, 2400, 860, 1.5]) assert.equal(parseTime(v), null, String(v));
+});
+
+test('vnDateTime and visitKey', () => {
+  assert.deepEqual(vnDateTime('691105083012'), { ymd: '2026-11-05', hhmm: '0830' });
+  assert.equal(vnDateTime('691331083012'), null);
+  assert.equal(vnDateTime('691105253012'), null);
+  assert.equal(vnDateTime('12345'), null);
+  assert.equal(visitKey('990001', '2026-11-05', '0830'), '990001|2026-11-05|0830');
+});
+
+test('readKey: three shapes', () => {
+  const idx = { HN: 0, วันที่: 1, เวลา: 2, VN: 3, 'HN วันที่': 4 };
+  assert.deepEqual(readKey(['990001', '05/11/2569', '8:30'], idx, { hn: 'HN', date: 'วันที่', time: 'เวลา' }), { hn: '990001', ymd: '2026-11-05', hhmm: '0830' });
+  assert.equal(readKey(['990001', '05/11/2569', ''], idx, { hn: 'HN', date: 'วันที่', time: 'เวลา' }).hhmm, '');
+  assert.ok(readKey(['990001', '05/11/2569', '25:00'], idx, { hn: 'HN', date: 'วันที่', time: 'เวลา' }).error);
+  assert.deepEqual(readKey(['990001', '', '', '691105083012'], idx, { hn: 'HN', vn: 'VN' }), { hn: '990001', ymd: '2026-11-05', hhmm: '0830', vn: '691105083012' });
+  assert.deepEqual(readKey([0, 0, 0, 0, '990001  05/11/2569 08:30'], idx, { col: 'HN วันที่' }), { hn: '990001', ymd: '2026-11-05', hhmm: '0830' });
+  assert.ok(readKey([0, 0, 0, 0, 'zzz'], idx, { col: 'HN วันที่' }).error);
+});
+
+test('findHeaderBySpec, specColumnsOf, matchTypedTemplate', () => {
+  const rows = [['title'], [], [' HN ', 'วันที่', 'เวลา', 'สิทธิ', 'ค่ารักษา']];
+  const spec = { type: 'SETUP', key: { hn: 'HN', date: 'วันที่', time: 'เวลา' }, right: 'สิทธิ', amount: { col: 'ค่ารักษา' } };
+  assert.deepEqual(specColumnsOf(spec), ['HN', 'วันที่', 'เวลา', 'สิทธิ', 'ค่ารักษา']);
+  assert.deepEqual(specColumnsOf({ type: 'SETUP', key: { hn: 'HN', vn: 'VN' }, vn: 'VN', right: 'R', amount: { cost: 'A', discount: 'B' } }), ['HN', 'VN', 'R', 'A', 'B']);
+  assert.deepEqual(specColumnsOf({ type: 'REP', key: { col: 'K' }, ref: { fixed: true }, comp: ['a', 'b'], cr: [] }), ['K', 'a', 'b']);
+  assert.equal(findHeaderBySpec(rows, specColumnsOf(spec)), 2);
+  assert.equal(findHeaderBySpec(rows, ['ไม่มี']), -1);
+  const tpls = [{ name: 'a', spec }, { name: 'b', spec: { ...spec, type: 'CR', amount: { col: 'ค่ารักษา', factor: 1 } } }];
+  const m = matchTypedTemplate(rows, tpls, 'SETUP');
+  assert.equal(m.template.name, 'a'); assert.equal(m.headerRow, 2); assert.equal(m.candidates.length, 1);
+  const two = matchTypedTemplate(rows, [...tpls, { name: 'c', spec }], 'SETUP');
+  assert.equal(two.template, null); assert.equal(two.headerRow, -1); assert.equal(two.candidates.length, 2);
+  assert.equal(two.candidates[0].headerRow, 2);
+});
+
+const setupRows = [
+  ['รายงาน'], [],
+  ['HN', 'VN', 'ชื่อ', 'วันที่', 'เวลา', 'สิทธิ', 'ค่ารักษา', 'ส่วนลด', 'ชำระเอง'],
+  ['990001', '691105083012', 'ผู้ป่วย ก', '05/11/2569', '08:30', 'UC', 1000, 100, 200],
+  ['', 'x', 'y', '05/11/2569', '09:00', 'UC', 5, 0, 0],
+  ['990002', '', 'ผู้ป่วย ข', '05/11/2569', '25:00', 'UC', 5, 0, 0],
+  ['990003', '', 'ผู้ป่วย ค', 45962, 0.5, 'ข้าราชการ', 300, '-', ''],
+];
+const setupSpec = { type: 'SETUP', key: { hn: 'HN', date: 'วันที่', time: 'เวลา' }, vn: 'VN', name: 'ชื่อ', right: 'สิทธิ', amount: { cost: 'ค่ารักษา', discount: 'ส่วนลด', paid: 'ชำระเอง' } };
+
+test('applySetupTemplate', () => {
+  const hr = findHeaderBySpec(setupRows, specColumnsOf(setupSpec));
+  assert.equal(hr, 2);
+  const r = applySetupTemplate(setupRows, hr, setupSpec);
+  assert.equal(r.rows.length, 2);
+  assert.deepEqual(r.rows[0], { key: '990001|2026-11-05|0830', vn: '691105083012', hn: '990001', name: 'ผู้ป่วย ก', service_date: '2026-11-05', right_name: 'UC', gross: 700 });
+  assert.equal(r.rows[1].key, '990003|2025-11-01|1200');
+  assert.equal(r.rows[1].gross, 300);
+  assert.equal(r.skipped, 1);
+  assert.deepEqual(r.errors, ['เวลาอ่านไม่ได้ แถวที่ 6']);
+  const bad = applySetupTemplate([['HN', 'วันที่', 'เวลา', 'สิทธิ', 'ยอด'], ['990001', '05/11/2569', '0830', 'UC', 'abc']], 0, { type: 'SETUP', key: { hn: 'HN', date: 'วันที่', time: 'เวลา' }, right: 'สิทธิ', amount: { col: 'ยอด' } });
+  assert.deepEqual(bad.errors, ['ยอดในคอลัมน์ "ยอด" อ่านไม่ได้ แถวที่ 2']);
+});
+
+test('applyCrTemplate', () => {
+  const rows = [['HN', 'วันที่', 'เวลา', 'เม็ด'], ['990001', '05/11/2569', '', 4], ['', '05/11/2569', '', 4], ['990002', '05/11/2569', '08:30', 1.5]];
+  const spec = { type: 'CR', key: { hn: 'HN', date: 'วันที่', time: 'เวลา' }, amount: { col: 'เม็ด', factor: 3 } };
+  const r = applyCrTemplate(rows, 0, spec);
+  assert.deepEqual(r.rows, [{ hn: '990001', ymd: '2026-11-05', hhmm: '', amount: 12 }, { hn: '990002', ymd: '2026-11-05', hhmm: '0830', amount: 4.5 }]);
+  assert.equal(r.skipped, 1);
+  const f = applyCrTemplate(rows, 0, { type: 'CR', key: spec.key, amount: { fixed: 10000 } });
+  assert.equal(f.rows[0].amount, 10000);
+});
+
+const mapping = [{ right_name: 'UC' }, { right_name: 'UC  ใน จังหวัด' }];
+const S = (hn, time, right, gross, vn = '') => ({ key: `${hn}|2026-11-05|${time}`, vn, hn, name: 'n', service_date: '2026-11-05', right_name: right, gross });
+
+test('combineOpdSetup: skipped rights, CR matching, R19 winners', () => {
+  const f1 = { name: 'a.xlsx', lastModified: 1, rows: [S('990001', '0830', 'UC', 1000), S('990002', '0900', 'UC', 500), S('990002', '1400', 'UC', 500), S('990003', '1000', 'ข้าราชการ', 50), S('990004', '1000', 'ข้าราชการ', 50), S('990005', '1100', 'UC', 0), S('990006', '1100', 'UC', -5)] };
+  const f2 = { name: 'b.xlsx', lastModified: 2, rows: [S('990001', '0830', 'UC  ใน   จังหวัด', 1200)] };
+  const c1 = { name: 'c1', lastModified: 1, rows: [{ hn: '990001', ymd: '2026-11-05', hhmm: '', amount: 12 }, { hn: '990002', ymd: '2026-11-05', hhmm: '', amount: 7 }, { hn: '990002', ymd: '2026-11-05', hhmm: '1400', amount: 100 }, { hn: '990009', ymd: '2026-11-05', hhmm: '', amount: 1 }, { hn: '990005', ymd: '2026-11-05', hhmm: '', amount: 9 }] };
+  const c2 = { name: 'c2', lastModified: 2, rows: [{ hn: '990001', ymd: '2026-11-05', hhmm: '0830', amount: 8 }] };
+  const c3 = { name: 'c3', lastModified: 3, rows: c2.rows.map((x) => ({ ...x })) };
+  const out = combineOpdSetup({ setupFiles: [f2, f1], crFiles: [c3, c2, c1] }, mapping);
+  assert.deepEqual(out.skippedRights, [{ right: 'ข้าราชการ', n: 2 }]);
+  const by = Object.fromEntries(out.rows.map((r) => [r.key, r]));
+  assert.equal(by['990001|2026-11-05|0830'].gross, 1200);
+  assert.equal(by['990001|2026-11-05|0830'].right_name, 'UC  ใน   จังหวัด');
+  assert.equal(by['990001|2026-11-05|0830'].cr, 20);
+  assert.equal(by['990002|2026-11-05|0900'].cr, 0);
+  assert.equal(by['990002|2026-11-05|1400'].cr, 100);
+  assert.equal(by['990005|2026-11-05|1100'].cr, 0);
+  assert.equal(out.stats.crAmbiguous, 1);
+  assert.equal(out.stats.crNotFound, 1);
+  assert.equal(out.stats.crOverGross, 1);
+  assert.equal(out.stats.dupAcross, 1);
+  assert.equal(out.stats.zero, 1); assert.equal(out.stats.negative, 1);
+  assert.equal(out.stats.dupCrFiles, 1);
+  assert.deepEqual(out.winners, [{ name: 'b.xlsx', n: 1 }]);
+  assert.equal(out.rows.length, 5);
+});
+
+test('applyOpdRepTemplate', () => {
+  const rows = [['HN', 'วันที่', 'เวลา', 'จ่าย', 'CR'], ['990001', '05/11/2569', '08:30', 800, 100], ['990002', '05/11/2569', '', '1,000', ''], ['รวม', '', '', 1800, 100], ['990003', '05/11/2569', '09:00', 'abc', 0]];
+  const noTime = { type: 'REP', key: { hn: 'HN', date: 'วันที่' }, ref: { fixed: true }, comp: ['จ่าย'], cr: ['CR'] };
+  const r = applyOpdRepTemplate(rows, 0, noTime, { fixedRef: 'REP-1' });
+  assert.deepEqual(r.rows[0], { hn: '990001', date: '2026-11-05', ref: 'REP-1', comp: 800, cr: 100 });
+  assert.ok(!('key' in r.rows[0]));
+  assert.equal(r.skipped, 1);
+  assert.deepEqual(r.errors, ['ยอดในคอลัมน์ "จ่าย" อ่านไม่ได้ แถวที่ 5']);
+  const withTime = applyOpdRepTemplate(rows, 0, { ...noTime, key: { hn: 'HN', date: 'วันที่', time: 'เวลา' }, ref: { fileName: true }, cr: [] }, { fileName: 'rep_68.xlsx' });
+  assert.deepEqual(withTime.rows[0], { key: '990001|2026-11-05|0830', ref: 'rep_68', comp: 800, cr: null });
+  assert.ok(!('hn' in withTime.rows[0]));
+  assert.deepEqual(withTime.rows[1], { hn: '990002', date: '2026-11-05', ref: 'rep_68', comp: 1000, cr: null });
+});
+
+test('applyMigrateTemplate', () => {
+  const rows = [
+    ['HN', 'VN', 'ชื่อ', 'วันที่', 'เวลา', 'สิทธิ', 'ตั้งหนี้', 'ปรับ', 'REP', 'ชดเชย', 'รับ', 'ใบเสร็จ', 'หนี้', 'สุทธิ', 'รับเงิน', 'ค้าง'],
+    ['990001', '', 'ก', '05/11/2569', '08:30', 'UC', 1000, -100, 'R1', 800, '10/12/2569', 'RC1', 900, 900, 800, 100],
+    ['990001', '', 'ก', '05/11/2569', '08:30', 'UC', 50, 0, 'รอ REP', 40, '', '', 50, 50, 0, 50],
+    ['990001', '', 'ก', '05/11/2569', '08:30', 'CR', 10, 0, '', 0, '', '', 10, 10, 0, 10],
+    ['990001', '', 'ก', '05/11/2569', '08:30', 'CR', 5, 0, '', 0, '', '', 5, 5, 0, 5],
+    ['', '', '', '', '', '', '', '', '', '', '', '', '', '', '', ''],
+  ];
+  const spec = { type: 'MIGRATE', key: { hn: 'HN', date: 'วันที่', time: 'เวลา' }, vn: 'VN', name: 'ชื่อ', right: 'สิทธิ', setup: 'ตั้งหนี้', adj: 'ปรับ', ref: 'REP', comp: 'ชดเชย', received: 'รับ', receipt: 'ใบเสร็จ', due: 'หนี้', net: 'สุทธิ', paidAmt: 'รับเงิน', outstanding: 'ค้าง' };
+  const r = applyMigrateTemplate(rows, 0, spec, { crRight: 'CR' });
+  assert.deepEqual(r.errors, []);
+  assert.deepEqual(r.rows.map((x) => [x.key, x.kind]), [['990001|2026-11-05|0830', 'MAIN'], ['990001|2026-11-05|0830:2', 'MAIN'], ['990001|2026-11-05|0830:CR', 'CR'], ['990001|2026-11-05|0830:3', 'CR']]);
+  assert.equal(r.renamed, 2);
+  assert.deepEqual(r.rows[0], { key: '990001|2026-11-05|0830', vn: '', hn: '990001', name: 'ก', service_date: '2026-11-05', right_name: 'UC', origin_right: 'UC', kind: 'MAIN', setup_amount: 1000, gross_amount: '', adj_amount: -100, comp: 800, refs: 'R1', received_date: '2026-12-10', receipt_no: 'RC1' });
+  assert.equal(r.rows[1].refs, ''); assert.equal(r.rows[1].comp, 0);
+  assert.deepEqual(r.sheetTotals.UC, { n: 2, due: 950, net: 950, received: 800, outstanding: 150 });
+  assert.deepEqual(r.sheetTotals.CR, { n: 2, due: 15, net: 15, received: 0, outstanding: 15 });
+  const lean = applyMigrateTemplate(rows, 0, { type: 'MIGRATE', key: spec.key, right: 'สิทธิ', setup: 'ตั้งหนี้', due: 'หนี้' }, { crRight: '' });
+  assert.deepEqual(lean.sheetTotals.UC, { n: 2, due: 950 });
+});
+
+test('parseMapping rule', () => {
+  const m = model({ MAPPING: [['ชื่อสิทธิ HOSxP', 'ชื่อสิทธิการเงิน', 'ลูกหนี้ IPD', 'รายรับ IPD', 'ลูกหนี้ OPD', 'รายรับ OPD'], ['UC', 'G', 'i1', 'i2', 'o1', 'o2']] });
+  assert.deepEqual(parseMapping(m).rows[0], { right_name: 'UC', group: 'G', ar_account: 'i1', rev_account: 'i2' });
+  assert.deepEqual(parseMapping(m, { rule: 'OPD' }).rows[0], { right_name: 'UC', group: 'G', ar_account: 'o1', rev_account: 'o2' });
+  assert.ok(parseMapping(model({ MAPPING: [['ชื่อสิทธิ HOSxP', 'ชื่อสิทธิการเงิน', 'ลูกหนี้ IPD', 'รายรับ IPD']] }), { rule: 'OPD' }).error);
+});
+
+test('error messages never carry an HN, VN or name', () => {
+  const hr = 2;
+  const all = [
+    ...applySetupTemplate(setupRows, hr, setupSpec).errors,
+    ...applyOpdRepTemplate([['HN', 'วันที่', 'เวลา', 'จ่าย'], ['990001', 'x', '', 5], ['990002', '05/11/2569', '99:99', 5], ['990003', '05/11/2569', '', 'z']], 0, { type: 'REP', key: { hn: 'HN', date: 'วันที่', time: 'เวลา' }, ref: { fixed: true }, comp: ['จ่าย'], cr: [] }, { fixedRef: '' }).errors,
+    ...applyCrTemplate([['HN', 'วันที่', 'ยอด'], ['990001', 'bad', 1], ['990002', '05/11/2569', 'q']], 0, { type: 'CR', key: { hn: 'HN', date: 'วันที่' }, amount: { col: 'ยอด', factor: 1 } }).errors,
+    ...applyMigrateTemplate([['HN', 'วันที่', 'เวลา', 'สิทธิ', 'ตั้ง'], ['990001', '05/11/2569', 'zz', 'UC', 1], ['990002', '05/11/2569', '08:30', 'UC', 'q']], 0, { type: 'MIGRATE', key: { hn: 'HN', date: 'วันที่', time: 'เวลา' }, right: 'สิทธิ', setup: 'ตั้ง' }, { crRight: '' }).errors,
+  ];
+  assert.ok(all.length >= 6, String(all.length));
+  for (const e of all) { assert.match(e, /แถวที่ \d+/); for (const h of [...HNS, 'ผู้ป่วย']) assert.ok(!e.includes(h), e); }
+});

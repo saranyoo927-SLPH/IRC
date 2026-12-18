@@ -1,0 +1,287 @@
+// Browser readers for the OPD register files (R2): typed column templates (REP, SETUP, CR, MIGRATE) turn sheet rows
+// into import rows. Pure, no DOM, no network. Errors cite a column name and the 1-based sheet row only, never a value.
+import { normText, toYmd, toAmount, amountError, round2, findHeaderRow } from './util.js';
+import { columnIndex } from './rep-map.js';
+import { orderSetupFiles } from './setup-parse.js';
+
+const HN_RE = /^[0-9A-Za-z-]{1,20}$/;
+const WAIT_REP = /รอ\s*REP/;
+const pad2 = (n) => String(n).padStart(2, '0');
+const hhmmOf = (h, m) => (h >= 0 && h <= 23 && m >= 0 && m <= 59 ? pad2(h) + pad2(m) : null);
+
+// Time of a cell -> 'HHMM' or null. Text '8:30', '08.30', '0830', '08:30:15', '8.30 น.', a date-time text; a number is an
+// Excel day fraction (0..1), a date-time serial (>= 20000 with a fraction) or hhmm typed as a number (830). Seconds drop.
+export function parseTime(v) {
+  if (v == null || v === '') return null;
+  if (typeof v === 'number') {
+    if (!Number.isFinite(v) || v < 0) return null;
+    if (v >= 20000) {
+      const frac = v - Math.floor(v);
+      return frac > 0 ? parseTime(frac) : null;
+    }
+    if (v < 1) { const mins = Math.floor(v * 1440 + 1e-3); return hhmmOf(Math.floor(mins / 60), mins % 60); }
+    return Number.isInteger(v) && v <= 2359 ? hhmmOf(Math.floor(v / 100), v % 100) : null;
+  }
+  const s = String(v).replace(/น\.?\s*$/, '').trim();
+  let m = s.match(/^\d{1,2}\/\d{1,2}\/\d{4}\s+(\d{1,2})[:.](\d{2})(?:[:.]\d{2})?$/) || s.match(/^\d{4}-\d{1,2}-\d{1,2}[T\s]\s*(\d{1,2})[:.](\d{2})(?:[:.]\d{2})?$/)
+    || s.match(/^(\d{1,2})[:.](\d{2})(?:[:.]\d{2})?$/);
+  if (m) return hhmmOf(Number(m[1]), Number(m[2]));
+  m = s.match(/^(\d{1,2})(\d{2})$/);
+  return m ? hhmmOf(Number(m[1]), Number(m[2])) : null;
+}
+
+// VN 'yymmddhhmmss' (yy = B.E. two digits) -> { ymd, hhmm } or null.
+export function vnDateTime(vn) {
+  const s = normText(vn);
+  if (!/^\d{12}$/.test(s)) return null;
+  const y = 2500 + Number(s.slice(0, 2)) - 543, mo = Number(s.slice(2, 4)), d = Number(s.slice(4, 6));
+  const t = new Date(Date.UTC(y, mo - 1, d));
+  if (t.getUTCFullYear() !== y || t.getUTCMonth() !== mo - 1 || t.getUTCDate() !== d) return null;
+  const hhmm = hhmmOf(Number(s.slice(6, 8)), Number(s.slice(8, 10)));
+  if (hhmm === null || Number(s.slice(10, 12)) > 59) return null;
+  return { ymd: `${y}-${pad2(mo)}-${pad2(d)}`, hhmm };
+}
+
+export const visitKey = (hn, ymd, hhmm) => `${hn}|${ymd}|${hhmm}`;
+
+// First row (within limit) holding every column name (after normText), or -1.
+export const findHeaderBySpec = (rows, columns, limit = 15) => findHeaderRow(rows, columns, limit);
+
+// Every column name a typed spec uses, once each.
+export function specColumnsOf(spec) {
+  const k = spec.key || {};
+  const out = [k.hn, k.date, k.time, k.vn, k.col];
+  if (spec.type === 'REP') out.push(spec.ref && spec.ref.col, ...(spec.comp || []), ...(spec.cr || []));
+  else if (spec.type === 'SETUP') {
+    const a = spec.amount || {};
+    out.push(spec.vn, spec.name, spec.right, a.col, a.cost, a.discount, a.paid);
+  } else if (spec.type === 'CR') out.push(spec.amount && spec.amount.col);
+  else if (spec.type === 'MIGRATE') {
+    for (const f of ['vn', 'name', 'right', 'setup', 'adj', 'ref', 'comp', 'received', 'receipt', 'due', 'net', 'paidAmt', 'outstanding']) out.push(spec[f]);
+  }
+  return [...new Set(out.filter((c) => c !== undefined && c !== null && c !== '').map(normText))];
+}
+
+// Templates of `type` whose columns are in the sheet's header row -> { template, candidates, headerRow }; the pick is
+// automatic only when exactly one matches. Each candidate is the template plus its own headerRow.
+export function matchTypedTemplate(rows, templates, type) {
+  const candidates = [];
+  for (const t of templates || []) {
+    if (!t.spec || t.spec.type !== type) continue;
+    const headerRow = findHeaderBySpec(rows, specColumnsOf(t.spec));
+    if (headerRow >= 0) candidates.push({ ...t, headerRow });
+  }
+  return candidates.length === 1 ? { template: candidates[0], candidates, headerRow: candidates[0].headerRow } : { template: null, candidates, headerRow: -1 };
+}
+
+// name -> column index for the names a spec uses.
+const indexOf = (headers, spec) => Object.fromEntries(specColumnsOf(spec).map((c) => [c, columnIndex(headers, c)]));
+const cell = (row, idx, name) => (name === undefined ? undefined : row[idx[name]]);
+const COL_KEY = /^(\S+)\s+(\d{1,2}\/\d{1,2}\/\d{4})(?:\s+(\d{1,2}[:.]\d{2}(?::\d{2})?))?$/;
+
+// Reads the visit key cells of one row -> { hn, ymd, hhmm } (+ vn for a VN key) or { error }. A blank or malformed HN
+// (a total line) gives hn '' and is checked before the date, so such rows are skipped, not errors.
+// hhmm is '' when the key has no time or its cell is blank; an unreadable time or date is an error.
+export function readKey(row, idx, key) {
+  let hn, ymd, hhmm = '', vn;
+  if (key.col !== undefined) {
+    const raw = normText(row[idx[key.col]]);
+    if (!raw) return { hn: '' };
+    const m = raw.match(COL_KEY);
+    if (!m) return { error: 'key' };
+    hn = m[1];
+    if (!HN_RE.test(hn)) return { hn: '' };
+    ymd = toYmd(m[2]);
+    if (m[3] !== undefined) { hhmm = parseTime(m[3]); if (hhmm === null) return { error: 'time' }; }
+  } else {
+    hn = normText(cell(row, idx, key.hn));
+    if (!HN_RE.test(hn)) return { hn: '' };
+    if (key.vn !== undefined) {
+      vn = normText(cell(row, idx, key.vn));
+      const t = vnDateTime(vn);
+      if (!t) return { error: 'time' };
+      return { hn, ymd: t.ymd, hhmm: t.hhmm, vn };
+    }
+    ymd = toYmd(cell(row, idx, key.date));
+    const tv = key.time === undefined ? '' : cell(row, idx, key.time);
+    if (normText(tv) !== '') { hhmm = parseTime(tv); if (hhmm === null) return { error: 'time' }; }
+  }
+  if (!ymd) return { error: 'date' };
+  return { hn, ymd, hhmm };
+}
+
+const KEY_ERR = { time: 'เวลาอ่านไม่ได้', date: 'วันที่อ่านไม่ได้', key: 'คีย์อ่านไม่ได้' };
+const blankRow = (row) => !row.some((v) => normText(v) !== '');
+
+// Shared row loop: reads the key, skips rows without a valid HN, records key errors. fn gets (row, key, rowNo, idx).
+function eachVisitRow(rows, headerRow, spec, { needTime }, out, fn) {
+  const idx = indexOf(rows[headerRow] || [], spec);
+  for (let r = headerRow + 1; r < rows.length; r++) {
+    const row = rows[r] || [];
+    if (blankRow(row)) continue;
+    const k = readKey(row, idx, spec.key);
+    if (k.error) { out.errors.push(`${KEY_ERR[k.error]} แถวที่ ${r + 1}`); continue; }
+    if (!k.hn || !HN_RE.test(k.hn)) { out.skipped++; continue; }
+    if (needTime && !k.hhmm) { out.errors.push(`${KEY_ERR.time} แถวที่ ${r + 1}`); continue; }
+    fn(row, k, r + 1, idx);
+  }
+}
+
+// Amount of a cell by column name; null (and a row error) when unreadable.
+const money = (row, idx, name, rowNo, errors) => {
+  const v = toAmount(row[idx[name]]);
+  if (v === null) { errors.push(amountError(name, rowNo)); return null; }
+  return v;
+};
+
+// SETUP file -> { rows: [{ key, vn, hn, name, service_date, right_name, gross }], skipped, errors }
+export function applySetupTemplate(rows, headerRow, spec) {
+  const out = { rows: [], skipped: 0, errors: [] };
+  const a = spec.amount || {};
+  eachVisitRow(rows, headerRow, spec, { needTime: true }, out, (row, k, rowNo, idx) => {
+    let gross;
+    if (a.col !== undefined) gross = money(row, idx, a.col, rowNo, out.errors);
+    else {
+      const parts = [a.cost, a.discount, a.paid].map((c) => (c === undefined ? 0 : money(row, idx, c, rowNo, out.errors)));
+      gross = parts.includes(null) ? null : parts[0] - parts[1] - parts[2];
+    }
+    if (gross === null) return;
+    const vn = k.vn !== undefined ? k.vn : normText(cell(row, idx, spec.vn));
+    if (vn.length > 20) { out.errors.push(`VN ยาวเกินไป แถวที่ ${rowNo}`); return; }
+    out.rows.push({
+      key: visitKey(k.hn, k.ymd, k.hhmm), vn, hn: k.hn, name: normText(cell(row, idx, spec.name)), service_date: k.ymd,
+      right_name: normText(cell(row, idx, spec.right)), gross: round2(gross),
+    });
+  });
+  return out;
+}
+
+// CR file -> { rows: [{ hn, ymd, hhmm, amount }], skipped, errors }; hhmm may be ''. A zero amount row is skipped.
+export function applyCrTemplate(rows, headerRow, spec) {
+  const out = { rows: [], skipped: 0, errors: [] };
+  const a = spec.amount || {};
+  eachVisitRow(rows, headerRow, spec, { needTime: false }, out, (row, k, rowNo, idx) => {
+    let amount;
+    if (a.col !== undefined) {
+      const v = money(row, idx, a.col, rowNo, out.errors);
+      if (v === null) return;
+      amount = round2(v * (Number(a.factor) || 0));
+    } else amount = round2(Number(a.fixed) || 0);
+    if (amount === 0) { out.skipped++; return; }
+    out.rows.push({ hn: k.hn, ymd: k.ymd, hhmm: k.hhmm, amount });
+  });
+  return out;
+}
+
+const crSignature = (f) => JSON.stringify(f.rows.map((r) => `${r.hn}|${r.ymd}|${r.hhmm}|${r.amount}`).sort());
+
+// Setup files + CR files -> the rows to send. Setup files apply in R19 order (newest file wins a visit key); rows whose
+// right is not in the register MAPPING are left out and counted per right. CR rows match a setup row by the key (with a
+// time) or by HN + date when that pair has exactly one visit; the CR of all files adds up per visit.
+export function combineOpdSetup({ setupFiles = [], crFiles = [] }, mappingRows = []) {
+  const stats = { dupAcross: 0, crNotFound: 0, crAmbiguous: 0, crOverGross: 0, zero: 0, negative: 0, dupCrFiles: 0 };
+  const byKey = new Map();
+  orderSetupFiles(setupFiles).forEach((f, i) => { for (const r of f.rows) byKey.set(r.key, { row: r, file: i, name: f.name, seen: new Set([...(byKey.get(r.key)?.seen || []), i]) }); });
+  const won = new Map();
+  for (const v of byKey.values()) if (v.seen.size > 1) { stats.dupAcross++; won.set(v.name, (won.get(v.name) || 0) + 1); }
+  const winners = [...won].map(([name, n]) => ({ name, n }));
+  const mapped = new Set(mappingRows.map((m) => normText(m.right_name)));
+  const skippedMap = new Map();
+  const rows = [];
+  for (const { row } of byKey.values()) {
+    const right = normText(row.right_name);
+    if (!mapped.has(right)) { skippedMap.set(right, (skippedMap.get(right) || 0) + 1); continue; }
+    rows.push({ ...row, cr: 0 });
+  }
+  const skippedRights = [...skippedMap].map(([right, n]) => ({ right, n })).sort((a, b) => b.n - a.n || a.right.localeCompare(b.right));
+  const byVisit = new Map(rows.map((r) => [r.key, r]));
+  const byDay = new Map();
+  for (const r of rows) { const d = `${r.hn}|${r.service_date}`; byDay.set(d, [...(byDay.get(d) || []), r]); }
+  const sig = new Set();
+  const cr = new Map();
+  for (const f of orderSetupFiles(crFiles)) {
+    const s = crSignature(f);
+    if (sig.has(s)) { stats.dupCrFiles++; continue; }
+    sig.add(s);
+    for (const c of f.rows) {
+      let target;
+      if (c.hhmm) target = byVisit.get(visitKey(c.hn, c.ymd, c.hhmm));
+      else {
+        const day = byDay.get(`${c.hn}|${c.ymd}`) || [];
+        if (day.length > 1) { stats.crAmbiguous++; continue; }
+        target = day[0];
+      }
+      if (!target) { stats.crNotFound++; continue; }
+      cr.set(target.key, round2((cr.get(target.key) || 0) + c.amount));
+    }
+  }
+  for (const r of rows) {
+    const c = cr.get(r.key);
+    if (c !== undefined) { if (c > r.gross) stats.crOverGross++; else if (c > 0) r.cr = c; }
+    if (r.gross === 0) stats.zero++;
+    if (r.gross < 0) stats.negative++;
+  }
+  return { rows, skippedRights, stats, winners };
+}
+
+// REP file -> { rows: [{ key, ref, comp, cr } | { hn, date, ref, comp, cr }], skipped, errors }. A row with a time has a
+// key; without one it carries hn + date and no key property at all (the backend treats any key property as a key row).
+export function applyOpdRepTemplate(rows, headerRow, spec, { fileName = '', fixedRef = '' } = {}) {
+  const out = { rows: [], skipped: 0, errors: [] };
+  const sum = (row, idx, names, rowNo) => {
+    let t = 0;
+    for (const n of names) { const v = money(row, idx, n, rowNo, out.errors); if (v === null) return null; t += v; }
+    return round2(t);
+  };
+  eachVisitRow(rows, headerRow, spec, { needTime: false }, out, (row, k, rowNo, idx) => {
+    let ref = '';
+    if (spec.ref.col !== undefined) ref = normText(row[idx[spec.ref.col]]);
+    else if (spec.ref.fixed) ref = normText(fixedRef);
+    else if (spec.ref.fileName) ref = normText(fileName).replace(/\.[^./\\]+$/, '');
+    if (!ref) { out.errors.push(`ไม่มีงวด แถวที่ ${rowNo}`); return; }
+    const comp = sum(row, idx, spec.comp || [], rowNo);
+    if (comp === null) return;
+    const hasCr = (spec.cr || []).length > 0;
+    const cr = hasCr ? sum(row, idx, spec.cr, rowNo) : null;
+    if (hasCr && cr === null) return;
+    out.rows.push(k.hhmm ? { key: visitKey(k.hn, k.ymd, k.hhmm), ref, comp, cr } : { hn: k.hn, date: k.ymd, ref, comp, cr });
+  });
+  return out;
+}
+
+const TOTAL_FIELDS = [['due', 'due'], ['net', 'net'], ['received', 'paidAmt'], ['outstanding', 'outstanding']];
+
+// Legacy OPD register sheet -> { rows (Task 3 MIGRATE OPD rows), sheetTotals: { [right]: { n, ...columns the template has } }, renamed, errors }
+export function applyMigrateTemplate(rows, headerRow, spec, { crRight = '' } = {}) {
+  const out = { rows: [], skipped: 0, errors: [] };
+  const sheetTotals = {};
+  const crr = normText(crRight);
+  const used = new Set();
+  let renamed = 0;
+  const free = (base, kind) => { for (let n = 2; ; n++) if (!used.has(`${base}:${n}`)) return `${base}:${n}`; };
+  eachVisitRow(rows, headerRow, spec, { needTime: true }, out, (row, k, rowNo, idx) => {
+    const amt = (name, dflt = 0) => (name === undefined ? dflt : money(row, idx, name, rowNo, out.errors));
+    const setup = amt(spec.setup), adj = amt(spec.adj), compRaw = amt(spec.comp);
+    const tot = TOTAL_FIELDS.map(([, f]) => amt(spec[f], undefined));
+    if ([setup, adj, compRaw, ...tot.filter((x, i) => spec[TOTAL_FIELDS[i][1]] !== undefined)].includes(null)) return;
+    const right = normText(cell(row, idx, spec.right));
+    const base = visitKey(k.hn, k.ymd, k.hhmm);
+    const isCr = !!crr && right === crr;
+    let key = isCr ? `${base}:CR` : base;
+    if (used.has(key)) { key = free(base); renamed++; }
+    used.add(key);
+    const ref = normText(cell(row, idx, spec.ref));
+    const refs = ref && !WAIT_REP.test(ref) ? ref : '';
+    out.rows.push({
+      key, vn: k.vn !== undefined ? k.vn : normText(cell(row, idx, spec.vn)), hn: k.hn, name: normText(cell(row, idx, spec.name)),
+      service_date: k.ymd, right_name: right, origin_right: right, kind: isCr ? 'CR' : 'MAIN', setup_amount: round2(setup), gross_amount: '',
+      adj_amount: round2(adj), comp: refs ? round2(compRaw) : 0, refs, received_date: toYmd(cell(row, idx, spec.received)),
+      receipt_no: normText(cell(row, idx, spec.receipt)),
+    });
+    const t = sheetTotals[right] || (sheetTotals[right] = { n: 0 });
+    t.n++;
+    TOTAL_FIELDS.forEach(([name, f], i) => { if (spec[f] !== undefined) t[name] = (t[name] || 0) + tot[i]; });
+  });
+  for (const t of Object.values(sheetTotals)) for (const f of Object.keys(t)) if (f !== 'n') t[f] = round2(t[f]);
+  return { rows: out.rows, sheetTotals, renamed, errors: out.errors };
+}
