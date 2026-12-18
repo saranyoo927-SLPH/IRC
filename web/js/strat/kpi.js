@@ -22,17 +22,24 @@ export function kpiRows(kpi, { strategy = 'all', q = '', month = 'latest' } = {}
     });
 }
 
+// One counter for the tiles and the doughnut so they cannot disagree (wait and notarget both count as waiting).
+const statusCounts = (rows) => ({
+  pass: rows.filter((r) => r.st === 'pass').length,
+  fail: rows.filter((r) => r.st === 'fail').length,
+  wait: rows.filter((r) => r.st === 'wait' || r.st === 'notarget').length,
+});
+
 export function kpiTiles(rows, kpi) {
-  const count = (f) => rows.filter(f).length;
+  const c = statusCounts(rows);
   const withT = rows.filter((r) => isNum(r.item.target));
   const lyH = withT.filter((r) => isNum(r.item.lastYear)).length;
   const lyP = withT.filter((r) => r.item.lastYearSt === 'pass').length;
   const label = (kpi && kpi.lastYearLabel) || 'ก่อน';
   return [
     { icon: 'target', st: 'info', label: 'KPI ทั้งหมด', value: rows.length, sub: 'ตัวชี้วัด' },
-    { icon: 'check-circle', st: 'ok', label: 'ผ่านเกณฑ์', value: count((r) => r.st === 'pass'), sub: 'ตัวชี้วัด' },
-    { icon: 'x-circle', st: 'bad', label: 'ไม่ผ่านเกณฑ์', value: count((r) => r.st === 'fail'), sub: 'ตัวชี้วัด' },
-    { icon: 'clock', st: 'warn', label: 'รอข้อมูล', value: count((r) => r.st === 'wait' || r.st === 'notarget'), sub: 'รอผลงานหรือยังไม่กำหนดเป้า' },
+    { icon: 'check-circle', st: 'ok', label: 'ผ่านเกณฑ์', value: c.pass, sub: 'ตัวชี้วัด' },
+    { icon: 'x-circle', st: 'bad', label: 'ไม่ผ่านเกณฑ์', value: c.fail, sub: 'ตัวชี้วัด' },
+    { icon: 'clock', st: 'warn', label: 'รอข้อมูล', value: c.wait, sub: 'รอผลงานหรือยังไม่กำหนดเป้า' },
     { icon: 'calendar-check', st: 'info', label: `ผลงานปี ${label} ผ่านเป้าปีนี้`, value: lyH ? `${lyP}/${lyH}` : '—', sub: `${rows.length - withT.length} ตัวยังไม่กำหนดเป้า` },
   ];
 }
@@ -54,11 +61,11 @@ const BADGES = {
 export const kpiBadge = (st) => ({ ...(BADGES[st] || { text: 'รอข้อมูล', tone: 'none' }) });
 
 export function kpiChartSpecs(rows, kpi) {
-  const count = (f) => rows.filter(f).length;
+  const c = statusCounts(rows);
   return {
     kpi_pie: {
       type: 'doughnut', title: 'สัดส่วนผลการดำเนินงาน', labels: ['ผ่านเกณฑ์', 'ไม่ผ่าน', 'รอข้อมูล'],
-      values: [count((r) => r.st === 'pass'), count((r) => r.st === 'fail'), count((r) => r.st === 'wait' || r.st === 'notarget')],
+      values: [c.pass, c.fail, c.wait],
       colors: [ST_PASS, ST_FAIL, ST_WAIT],
     },
     kpi_bar: {

@@ -10,7 +10,7 @@ import { skeleton, errorBox, chartCard, emptyCard, specHasData } from '../fin/pa
 import { AMBER } from './common.js';
 
 // Series flagged `line: true` are drawn as a dashed line over a bar chart (like the FIN plan-mean line).
-const lineDataset = (s) => ({ type: 'line', label: s.label, data: s.data, borderColor: s.color || AMBER, borderDash: s.dash || [6, 3], borderWidth: 2, pointRadius: 0, fill: false, stack: '_line' });
+const lineDataset = (s, i = 0) => ({ type: 'line', label: s.label, data: s.data, borderColor: s.color || AMBER, borderDash: s.dash || [6, 3], borderWidth: 2, pointRadius: 0, fill: false, stack: '_line' + i });
 
 // One chart card, or the empty card when the spec has nothing to draw.
 export const cardOf = (id, s) => (specHasData(s) ? chartCard(id, s.title, 'กราฟ ' + s.title) : emptyCard(s.title));
@@ -31,7 +31,7 @@ export function drawSpecs(body, specs, registry) {
     const chart = registry.track(isLine ? lineChart(canvas, opts) : barChart(canvas, opts));
     if (!chart) { const box = canvas.closest('.chart-box'); if (box) box.remove(); continue; }
     const extra = isLine ? [] : s.series.filter((x) => x.line);
-    if (extra.length) { chart.data.datasets.push(...extra.map(lineDataset)); chart.update(); }
+    if (extra.length) { chart.data.datasets.push(...extra.map((x, i) => lineDataset(x, i))); chart.update(); }
   }
 }
 

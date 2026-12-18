@@ -14,10 +14,14 @@ const DEFAULT_UI = { month: 'latest', strategy: 'all', q: '' };
 
 export const kpiDesc = (kpi) => (kpi && kpi.state === 'ok' && Array.isArray(kpi.items) ? `${kpi.items.length} ตัวชี้วัด` : 'ตัวชี้วัดตามแผนยุทธศาสตร์');
 
+// kpiBadge tones to the badge classes defined in app.css.
+const TONE_CLASS = { ok: 'badge-ok', warn: 'badge-warn', bad: 'badge-error', none: 'badge-muted' };
+
 const badge = (t) => html`<p class="tlm-undated"><span class="badge badge-warn">${t}</span></p>`;
 
 function noteBar(kpi, info) {
   const k = kpi && typeof kpi === 'object' ? kpi : {};
+  // fy is left undefined on purpose: the FY mismatch note comes from the hub (info.fyNote), so noteHtml must not add its own.
   return html`${noteHtml({ fyView: info.fy, fy: undefined, warnings: k.warnings })}${info.fyNote ? badge(info.fyNote) : ''}${k.noTargetCount > 0 ? badge('ยังไม่กำหนดเป้า ' + k.noTargetCount + ' ตัวชี้วัด') : ''}${info.namesHidden ? badge(NAMES_NOTE) : ''}`;
 }
 
@@ -34,10 +38,10 @@ const targetText = (it) => {
 
 function tableHtml(rows, kpi, namesHidden) {
   const ly = (kpi.lastYearLabel || 'ก่อน');
-  return html`<div class="card"><h2>รายละเอียดตัวชี้วัด</h2><div class="table-wrap"><table><thead><tr><th>ลำดับ</th><th>ยุทธศาสตร์ (ยุทธ.n)</th><th>ตัวชี้วัด</th><th>เป้าหมาย</th><th>ผลงาน</th><th>ผลงานปี ${ly}</th><th>ผู้รับผิดชอบ</th><th>สถานะ</th></tr></thead>
+  return html`<div class="card"><h2>รายละเอียดตัวชี้วัด</h2><div class="table-wrap"><table><thead><tr><th>ลำดับ</th><th>ยุทธศาสตร์</th><th>ตัวชี้วัด</th><th>เป้าหมาย</th><th>ผลงาน</th><th>ผลงานปี ${ly}</th><th>ผู้รับผิดชอบ</th><th>สถานะ</th></tr></thead>
     <tbody>${rows.length ? rows.map((r, i) => {
     const b = kpiBadge(r.st);
-    return html`<tr><td>${i + 1}</td><td>ยุทธ.${r.item.strategy}</td><td>${r.item.name}</td><td>${targetText(r.item)}</td><td>${fmtVal(r.value)}</td><td>${fmtVal(r.item.lastYear)}</td><td>${namesHidden || !r.item.owner ? '—' : r.item.owner}</td><td><span class="badge badge-${b.tone}">${b.text}</span></td></tr>`;
+    return html`<tr><td>${i + 1}</td><td>ยุทธ.${r.item.strategy}</td><td>${r.item.name}</td><td>${targetText(r.item)}</td><td>${fmtVal(r.value)}</td><td>${fmtVal(r.item.lastYear)}</td><td>${namesHidden || !r.item.owner ? '—' : r.item.owner}</td><td><span class="badge ${TONE_CLASS[b.tone]}">${b.text}</span></td></tr>`;
   }) : html`<tr><td colspan="8" class="muted">ไม่พบตัวชี้วัด</td></tr>`}</tbody></table></div></div>`;
 }
 

@@ -214,6 +214,7 @@ test('menu markup: locked, soon, external, active and empty states', async () =>
   assert.match(s, /<a class="tab  "[^>]*href="https:\/\/x\.example\/ar"[^>]*target="_blank" rel="noopener"/);
   const soonMenu = menuHtmlFor(navFor(PUBLIC, {}), '#/chart', '').toString();
   assert.match(soonMenu, /<span class="tab soon" title="ภาพรวมผู้บริหาร">/);
+  assert.doesNotMatch(soonMenu, /<a [^>]*href=""/);
   assert.doesNotMatch(s, /<a [^>]*href=""/);
   assert.equal((s.match(/aria-current="page"/g) || []).length, 1);
   assert.match(s, /<i class="ic" data-lucide="clipboard-list"><\/i><span class="lbl">ติดตามชาร์ต IP<\/span>/);
@@ -348,4 +349,9 @@ test('menu markup: thalassemia pages never show in the sidebar; on them the DMIS
   // a group holding nothing but hidden items is not drawn
   const mods = [{ code: 'ZZ', title: 'ซีซี', desc: 'd', icon: 'z', group: 'ยุทธศาสตร์', live: true, routes: { dashboard: '#/zz' }, cardOn: '#/' }];
   assert.doesNotMatch(menuHtmlFor(navFor(EXEC, {}, mods), '#/', '').toString(), /ยุทธศาสตร์/);
+});
+
+test('STRAT menu entries: KPI and budget, open to a view.summary viewer', () => {
+  const items = allItems(navFor(PUBLIC)).filter((i) => i.parent === 'KPI ยุทธศาสตร์');
+  assert.deepEqual(items.map((i) => [i.short, i.href, i.icon, i.locked]), [['KPI', '#/strat', 'target', false], ['แผนงบ/โครงการ', '#/strat/budget', 'folder', false]]);
 });

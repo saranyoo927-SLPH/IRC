@@ -124,6 +124,19 @@ test('strat-kpi view: names hidden, nodata and error', () => {
   assert.equal(V.kpiDesc(null), 'ตัวชี้วัดตามแผนยุทธศาสตร์');
 });
 
+test('strat-kpi view: table headers, badge classes and FY note', () => {
+  const k = kpiOut();
+  const info = { fy: 2570, fyNote: 'ข้อมูลที่ได้เป็นของปีงบ 2569', namesHidden: false };
+  const out = V.kpiBodyHtml(k, ui, info).toString();
+  assert.match(out, /ข้อมูลที่ได้เป็นของปีงบ 2569/);
+  const ths = [...out.match(/<thead><tr>(.*?)<\/tr><\/thead>/)[1].matchAll(/<th>(.*?)<\/th>/g)].map((m) => m[1]);
+  assert.deepEqual(ths, ['ลำดับ', 'ยุทธศาสตร์', 'ตัวชี้วัด', 'เป้าหมาย', 'ผลงาน', 'ผลงานปี 2569', 'ผู้รับผิดชอบ', 'สถานะ']);
+  assert.match(out, /badge-ok">✓ ผ่าน/);
+  assert.match(out, /badge-error">✗ ไม่ผ่าน/);
+  assert.match(out, /badge-warn">ยังไม่กำหนดเป้า/);
+  assert.match(out, /badge-muted">รอข้อมูล/);
+});
+
 test('drawSpecs: doughnut and unstacked line', () => {
   const calls = [];
   const orig = globalThis.Chart;
@@ -139,13 +152,16 @@ test('drawSpecs: doughnut and unstacked line', () => {
     const registry = { destroyAll() {}, track: (c) => c };
     Pg.drawSpecs(body, {
       kpi_pie: { type: 'doughnut', title: 't', labels: ['a', 'b'], values: [3, 1], colors: ['#111', '#222'] },
-      bar1: { type: 'bar', title: 'u', labels: ['x'], series: [{ label: 'v', data: [1] }, { label: 'ln', data: [2], line: true }], options: { stacked: true } },
+      bar1: { type: 'bar', title: 'u', labels: ['x'], series: [{ label: 'v', data: [1] }, { label: 'ln', data: [2], line: true }, { label: 'ln2', data: [3], line: true }], options: { stacked: true } },
     }, registry);
     assert.equal(calls[0].type, 'doughnut');
     assert.deepEqual(calls[0].data.datasets[0].data, [3, 1]);
     const bar = calls[1];
-    const line = bar.data.datasets.find((d) => d.type === 'line');
-    assert.equal(line.stack, '_line');
+    const lines = bar.data.datasets.filter((d) => d.type === 'line');
+    assert.equal(lines.length, 2);
+    assert.ok(lines.every((d) => d.stack.startsWith('_line')));
+    assert.notEqual(lines[0].stack, lines[1].stack);
+    assert.ok(bar.data.datasets.filter((d) => d.type !== 'line').every((d) => d.stack === undefined));
   } finally { globalThis.Chart = orig; }
   assert.equal(P.specHasData({ type: 'doughnut', values: [0, 0, 0] }), false);
   assert.equal(P.specHasData({ type: 'doughnut', values: [0, 2, 0] }), true);
