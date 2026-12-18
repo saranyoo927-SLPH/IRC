@@ -113,6 +113,20 @@ test('combineOpdSetup: skipped rights, CR matching, R19 winners', () => {
   assert.equal(out.rows.length, 5);
 });
 
+test('combineOpdSetup: same key inside one file folds (gross summed); across files the later file wins', () => {
+  const a = { name: 'a', lastModified: 1, rows: [S('990001', '0830', 'UC', 300, 'v1'), S('990001', '0830', 'ข้าราชการ', 999), S('990001', '0830', 'UC', 200, 'v2')] };
+  const one = combineOpdSetup({ setupFiles: [a], crFiles: [] }, mapping);
+  assert.equal(one.rows.length, 1);
+  assert.equal(one.rows[0].gross, 500); assert.equal(one.rows[0].vn, 'v1');
+  assert.equal(one.stats.dupWithin, 1); assert.equal(one.stats.dupAcross, 0);
+  assert.deepEqual(one.skippedRights, [{ right: 'ข้าราชการ', n: 1 }]);
+  const b = { name: 'b', lastModified: 2, rows: [S('990001', '0830', 'UC', 40), S('990001', '0830', 'UC', 60)] };
+  const two = combineOpdSetup({ setupFiles: [a, b], crFiles: [] }, mapping);
+  assert.equal(two.rows.length, 1); assert.equal(two.rows[0].gross, 100);
+  assert.equal(two.stats.dupWithin, 2); assert.equal(two.stats.dupAcross, 1);
+  assert.deepEqual(two.winners, [{ name: 'b', n: 1 }]);
+});
+
 test('applyOpdRepTemplate', () => {
   const rows = [['HN', 'วันที่', 'เวลา', 'จ่าย', 'CR'], ['990001', '05/11/2569', '08:30', 800, 100], ['990002', '05/11/2569', '', '1,000', ''], ['รวม', '', '', 1800, 100], ['990003', '05/11/2569', '09:00', 'abc', 0]];
   const noTime = { type: 'REP', key: { hn: 'HN', date: 'วันที่' }, ref: { fixed: true }, comp: ['จ่าย'], cr: ['CR'] };

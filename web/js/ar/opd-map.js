@@ -179,20 +179,25 @@ const crSignature = (f) => JSON.stringify(f.rows.map((r) => `${r.hn}|${r.ymd}|${
 // right is not in the register MAPPING are left out and counted per right. CR rows match a setup row by the key (with a
 // time) or by HN + date when that pair has exactly one visit; the CR of all files adds up per visit.
 export function combineOpdSetup({ setupFiles = [], crFiles = [] }, mappingRows = []) {
-  const stats = { dupAcross: 0, crNotFound: 0, crAmbiguous: 0, crOverGross: 0, zero: 0, negative: 0, dupCrFiles: 0 };
+  const stats = { dupAcross: 0, crNotFound: 0, crAmbiguous: 0, crOverGross: 0, dupWithin: 0, zero: 0, negative: 0, dupCrFiles: 0 };
+  const mapped = new Set(mappingRows.map((m) => normText(m.right_name)));
+  const skippedMap = new Map();
   const byKey = new Map();
-  orderSetupFiles(setupFiles).forEach((f, i) => { for (const r of f.rows) byKey.set(r.key, { row: r, file: i, name: f.name, seen: new Set([...(byKey.get(r.key)?.seen || []), i]) }); });
+  orderSetupFiles(setupFiles).forEach((f, i) => {
+    // rows outside the MAPPING drop out first; the rest of one file with the same visit key fold into the first (gross adds up)
+    const folded = new Map();
+    for (const r of f.rows) {
+      const right = normText(r.right_name);
+      if (!mapped.has(right)) { skippedMap.set(right, (skippedMap.get(right) || 0) + 1); continue; }
+      const first = folded.get(r.key);
+      if (first) { first.gross = round2(first.gross + r.gross); stats.dupWithin++; } else folded.set(r.key, { ...r });
+    }
+    for (const row of folded.values()) byKey.set(row.key, { row, name: f.name, seen: new Set([...(byKey.get(row.key)?.seen || []), i]) });
+  });
   const won = new Map();
   for (const v of byKey.values()) if (v.seen.size > 1) { stats.dupAcross++; won.set(v.name, (won.get(v.name) || 0) + 1); }
   const winners = [...won].map(([name, n]) => ({ name, n }));
-  const mapped = new Set(mappingRows.map((m) => normText(m.right_name)));
-  const skippedMap = new Map();
-  const rows = [];
-  for (const { row } of byKey.values()) {
-    const right = normText(row.right_name);
-    if (!mapped.has(right)) { skippedMap.set(right, (skippedMap.get(right) || 0) + 1); continue; }
-    rows.push({ ...row, cr: 0 });
-  }
+  const rows = [...byKey.values()].map((v) => ({ ...v.row, cr: 0 }));
   const skippedRights = [...skippedMap].map(([right, n]) => ({ right, n })).sort((a, b) => b.n - a.n || a.right.localeCompare(b.right));
   const byVisit = new Map(rows.map((r) => [r.key, r]));
   const byDay = new Map();
