@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 globalThis.location = { hash: '#/', hostname: 'example.org' };
 
-const { caseRowsHtml, listParams, adjustPayload, opBlocked } = await import('../../web/js/views/ar-cases.js');
+const { caseRowsHtml, caseExportRows, CASE_EXPORT_HEADERS, CASE_EXPORT_HEADERS_OPD, opsFor, listParams, adjustPayload, opBlocked } = await import('../../web/js/views/ar-cases.js');
 const { fileKindsHtml, conflictTableHtml, commitPayload } = await import('../../web/js/views/ar-setup.js');
 const { templateFromForm, notFoundRows } = await import('../../web/js/views/ar-rep.js');
 const { arRegOf, fmtSigned } = await import('../../web/js/ar/view-util.js');
@@ -194,4 +194,22 @@ test('template form warns not to add CR columns when the comp column is already 
   assert.match(CR_HINT, /1 ไฟล์ต่อผู้จ่าย/);
   const out = mappingFormHtml(['AN', 'ยอดชดเชยทั้งสิ้น', 'CR'], { an: 'AN', ref: { fixed: true }, comp: ['ยอดชดเชยทั้งสิ้น'], cr: [] }, [{ v: 'UC', sel: true }], 'UC IP Statement');
   assert.ok(out.includes(CR_HINT.replace(/"/g, '&quot;')) || out.includes(CR_HINT));
+});
+
+test('OPD register: VN column, service date with time, export columns', () => {
+  const r = row({ an: '99000009', service_time: '08:30', disch_date: '2026-11-05', admit_date: '2026-11-05', high: 10, low: 5, net: 995 });
+  const out = caseRowsHtml([r], { rule: 'OPD' });
+  assert.ok(out.includes('<th>VN</th>') && !out.includes('<th>AN</th>'));
+  assert.ok(out.includes('05/11/2569 08:30'));
+  assert.equal(caseExportRows([r], 'OPD')[0].length, CASE_EXPORT_HEADERS_OPD.length);
+  assert.equal(CASE_EXPORT_HEADERS_OPD[0], 'VN');
+  assert.ok(CASE_EXPORT_HEADERS_OPD.includes('ปรับปรุงลดลูกหนี้') && CASE_EXPORT_HEADERS_OPD.includes('เลขที่ใบเสร็จ'));
+  assert.equal(caseExportRows([row()])[0].length, CASE_EXPORT_HEADERS.length);
+  assert.ok(caseRowsHtml([row()]).includes('<th>AN</th>'));
+});
+
+test('opsFor: IPD all six, OPD without splitPrb', () => {
+  assert.deepEqual(opsFor('IPD'), ['right', 'amount', 'splitPrb', 'splitCr', 'result', 'note']);
+  assert.deepEqual(opsFor(), opsFor('IPD'));
+  assert.deepEqual(opsFor('OPD'), ['right', 'amount', 'splitCr', 'result', 'note']);
 });

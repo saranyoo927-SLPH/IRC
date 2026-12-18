@@ -10,6 +10,7 @@ import { collectAllPages, loginBox, noteBox as note, PAGE_SIZE, pagerHtml } from
 import { pageHead } from '../ui/page.js';
 import { toNum } from '../ar/util.js';
 import { arRegOf, unmappedBannerHtml } from '../ar/view-util.js';
+import { AR_REGS, figureLabels } from '../ar/registers.js';
 
 const msgOf = (e, fallback) => (e && e.message) || fallback;
 const dash = (v) => (v === null || v === undefined || v === '' ? '-' : v);
@@ -22,18 +23,34 @@ const NOTE_MAX = 500;
 export const OP_LABEL = { right: 'เปลี่ยนสิทธิ', amount: 'ปรับยอด', splitPrb: 'แยก พ.ร.บ.', splitCr: 'แยก CR', result: 'บันทึกผลงวด', note: 'หมายเหตุ' };
 export const CASE_EXPORT_HEADERS = ['AN', 'HN', 'ชื่อ-สกุล', 'วันรับ', 'วันจำหน่าย', 'สิทธิ', 'กลุ่ม', 'ชนิด', 'ภาระหนี้', 'รับชำระลูกหนี้', 'ลูกหนี้คงเหลือ', 'สถานะ', 'อายุหนี้', 'งวด', 'หมายเหตุ'];
 
-export function caseRowsHtml(rows, { canEdit = false } = {}) {
-  const head = html`<tr><th>AN</th><th>HN</th><th>ชื่อ-สกุล</th><th>จำหน่าย</th><th>สิทธิ</th><th>ชนิด</th><th class="num">ภาระหนี้</th>
+export const CASE_EXPORT_HEADERS_OPD = ['VN', 'HN', 'ชื่อ-สกุล', 'วันที่รับบริการ', 'เวลา', 'สิทธิ', 'กลุ่ม', 'ชนิด', 'ภาระหนี้', 'ประมาณการชดเชย',
+  ...['high', 'low'].map((k) => figureLabels('OPD')[k]), 'ลูกหนี้รอชำระ', 'รับชำระลูกหนี้', 'ลูกหนี้คงเหลือ', 'งวด', 'วันที่รับเงิน', 'เลขที่ใบเสร็จ'];
+
+// Adjustment kinds a register offers: an OPD register has no พ.ร.บ. split.
+export const opsFor = (rule = 'IPD') => Object.keys(OP_LABEL).filter((op) => rule !== 'OPD' || op !== 'splitPrb');
+
+// OPD service date: Buddhist-era date plus the visit time when the case has one.
+const serviceWhen = (r) => (r.disch_date ? fmtDateBE(r.disch_date) + (r.service_time ? ' ' + r.service_time : '') : '-');
+
+export function caseRowsHtml(rows, { canEdit = false, rule = 'IPD' } = {}) {
+  const opd = rule === 'OPD';
+  const head = html`<tr><th>${opd ? 'VN' : 'AN'}</th><th>HN</th><th>ชื่อ-สกุล</th><th>${opd ? 'วันที่รับบริการ' : 'จำหน่าย'}</th><th>สิทธิ</th><th>ชนิด</th><th class="num">ภาระหนี้</th>
     <th class="num">รับชำระลูกหนี้</th><th class="num">ลูกหนี้คงเหลือ</th><th>สถานะ</th><th>งวด</th>${canEdit ? html`<th><span class="sr-only">ปรับปรุง</span></th>` : ''}</tr>`;
   const body = (rows || []).map((r) => html`<tr class="case-row" data-id="${r.id}"><td>${dash(r.an)}</td><td>${dash(r.hn)}</td>
-    <td>${dash(r.name)}${r.note ? html`<div class="muted case-note">${r.note}</div>` : ''}</td><td>${r.disch_date ? fmtDateBE(r.disch_date) : '-'}</td>
+    <td>${dash(r.name)}${r.note ? html`<div class="muted case-note">${r.note}</div>` : ''}</td><td>${opd ? serviceWhen(r) : r.disch_date ? fmtDateBE(r.disch_date) : '-'}</td>
     <td>${dash(r.right_name)}</td><td>${KIND_LABEL[r.kind] || dash(r.kind)}</td><td class="num">${fmtBaht(r.due)}</td><td class="num">${fmtBaht(r.received)}</td>
     <td class="num">${fmtBaht(r.outstanding)}</td><td><span class="badge ${r.status === 'ชำระแล้ว' ? 'badge-ok' : 'st-todo'}">${dash(r.status)}</span></td>
     <td>${(r.refs || []).length ? (r.refs || []).join(', ') : '-'}</td>${canEdit ? html`<td><button type="button" class="btn case-adj">ปรับปรุง</button></td>` : ''}</tr>`);
   return html`<div class="table-wrap"><table><thead>${head}</thead><tbody>${body}</tbody></table></div>`.toString();
 }
 
-export function caseExportRows(rows) {
+export function caseExportRows(rows, rule = 'IPD') {
+  if (rule === 'OPD') {
+    return (rows || []).map((r) => [r.an ?? '', r.hn ?? '', r.name ?? '', r.disch_date ? fmtDateBE(r.disch_date) : '', r.service_time ?? '',
+      r.right_name ?? '', r.group ?? '', KIND_LABEL[r.kind] || r.kind || '', Number(r.due) || 0, Number(r.comp) || 0, Number(r.high) || 0, Number(r.low) || 0,
+      Number(r.net) || 0, Number(r.received) || 0, Number(r.outstanding) || 0, (r.refs || []).join(', '),
+      r.received_date ? fmtDateBE(r.received_date) : '', r.receipt_no ?? '']);
+  }
   return (rows || []).map((r) => [r.an ?? '', r.hn ?? '', r.name ?? '', r.admit_date ? fmtDateBE(r.admit_date) : '', r.disch_date ? fmtDateBE(r.disch_date) : '',
     r.right_name ?? '', r.group ?? '', KIND_LABEL[r.kind] || r.kind || '', Number(r.due) || 0, Number(r.received) || 0, Number(r.outstanding) || 0,
     r.status ?? '', r.ageBucket ?? '', (r.refs || []).join(', '), r.note ?? '']);
@@ -131,14 +148,14 @@ export function adjustForm(op, c, meta) {
     <button class="btn btn-primary" type="submit">บันทึก</button> <button class="btn" type="button" id="a-back">กลับ</button></form>`.toString();
 }
 
-function detailHtml(d, canEdit, meta) {
+function detailHtml(d, canEdit, meta, rule = 'IPD') {
   const c = d.case || {};
   const results = (d.results || []).map((r) => html`<tr><td>${dash(r.ref)}</td><td>${dash(r.payer)}</td><td class="num">${fmtBaht(r.comp)}</td><td>${r.void === 'Y' ? 'ยกเลิก' : ''}</td></tr>`);
   const log = (d.log || []).map((l) => html`<li>${fmtDateTimeBE(l.ts)} · ${dash(l.username)} · ${dash(l.action)} · ${dash(l.field)}: ${dash(l.before)} → ${dash(l.after)}${l.ref ? html` · งวด ${l.ref}` : ''}${l.reason ? html` · ${l.reason}` : ''}</li>`);
-  return html`<div id="d-main"><p>${dash(c.an)} · ${dash(c.hn)} · ${dash(c.name)} · ${dash(c.right_name)} · ${KIND_LABEL[c.kind] || dash(c.kind)}</p>
+  return html`<div id="d-main"><p>${dash(c.an)}${rule === 'OPD' && c.service_time ? ' ' + c.service_time : ''} · ${dash(c.hn)} · ${dash(c.name)} · ${dash(c.right_name)} · ${KIND_LABEL[c.kind] || dash(c.kind)}</p>
     <p>ภาระหนี้ ${fmtBaht(c.due)} · รับชำระลูกหนี้ ${fmtBaht(c.received)} · ลูกหนี้คงเหลือ ${fmtBaht(c.outstanding)} · <span class="badge ${c.status === 'ชำระแล้ว' ? 'badge-ok' : 'st-todo'}">${dash(c.status)}</span></p>
     ${c.note ? html`<p class="muted">${c.note}</p>` : ''}
-    ${canEdit ? html`<div class="filters">${Object.keys(OP_LABEL).map((op) => html`<button type="button" class="btn adj-op" data-op="${op}" ${opBlocked(op, meta) ? raw('disabled') : ''} title="${opBlocked(op, meta)}">${OP_LABEL[op]}</button>`)}</div>` : ''}
+    ${canEdit ? html`<div class="filters">${opsFor(rule).map((op) => html`<button type="button" class="btn adj-op" data-op="${op}" ${opBlocked(op, meta) ? raw('disabled') : ''} title="${opBlocked(op, meta)}">${OP_LABEL[op]}</button>`)}</div>` : ''}
     <h3>ผล REP</h3>${results.length ? html`<div class="table-wrap"><table><thead><tr><th>งวด</th><th>ผู้จ่าย</th><th class="num">ชดเชย</th><th></th></tr></thead><tbody>${results}</tbody></table></div>` : html`<p class="muted">ยังไม่มีข้อมูล</p>`}
     <h3>ประวัติการเปลี่ยนแปลง</h3>${log.length ? html`<ul>${log}</ul>` : html`<p class="muted">ยังไม่มีข้อมูล</p>`}</div>`.toString();
 }
@@ -149,19 +166,20 @@ export async function mount(root, { params = {}, query = {} } = {}) {
   if (!getSession()) { root.innerHTML = loginBox(`#/ar/${reg}/cases`); return; }
   if (!hasCap('view.individual')) { root.innerHTML = note('บัญชีนี้ไม่มีสิทธิ์เข้าหน้านี้'); return; }
   const canEdit = hasCap('ar.edit');
+  const rule = AR_REGS[reg].rule;
   const state = { page: Math.max(1, Math.floor(Number(query.page)) || 1), f: {}, meta: { status: 'loading', mapping: [], payers: [], groups: [] }, refreshOps: null };
-  root.innerHTML = html`${pageHead({ eyebrow: 'ลูกหนี้ค่ารักษาพยาบาล', title: 'ทะเบียนลูกหนี้ IPD' })}<div id="ar-unmapped"></div><p id="c-head" class="muted" aria-live="polite"></p>
+  root.innerHTML = html`${pageHead({ eyebrow: 'ลูกหนี้ค่ารักษาพยาบาล', title: 'ทะเบียนลูกหนี้ ' + AR_REGS[reg].short })}<div id="ar-unmapped"></div><p id="c-head" class="muted" aria-live="polite"></p>
     <div class="card">
       <form id="c-form" class="filters">
         <div class="field"><label for="c-group">กลุ่ม</label><select id="c-group"><option value="">ทั้งหมด</option></select></div>
         <div class="field"><label for="c-right">สิทธิ</label><select id="c-right"><option value="">ทั้งหมด</option></select></div>
-        <div class="field"><label for="c-kind">ชนิด</label><select id="c-kind"><option value="">ทั้งหมด</option>${Object.keys(KIND_LABEL).map((k) => html`<option value="${k}">${KIND_LABEL[k]}</option>`)}</select></div>
+        <div class="field"><label for="c-kind">ชนิด</label><select id="c-kind"><option value="">ทั้งหมด</option>${Object.keys(KIND_LABEL).filter((k) => rule !== 'OPD' || k !== 'PRB').map((k) => html`<option value="${k}">${KIND_LABEL[k]}</option>`)}</select></div>
         <div class="field"><label for="c-status">สถานะ</label><select id="c-status"><option value="">ทั้งหมด</option><option value="unpaid">ค้างชำระ</option><option value="paid">ชำระแล้ว</option></select></div>
         <div class="field"><label for="c-rep">REP</label><select id="c-rep"><option value="">ทั้งหมด</option><option value="rep">มีผล REP</option><option value="norep">ยังไม่มีผล REP</option></select></div>
         <div class="field"><label for="c-month">เดือนตั้งหนี้</label><input id="c-month" type="month"></div>
         <div class="field"><label for="c-ref">งวด</label><input id="c-ref" maxlength="64" autocomplete="off"></div>
         <div class="field"><label for="c-age">อายุหนี้</label><select id="c-age"><option value="">ทั้งหมด</option>${AGE_CHOICES.map((a) => html`<option value="${a}">${a}</option>`)}</select></div>
-        <div class="field"><label for="c-q">ค้นหา AN / HN</label><input id="c-q" type="search" maxlength="100" autocomplete="off"></div>
+        <div class="field"><label for="c-q">${rule === 'OPD' ? 'ค้นหา VN / HN' : 'ค้นหา AN / HN'}</label><input id="c-q" type="search" maxlength="100" autocomplete="off"></div>
         <button class="btn btn-primary" type="submit">ค้นหา</button>
         <button class="btn" type="button" id="c-export">ส่งออก Excel</button>
       </form>
@@ -191,7 +209,7 @@ export async function mount(root, { params = {}, query = {} } = {}) {
       const t = data.totals || {};
       headEl.textContent = `ผลกรอง ${fmtNum(total)} รายการ · ภาระหนี้ ${fmtBaht(t.due)} · รับชำระลูกหนี้ ${fmtBaht(t.received)} · ลูกหนี้คงเหลือ ${fmtBaht(t.outstanding)}`;
       maskEl.textContent = meta && meta.masked === false ? '' : 'ข้อมูลถูกปิดบางส่วนตาม PDPA';
-      listEl.innerHTML = (data.rows || []).length ? caseRowsHtml(data.rows, { canEdit }) : '<p class="muted">ยังไม่มีข้อมูล</p>';
+      listEl.innerHTML = (data.rows || []).length ? caseRowsHtml(data.rows, { canEdit, rule }) : '<p class="muted">ยังไม่มีข้อมูล</p>';
       pagerEl.innerHTML = pagerHtml(state.page, pages);
     } catch (err) {
       if (seq !== loadSeq) return;
@@ -225,7 +243,7 @@ export async function mount(root, { params = {}, query = {} } = {}) {
         const applyOps = () => body.querySelectorAll('.adj-op').forEach((b) => { const r = opBlocked(b.dataset.op, state.meta); b.disabled = !!r; b.title = r; });
         state.refreshOps = applyOps;
         const showMain = () => {
-          body.innerHTML = detailHtml(d, canEdit, state.meta);
+          body.innerHTML = detailHtml(d, canEdit, state.meta, rule);
           body.querySelectorAll('.adj-op').forEach((b) => b.addEventListener('click', () => showForm(b.dataset.op)));
         };
         const showForm = (op) => {
@@ -263,7 +281,7 @@ export async function mount(root, { params = {}, query = {} } = {}) {
     try {
       const { rows, masked } = await collectAllPages(api, 'ar.cases.list', { reg, ...snap });
       await api('audit.export', { module: 'ar.cases', rowCount: rows.length, masked }); // audit first: no file without a record
-      exportXlsx(`ar-${reg}-cases.xlsx`, CASE_EXPORT_HEADERS, caseExportRows(rows));
+      exportXlsx(`ar-${reg}-cases.xlsx`, rule === 'OPD' ? CASE_EXPORT_HEADERS_OPD : CASE_EXPORT_HEADERS, caseExportRows(rows, rule));
     } catch (err) {
       toast((err && err.message) || 'ส่งออกไม่สำเร็จ', 'error');
     } finally { exporting = false; updateButtons(); }

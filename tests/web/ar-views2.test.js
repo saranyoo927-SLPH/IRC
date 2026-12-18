@@ -240,3 +240,26 @@ test('MIGRATE template form: key, right and setup are required; optional columns
   assert.match(form, /id="t-msetup"/);
   assert.match(form, /data-type="MIGRATE"/);
 });
+
+test('OPD report tables drop the accrued columns and use the OPD labels', () => {
+  const h = reportTable('outstanding', { rows: [] }, 'OPD').headers;
+  assert.deepEqual(h, ['กลุ่ม', 'เดือนตั้งหนี้', 'ราย', 'ภาระหนี้', 'ประมาณการชดเชย', 'ปรับปรุงลดลูกหนี้', 'ปรับปรุงเพิ่มรายได้และลูกหนี้', 'ลูกหนี้รอชำระ', 'รับชำระลูกหนี้', 'ลูกหนี้คงเหลือ']);
+  assert.ok(!h.join().includes('รายได้ค้างรับ'));
+  assert.ok(!reportTable('receipt', { pending: false, totals: [] }, 'OPD').headers.join().includes('รายได้ค้างรับ'));
+  assert.ok(!reportTable('receipt', { pending: true, totals: [] }, 'OPD').headers.join().includes('รายได้ค้างรับ'));
+  assert.ok(!reportTable('setup', { rows: [] }, 'OPD').headers.includes('พ.ร.บ.'));
+  assert.ok(reportTable('setup', { rows: [] }).headers.includes('พ.ร.บ.'));
+  assert.ok(reportTable('outstanding', { rows: [] }).headers.includes('รายได้ค้างรับ'));
+  const rows = reportTable('outstanding', { rows: [{ n: 1, due: 5, high: 2, low: 1, net: 4, received: 3, outstanding: 1 }] }, 'OPD').rows[0];
+  assert.equal(rows.length, 10);
+  const c = receiptCaseTable({ pending: false, rows: [{ an: '99', due: 1, received: 1 }] }, 'OPD');
+  assert.equal(c.headers[0], 'VN');
+  assert.ok(!c.headers.join().includes('รายได้ค้างรับ'));
+  assert.equal(c.rows[0].length, c.headers.length);
+});
+
+test('refsRowsHtml of OPD has no accrued column', () => {
+  const r = { ref: '12/69', payer: 'UC', n_cases: 1, total_comp: 5, net: 4, accrued: 0, status: 'รอ' };
+  assert.ok(refsRowsHtml([r], {}).includes('รายได้ค้างรับ'));
+  assert.ok(!refsRowsHtml([r], { rule: 'OPD' }).includes('รายได้ค้างรับ'));
+});

@@ -8,6 +8,7 @@ import { skeletonRows } from '../auth-ui.js';
 import { loginBox, noteBox as note } from '../dmis/view-util.js';
 import { pageHead } from '../ui/page.js';
 import { arRegOf } from '../ar/view-util.js';
+import { AR_REGS, figureLabels } from '../ar/registers.js';
 
 const msgOf = (e, fallback) => (e && e.message) || fallback;
 const AGE_LABELS = ['30 วัน', '90 วัน', 'ไม่เกิน 1 ปี', 'เกิน 1 ปี', 'ไม่ระบุ'];
@@ -22,12 +23,22 @@ export const REPORT_KINDS = [
 ];
 
 // ar.report data -> { headers, rows } for the table and the Excel export alike. Money and counts stay numbers.
-export function reportTable(kind, data) {
+export function reportTable(kind, data, rule = 'IPD') {
   const d = data || {};
+  const opd = rule === 'OPD', lab = figureLabels(rule);
+  if (kind === 'setup' && opd) {
+    const rows = (d.rows || []).map((r) => [r.ar_account ?? '', r.group ?? '', r.right ?? '', N(r.n), N(r.gross), N(r.main), N(r.cr)]);
+    if (d.totals) rows.push(['', 'รวม', '', N(d.totals.n), N(d.totals.gross), N(d.totals.main), N(d.totals.cr)]);
+    return { headers: ['บัญชี', 'กลุ่ม', 'สิทธิ', 'ราย', 'ยอดตั้งหนี้รวม', 'หลัก', 'ยอด CR'], rows };
+  }
   if (kind === 'setup') {
     const rows = (d.rows || []).map((r) => [r.ar_account ?? '', r.group ?? '', r.right ?? '', N(r.n), N(r.gross), N(r.main), N(r.cr), N(r.prb)]);
     if (d.totals) rows.push(['', 'รวม', '', N(d.totals.n), N(d.totals.gross), N(d.totals.main), N(d.totals.cr), N(d.totals.prb)]);
     return { headers: ['บัญชี', 'กลุ่ม', 'สิทธิ', 'ราย', 'ยอดตั้งหนี้รวม', 'หลัก', 'ยอด CR', 'พ.ร.บ.'], rows };
+  }
+  if (kind === 'outstanding' && opd) {
+    return { headers: ['กลุ่ม', 'เดือนตั้งหนี้', 'ราย', 'ภาระหนี้', 'ประมาณการชดเชย', lab.high, lab.low, 'ลูกหนี้รอชำระ', 'รับชำระลูกหนี้', 'ลูกหนี้คงเหลือ'],
+      rows: (d.rows || []).map((r) => [r.group ?? '', r.month ? monthLabelBE(r.month) : 'ไม่ระบุ', N(r.n), N(r.due), N(r.comp), N(r.high), N(r.low), N(r.net), N(r.received), N(r.outstanding)]) };
   }
   if (kind === 'outstanding') {
     return { headers: ['กลุ่ม', 'เดือนตั้งหนี้', 'ราย', 'ภาระหนี้', 'ประมาณการชดเชย', 'ส่วนสูง', 'ส่วนต่ำ', 'ลูกหนี้รอชำระ', 'รายได้ค้างรับ', 'รับชำระลูกหนี้', 'รับรายได้ค้างรับ', 'ลูกหนี้คงเหลือ', 'รายได้ค้างรับคงเหลือ'],
@@ -39,6 +50,11 @@ export function reportTable(kind, data) {
   }
   if (kind === 'receipt') {
     // A ref not yet received shows what is waiting; otherwise what the receipt cut.
+    if (opd) {
+      return d.pending === true
+        ? { headers: ['บัญชี', 'กลุ่ม', 'ราย', 'ลูกหนี้รอชำระ'], rows: (d.totals || []).map((r) => [r.ar_account ?? '', r.group ?? '', N(r.n), N(r.net)]) }
+        : { headers: ['บัญชี', 'กลุ่ม', 'ราย', 'รับชำระลูกหนี้'], rows: (d.totals || []).map((r) => [r.ar_account ?? '', r.group ?? '', N(r.n), N(r.received)]) };
+    }
     return d.pending === true
       ? { headers: ['บัญชี', 'กลุ่ม', 'ราย', 'ลูกหนี้รอชำระ', 'รายได้ค้างรับ'],
         rows: (d.totals || []).map((r) => [r.ar_account ?? '', r.group ?? '', N(r.n), N(r.net), N(r.accrued)]) }
@@ -52,15 +68,15 @@ const KIND_LABEL = { MAIN: 'หลัก', CR: 'CR', PRB: 'พ.ร.บ.', EXTRA:
 
 // Receipt report's individual cases (ar.report returns them already masked) -> { headers, rows }. Cut cases show the
 // receivable and accrued income received (a paid case's accrued income is all received); pending ones what is waiting.
-export function receiptCaseTable(data) {
+export function receiptCaseTable(data, rule = 'IPD') {
   const d = data || {};
-  const pending = d.pending === true;
+  const pending = d.pending === true, opd = rule === 'OPD';
   const rows = (d.rows || []).map((r) => [r.an ?? '', r.hn ?? '', r.name ?? '', r.right_name ?? '', r.group ?? '', KIND_LABEL[r.kind] || r.kind || '',
     N(r.due), N(r.comp),
-    ...(pending ? [N(r.net), N(r.accrued)] : [N(r.received), r.status === 'ชำระแล้ว' ? N(r.accrued) : 0]),
+    ...(pending ? [N(r.net), ...(opd ? [] : [N(r.accrued)])] : [N(r.received), ...(opd ? [] : [r.status === 'ชำระแล้ว' ? N(r.accrued) : 0])]),
     (r.refs || []).join(', ')]);
-  return { headers: ['AN', 'HN', 'ชื่อ-สกุล', 'สิทธิ', 'กลุ่ม', 'ชนิด', 'ภาระหนี้', 'ประมาณการชดเชย',
-    ...(pending ? ['ลูกหนี้รอชำระ', 'รายได้ค้างรับ'] : ['รับชำระลูกหนี้', 'รับรายได้ค้างรับ']), 'งวด'], rows };
+  return { headers: [opd ? 'VN' : 'AN', 'HN', 'ชื่อ-สกุล', 'สิทธิ', 'กลุ่ม', 'ชนิด', 'ภาระหนี้', 'ประมาณการชดเชย',
+    ...(pending ? ['ลูกหนี้รอชำระ', ...(opd ? [] : ['รายได้ค้างรับ'])] : ['รับชำระลูกหนี้', ...(opd ? [] : ['รับรายได้ค้างรับ'])]), 'งวด'], rows };
 }
 
 // Receipt report data -> { summary (one line above the totals), cases (heading of the case table) }; plain text.
@@ -99,12 +115,13 @@ const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0
 export async function mount(root, { params = {} } = {}) {
   const reg = arRegOf(params);
   if (!reg) { root.innerHTML = note('ไม่พบทะเบียนนี้'); return; }
+  const rule = AR_REGS[reg].rule;
   if (!getSession()) { root.innerHTML = loginBox(`#/ar/${reg}/reports`); return; }
   if (!hasCap('view.reports')) { root.innerHTML = note('บัญชีนี้ไม่มีสิทธิ์เข้าหน้านี้'); return; }
   const now = new Date();
   const first = ymd(new Date(now.getFullYear(), now.getMonth(), 1)), last = ymd(new Date(now.getFullYear(), now.getMonth() + 1, 0));
   const month = first.slice(0, 7);
-  root.innerHTML = html`${pageHead({ eyebrow: 'ลูกหนี้ค่ารักษาพยาบาล', title: 'รายงานลูกหนี้' })}
+  root.innerHTML = html`${pageHead({ eyebrow: 'ลูกหนี้ค่ารักษาพยาบาล', title: 'รายงานลูกหนี้' + (rule === 'OPD' ? ' ' + AR_REGS[reg].short : '') })}
     <div class="card"><div class="filters" role="tablist" aria-label="รายงาน">${REPORT_KINDS.map((k, i) => html`<button type="button" role="tab" class="btn rp-tab ${i ? '' : 'btn-primary'}" data-kind="${k.kind}" aria-selected="${i ? 'false' : 'true'}">${k.label}</button>`)}</div>
       <form id="rp-form" class="filters">
         <div class="field" data-for="setup"><label for="rp-from">ตั้งแต่</label><input id="rp-from" type="date" value="${first}"></div>
@@ -137,14 +154,14 @@ export async function mount(root, { params = {} } = {}) {
       const res = await api('ar.report', { reg, kind, ...p }, { withMeta: true });
       if (my !== seq) return;
       const data = res.data;
-      table = reportTable(kind, data);
+      table = reportTable(kind, data, rule);
       masked = res.meta?.masked !== false;
       outEl.innerHTML = tableHtml(table);
       if (kind === 'receipt') {
         const t = receiptTitles(data);
         outEl.insertAdjacentHTML('afterbegin', html`<p class="${data.pending ? 'imp-warn' : 'muted'}">${t.summary}</p>`.toString());
         if (data.rows) {
-          cases = receiptCaseTable(data);
+          cases = receiptCaseTable(data, rule);
           outEl.insertAdjacentHTML('beforeend', html`<h2>${t.cases}</h2>`.toString() + tableHtml(cases));
         } else outEl.insertAdjacentHTML('beforeend', '<p class="muted">รายละเอียดรายตัวแสดงเฉพาะผู้มีสิทธิ์ดูข้อมูลรายบุคคล</p>');
       }

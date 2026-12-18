@@ -8,6 +8,7 @@ import { skeletonRows } from '../auth-ui.js';
 import { loginBox, noteBox as note } from '../dmis/view-util.js';
 import { pageHead } from '../ui/page.js';
 import { arRegOf } from '../ar/view-util.js';
+import { AR_REGS } from '../ar/registers.js';
 
 const msgOf = (e, fallback) => (e && e.message) || fallback;
 const dash = (v) => (v === null || v === undefined || v === '' ? '-' : v);
@@ -23,7 +24,8 @@ export function receivePayload(values) {
   return { ref: String(v.ref ?? ''), received_date, receipt_no, voucher_no: String(v.voucher_no ?? '').trim(), note: String(v.note ?? '').trim() };
 }
 
-export function refsRowsHtml(rows, { canEdit = false, isAdmin = false } = {}) {
+export function refsRowsHtml(rows, { canEdit = false, isAdmin = false, rule = 'IPD' } = {}) {
+  const opd = rule === 'OPD';
   const body = (rows || []).map((r) => {
     const done = !!r.receipt_no;
     const btns = [
@@ -32,13 +34,13 @@ export function refsRowsHtml(rows, { canEdit = false, isAdmin = false } = {}) {
       isAdmin && !done && Number(r.n_cases) > 0 ? html`<button type="button" class="btn ref-void">ยกเลิกผลงวดนี้</button>` : '',
     ];
     return html`<tr data-ref="${r.ref}"><td>${dash(r.ref)}</td><td>${dash(r.payer)}</td><td class="num">${fmtNum(r.n_cases)}</td>
-      <td class="num">${fmtBaht(r.total_comp)}</td><td class="num">${fmtBaht(r.net)}</td><td class="num">${fmtBaht(r.accrued)}</td>
+      <td class="num">${fmtBaht(r.total_comp)}</td><td class="num">${fmtBaht(r.net)}</td>${opd ? '' : html`<td class="num">${fmtBaht(r.accrued)}</td>`}
       <td><span class="badge ${done ? 'badge-ok' : 'st-todo'}">${dash(r.status)}</span></td>
       <td>${r.received_date ? fmtDateBE(r.received_date) : '-'}</td><td>${dash(r.receipt_no)}</td><td>${dash(r.voucher_no)}</td><td>${dash(r.note)}</td>
       ${canEdit || isAdmin ? html`<td class="row-actions">${btns}</td>` : ''}</tr>`;
   });
   return html`<div class="table-wrap"><table><thead><tr><th>งวด</th><th>ผู้จ่าย</th><th class="num">ราย</th><th class="num">ยอดชดเชย</th><th class="num">ลูกหนี้รอชำระ</th>
-    <th class="num">รายได้ค้างรับ</th><th>สถานะ</th><th>วันที่รับเงิน</th><th>เลขที่ใบเสร็จ</th><th>เลขที่ใบสำคัญ</th><th>หมายเหตุ</th>${canEdit || isAdmin ? html`<th><span class="sr-only">ดำเนินการ</span></th>` : ''}</tr></thead>
+    ${opd ? '' : html`<th class="num">รายได้ค้างรับ</th>`}<th>สถานะ</th><th>วันที่รับเงิน</th><th>เลขที่ใบเสร็จ</th><th>เลขที่ใบสำคัญ</th><th>หมายเหตุ</th>${canEdit || isAdmin ? html`<th><span class="sr-only">ดำเนินการ</span></th>` : ''}</tr></thead>
     <tbody>${body}</tbody></table></div>`.toString();
 }
 
@@ -49,8 +51,8 @@ export async function mount(root, { params = {} } = {}) {
   if (!reg) { root.innerHTML = note('ไม่พบทะเบียนนี้'); return; }
   if (!getSession()) { root.innerHTML = loginBox(`#/ar/${reg}/receipts`); return; }
   if (!hasCap('view.reports')) { root.innerHTML = note('บัญชีนี้ไม่มีสิทธิ์เข้าหน้านี้'); return; }
-  const canEdit = hasCap('ar.edit'), isAdmin = hasCap('admin');
-  root.innerHTML = html`${pageHead({ eyebrow: 'ลูกหนี้ค่ารักษาพยาบาล', title: 'ลงรับเงินต่องวด' })}
+  const canEdit = hasCap('ar.edit'), isAdmin = hasCap('admin'), rule = AR_REGS[reg].rule;
+  root.innerHTML = html`${pageHead({ eyebrow: 'ลูกหนี้ค่ารักษาพยาบาล', title: 'ลงรับเงินต่องวด' + (rule === 'OPD' ? ' ' + AR_REGS[reg].short : '') })}
     <div class="card"><div class="filters"><label class="ar-check"><input type="checkbox" id="f-open" checked> เฉพาะงวดที่ยังไม่ลงรับเงิน</label></div>
       <div id="f-list" aria-live="polite">${skeletonRows(5)}</div></div>`.toString();
   const listEl = root.querySelector('#f-list'), openEl = root.querySelector('#f-open');
@@ -62,7 +64,7 @@ export async function mount(root, { params = {} } = {}) {
     try {
       const { rows } = await api('ar.refs.list', { reg, ...(openEl.checked ? { open: true } : {}) });
       if (my !== seq) return;
-      listEl.innerHTML = rows.length ? refsRowsHtml(rows, { canEdit, isAdmin }) : '<p class="muted">ยังไม่มีข้อมูล</p>';
+      listEl.innerHTML = rows.length ? refsRowsHtml(rows, { canEdit, isAdmin, rule }) : '<p class="muted">ยังไม่มีข้อมูล</p>';
     } catch (e) {
       if (my === seq) listEl.innerHTML = note(msgOf(e, 'โหลดข้อมูลไม่สำเร็จ'));
     }
