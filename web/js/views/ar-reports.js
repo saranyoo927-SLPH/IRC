@@ -44,6 +44,15 @@ export function reportTable(kind, data) {
   return { headers: ['บัญชี', 'กลุ่ม', 'เพิ่ม', 'ลด', 'สุทธิ'], rows: (d.rows || []).map((r) => [r.ar_account ?? '', r.group ?? '', N(r.increase), N(r.decrease), N(r.net)]) };
 }
 
+const KIND_LABEL = { MAIN: 'หลัก', CR: 'CR', PRB: 'พ.ร.บ.', EXTRA: 'เพิ่มเติม' };
+
+// Receipt report's individual cases (ar.report returns them already masked) -> { headers, rows }.
+export function receiptCaseTable(data) {
+  const rows = ((data || {}).rows || []).map((r) => [r.an ?? '', r.hn ?? '', r.name ?? '', r.right_name ?? '', r.group ?? '', KIND_LABEL[r.kind] || r.kind || '',
+    N(r.due), N(r.comp), N(r.net), N(r.accrued), N(r.received), N(r.outstanding)]);
+  return { headers: ['AN', 'HN', 'ชื่อ-สกุล', 'สิทธิ', 'กลุ่ม', 'ชนิด', 'ยอดลูกหนี้', 'ชดเชย', 'ชดเชยสุทธิ', 'รับรู้รายได้', 'รับเงินแล้ว', 'ค้างชำระ'], rows };
+}
+
 const cell = (v) => (typeof v === 'number' ? html`<td class="num">${Number.isInteger(v) ? fmtNum(v) : fmtBaht(v)}</td>` : html`<td>${v === '' ? '-' : v}</td>`);
 
 export function tableHtml({ headers, rows }) {
@@ -76,7 +85,7 @@ export async function mount(root, { params = {} } = {}) {
       <div id="rp-out" aria-live="polite"><p class="muted">กด "ดูรายงาน"</p></div></div>`.toString();
   const $ = (s) => root.querySelector(s);
   const outEl = $('#rp-out'), exportBtn = $('#rp-export'), refEl = $('#rp-ref');
-  let kind = 'setup', table = null, seq = 0, exporting = false;
+  let kind = 'setup', table = null, cases = null, masked = true, seq = 0, exporting = false;
 
   const showFields = () => root.querySelectorAll('[data-for]').forEach((el) => { el.hidden = el.dataset.for !== kind; });
   const paramsOf = () => {
@@ -89,20 +98,26 @@ export async function mount(root, { params = {} } = {}) {
     const my = ++seq;
     const p = paramsOf();
     if (kind === 'receipt' && !p.ref) { outEl.innerHTML = '<p class="muted">เลือกงวดก่อน</p>'; return; }
-    outEl.innerHTML = skeletonRows(5).toString(); table = null; exportBtn.disabled = true;
+    outEl.innerHTML = skeletonRows(5).toString(); table = null; cases = null; masked = true; exportBtn.disabled = true;
     try {
-      const data = await api('ar.report', { reg, kind, ...p });
+      const res = await api('ar.report', { reg, kind, ...p }, { withMeta: true });
       if (my !== seq) return;
+      const data = res.data;
       table = reportTable(kind, data);
       outEl.innerHTML = tableHtml(table);
-      if (kind === 'receipt' && !data.rows) outEl.insertAdjacentHTML('beforeend', '<p class="muted">รายการรายตัวแสดงเฉพาะผู้มีสิทธิ์ดูข้อมูลรายบุคคล</p>');
-      exportBtn.disabled = !table.rows.length;
+      if (kind === 'receipt') {
+        if (data.rows) {
+          cases = receiptCaseTable(data); masked = res.meta?.masked !== false;
+          outEl.insertAdjacentHTML('beforeend', `<h2>รายตัวที่ตัดลูกหนี้</h2>${tableHtml(cases)}`);
+        } else outEl.insertAdjacentHTML('beforeend', '<p class="muted">รายละเอียดรายตัวแสดงเฉพาะผู้มีสิทธิ์ดูข้อมูลรายบุคคล</p>');
+      }
+      exportBtn.disabled = !table.rows.length && !cases?.rows.length;
     } catch (e) {
       if (my === seq) outEl.innerHTML = note(msgOf(e, 'โหลดรายงานไม่สำเร็จ'));
     }
   }
   root.querySelectorAll('.rp-tab').forEach((b) => b.addEventListener('click', () => {
-    kind = b.dataset.kind; seq++; table = null;
+    kind = b.dataset.kind; seq++; table = null; cases = null;
     root.querySelectorAll('.rp-tab').forEach((x) => { const on = x === b; x.classList.toggle('btn-primary', on); x.setAttribute('aria-selected', String(on)); });
     showFields(); exportBtn.disabled = true;
     outEl.innerHTML = '<p class="muted">กด "ดูรายงาน"</p>';
@@ -113,9 +128,10 @@ export async function mount(root, { params = {} } = {}) {
     if (!globalThis.XLSX) { toast('ไม่พบไลบรารีส่งออก Excel', 'error'); return; }
     exporting = true; exportBtn.disabled = true;
     try {
-      await api('audit.export', { module: 'ar.report', rowCount: table.rows.length, masked: true }); // audit first: no file without a record
-      exportXlsx(`ar-${reg}-${kind}-${ymd(new Date())}.xlsx`, table.headers, table.rows);
-    } catch (e) { toast(msgOf(e, 'ส่งออกไม่สำเร็จ'), 'error'); } finally { exporting = false; exportBtn.disabled = !table?.rows.length; }
+      const out = cases || table, flag = cases ? masked : true;
+      await api('audit.export', { module: 'ar.report', rowCount: out.rows.length, masked: flag }); // audit first: no file without a record
+      exportXlsx(`ar-${reg}-${kind}-${ymd(new Date())}.xlsx`, out.headers, out.rows);
+    } catch (e) { toast(msgOf(e, 'ส่งออกไม่สำเร็จ'), 'error'); } finally { exporting = false; exportBtn.disabled = !table?.rows.length && !cases?.rows.length; }
   });
   api('ar.refs.list', { reg }).then(({ rows }) => {
     refEl.insertAdjacentHTML('beforeend', rows.map((r) => html`<option value="${r.ref}">${r.ref} · ${r.payer || '-'}</option>`).join(''));

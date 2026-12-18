@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 globalThis.location = { hash: '#/', hostname: 'example.org' };
 
 const { receivePayload, refsRowsHtml } = await import('../../web/js/views/ar-receipts.js');
-const { reportTable, REPORT_KINDS } = await import('../../web/js/views/ar-reports.js');
-const { compareTotals } = await import('../../web/js/views/ar-settings.js');
+const { reportTable, receiptCaseTable, tableHtml, REPORT_KINDS } = await import('../../web/js/views/ar-reports.js');
+const { compareTotals, migrateDoneMsg } = await import('../../web/js/views/ar-settings.js');
 
 test('receivePayload needs a date and a receipt number', () => {
   assert.ok(receivePayload({ ref: '12/69', received_date: '', receipt_no: 'R1' }).error);
@@ -82,4 +82,20 @@ test('compareTotals tolerance is 0.01', () => {
   const bad = compareTotals({ UC: tot() }, [{ group: 'UC', ...tot({ net: 90.02 }) }]);
   assert.equal(bad[0].mismatch, true);
   assert.deepEqual(compareTotals(null, null), []);
+});
+
+test('migrateDoneMsg reads cases and refs from the commit result', () => {
+  assert.equal(migrateDoneMsg({ cases: 1200, results: 5, refs: 14 }), 'นำเข้าแล้ว 1,200 ราย, 14 งวด');
+  assert.equal(migrateDoneMsg({}), 'นำเข้าแล้ว');
+});
+test('receiptCaseTable: Thai headers, numbers stay numbers, escaped when rendered', () => {
+  const rows = [{ an: '99000001', hn: '9900001', name: '<b>x</b>', right_name: 'UC', group: 'UC', kind: 'CR', due: 100, comp: 90, net: 80, accrued: 70, received: 0, outstanding: 100 }];
+  const t = receiptCaseTable({ rows });
+  assert.ok(t.headers.every((h) => /[\u0E00-\u0E7F]|^[AH]N$/.test(h)));
+  assert.equal(t.rows[0].length, t.headers.length);
+  assert.deepEqual(t.rows[0].slice(6), [100, 90, 80, 70, 0, 100]);
+  assert.equal(t.rows[0][5], 'CR');
+  const out = tableHtml(t);
+  assert.ok(!out.includes('<b>') && out.includes('&lt;b&gt;'));
+  assert.deepEqual(receiptCaseTable({}).rows, []);
 });

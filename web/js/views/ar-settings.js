@@ -39,6 +39,8 @@ export function compareHtml(rows) {
     ${FIELDS.map((f) => html`<th class="num">${FIELD_LABEL[f]}</th>`)}</tr></thead><tbody>${body}</tbody></table></div>`.toString();
 }
 
+export const migrateDoneMsg = (r) => `นำเข้าแล้ว${r && r.cases !== undefined ? ` ${fmtNum(r.cases)} ราย` : ''}${r && r.refs !== undefined ? `, ${fmtNum(r.refs)} งวด` : ''}`;
+
 // Reads only the wanted sheets of a (large) legacy workbook: names first, then those sheets alone.
 async function readSheets(file, wanted) {
   const XLSX = globalThis.XLSX;
@@ -170,7 +172,7 @@ export async function mount(root) {
     mg.busy = true; mgRefresh(); mgMsg.textContent = 'กำลังนำเข้าทะเบียน...';
     try {
       const r = await commitArImport(api, { reg, importId: mg.importId });
-      mgMsg.textContent = `นำเข้าแล้ว${r && r.created !== undefined ? ` ${fmtNum(r.created)} รายการ` : ''}`;
+      mgMsg.textContent = migrateDoneMsg(r);
       toast('ย้ายทะเบียนเดิมแล้ว', 'success');
       mgReset(); mg.parsed = null;
     } catch (err) { mgMsg.textContent = msgOf(err, 'นำเข้าไม่สำเร็จ'); }
