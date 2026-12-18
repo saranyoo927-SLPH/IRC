@@ -65,6 +65,30 @@ test('arTemplateSignature_ lists referenced columns, unique and sorted', () => {
   assert.equal(G.arTemplateSignature_({ an: 'AN', ref: { fileName: true }, comp: ['x'], cr: [] }), 'AN|x');
 });
 
+test('arTemplateSignature_ of a typed spec: type, then every column (key included), unique and sorted', () => {
+  assert.equal(G.arTemplateSignature_({ type: 'CR', key: { hn: 'HN', date: 'D', time: 'T' }, amount: { col: 'Q', factor: 3 } }), 'CR:D|HN|Q|T');
+  assert.equal(G.arTemplateSignature_({ type: 'CR', key: { col: 'K' }, amount: { fixed: 10000 } }), 'CR:K');
+  assert.equal(G.arTemplateSignature_({ type: 'REP', key: { col: 'K' }, ref: { fixed: true }, comp: ['b', 'a'], cr: ['a'] }), 'REP:K|a|b');
+  assert.equal(G.arTemplateSignature_({ type: 'SETUP', key: { hn: 'HN', vn: 'VN' }, vn: 'VN', right: 'R', amount: { cost: 'C', paid: 'P' } }), 'SETUP:C|HN|P|R|VN');
+});
+
+// Pinned from the code before R2 (arSetupRows_('IPD') at commit 0515233): the IPD seed templates must keep these exactly.
+test('IPD seed templates keep their R1 signatures and stored specs', () => {
+  const r = plain(G.arSetupRows_('IPD'));
+  assert.deepEqual(r.TEMPLATES.map((t) => [t.name, t.signature, t.spec]), [
+    ['จ่ายตรง IP', 'AN|REP|พึงรับทั้งหมด', '{"an":"AN","ref":{"col":"REP"},"comp":["พึงรับทั้งหมด"],"cr":[]}'],
+    ['อปท. IP', 'AN|REP|ชดเชยสุทธิ', '{"an":"AN","ref":{"col":"REP"},"comp":["ชดเชยสุทธิ"],"cr":[]}'],
+    ['ประกันสังคม IP', 'AN|REP|พึงรับทั้งหมด', '{"an":"AN","ref":{"col":"REP"},"comp":["พึงรับทั้งหมด"],"cr":[]}'],
+    ['UC IP Statement', 'AN|ยอดชดเชยทั้งสิ้น', '{"an":"AN","ref":{"fixed":true},"comp":["ยอดชดเชยทั้งสิ้น"],"cr":[]}'],
+  ]);
+  // Saved again into IPD, each spec comes back byte for byte with the same signature.
+  r.TEMPLATES.forEach((t) => {
+    const spec = G.arTemplateSpec_(JSON.parse(t.spec), 'IPD');
+    assert.equal(JSON.stringify(spec), t.spec);
+    assert.equal(G.arTemplateSignature_(spec), t.signature);
+  });
+});
+
 test('arSetupRows_ gives 2 SETTINGS and 4 TEMPLATES rows matching the schema', () => {
   const r = plain(G.arSetupRows_('IPD'));
   const schema = plain(ev('SCHEMA.ar'));

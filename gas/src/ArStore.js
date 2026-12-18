@@ -53,9 +53,18 @@ function arNormRight_(s) {
   return String(s === null || s === undefined ? '' : s).replace(/\s+/g, ' ').trim();
 }
 
-// Columns a template spec refers to (an, ref.col, comp, cr): unique, sorted, joined by '|'.
+// Columns a template spec refers to, unique, sorted, joined by '|'. Untyped (IPD) spec: an, ref.col, comp, cr. Typed spec:
+// type + ':' + every column name it holds (key included); its numbers and flags (amount.factor, ref.fixed …) are not columns.
 function arTemplateSignature_(spec) {
   const cols = [];
+  if (spec.type) {
+    const walk = function (v) {
+      if (typeof v === 'string') cols.push(v);
+      else if (v && typeof v === 'object') Object.keys(v).forEach(function (k) { walk(v[k]); });
+    };
+    Object.keys(spec).forEach(function (k) { if (k !== 'type') walk(spec[k]); });
+    return spec.type + ':' + cols.filter(function (c, i) { return cols.indexOf(c) === i; }).sort().join('|');
+  }
   if (spec.an) cols.push(spec.an);
   if (spec.ref && spec.ref.col) cols.push(spec.ref.col);
   (spec.comp || []).forEach(function (c) { cols.push(c); });

@@ -16,12 +16,15 @@ const AR_IMPORT_LIST_MAX = 50;
 const AR_MIGRATE_ONCE = 'ทะเบียนมีข้อมูลแล้ว ย้ายทะเบียนเดิมได้ครั้งเดียว';
 
 // The import kinds. Each kind is { validate, preview, commit }:
-//   validate(raw, i) → the row to stage, normalized (strings trimmed, money through arRound2_); throws INVALID_INPUT
-//                      '<why> แถวที่ ' + (i + 1), never echoing a value from the row.
+//   validate(raw, i, rule) → the row to stage, normalized (strings trimmed, money through arRound2_); throws INVALID_INPUT
+//                      '<why> แถวที่ ' + (i + 1), never echoing a value from the row. rule is the register's (arRule_):
+//                      an OPD row stages its case key as base; an IPD row stages its R1 shape (base = its AN, see
+//                      arImportJob_).
 //   preview(job)     → the kind's preview; writes nothing to the register.
 //   commit(job, apply) → { result, audit }: writes the register. result goes to IMPORTS.result and the reply;
 //                      audit (counts and money totals only) joins the AUDIT detail.
-// job = { svc, ctx, reg, store, imp (the IMPORTS row), meta (begin's meta + files), rows (staged; rows[i] is row i) };
+// job = { svc, ctx, reg, rule, store, imp (the IMPORTS row), meta (begin's meta + files), rows (staged; rows[i] is row i,
+// each with its base) };
 // apply(i) is true when conflict row i is to be applied. A kind missing here is refused.
 function arImportKinds_() {
   return {
@@ -125,7 +128,8 @@ function arStagedRows_(store, importId) {
     .map(function (r) { return JSON.parse(r.data); });
 }
 
-// The job of an open import whose rows have all arrived (else INVALID_INPUT).
+// The job of an open import whose rows have all arrived (else INVALID_INPUT). IPD rows are staged in their R1 shape,
+// without base: their base is the AN.
 function arImportJob_(svc, ctx, reg, importId) {
   const store = arStore_(svc, reg);
   const imp = arOpenImport_(svc, store, reg, importId, ctx);
@@ -134,7 +138,8 @@ function arImportJob_(svc, ctx, reg, importId) {
   if (Number(imp.rows_received) !== want || rows.length !== want) {
     throw apiError_('INVALID_INPUT', 'ข้อมูลยังไม่ครบ ได้ ' + rows.length + ' จาก ' + want + ' แถว');
   }
-  return { svc: svc, ctx: ctx, reg: reg, store: store, imp: imp, meta: JSON.parse(imp.meta || '{}'), rows: rows };
+  rows.forEach(function (r) { if (r.base === undefined) r.base = r.an; });
+  return { svc: svc, ctx: ctx, reg: reg, rule: arRule_(reg), store: store, imp: imp, meta: JSON.parse(imp.meta || '{}'), rows: rows };
 }
 
 // applyRows (at most row_count integers, 0 ≤ i < row_count) and applyAll → apply(i).
@@ -209,9 +214,10 @@ function arImportChunk_(params, ctx, svc) {
       throw apiError_('INVALID_INPUT', 'จำนวนแถวที่ส่งมาเกินจำนวนที่แจ้งไว้ กรุณานำเข้าใหม่');
     }
     const validate = arImportKinds_()[imp.kind].validate;
+    const rule = arRule_(reg);
     const staged = p.rows.map(function (raw, k) {
       const i = base + k;
-      return { import_id: importId, seq: String(seq), i: String(i), data: JSON.stringify(validate(raw, i)) };
+      return { import_id: importId, seq: String(seq), i: String(i), data: JSON.stringify(validate(raw, i, rule)) };
     });
     store.append('STAGE', staged);
     done.push(String(seq));

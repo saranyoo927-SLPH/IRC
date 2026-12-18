@@ -1,6 +1,6 @@
 // REP/Statement import kind (spec 6.5), the column templates that read those files, and voiding a ref.
-// A REP row is { an, ref, comp, cr }: comp lands on the MAIN case (case_key = an), the cr part (> 0) on 'AN:CR'.
-// AUDIT carries counts and money only; errors name a bad row as "แถวที่ n".
+// A REP row lands on the MAIN case keyed by its base (IPD the AN; OPD the visit key, R2 6.4): comp on the MAIN, the cr
+// part (> 0) on 'base:CR'. AUDIT carries counts and money only; errors name a bad row as "แถวที่ n".
 
 const AR_REP_REF_RE = /[\u0000-\u001f\u007f|]/;
 const AR_TEMPLATE_NAME_MAX = 60;
@@ -9,12 +9,21 @@ const AR_TEMPLATE_COLS_MAX = 10;
 const AR_VOID_NOTE = 'ยกเลิกผล';
 const AR_VOID_REASON_MAX = 200;
 
-// { an, ref (1–64, no '|' or control characters), comp (finite), cr (finite or null) }.
-function arRepValidate_(raw, i) {
+// IPD { an, ref, comp, cr } (staged as is: its base is the AN, arImportJob_). OPD { key, ref, comp, cr } staged as
+// { base: key, … }, or { hn, date, ref, comp, cr } staged as { base: '', hn, date, … } (arOpdRepFields_).
+// ref 1–64, no '|' or control characters; comp finite; cr finite or null.
+function arRepValidate_(raw, i, rule) {
   const src = arRowObject_(raw, i);
   const ref = arRowText_(src.ref, AR_REF_MAX, 'เลขงวดไม่ถูกต้อง', i);
   if (!ref || AR_REP_REF_RE.test(ref)) throw arRowError_('เลขงวดไม่ถูกต้อง', i);
   const cr = src.cr === undefined || src.cr === null ? null : arRowMoney_(src.cr, 'ยอด CR ไม่ถูกต้อง', i);
+  if (rule === 'OPD') {
+    const r = arOpdRepFields_(src, i);
+    r.ref = ref;
+    r.comp = arRowMoney_(src.comp, 'ยอดชดเชยไม่ถูกต้อง', i);
+    r.cr = cr;
+    return r;
+  }
   return { an: arRowAn_(src.an, i), ref: ref, comp: arRowMoney_(src.comp, 'ยอดชดเชยไม่ถูกต้อง', i), cr: cr };
 }
 
@@ -32,16 +41,49 @@ function arActiveResultKeys_(results) {
   return set;
 }
 
-// Rows with the same (an, ref) folded into the first: comp summed, cr summed with null as 0 (null only when all null).
-function arRepMerge_(rows) {
+// The case each REP row lands on → { items: [{ i, base, ref, comp, cr }], notFound: [{ i, base, hn?, date? }],
+// ambiguous: [i] }. IPD: every row keeps its AN as base (an AN missing from CASES is notFound after the merge, as in R1).
+// OPD: a key row keeps its key when CASES has it; an { hn, date } row takes the one visit of that HN on that date (a CASES
+// key matching AR_VISIT_RE that starts 'hn|date|'); several → ambiguous, none → notFound. OPD notFound and ambiguous
+// rows are left out of the merge.
+function arRepResolve_(rows, byKey, rule) {
+  const out = { items: [], notFound: [], ambiguous: [] };
+  const opd = rule === 'OPD';
+  const byDay = Object.create(null);
+  if (opd) {
+    Object.keys(byKey).forEach(function (k) {
+      if (!AR_VISIT_RE.test(k)) return;
+      const day = k.slice(0, k.lastIndexOf('|') + 1);
+      (byDay[day] || (byDay[day] = [])).push(k);
+    });
+  }
+  rows.forEach(function (r, i) {
+    const it = { i: i, base: r.base, ref: r.ref, comp: r.comp, cr: r.cr };
+    if (opd && !r.base) {
+      const visits = byDay[r.hn + '|' + r.date + '|'] || [];
+      if (visits.length > 1) { out.ambiguous.push(i); return; }
+      if (!visits.length) { out.notFound.push({ i: i, base: '', hn: r.hn, date: r.date }); return; }
+      it.base = visits[0];
+    } else if (opd && !byKey[r.base]) {
+      out.notFound.push({ i: i, base: r.base });
+      return;
+    }
+    out.items.push(it);
+  });
+  return out;
+}
+
+// Resolved rows with the same (base, ref) folded into the first: comp summed, cr summed with null as 0 (null only when
+// all null).
+function arRepMerge_(items) {
   const out = [];
   const at = Object.create(null);
   let merged = 0;
-  rows.forEach(function (r, i) {
-    const k = r.an + '\u0001' + r.ref;
+  items.forEach(function (r) {
+    const k = r.base + '\u0001' + r.ref;
     if (at[k] === undefined) {
       at[k] = out.length;
-      out.push({ i: i, an: r.an, ref: r.ref, comp: r.comp, cr: r.cr });
+      out.push({ i: r.i, base: r.base, ref: r.ref, comp: r.comp, cr: r.cr });
       return;
     }
     const m = out[at[k]];
@@ -52,25 +94,28 @@ function arRepMerge_(rows) {
   return { items: out, merged: merged };
 }
 
-// What the import would do: each merged (an, ref) is notFound (no MAIN), dup (MAIN already has the ref) or matched,
-// and a matched cr > 0 goes to AN:CR unless that row is missing (crMissing) or already has the ref (crDup).
+// What the import would do: each row is resolved to its base (arRepResolve_; OPD rows may be ambiguous or notFound
+// here), each merged (base, ref) is notFound (no MAIN), dup (MAIN already has the ref) or matched, and a matched cr > 0
+// goes to base:CR unless that row is missing (crMissing) or already has the ref (crDup).
 function arRepPlan_(job) {
-  const m = arRepMerge_(job.rows);
   const byKey = Object.create(null);
   job.store.read('CASES').forEach(function (c) { byKey[c.case_key] = c; });
   const active = arActiveResultKeys_(job.store.read('RESULTS'));
-  const plan = { merged: m.merged, matched: [], notFound: [], dup: [], crMissing: [], crDup: [] };
+  const found = arRepResolve_(job.rows, byKey, job.rule);
+  const m = arRepMerge_(found.items);
+  const plan = { merged: m.merged, matched: [], notFound: [], dup: [], crMissing: [], crDup: [], ambiguous: found.ambiguous };
   m.items.forEach(function (it) {
-    if (!byKey[it.an]) { plan.notFound.push(it); return; }
-    if (active[it.an + '\u0001' + it.ref]) { plan.dup.push(it); return; }
+    if (!byKey[it.base]) { plan.notFound.push(it); return; }
+    if (active[it.base + '\u0001' + it.ref]) { plan.dup.push(it); return; }
     const entry = { it: it, cr: 0 };
     plan.matched.push(entry);
     if (it.cr !== null && it.cr > 0) {
-      if (!byKey[it.an + ':CR']) plan.crMissing.push(it);
-      else if (active[it.an + ':CR\u0001' + it.ref]) plan.crDup.push(it);
+      if (!byKey[it.base + ':CR']) plan.crMissing.push(it);
+      else if (active[it.base + ':CR\u0001' + it.ref]) plan.crDup.push(it);
       else entry.cr = it.cr;
     }
   });
+  plan.notFound = plan.notFound.concat(found.notFound);
   return plan;
 }
 
@@ -79,7 +124,8 @@ function arSumBy_(list, f) {
 }
 
 // received: refs of the file that already have a receipt, and the matched rows under them; those cases count as paid
-// at once when every ref they hold is received (counts only).
+// at once when every ref they hold is received (counts only). notFound names each case by arPreviewId_. OPD only:
+// ambiguous { n, rows: the first 100 row numbers (1-based) }.
 function arRepPreview_(job) {
   const plan = arRepPlan_(job);
   const fullId = can_(job.ctx.role, 'view.hn');
@@ -91,11 +137,11 @@ function arRepPreview_(job) {
     x.rows++;
     x.comp += r.comp;
   });
-  return {
+  const out = {
     kind: 'REP', total: job.rows.length, merged: plan.merged,
     refs: Object.keys(refs).sort().map(function (k) { return { ref: k, rows: refs[k].rows, comp: arRound2_(refs[k].comp) }; }),
     matched: { n: plan.matched.length, comp: arSumBy_(plan.matched, function (e) { return e.it.comp; }), cr: arSumBy_(plan.matched, function (e) { return e.cr; }) },
-    notFound: plan.notFound.slice(0, AR_CONFLICTS_MAX).map(function (it) { return { i: it.i, an: fullId ? it.an : maskHn_(it.an) }; }),
+    notFound: plan.notFound.slice(0, AR_CONFLICTS_MAX).map(function (it) { return { i: it.i, an: arPreviewId_(job.rule, it.base, fullId, it.hn, it.date) }; }),
     notFoundTotal: plan.notFound.length,
     dup: { n: plan.dup.length, comp: arSumBy_(plan.dup, function (it) { return it.comp; }) },
     crMissing: { n: plan.crMissing.length, amount: arSumBy_(plan.crMissing, function (it) { return it.cr; }) },
@@ -105,6 +151,10 @@ function arRepPreview_(job) {
       cases: plan.matched.filter(function (e) { return isReceived(e.it.ref); }).length,
     },
   };
+  if (job.rule === 'OPD') {
+    out.ambiguous = { n: plan.ambiguous.length, rows: plan.ambiguous.slice(0, AR_AMBIGUOUS_MAX).map(function (i) { return i + 1; }) };
+  }
+  return out;
 }
 
 // Patches { [case_key]: { comp, refs, received_date, receipt_no, updated_at } } of the given cases, from all their
@@ -176,10 +226,11 @@ function arLogRow_(now, username, key, action, before, after, ref, reason) {
   };
 }
 
-// Appends RESULTS for the matched rows (MAIN comp; CR part on AN:CR), then refreshes the REFS of every ref that hit a
-// case (matched or dup) and recomputes every existing case among them (and its AN:CR) with one patchMany, logging one
-// 'result' row per case whose comp or refs changed. Idempotent: a retry after a commit that stopped part way (RESULTS
-// written, REFS or CASES not) sees its rows as dup, adds nothing and repairs REFS and CASES from RESULTS.
+// Appends RESULTS for the matched rows (MAIN comp; CR part on base:CR), then refreshes the REFS of every ref that hit a
+// case (matched or dup) and recomputes every existing case among them (and its base:CR) with one patchMany, logging one
+// 'result' row per case whose comp or refs changed. Ambiguous rows (OPD) touch nothing; the OPD result counts them.
+// Idempotent: a retry after a commit that stopped part way (RESULTS written, REFS or CASES not) sees its rows as dup,
+// adds nothing and repairs REFS and CASES from RESULTS.
 function arRepCommit_(job) {
   const store = job.store;
   const plan = arRepPlan_(job);
@@ -200,16 +251,17 @@ function arRepCommit_(job) {
     touch(key, ref);
   };
   plan.matched.forEach(function (e) {
-    put(e.it.an, e.it.ref, e.it.comp);
-    if (e.cr > 0) put(e.it.an + ':CR', e.it.ref, e.cr);
+    put(e.it.base, e.it.ref, e.it.comp);
+    if (e.cr > 0) put(e.it.base + ':CR', e.it.ref, e.cr);
   });
   const before = Object.create(null);
   store.read('CASES').forEach(function (c) { before[c.case_key] = c; });
   plan.dup.concat(plan.matched.map(function (e) { return e.it; })).forEach(function (it) {
-    touch(it.an, it.ref);
-    if (before[it.an + ':CR']) touch(it.an + ':CR', it.ref);
+    touch(it.base, it.ref);
+    if (before[it.base + ':CR']) touch(it.base + ':CR', it.ref);
   });
   const res = { results: add.length, cases: 0, notFound: plan.notFound.length, dup: plan.dup.length, crMissing: plan.crMissing.length };
+  if (job.rule === 'OPD') res.ambiguous = plan.ambiguous.length;
   if (add.length) store.append('RESULTS', add);
   if (refNames.length) arRefreshRefs_(store, refNames, payer, now, username);
   const all = arRecomputeFromResults_(store, Object.keys(refsOf).filter(function (k) { return before[k]; }), arRefMap_(store), now);
@@ -245,18 +297,24 @@ function arTemplateCols_(v, min) {
   return v.map(arTemplateText_);
 }
 
-// The canonical spec { an, ref, comp, cr }, else INVALID_INPUT.
-function arTemplateSpec_(spec) {
+// A REP spec's ref: { col } | { fixed: true } | { fileName: true }.
+function arTemplateRef_(r) {
+  const bad = function () { return apiError_('INVALID_INPUT', 'แม่แบบไม่ถูกต้อง'); };
+  if (!r || typeof r !== 'object' || Array.isArray(r) || Object.keys(r).length !== 1) throw bad();
+  if (r.col !== undefined) return { col: arTemplateText_(r.col) };
+  if (r.fixed === true) return { fixed: true };
+  if (r.fileName === true) return { fileName: true };
+  throw bad();
+}
+
+// The canonical spec, else INVALID_INPUT. IPD: { an, ref, comp, cr } and nothing else (a typed spec is refused).
+// OPD: a typed spec (arOpdTemplateSpec_).
+function arTemplateSpec_(spec, rule) {
+  if (rule === 'OPD') return arOpdTemplateSpec_(spec);
   const bad = function () { return apiError_('INVALID_INPUT', 'แม่แบบไม่ถูกต้อง'); };
   if (!spec || typeof spec !== 'object' || Array.isArray(spec)) throw bad();
   Object.keys(spec).forEach(function (k) { if (['an', 'ref', 'comp', 'cr'].indexOf(k) === -1) throw bad(); });
-  const r = spec.ref;
-  if (!r || typeof r !== 'object' || Array.isArray(r) || Object.keys(r).length !== 1) throw bad();
-  let ref;
-  if (r.col !== undefined) ref = { col: arTemplateText_(r.col) };
-  else if (r.fixed === true) ref = { fixed: true };
-  else if (r.fileName === true) ref = { fileName: true };
-  else throw bad();
+  const ref = arTemplateRef_(spec.ref);
   return { an: arTemplateText_(spec.an), ref: ref, comp: arTemplateCols_(spec.comp, 1), cr: arTemplateCols_(spec.cr === undefined ? [] : spec.cr, 0) };
 }
 
@@ -271,17 +329,22 @@ function arTemplatesList_(params, ctx, svc) {
   return { templates: templates };
 }
 
+// Saves (by name, unique within the register) a template. REP and untyped (IPD) templates belong to a payer in
+// AR_PAYERS; SETUP, CR and MIGRATE templates (OPD) store payer ''.
 function arTemplatesSave_(params, ctx, svc) {
   const p = params || {};
   const reg = arParseReg_(p.reg);
+  const rule = arRule_(reg);
   if (typeof p.name !== 'string' || !p.name.trim() || p.name.trim().length > AR_TEMPLATE_NAME_MAX) throw apiError_('INVALID_INPUT', 'ชื่อแม่แบบไม่ถูกต้อง');
   const name = p.name.trim();
-  if (AR_PAYERS.indexOf(p.payer) === -1) throw apiError_('INVALID_INPUT', 'ผู้จ่ายไม่ถูกต้อง');
-  const spec = arTemplateSpec_(p.spec);
+  const noPayer = rule === 'OPD' && !!p.spec && typeof p.spec === 'object' && ['SETUP', 'CR', 'MIGRATE'].indexOf(p.spec.type) !== -1;
+  if (!noPayer && AR_PAYERS.indexOf(p.payer) === -1) throw apiError_('INVALID_INPUT', 'ผู้จ่ายไม่ถูกต้อง');
+  const spec = arTemplateSpec_(p.spec, rule);
+  const payer = noPayer ? '' : p.payer;
   return svc.lock.withLock(function () {
     const store = arStore_(svc, reg);
     const row = {
-      name: name, payer: p.payer, signature: arTemplateSignature_(spec), spec: JSON.stringify(spec),
+      name: name, payer: payer, signature: arTemplateSignature_(spec), spec: JSON.stringify(spec),
       updated_at: svc.clock.nowIso(), updated_by: ctx.user.username,
     };
     if (!store.update('TEMPLATES', 'name', name, row)) store.append('TEMPLATES', [row]);
