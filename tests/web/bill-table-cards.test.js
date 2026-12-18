@@ -10,8 +10,11 @@ globalThis.sessionStorage ??= { getItem: () => null, setItem() {}, removeItem() 
 globalThis.location ??= { hash: '#/bill', hostname: 'example.org' };
 
 const { billTables, billTableCards } = await import('../../web/js/bill/tables.js');
+const V = await import('../../web/js/views/bill-dashboard.js');
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
+const XSS = '<img src=x onerror=alert(1)>';
+const noRaw = (s) => { assert.ok(!s.includes('<img'), 'raw <img'); assert.ok(s.includes('&lt;img'), 'escaped'); };
 const cards = billTableCards(billTables(billBody));
 const by = (id, name = null) => cards.find((c) => c.id === id && c.name === name);
 
@@ -77,4 +80,25 @@ test('unknown and non-fund tables are skipped; no cards without fund tables', ()
   assert.deepEqual(billTableCards([{ id: 'future', title: 'x', columns: [{ key: 'comp', kind: 'baht' }], rows: [{ comp: 5 }], total: { comp: 5 } }]), []);
   assert.deepEqual(billTableCards(billTables({ smt: clone(billBody.smt), pivotMap: clone(billBody.pivotMap) })), []);
   assert.deepEqual(billTableCards(null), []);
+});
+
+test('section: links open the fund tab, figures shown', () => {
+  const s = V.billTableSectionHtml(cards).toString();
+  assert.match(s, /ยอดชดเชยตามตารางรายกองทุน/);
+  assert.match(s, /href="#\/bill\/detail\?t=ip"/);
+  assert.equal(s.match(/href="#\/bill\/detail\?t=other"/g).length, 6);
+  assert.match(s, /ประกันสังคม/);
+  assert.match(s, /฿400/);
+  assert.match(s, /· 3 เดือน/);
+  assert.ok(!s.includes('data-code'));
+  assert.ok(!s.includes('onclick'));
+});
+
+test('section hidden when empty', () => { assert.equal(V.billTableSectionHtml([]).toString(), ''); });
+
+test('section escapes text and the link id', () => {
+  const s = V.billTableSectionHtml([{ id: 'x"><b', group: XSS, name: XSS, amount: 5, months: null, pct: 100 }]).toString();
+  noRaw(s);
+  assert.match(s, /t=x%22%3E%3Cb"/);
+  assert.ok(!s.includes('เดือน')); // months null → no "· N เดือน"
 });

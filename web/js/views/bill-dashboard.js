@@ -8,6 +8,7 @@ import { openModal } from '../ui/modal.js';
 import { createIcons } from '../icons.js';
 import { tlmKpiTileHtml } from './tlm-dashboard.js';
 import { billHeroTiles, billFundCards, billFundMonthly, billFundStats, billSmtSeries, billDqNote, billFyNote } from '../bill/model.js';
+import { billTables, billTableCards } from '../bill/tables.js';
 
 const charts = chartRegistry();
 const modalCharts = chartRegistry();
@@ -27,6 +28,19 @@ export const billFundCardsHtml = (cards) => html`<div class="kpi-grid bill-funds
     <strong class="amt">${c.remain === null ? '—' : fmtBaht(c.remain)}</strong>
     <span class="share"><span class="bar" aria-hidden="true"><i style="width:${shareW(c.pct)}%"></i></span><span class="pct">${c.pct === null ? '—' : c.pct.toFixed(2) + '%'}<span class="sr-only"> ของยอดคงเหลือทั้งหมด</span></span></span>
   </button>`)}</div>`;
+
+// Fund cards from the fund-table totals (billTableCards). Same look as the SMT cards, but each card is a link to its
+// tab on the fund-table page, so it has no data-code and never opens the SMT chart window. No cards: no section.
+export function billTableSectionHtml(cards) {
+  if (!cards.length) return '';
+  return html`<div class="card"><h2>ยอดชดเชยตามตารางรายกองทุน</h2><p class="muted">คลิกการ์ดเพื่อเปิดตารางของกองทุนนั้น</p>
+    <div class="kpi-grid bill-funds">${cards.map((c) =>
+    html`<a class="card bill-fund" href="#/bill/detail?t=${encodeURIComponent(c.id)}" title="เปิดตาราง ${c.group}">
+      <span class="code">${c.group}</span>${c.name === null ? '' : html`<span class="name">${c.name}</span>`}
+      <strong class="amt">${fmtBaht(c.amount)}</strong>
+      <span class="share"><span class="bar" aria-hidden="true"><i style="width:${shareW(c.pct)}%"></i></span><span class="pct">${c.pct === null ? '—' : c.pct.toFixed(2) + '%'}${c.months === null ? '' : ` · ${c.months} เดือน`}<span class="sr-only"> ของยอดรวมทุกกองทุนในตาราง</span></span></span>
+    </a>`)}</div></div>`;
+}
 
 export function billFundModalHtml({ code, monthly }) {
   const stats = monthly ? billFundStats(monthly.values) : null;
@@ -74,6 +88,7 @@ function drawBody(body, d, fyNote) {
     <div class="card"><h2>กองทุน (ยอด SMT คงเหลือ)</h2>${cards.length
       ? html`<p class="muted">คลิกที่กองทุนเพื่อดูกราฟรายเดือน</p>${billFundCardsHtml(cards)}`
       : html`<p class="muted">ยังไม่มีข้อมูล</p>`}</div>
+    ${billTableSectionHtml(billTableCards(billTables(d)))}
     <div class="card"><h2>แนวโน้ม SMT รายเดือน</h2>
       <div class="chart-box" id="bill-smt-box"><canvas id="bill-smt" role="img" aria-label="กราฟเส้นยอด SMT รายเดือน"></canvas></div></div>`.toString();
   createIcons(body);
