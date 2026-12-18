@@ -13,10 +13,10 @@ const charts = chartRegistry();
 const modalCharts = chartRegistry();
 let loadSeq = 0;
 
-const skeleton = () => html`<div aria-busy="true"><div class="kpi-grid">${Array.from({ length: 7 }, () =>
+const skeleton = () => html`<div aria-busy="true"><div class="kpi-grid bill-kpi">${Array.from({ length: 7 }, () =>
   html`<div class="card kpi-tile"><div class="skeleton" style="height:1rem;width:60%"></div><div class="skeleton" style="height:1.8rem;margin:.5rem 0"></div><div class="skeleton" style="height:.9rem"></div></div>`)}</div></div>`;
 
-export const billTilesHtml = (tiles) => html`<div class="kpi-grid">${tiles.map(tlmKpiTileHtml)}</div>`;
+export const billTilesHtml = (tiles) => html`<div class="kpi-grid bill-kpi">${tiles.map(tlmKpiTileHtml)}</div>`;
 
 export const billFundCardsHtml = (cards) => html`<div class="kpi-grid">${cards.map((c) =>
   html`<button type="button" class="card kpi-tile bill-fund" data-code="${c.code}" title="คลิกเพื่อดูกราฟรายเดือน"><span class="l">${c.code}</span><strong class="v">${c.name}</strong><small class="m muted">${c.remain === null ? '—' : fmtBaht(c.remain)} · ${c.pct === null ? '—' : c.pct.toFixed(2) + '%'}</small></button>`)}</div>`;
@@ -27,7 +27,7 @@ export function billFundModalHtml({ code, monthly }) {
   const at = (v) => monthly.labels[monthly.values.indexOf(v)];
   return html`<p class="muted">${code} · ${monthly.source === 'smt' ? 'ยอดโอน SMT รายเดือน (บาท)' : 'ยอดรายเดือน (บาท)'}</p>
     <div class="chart-box"><canvas id="bill-fund-canvas" role="img" aria-label="กราฟแท่งรายเดือน"></canvas></div>
-    <div class="kpi-grid">
+    <div class="kpi-grid bill-kpi">
       <div class="card kpi-tile"><span class="l">ยอดรวม</span><strong class="v">${fmtBaht(stats.total)}</strong><small class="m muted">เฉลี่ย ${fmtBaht(stats.avg)}/เดือน</small></div>
       <div class="card kpi-tile"><span class="l">สูงสุด</span><strong class="v">${fmtBaht(stats.max)}</strong><small class="m muted">${at(stats.max)}</small></div>
       <div class="card kpi-tile"><span class="l">ต่ำสุด</span><strong class="v">${fmtBaht(stats.min)}</strong><small class="m muted">${at(stats.min)}</small></div>

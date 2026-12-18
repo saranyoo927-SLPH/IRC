@@ -421,8 +421,10 @@ tfoot td { font-weight:700; background:var(--surface-2); border-bottom:0; }
 .ar-grid > .card, .ar-grid > .card + .card { margin:0; } /* ตัวหลังต้องชนะ .view .card + .card ไม่งั้นการ์ดขวาเยื้องลง 16px */
 /* การ์ดตัวเลข 4 ใบเต็มแถว · ตัวเลขย่อตามความกว้างการ์ด ยอดหลักร้อยล้านไม่ล้น */
 .ar-kpi { grid-template-columns:repeat(4, minmax(0, 1fr)); }
-.ar-kpi .kpi-tile { container-type:inline-size; }
-.ar-kpi .kpi-tile .v { font-size:clamp(16px, calc((100cqi - 66px) / 8.6), 30px); white-space:nowrap; }
+/* BILL ใช้กฎตัวเลขเดียวกัน · การ์ดกว้างอย่างน้อย 300px ยอดหลักสิบล้านและ "ล้านบาท" อยู่บรรทัดเดียวในการ์ด */
+.bill-kpi { grid-template-columns:repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
+.ar-kpi .kpi-tile, .bill-kpi .kpi-tile { container-type:inline-size; }
+.ar-kpi .kpi-tile .v, .bill-kpi .kpi-tile .v { font-size:clamp(16px, calc((100cqi - 66px) / 8.6), 30px); white-space:nowrap; }
 #ar-filters { margin-bottom:12px; }
 #ar-filters .field { flex:1 1 150px; min-width:0; }
 #ar-filters select { width:100%; min-width:0; text-overflow:ellipsis; }
