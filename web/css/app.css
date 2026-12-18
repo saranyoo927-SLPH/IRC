@@ -311,6 +311,7 @@ select:disabled, input:disabled { opacity:.7; }
 .bill-fund .bar { flex:1; height:6px; border-radius:999px; background:var(--line); overflow:hidden; }
 .bill-fund .bar i { display:block; height:100%; border-radius:999px; background:var(--brand); }
 .bill-fund .pct { font:700 13px/1.4 var(--num); font-variant-numeric:tabular-nums; color:var(--ink-2); white-space:nowrap; }
+a.bill-fund { text-decoration:none; }
 
 /* ---------- DMIS ---------- */
 .code-hl { background:var(--amber-bg); outline:2px solid var(--amber); outline-offset:-2px; }
