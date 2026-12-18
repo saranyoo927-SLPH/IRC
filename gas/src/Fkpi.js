@@ -31,10 +31,16 @@ const FKPI_CAT_ROWS = [
 ];
 
 function fkpiNum_(v) {
-  if (typeof v === 'number') return Number.isFinite(v) ? finRound2_(v) : null;
-  if (typeof v !== 'string') return null;
-  const s = v.replace(/[,\s]/g, '');
-  return FKPI_RE_NUM.test(s) ? finRound2_(Number(s)) : null;
+  let n;
+  if (typeof v === 'number') n = v;
+  else if (typeof v === 'string') {
+    const s = v.replace(/[,\s]/g, '');
+    if (!FKPI_RE_NUM.test(s)) return null;
+    n = Number(s);
+  } else return null;
+  if (!Number.isFinite(n)) return null;
+  const r = finRound2_(n);
+  return Number.isFinite(r) ? r : null;
 }
 
 function fkpiInt_(v, lo, hi) {
@@ -43,7 +49,7 @@ function fkpiInt_(v, lo, hi) {
 }
 
 function fkpiList_(v, max) {
-  return Array.isArray(v) ? v.slice(0, max).filter(billIsObj_) : [];
+  return Array.isArray(v) ? v.filter(billIsObj_).slice(0, max) : [];
 }
 
 function fkpiCat_(code) {
@@ -95,10 +101,13 @@ function tpsParse_(src) {
     if (codes.some((c) => c.indexOf(r.code + '.') === 0)) return false;
     return !(r.actual === null && r.score === null && r.maxScore === null);
   });
-  if (indicators.length === 0 || Number(src.monthsFilled) === 0) return { state: 'nodata', fy, period, warnings };
+  if (indicators.length === 0 || fkpiNum_(src.monthsFilled) === 0) return { state: 'nodata', fy, period, warnings };
   const cats = FKPI_CAT_ROWS.map((c) => {
     const mine = indicators.filter((i) => i.category === c[0]);
-    const sum = (k) => finRound2_(mine.reduce((a, i) => a + (i[k] === null ? 0 : i[k]), 0));
+    const sum = (k) => {
+      const vals = mine.map((i) => i[k]).filter((v) => v !== null);
+      return vals.length === 0 ? null : finRound2_(vals.reduce((a, b) => a + b, 0));
+    };
     return { key: c[0], label: c[1], score: sum('score'), max: sum('maxScore') };
   });
   const sm = billIsObj_(src.summary) ? src.summary : {};

@@ -41,7 +41,9 @@ test('tpsParse_: nodata, error and caps', () => {
   assert.deepEqual(tps(null), { state: 'nodata', fy: null });
   assert.deepEqual(tps({ error: 'x' }), { state: 'error', message: 'อ่านชีต TPS ไม่สำเร็จ' });
   const m = tpsSource(); m.monthsFilled = 0;
-  const o = tps(m); assert.equal(o.state, 'nodata'); assert.equal(o.fy, 2570); assert.equal(o.period, 'Q1/2570 (ต.ค.–ธ.ค. 69)');
+  assert.deepEqual(tps(m), { state: 'nodata', fy: 2570, period: 'Q1/2570 (ต.ค.–ธ.ค. 69)', warnings: ['ตัวอย่างคำเตือน'] });
+  m.monthsFilled = '0'; assert.equal(tps(m).state, 'nodata');
+  for (const v of [null, '', undefined]) { const k = tpsSource(); k.monthsFilled = v; assert.equal(tps(k).state, 'ok'); }
   const h = tpsSource(); h.indicators = h.indicators.filter((i) => i && ['1.1', '1.3.1', '1.3.3'].includes(i.code));
   assert.equal(tps(h).state, 'nodata');
   const big = tpsSource(); big.indicators = Array.from({ length: 70 }, (_, i) => ({ code: `2.1.${i + 1}`, name: `n${i}`, actual: 1, score: 1, maxScore: 1 }));
@@ -52,7 +54,8 @@ test('riskParse_: filled months only, latest scored month, annual whitelist', ()
   const o = risk(riskSource());
   assert.equal(o.state, 'ok'); assert.equal(o.monthly.length, 3);
   assert.deepEqual(o.monthly[2], { month: 'ธ.ค.69', currentRatio: 1.06, quickRatio: 0.79, cashRatio: 0.26, nwc: 7.53, niDep: 13.49, ebitda: 14.08, netCash: -62.83, riskScore: 3 });
-  assert.equal(o.monthly[1].currentRatio, 1.1);
+  assert.deepEqual(o.monthly[0], { month: 'ต.ค.69', currentRatio: 1.2, quickRatio: 0.95, cashRatio: 0.46, nwc: 19.28, niDep: 22.66, ebitda: 20.92, netCash: -51.4, riskScore: 3 });
+  assert.deepEqual(o.monthly[1], { month: 'พ.ย.69', currentRatio: 1.1, quickRatio: 0.85, cashRatio: 0.3, nwc: -2.5, niDep: 11.13, ebitda: 12.25, netCash: -60.1, riskScore: 4 });
   assert.equal(o.latest.month, 'ธ.ค.69');
   assert.deepEqual(o.annual.map((a) => a.year), [2568, 2569]);
   assert.deepEqual(o.annual[0], { year: 2568, currentRatio: 0.9, quickRatio: 0.6, cashRatio: 0.2, riskScore: 6 });
@@ -84,8 +87,31 @@ test('ucParse_: name fallback, missing own row, ok false', () => {
   assert.equal(uc(s).own.name, 'โรงพยาบาลเสลภูมิ');
   assert.equal(uc(ucSource(), '99999', 'ไม่มี').state, 'nodata');
   assert.equal(uc(ucSource(), '99999', '').state, 'nodata');
-  const f = ucSource(); f.ok = false; assert.equal(uc(f).state, 'nodata');
+  const f = ucSource(); f.ok = false; assert.deepEqual(uc(f), { state: 'nodata', fy: 2570, period: 'Q1/2570', warnings: [] });
   const g = ucSource(); g.data[0].G = ''; assert.equal(uc(g).own.opdMean, null);
   assert.deepEqual(uc(null), { state: 'nodata', fy: null });
   assert.deepEqual(uc({ error: 'x' }), { state: 'error', message: 'อ่านชีต Unit Cost ไม่สำเร็จ' });
+});
+
+test('tpsParse_: empty category is null, header row dropped, numeric benchmark, cap after object filter', () => {
+  const s = tpsSource(); s.indicators = s.indicators.filter((i) => !(i && typeof i === 'object' && String(i.code || '').startsWith('1.3.3')));
+  const o = tps(s);
+  assert.deepEqual(o.cats.find((c) => c.key === 'output'), { key: 'output', label: '1.3 ผลผลิต', score: null, max: null });
+  assert.deepEqual(o.cats.find((c) => c.key === 'planfin'), { key: 'planfin', label: '1.1 บริหารแผน Planfin', score: 1, max: 2 });
+  const h = tpsSource(); h.indicators.find((i) => i && i.code === '1.1').maxScore = 2; h.indicators.find((i) => i && i.code === '1.1').score = 2;
+  const ho = tps(h); assert.equal(ho.indicators.length, 18); assert.deepEqual(ho.cats, tps(tpsSource()).cats);
+  const b = tpsSource(); Object.assign(b.indicators[1], { benchmark: 12.5, criteria: '≤ 99' });
+  assert.equal(tps(b).indicators[0].benchmark, 12.5);
+  const big = tpsSource(); big.indicators = [...Array(10).fill('x'), ...Array.from({ length: 60 }, (_, i) => ({ code: `2.1.${i + 1}`, actual: 1, score: 1, maxScore: 1 }))];
+  assert.equal(tps(big).indicators.length, 60);
+});
+
+test('fkpiNum_: huge values are null, not Infinity', () => {
+  assert.equal(G.fkpiNum_(1e308), null); assert.equal(G.fkpiNum_('9'.repeat(400)), null);
+  assert.equal(G.fkpiNum_('1,234.567'), 1234.57); assert.equal(G.fkpiNum_(true), null); assert.equal(G.fkpiNum_('-'), null);
+});
+
+test('ucParse_: code match wins over name match', () => {
+  assert.equal(uc(ucSource(), '11069', '').own.code, '11069');
+  assert.equal(uc(ucSource(), '90002', 'เสลภูมิ').own.code, '90002');
 });
