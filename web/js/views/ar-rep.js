@@ -9,6 +9,7 @@ import { pageHead } from '../ui/page.js';
 import { pickRepSheet, matchTemplate, applyTemplate, columnIndex } from '../ar/rep-map.js';
 import { round2 } from '../ar/util.js';
 import { runArImport, commitArImport } from '../ar/import-run.js';
+import { AR_REGS } from '../ar/registers.js';
 import { arRegOf, readWorkbookModel, importHistoryHtml, NO_ROWS_MSG, unmappedBannerHtml } from '../ar/view-util.js';
 
 export const NOT_REP_MSG = 'ไม่พบหัวคอลัมน์ AN ในไฟล์นี้ — ไม่ใช่ไฟล์ REP/Statement ที่อ่านได้';
@@ -122,6 +123,7 @@ function summaryHtml(r) {
 export async function mount(root, { params = {} } = {}) {
   const reg = arRegOf(params);
   if (!reg) { root.innerHTML = note('ไม่พบทะเบียนนี้'); return; }
+  if (AR_REGS[reg].rule === 'OPD') return (await import('./ar-opd-rep.js')).mount(root, { params }); // OPD files use typed templates
   if (!getSession()) { root.innerHTML = loginBox(`#/ar/${reg}/rep`); return; }
   if (!hasCap('ar.import')) { root.innerHTML = note('บัญชีนี้ไม่มีสิทธิ์เข้าหน้านี้'); return; }
   root.innerHTML = html`${pageHead({ eyebrow: 'ลูกหนี้ค่ารักษาพยาบาล', title: 'นำเข้า REP/Statement' })}

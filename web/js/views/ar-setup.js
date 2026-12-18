@@ -7,6 +7,7 @@ import { loginBox, noteBox as note } from '../dmis/view-util.js';
 import { pageHead } from '../ui/page.js';
 import { parseSetupFile, combineSetup, orderSetupFiles } from '../ar/setup-parse.js';
 import { runArImport, commitArImport } from '../ar/import-run.js';
+import { AR_REGS } from '../ar/registers.js';
 import { arRegOf, fmtSigned, readWorkbookModel, importHistoryHtml, NO_ROWS_MSG } from '../ar/view-util.js';
 
 const KIND_TEXT = { MAIN: 'ไฟล์ตั้งหนี้หลัก', INST: 'ไฟล์ INSTRUMENT (CR)', REFER: 'ไฟล์ REFER (CR)' };
@@ -85,6 +86,7 @@ function summaryHtml(r) {
 export async function mount(root, { params = {} } = {}) {
   const reg = arRegOf(params);
   if (!reg) { root.innerHTML = note('ไม่พบทะเบียนนี้'); return; }
+  if (AR_REGS[reg].rule === 'OPD') return (await import('./ar-opd-setup.js')).mount(root, { params }); // OPD files use typed templates
   if (!getSession()) { root.innerHTML = loginBox(`#/ar/${reg}/setup`); return; }
   if (!hasCap('ar.import')) { root.innerHTML = note('บัญชีนี้ไม่มีสิทธิ์เข้าหน้านี้'); return; }
   root.innerHTML = html`${pageHead({ eyebrow: 'ลูกหนี้ค่ารักษาพยาบาล', title: 'นำเข้าข้อมูลตั้งหนี้' })}
