@@ -2,12 +2,14 @@ import { test, beforeEach } from 'node:test'; import assert from 'node:assert/st
 import { loadGas, plain } from '../helpers/gas.js';
 import { makeFakeSvc } from '../helpers/fakes.js';
 import fx from '../fixtures/tlm-upstream.js';
+import { billBody } from '../fixtures/bill.js';
 const { ctx: G } = loadGas();
 
 let svc, fetchCalls, cacheMap;
 const call = (p) => G.handle_({ action: 'home.summary', ...(p || {}) }, svc);
 const setup = (fetch) => ({ svc, fetchCalls, cacheMap } = makeFakeSvc({ props: { PIN_PEPPER: 'pep' }, fetch }));
-beforeEach(() => setup(() => ({ status: 200, text: JSON.stringify(fx) })));
+const route = (url) => ({ status: 200, text: JSON.stringify(String(url).includes('action=all') ? billBody : fx) });
+beforeEach(() => setup(route));
 
 test('home.summary ok: TLM card ok, public', () => {
   const r = call({ fy: 2570 });
@@ -28,7 +30,7 @@ test('home.summary caches ok result 600 s; no extra fetch', () => {
   assert.equal(fetchCalls.length, n); assert.equal(r.data.cards.TLM.state, 'ok');
 });
 test('home.summary cache expires after 600 s', () => {
-  const s = makeFakeSvc({ props: { PIN_PEPPER: 'pep' }, fetch: () => ({ status: 200, text: JSON.stringify(fx) }) });
+  const s = makeFakeSvc({ props: { PIN_PEPPER: 'pep' }, fetch: route });
   svc = s.svc;
   call({ fy: 2570 }); const n = s.fetchCalls.length;
   s.setNow('2026-12-15T10:10:01+07:00');
@@ -58,7 +60,7 @@ test('home.summary validates fy like tlm.summary', () => {
   assert.equal(call({ fy: 'all' }).data.fy, 'all');
   assert.equal(call({ fy: '2570' }).data.fy, 2570);
 });
-test('homeProviders_ is fresh each call and has TLM, DMIS, CHART, AR and INST', () => {
+test('homeProviders_ is fresh each call and has TLM, DMIS, CHART, AR, INST and BILL', () => {
   const a = G.homeProviders_(); a.X = 1;
-  assert.deepEqual(Array.from(Object.keys(G.homeProviders_())), ['TLM', 'DMIS', 'CHART', 'AR', 'INST']);
+  assert.deepEqual(Array.from(Object.keys(G.homeProviders_())), ['TLM', 'DMIS', 'CHART', 'AR', 'INST', 'BILL']);
 });

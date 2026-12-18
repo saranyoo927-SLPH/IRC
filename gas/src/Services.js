@@ -90,6 +90,17 @@ function makeServices_() {
         });
         return { status: resp.getResponseCode(), text: resp.getContentText() };
       },
+      postJson: function (url, bodyObj, headers) {
+        const resp = UrlFetchApp.fetch(url, {
+          method: 'post',
+          contentType: 'application/json',
+          headers: headers || {},
+          payload: JSON.stringify(bodyObj),
+          muteHttpExceptions: true,
+          followRedirects: true,
+        });
+        return { status: resp.getResponseCode(), text: resp.getContentText() };
+      },
     },
     clock: {
       nowMs: function () { return Date.now(); },

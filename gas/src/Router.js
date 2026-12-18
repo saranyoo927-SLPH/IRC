@@ -26,6 +26,8 @@ function actionTable_() {
     'inst.aiItem': { fn: instAiItem_, cap: 'view.individual' },
     'inst.aiBatch': { fn: instAiBatch_, cap: 'view.individual' },
     'inst.updatePrices': { fn: instUpdatePrices_, cap: 'inst.price.edit' },
+    'erp.billing': { fn: billErp_, cap: 'view.summary' },
+    'erp.ai': { fn: aiErp_, cap: 'view.reports' },
     'chart.summary': { fn: chartSummary_, cap: 'view.summary' },
     'chart.patients': { fn: chartPatients_, cap: 'view.individual' },
     'chart.overdue': { fn: chartOverdue_, cap: 'view.individual' },

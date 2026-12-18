@@ -112,3 +112,27 @@ function clearUpstreamCacheInst() {
   clearUpstreamCache_(svc, 'INST:table');
   Logger.log('ล้างแคชของ INST แล้ว');
 }
+
+function makeUpstreamKeyBill() {
+  const secret = newUpstreamKey_(makeServices_(), 'BILL');
+  Logger.log('คัดลอกรหัสบรรทัดล่างนี้ไปใส่ HUB_KEY ในระบบเดิม (ห้ามส่งในกลุ่มแชต)\n' + secret);
+}
+
+// With no fiscal year, clears the current and the previous one.
+function clearUpstreamCacheBill(fy) {
+  const svc = makeServices_();
+  const years = fy ? [fy] : [fyOfYmd_(svc.clock.today()), fyOfYmd_(svc.clock.today()) - 1];
+  years.forEach(function (y) { clearUpstreamCache_(svc, 'BILL:' + y); });
+  Logger.log('ล้างแคชของ BILL แล้ว ปีงบ ' + years.join(', '));
+}
+
+// Sends a fixed one-word prompt; logs only the model name or the Thai error text, never the key.
+function testGeminiConnection() {
+  const svc = makeServices_();
+  try {
+    geminiGenerate_(svc, 'ตอบว่า OK เท่านั้น');
+    Logger.log('AI ใช้งานได้ (รุ่น ' + geminiModel_(svc) + ')');
+  } catch (e) {
+    Logger.log(isApiError_(e) ? e.apiMessage : 'AI ตอบไม่สำเร็จ');
+  }
+}
