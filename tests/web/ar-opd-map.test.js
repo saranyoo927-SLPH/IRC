@@ -5,6 +5,7 @@ import {
   applySetupTemplate, applyCrTemplate, combineOpdSetup, applyOpdRepTemplate, applyMigrateTemplate,
 } from '../../web/js/ar/opd-map.js';
 import { parseMapping } from '../../web/js/ar/migrate-parse.js';
+import { workbookToModel } from '../../web/js/dmis/xlsx-model.js';
 
 const HNS = ['990001', '990002', '990003', '990004'];
 const model = (sheets) => ({ sheetNames: Object.keys(sheets), sheets: Object.fromEntries(Object.entries(sheets).map(([k, v]) => [k, { rows: v }])) });
@@ -319,6 +320,19 @@ test('I5 parseMapping OPD: the first heading may be "ชื่อสิทธิ
   const both = model({ MAPPING: [['ชื่อสิทธิ HOSxP', 'ชื่อสิทธิ', 'ชื่อสิทธิการเงิน', 'ลูกหนี้ OPD', 'รายรับ OPD'], ['UC', 'อื่น', 'G', 'o1', 'o2']] });
   assert.equal(parseMapping(both, { rule: 'OPD' }).rows[0].right_name, 'UC'); // the HOSxP heading first when both are there
   assert.ok(parseMapping(model({ MAPPING: [['ชื่อสิทธิ', 'ชื่อสิทธิการเงิน', 'ลูกหนี้ IPD', 'รายรับ IPD'], ['UC', 'G', 'i1', 'i2']] })).error);
+});
+
+test('FR5 an Excel error cell (#N/A) in an amount column is a row error, not 42 baht', () => {
+  const cols = 'ABCDE';
+  const XLSX = { utils: { decode_range: () => ({ s: { r: 0, c: 0 }, e: { r: 2, c: 4 } }), encode_cell: ({ r, c }) => cols[c] + (r + 1) } };
+  const head = { A1: 'HN', B1: 'วันที่', C1: 'เวลา', D1: 'สิทธิ', E1: 'ยอด' };
+  const ws = { '!ref': 'A1:E3', ...Object.fromEntries(Object.entries(head).map(([k, v]) => [k, { t: 's', v }])),
+    A2: { t: 's', v: '990001' }, B2: { t: 's', v: '05/11/2569' }, C2: { t: 's', v: '08:30' }, D2: { t: 's', v: 'UC' }, E2: { t: 'e', v: 42, w: '#N/A' },
+    A3: { t: 's', v: '990002' }, B3: { t: 's', v: '05/11/2569' }, C3: { t: 's', v: '09:00' }, D3: { t: 's', v: 'UC' }, E3: { t: 'n', v: 300 } };
+  const rows = workbookToModel(XLSX, { SheetNames: ['S'], Sheets: { S: ws } }).sheets.S.rows;
+  const r = applySetupTemplate(rows, 0, { type: 'SETUP', key: { hn: 'HN', date: 'วันที่', time: 'เวลา' }, right: 'สิทธิ', amount: { col: 'ยอด' } });
+  assert.deepEqual(r.rows.map((x) => [x.hn, x.gross]), [['990002', 300]]);
+  assert.deepEqual(r.errors, ['ยอดในคอลัมน์ "ยอด" อ่านไม่ได้ แถวที่ 2']);
 });
 
 test('error messages never carry an HN, VN or name', () => {
