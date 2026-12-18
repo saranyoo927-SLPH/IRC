@@ -62,8 +62,23 @@ export function specColumnsOf(spec) {
   return [...new Set(out.filter((c) => c !== undefined && c !== null && c !== '').map(normText))];
 }
 
+// A spec that reads no column beyond its visit key (a CR template with a fixed amount per row) fits any file that has
+// those key columns, so its match says nothing about the file.
+export function keyOnlySpec(spec) {
+  const s = spec || {};
+  const key = new Set(specColumnsOf({ type: s.type, key: s.key }));
+  return specColumnsOf(s).every((c) => key.has(c));
+}
+
+// The candidate to use without asking: the only one whose spec is not key-only, else null. A key-only template is never
+// picked automatically (the user picks it from the candidates) and does not stand in the way of the one other match.
+export function autoCandidate(candidates) {
+  const auto = (candidates || []).filter((c) => !keyOnlySpec(c.spec));
+  return auto.length === 1 ? auto[0] : null;
+}
+
 // Templates of `type` whose columns are in the sheet's header row -> { template, candidates, headerRow }; the pick is
-// automatic only when exactly one matches. Each candidate is the template plus its own headerRow.
+// automatic only for autoCandidate's one match. Each candidate is the template plus its own headerRow.
 export function matchTypedTemplate(rows, templates, type) {
   const candidates = [];
   for (const t of templates || []) {
@@ -71,7 +86,8 @@ export function matchTypedTemplate(rows, templates, type) {
     const headerRow = findHeaderBySpec(rows, specColumnsOf(t.spec));
     if (headerRow >= 0) candidates.push({ ...t, headerRow });
   }
-  return candidates.length === 1 ? { template: candidates[0], candidates, headerRow: candidates[0].headerRow } : { template: null, candidates, headerRow: -1 };
+  const auto = autoCandidate(candidates);
+  return auto ? { template: auto, candidates, headerRow: auto.headerRow } : { template: null, candidates, headerRow: -1 };
 }
 
 // name -> column index for the names a spec uses.
@@ -156,7 +172,8 @@ export function applySetupTemplate(rows, headerRow, spec) {
   return out;
 }
 
-// CR file -> { rows: [{ hn, ymd, hhmm, amount }], skipped, errors }; hhmm may be ''. A zero amount row is skipped.
+// CR file -> { rows: [{ hn, ymd, hhmm, amount, row }], skipped, errors }; hhmm may be '', row is the 1-based sheet row
+// (it names the rows combineOpdSetup cannot place). A zero amount row is skipped.
 export function applyCrTemplate(rows, headerRow, spec) {
   const out = { rows: [], skipped: 0, errors: [] };
   const a = spec.amount || {};
@@ -168,18 +185,38 @@ export function applyCrTemplate(rows, headerRow, spec) {
       amount = round2(v * (Number(a.factor) || 0));
     } else amount = round2(Number(a.fixed) || 0);
     if (amount === 0) { out.skipped++; return; }
-    out.rows.push({ hn: k.hn, ymd: k.ymd, hhmm: k.hhmm, amount });
+    out.rows.push({ hn: k.hn, ymd: k.ymd, hhmm: k.hhmm, amount, row: rowNo });
   });
   return out;
 }
 
 const crSignature = (f) => JSON.stringify(f.rows.map((r) => `${r.hn}|${r.ymd}|${r.hhmm}|${r.amount}`).sort());
+const CR_ROWS_MAX = 100;
+
+// CR rows not placed, per file: add(name, row) -> list() [{ name, n, rows: the first 100 sheet rows }].
+function rowsByFile() {
+  const m = new Map();
+  return {
+    add(name, row) {
+      if (!m.has(name)) m.set(name, { name, n: 0, rows: [] });
+      const e = m.get(name);
+      e.n++;
+      if (e.rows.length < CR_ROWS_MAX && Number.isInteger(row)) e.rows.push(row);
+    },
+    list: () => [...m.values()],
+  };
+}
 
 // Setup files + CR files -> the rows to send. Setup files apply in R19 order (newest file wins a visit key); rows whose
-// right is not in the register MAPPING are left out and counted per right. CR rows match a setup row by the key (with a
-// time) or by HN + date when that pair has exactly one visit; the CR of all files adds up per visit.
+// right is not in the register MAPPING are left out and counted per right.
+// A CR row with a time matches that visit; without one it matches the HN's only visit that day, counting every visit of
+// any right (several -> crAmbiguous; the only one outside this register -> crNotFound). Both are listed by file and sheet
+// row. Per CR template (f.template), the newest file in R19 order wins each visit (its rows for the visit replace the older
+// file's: crDupAcross counts them); a file holds several rows of a visit summed, and different templates add up. A file
+// identical to one already read is skipped (dupCrFiles). A CR sum below 0 (crNegative) or above the gross (crOverGross)
+// is not used.
 export function combineOpdSetup({ setupFiles = [], crFiles = [] }, mappingRows = []) {
-  const stats = { dupAcross: 0, crNotFound: 0, crAmbiguous: 0, crOverGross: 0, dupWithin: 0, zero: 0, negative: 0, dupCrFiles: 0 };
+  const stats = { dupAcross: 0, crNotFound: 0, crAmbiguous: 0, crOverGross: 0, crNegative: 0, crDupAcross: 0, dupWithin: 0, zero: 0, negative: 0, dupCrFiles: 0 };
   // the latest file holding a visit key wins it, whatever the right; only that file's rows for the key are then used
   const byKey = new Map();
   orderSetupFiles(setupFiles).forEach((f, i) => {
@@ -204,33 +241,42 @@ export function combineOpdSetup({ setupFiles = [], crFiles = [] }, mappingRows =
   }
   const skippedRights = [...skippedMap].map(([right, n]) => ({ right, n })).sort((a, b) => b.n - a.n || a.right.localeCompare(b.right));
   const byVisit = new Map(rows.map((r) => [r.key, r]));
+  // every visit the setup files hold that day, of any right (before the MAPPING filter)
   const byDay = new Map();
-  for (const r of rows) { const d = `${r.hn}|${r.service_date}`; byDay.set(d, [...(byDay.get(d) || []), r]); }
+  for (const [key, v] of byKey) { const d = `${v.list[0].hn}|${v.list[0].service_date}`; byDay.set(d, [...(byDay.get(d) || []), key]); }
   const sig = new Set();
-  const cr = new Map();
+  const ambiguous = rowsByFile(), notFound = rowsByFile();
+  const perTemplate = new Map(); // template -> Map(visit key -> CR of the newest file holding it)
   for (const f of orderSetupFiles(crFiles)) {
     const s = crSignature(f);
     if (sig.has(s)) { stats.dupCrFiles++; continue; }
     sig.add(s);
+    const mine = new Map();
     for (const c of f.rows) {
-      let target;
-      if (c.hhmm) target = byVisit.get(visitKey(c.hn, c.ymd, c.hhmm));
+      let key;
+      if (c.hhmm) key = visitKey(c.hn, c.ymd, c.hhmm);
       else {
         const day = byDay.get(`${c.hn}|${c.ymd}`) || [];
-        if (day.length > 1) { stats.crAmbiguous++; continue; }
-        target = day[0];
+        if (day.length > 1) { stats.crAmbiguous++; ambiguous.add(f.name, c.row); continue; }
+        key = day[0];
       }
-      if (!target) { stats.crNotFound++; continue; }
-      cr.set(target.key, round2((cr.get(target.key) || 0) + c.amount));
+      if (!key || !byVisit.has(key)) { stats.crNotFound++; notFound.add(f.name, c.row); continue; }
+      mine.set(key, round2((mine.get(key) || 0) + c.amount));
     }
+    const tpl = f.template ?? '';
+    const held = perTemplate.get(tpl) || new Map();
+    for (const [key, amount] of mine) { if (held.has(key)) stats.crDupAcross++; held.set(key, amount); }
+    perTemplate.set(tpl, held);
   }
+  const cr = new Map();
+  for (const held of perTemplate.values()) for (const [key, amount] of held) cr.set(key, round2((cr.get(key) || 0) + amount));
   for (const r of rows) {
     const c = cr.get(r.key);
-    if (c !== undefined) { if (c > r.gross) stats.crOverGross++; else if (c > 0) r.cr = c; }
+    if (c !== undefined) { if (c < 0) stats.crNegative++; else if (c > r.gross) stats.crOverGross++; else if (c > 0) r.cr = c; }
     if (r.gross === 0) stats.zero++;
     if (r.gross < 0) stats.negative++;
   }
-  return { rows, skippedRights, stats, winners };
+  return { rows, skippedRights, stats, winners, crAmbiguousRows: ambiguous.list(), crNotFoundRows: notFound.list() };
 }
 
 // REP file -> { rows: [{ key, ref, comp, cr } | { hn, date, ref, comp, cr }], rowNos, skipped, errors }. A row with a time

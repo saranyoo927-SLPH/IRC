@@ -10,12 +10,12 @@ import { pageHead } from '../ui/page.js';
 import { AR_REGS, arRegOf } from '../ar/registers.js';
 import { fmtSigned, readWorkbookModel, importHistoryHtml, NO_ROWS_MSG, unmappedBannerHtml } from '../ar/view-util.js';
 import { runArImport, commitArImport } from '../ar/import-run.js';
-import { applySetupTemplate, applyCrTemplate, combineOpdSetup, specColumnsOf } from '../ar/opd-map.js';
+import { applySetupTemplate, applyCrTemplate, combineOpdSetup, specColumnsOf, autoCandidate } from '../ar/opd-map.js';
 import { columnIndex } from '../ar/rep-map.js';
 import { orderSetupFiles } from '../ar/setup-parse.js';
 import {
   TYPE_TEXT, TEMPLATE_NAME_MAX, typedTemplateFormHtml, typedTemplateFromForm, confirmedSpec, readTypedForm, bindTypedForm, skippedRightsHtml,
-  opdSetupWarnings, rowErrorsHtml, guessHeaderRow, headersAt, headerRowFrom, fileCandidates, sourceBarHtml, visitLabelBE,
+  opdSetupWarnings, rowErrorsHtml, guessHeaderRow, headersAt, headerRowFrom, fileCandidates, sourceBarHtml, visitLabelBE, crUnplacedHtml,
 } from '../ar/opd-forms.js';
 import { commitPayload } from './ar-setup.js';
 
@@ -24,17 +24,22 @@ const TYPES = ['SETUP', 'CR'];
 const msgOf = (e, fallback) => (e && e.message) || fallback;
 const useOf = (c) => ({ name: c.name, type: c.type, spec: c.spec, sheet: c.sheet, headerRow: c.headerRow });
 const sameUse = (c, u) => !!u && c.name === u.name && c.type === u.type && c.sheet === u.sheet;
+// The group a CR file's rows compete in (combineOpdSetup: the newest file of a template wins each visit): the template
+// name, or for columns mapped without saving a template, those columns.
+export const crTemplateOf = (use) => (use.name ? `name:${use.name}` : `spec:${JSON.stringify(use.spec)}`);
 
-// One line per picked file: the template in use and what it read, a choice when several templates fit, and a button
-// to map the columns (again). files: [{ name, error } | { name, use?: { type, name, sheet }, read?, candidates? }]
+// One line per picked file: the template in use and what it read, a choice when several templates fit (or when the only
+// fit is a fixed-amount template, never picked by itself), and a button to map the columns (again).
+// files: [{ name, error } | { name, use?: { type, name, sheet }, read?, candidates? }]
 export function setupFilesHtml(files) {
   return html`<ul>${(files || []).map((f, i) => {
     if (f.error) return html`<li><strong>${f.name}</strong> · <span class="badge badge-error">อ่านไม่ได้</span> ${f.error}</li>`;
     const cands = f.candidates || [];
+    const waiting = cands.length > 1 ? 'ตรงกับหลายแม่แบบ — เลือกแม่แบบ' : cands.length ? 'เลือกแม่แบบ (แม่แบบยอดคงที่ต่อแถว ระบบไม่เลือกให้เอง)' : 'ยังไม่มีแม่แบบที่ตรง';
     const state = f.use
       ? html`<span class="badge badge-ok">${TYPE_TEXT[f.use.type]}</span> ${f.use.name ? `แม่แบบ "${f.use.name}"` : 'จับคอลัมน์เอง (ไม่ได้บันทึกแม่แบบ)'} · ${fmtNum(f.read.rows.length)} แถว${f.read.skipped ? ` · ข้าม ${fmtNum(f.read.skipped)} แถว` : ''}`
-      : html`<span class="badge badge-warn">${cands.length > 1 ? 'ตรงกับหลายแม่แบบ — เลือกแม่แบบ' : 'ยังไม่มีแม่แบบที่ตรง'}</span>`;
-    const pick = cands.length > 1 ? html` <select class="ar-file-pick" data-f="${i}" aria-label="เลือกแม่แบบของไฟล์ ${f.name}"><option value="">เลือกแม่แบบ</option>
+      : html`<span class="badge badge-warn">${waiting}</span>`;
+    const pick = cands.length > 1 || (cands.length && !f.use) ? html` <select class="ar-file-pick" data-f="${i}" aria-label="เลือกแม่แบบของไฟล์ ${f.name}"><option value="">เลือกแม่แบบ</option>
       ${cands.map((c, j) => html`<option value="${j}" ${sameUse(c, f.use) ? raw('selected') : ''}>${c.name} (${TYPE_TEXT[c.type]} · ชีต ${c.sheet})</option>`)}</select>` : '';
     return html`<li><strong>${f.name}</strong> · ${state}${pick} <button type="button" class="btn ar-file-map" data-f="${i}">${f.use ? 'จับคอลัมน์ใหม่' : 'จับคอลัมน์'}</button>
       ${f.read ? raw(rowErrorsHtml(f.read.errors)) : ''}</li>`;
@@ -146,7 +151,8 @@ export async function mount(root, { params = {} } = {}) {
   }
   function matchFile(f) {
     f.candidates = fileCandidates(f.model, st.templates, TYPES);
-    if (f.candidates.length === 1) useFile(f, useOf(f.candidates[0]));
+    const c = autoCandidate(f.candidates); // a fixed-amount CR template is never picked by itself (I4)
+    if (c) useFile(f, useOf(c));
   }
 
   async function handleFiles(list) {
@@ -245,11 +251,13 @@ export async function mount(root, { params = {} } = {}) {
     if (st.mapping === false) { msgEl.textContent = 'โหลด MAPPING ของทะเบียนนี้ไม่สำเร็จ กรุณารีเฟรชหน้า'; return; }
     if (!st.mapping.length) { msgEl.textContent = NO_MAPPING_MSG; return; }
     const used = ready();
-    const pack = (type) => used.filter((f) => f.use.type === type).map((f) => ({ name: f.name, lastModified: f.lastModified, rows: f.read.rows }));
+    const pack = (type) => used.filter((f) => f.use.type === type)
+      .map((f) => ({ name: f.name, lastModified: f.lastModified, rows: f.read.rows, template: crTemplateOf(f.use) }));
     const combined = combineOpdSetup({ setupFiles: pack('SETUP'), crFiles: pack('CR') }, st.mapping);
     const idle = st.files.filter((f) => !f.error && !f.read).length;
     combineEl.innerHTML = skippedRightsHtml(combined.skippedRights) + html`${idle ? html`<div class="imp-warn">ไม่ได้ใช้ ${fmtNum(idle)} ไฟล์ (ยังไม่ได้เลือกแม่แบบหรือจับคอลัมน์)</div>` : ''}
-      ${opdSetupWarnings(combined.stats, combined.winners).map((w) => html`<div class="imp-warn">${w}</div>`)}`;
+      ${opdSetupWarnings(combined.stats, combined.winners).map((w) => html`<div class="imp-warn">${w}</div>`)}
+      ${raw(crUnplacedHtml(combined.stats, combined.crAmbiguousRows, combined.crNotFoundRows))}`;
     if (!combined.rows.length) { msgEl.textContent = NO_ROWS_MSG; return; }
     msgEl.textContent = '';
     st.busy = true; refresh();

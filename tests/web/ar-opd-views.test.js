@@ -5,9 +5,9 @@ globalThis.location = { hash: '#/', hostname: 'example.org' };
 
 const {
   typedTemplateFormHtml, typedTemplateFromForm, confirmedSpec, vnSampleHtml, vnSamplesOf, skippedRightsHtml, ambiguousHtml,
-  opdSetupWarnings, rowErrorsHtml, guessHeaderRow, fileCandidates, visitLabelBE, sheetRowsOf, VN_CONFIRM,
+  opdSetupWarnings, rowErrorsHtml, guessHeaderRow, fileCandidates, visitLabelBE, sheetRowsOf, VN_CONFIRM, crUnplacedHtml,
 } = await import('../../web/js/ar/opd-forms.js');
-const { opdConflictTableHtml, setupFilesHtml } = await import('../../web/js/views/ar-opd-setup.js');
+const { opdConflictTableHtml, setupFilesHtml, crTemplateOf } = await import('../../web/js/views/ar-opd-setup.js');
 const { opdRepRowsHtml, opdNotFoundRows } = await import('../../web/js/views/ar-opd-rep.js');
 
 const KEY = { keyMode: 'hnDateTime', hn: 'HN', date: 'วันที่', time: 'เวลา' };
@@ -144,15 +144,51 @@ test('ambiguousHtml: count and sheet row numbers', () => {
 });
 
 test('opdSetupWarnings: one line per non-zero stat, and each R19 winner by file name', () => {
-  const stats = { dupAcross: 3, dupWithin: 2, crNotFound: 11, crAmbiguous: 4, crOverGross: 5, zero: 6, negative: 7, dupCrFiles: 1 };
+  // crAmbiguous / crNotFound are shown with their rows by crUnplacedHtml (I2), not here
+  const stats = { dupAcross: 3, dupWithin: 2, crNotFound: 11, crAmbiguous: 4, crOverGross: 5, crNegative: 8, crDupAcross: 9, zero: 6, negative: 7, dupCrFiles: 1 };
   const w = opdSetupWarnings(stats, [{ name: 'ใหม่.xlsx', n: 3 }]);
   assert.ok(w.includes('ครั้งบริการเดียวกันหลายแถวในไฟล์เดียว 2 ครั้ง — รวมยอดแล้ว'));
   assert.ok(w.includes('ไฟล์ ใหม่.xlsx ใช้แทนไฟล์เก่า 3 ครั้งบริการ'));
   assert.equal(w.length, 9);
-  for (const n of [3, 11, 4, 5, 6, 7]) assert.ok(w.some((x) => x.includes(` ${n} `)), String(n));
-  const none = { dupAcross: 0, dupWithin: 0, crNotFound: 0, crAmbiguous: 0, crOverGross: 0, zero: 0, negative: 0, dupCrFiles: 0 };
+  for (const n of [3, 5, 6, 7, 8, 9]) assert.ok(w.some((x) => x.includes(` ${n} `)), String(n));
+  assert.ok(!w.some((x) => x.includes(' 11 ') || x.includes(' 4 ')));
+  assert.ok(w.some((x) => x.includes('CR ติดลบ 8 ครั้งบริการ')), 'FR4 crNegative');
+  assert.ok(w.some((x) => x.includes('แม่แบบ CR เดียวกัน') && x.includes(' 9 ')), 'I3 crDupAcross');
+  const none = { dupAcross: 0, dupWithin: 0, crNotFound: 0, crAmbiguous: 0, crOverGross: 0, crNegative: 0, crDupAcross: 0, zero: 0, negative: 0, dupCrFiles: 0 };
   assert.deepEqual(opdSetupWarnings(none, []), []);
   assert.deepEqual(opdSetupWarnings(undefined, undefined), []);
+});
+
+test('I2 crUnplacedHtml: ambiguous and not-found CR rows by file and sheet row; file names escaped; no HN', () => {
+  const amb = [{ name: '<b>a.xlsx', n: 2, rows: [4, 9] }];
+  const nf = [{ name: 'b.xlsx', n: 101, rows: Array.from({ length: 100 }, (_, i) => i + 2) }];
+  const out = crUnplacedHtml({ crAmbiguous: 2, crNotFound: 101 }, amb, nf);
+  assert.ok(out.includes('แถว CR กำกวม 2 แถว') && out.includes('&lt;b&gt;a.xlsx') && !out.includes('<b>a'));
+  assert.ok(out.includes('แถวที่ 4, 9'));
+  assert.ok(out.includes('101 แถว') && out.includes('b.xlsx') && out.includes('แสดง 100 แถวแรก'));
+  assert.ok(out.includes('ไม่อยู่ในทะเบียนนี้'));
+  assert.equal(crUnplacedHtml({ crAmbiguous: 0, crNotFound: 0 }, [], []), '');
+  assert.equal(crUnplacedHtml(undefined, undefined, undefined), '');
+});
+
+test('I3 crTemplateOf: the CR file group is the template name, or the columns of an unsaved mapping', () => {
+  const spec = { type: 'CR', key: { hn: 'HN', date: 'วันที่' }, amount: { col: 'ยอด', factor: 1 } };
+  assert.equal(crTemplateOf({ name: 'INSTRUMENT', spec }), crTemplateOf({ name: 'INSTRUMENT', spec: { ...spec, amount: { fixed: 1 } } }));
+  assert.notEqual(crTemplateOf({ name: 'INSTRUMENT', spec }), crTemplateOf({ name: 'CLOPIDOGREL', spec }));
+  assert.equal(crTemplateOf({ name: '', spec }), crTemplateOf({ name: '', spec: { ...spec } }));
+  assert.notEqual(crTemplateOf({ name: '', spec }), crTemplateOf({ name: '', spec: { ...spec, amount: { col: 'ยอด', factor: 3 } } }));
+});
+
+test('I4 setupFilesHtml: a file whose only match is a fixed-amount template waits for the user to pick it', () => {
+  const fixed = { name: 'Streptokinase', type: 'CR', sheet: 'S', spec: { type: 'CR', key: { hn: 'HN', date: 'วันที่' }, amount: { fixed: 10000 } } };
+  const out = setupFilesHtml([{ name: 'stemi.xlsx', candidates: [fixed] }]);
+  assert.ok(out.includes('class="ar-file-pick"') && out.includes('Streptokinase'));
+  assert.ok(out.includes('เลือกแม่แบบ'));
+  assert.ok(!out.includes('ยังไม่มีแม่แบบที่ตรง'));
+  // a file in use with two candidates can still switch
+  const used = setupFilesHtml([{ name: 'i.xlsx', use: { type: 'CR', name: 'INSTRUMENT', sheet: 'S' }, read: { rows: [], skipped: 0, errors: [] },
+    candidates: [fixed, { name: 'INSTRUMENT', type: 'CR', sheet: 'S', spec: { type: 'CR', key: { hn: 'HN', date: 'วันที่' }, amount: { col: 'ยอด', factor: 1 } } }] }]);
+  assert.match(used, /<option value="1" selected>INSTRUMENT/);
 });
 
 test('rowErrorsHtml lists the first five errors then a count', () => {

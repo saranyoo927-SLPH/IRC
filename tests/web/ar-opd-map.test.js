@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  parseTime, vnDateTime, visitKey, findHeaderBySpec, specColumnsOf, matchTypedTemplate, readKey,
+  parseTime, vnDateTime, visitKey, findHeaderBySpec, specColumnsOf, matchTypedTemplate, readKey, keyOnlySpec, autoCandidate,
   applySetupTemplate, applyCrTemplate, combineOpdSetup, applyOpdRepTemplate, applyMigrateTemplate,
 } from '../../web/js/ar/opd-map.js';
 import { parseMapping } from '../../web/js/ar/migrate-parse.js';
@@ -79,7 +79,8 @@ test('applyCrTemplate', () => {
   const rows = [['HN', 'วันที่', 'เวลา', 'เม็ด'], ['990001', '05/11/2569', '', 4], ['', '05/11/2569', '', 4], ['990002', '05/11/2569', '08:30', 1.5]];
   const spec = { type: 'CR', key: { hn: 'HN', date: 'วันที่', time: 'เวลา' }, amount: { col: 'เม็ด', factor: 3 } };
   const r = applyCrTemplate(rows, 0, spec);
-  assert.deepEqual(r.rows, [{ hn: '990001', ymd: '2026-11-05', hhmm: '', amount: 12 }, { hn: '990002', ymd: '2026-11-05', hhmm: '0830', amount: 4.5 }]);
+  // I2: each row carries its 1-based sheet row, so the setup page can name CR rows it could not place
+  assert.deepEqual(r.rows, [{ hn: '990001', ymd: '2026-11-05', hhmm: '', amount: 12, row: 2 }, { hn: '990002', ymd: '2026-11-05', hhmm: '0830', amount: 4.5, row: 4 }]);
   assert.equal(r.skipped, 1);
   const f = applyCrTemplate(rows, 0, { type: 'CR', key: spec.key, amount: { fixed: 10000 } });
   assert.equal(f.rows[0].amount, 10000);
@@ -91,9 +92,9 @@ const S = (hn, time, right, gross, vn = '') => ({ key: `${hn}|2026-11-05|${time}
 test('combineOpdSetup: skipped rights, CR matching, R19 winners', () => {
   const f1 = { name: 'a.xlsx', lastModified: 1, rows: [S('990001', '0830', 'UC', 1000), S('990002', '0900', 'UC', 500), S('990002', '1400', 'UC', 500), S('990003', '1000', 'ข้าราชการ', 50), S('990004', '1000', 'ข้าราชการ', 50), S('990005', '1100', 'UC', 0), S('990006', '1100', 'UC', -5)] };
   const f2 = { name: 'b.xlsx', lastModified: 2, rows: [S('990001', '0830', 'UC  ใน   จังหวัด', 1200)] };
-  const c1 = { name: 'c1', lastModified: 1, rows: [{ hn: '990001', ymd: '2026-11-05', hhmm: '', amount: 12 }, { hn: '990002', ymd: '2026-11-05', hhmm: '', amount: 7 }, { hn: '990002', ymd: '2026-11-05', hhmm: '1400', amount: 100 }, { hn: '990009', ymd: '2026-11-05', hhmm: '', amount: 1 }, { hn: '990005', ymd: '2026-11-05', hhmm: '', amount: 9 }] };
-  const c2 = { name: 'c2', lastModified: 2, rows: [{ hn: '990001', ymd: '2026-11-05', hhmm: '0830', amount: 8 }] };
-  const c3 = { name: 'c3', lastModified: 3, rows: c2.rows.map((x) => ({ ...x })) };
+  const c1 = { name: 'c1', lastModified: 1, template: 'A', rows: [{ hn: '990001', ymd: '2026-11-05', hhmm: '', amount: 12 }, { hn: '990002', ymd: '2026-11-05', hhmm: '', amount: 7 }, { hn: '990002', ymd: '2026-11-05', hhmm: '1400', amount: 100 }, { hn: '990009', ymd: '2026-11-05', hhmm: '', amount: 1 }, { hn: '990005', ymd: '2026-11-05', hhmm: '', amount: 9 }] };
+  const c2 = { name: 'c2', lastModified: 2, template: 'B', rows: [{ hn: '990001', ymd: '2026-11-05', hhmm: '0830', amount: 8 }] };
+  const c3 = { name: 'c3', lastModified: 3, template: 'B', rows: c2.rows.map((x) => ({ ...x })) };
   const out = combineOpdSetup({ setupFiles: [f2, f1], crFiles: [c3, c2, c1] }, mapping);
   assert.deepEqual(out.skippedRights, [{ right: 'ข้าราชการ', n: 2 }]);
   const by = Object.fromEntries(out.rows.map((r) => [r.key, r]));
@@ -111,6 +112,74 @@ test('combineOpdSetup: skipped rights, CR matching, R19 winners', () => {
   assert.equal(out.stats.dupCrFiles, 1);
   assert.deepEqual(out.winners, [{ name: 'b.xlsx', n: 1 }]);
   assert.equal(out.rows.length, 5);
+});
+
+const C = (hn, hhmm, amount, row) => ({ hn, ymd: '2026-11-05', hhmm, amount, row });
+
+test('I1 combineOpdSetup: a CR row without a time sees every visit of that HN and day, whatever the right', () => {
+  // 990001: a UC visit and a ข้าราชการ visit that day; 990002: only a ข้าราชการ visit; 990003: only a UC visit
+  const f = { name: 'opd.xlsx', lastModified: 1, rows: [S('990001', '0830', 'UC', 500), S('990001', '1400', 'ข้าราชการ', 300), S('990002', '0900', 'ข้าราชการ', 200), S('990003', '1000', 'UC', 400)] };
+  const crf = { name: 'cr.xlsx', lastModified: 1, template: 'A', rows: [C('990001', '', 50, 2), C('990002', '', 60, 3), C('990003', '', 70, 4), C('990002', '0900', 80, 5)] };
+  const out = combineOpdSetup({ setupFiles: [f], crFiles: [crf] }, mapping);
+  const by = Object.fromEntries(out.rows.map((r) => [r.key, r]));
+  assert.equal(by['990001|2026-11-05|0830'].cr, 0); // two visits that day: ambiguous, not put on the UC visit
+  assert.equal(by['990003|2026-11-05|1000'].cr, 70);
+  assert.equal(out.stats.crAmbiguous, 1);
+  assert.equal(out.stats.crNotFound, 2); // the only visit that day is outside this register (no time / with a time)
+});
+
+test('I2 combineOpdSetup: ambiguous and not-found CR rows by file and sheet row, 100 at most per file', () => {
+  const f = { name: 'opd.xlsx', lastModified: 1, rows: [S('990001', '0830', 'UC', 500), S('990001', '1400', 'UC', 300)] };
+  const a = { name: 'a.xlsx', lastModified: 1, template: 'A', rows: [C('990001', '', 5, 4), C('990009', '', 5, 6), C('990001', '', 5, 9)] };
+  const b = { name: 'b.xlsx', lastModified: 2, template: 'B', rows: Array.from({ length: 101 }, (_, i) => C('990008', '', 1, i + 2)) };
+  const out = combineOpdSetup({ setupFiles: [f], crFiles: [a, b] }, mapping);
+  assert.deepEqual([out.stats.crAmbiguous, out.stats.crNotFound], [2, 102]);
+  assert.deepEqual(out.crAmbiguousRows, [{ name: 'a.xlsx', n: 2, rows: [4, 9] }]);
+  assert.deepEqual(out.crNotFoundRows, [{ name: 'a.xlsx', n: 1, rows: [6] }, { name: 'b.xlsx', n: 101, rows: Array.from({ length: 100 }, (_, i) => i + 2) }]);
+  assert.ok(!JSON.stringify([out.crAmbiguousRows, out.crNotFoundRows]).includes('99000'));
+  const none = combineOpdSetup({ setupFiles: [f], crFiles: [] }, mapping);
+  assert.deepEqual([none.crAmbiguousRows, none.crNotFoundRows], [[], []]);
+});
+
+test('I3 combineOpdSetup: overlapping files of one CR template: the newer file wins each visit; other templates add up', () => {
+  const f = { name: 'opd.xlsx', lastModified: 1, rows: [S('990001', '0830', 'UC', 5000), S('990002', '0900', 'UC', 5000), S('990003', '1000', 'UC', 5000)] };
+  // INSTRUMENT 1-15 Nov and 10-30 Nov: 990002 is in both (1,200 once, not 2,400); 990001 only in the old, 990003 only in the new
+  const old = { name: 'inst-1-15.xlsx', lastModified: 1, template: 'INSTRUMENT', rows: [C('990001', '0830', 300, 2), C('990002', '0900', 700, 3), C('990002', '0900', 500, 4)] };
+  const neu = { name: 'inst-10-30.xlsx', lastModified: 2, template: 'INSTRUMENT', rows: [C('990002', '0900', 1200, 2), C('990003', '1000', 400, 3)] };
+  const clop = { name: 'clop.xlsx', lastModified: 3, template: 'CLOPIDOGREL', rows: [C('990002', '0900', 90, 2)] };
+  const out = combineOpdSetup({ setupFiles: [f], crFiles: [neu, clop, old] }, mapping);
+  const by = Object.fromEntries(out.rows.map((r) => [r.key, r.cr]));
+  assert.deepEqual(by, { '990001|2026-11-05|0830': 300, '990002|2026-11-05|0900': 1290, '990003|2026-11-05|1000': 400 });
+  assert.equal(out.stats.crDupAcross, 1);
+  assert.equal(out.stats.dupCrFiles, 0);
+});
+
+test('FR4 combineOpdSetup: a negative CR sum is counted, not dropped quietly', () => {
+  const f = { name: 'opd.xlsx', lastModified: 1, rows: [S('990001', '0830', 'UC', 500), S('990002', '0900', 'UC', 500)] };
+  const crf = { name: 'cr.xlsx', lastModified: 1, template: 'A', rows: [C('990001', '0830', 100, 2), C('990001', '0830', -150, 3), C('990002', '0900', -10, 4), C('990002', '0900', 10, 5)] };
+  const out = combineOpdSetup({ setupFiles: [f], crFiles: [crf] }, mapping);
+  assert.deepEqual(out.rows.map((r) => r.cr), [0, 0]);
+  assert.equal(out.stats.crNegative, 1);
+  assert.equal(out.stats.crOverGross, 0);
+});
+
+test('I4 a CR template with a fixed amount (no column beyond the key) is never picked automatically', () => {
+  const rows = [['HN', 'วันที่', 'เวลา', 'ยอด']];
+  const key = { hn: 'HN', date: 'วันที่', time: 'เวลา' };
+  const fixed = { name: 'Streptokinase', spec: { type: 'CR', key, amount: { fixed: 10000 } } };
+  const inst = { name: 'INSTRUMENT', spec: { type: 'CR', key, amount: { col: 'ยอด', factor: 1 } } };
+  assert.equal(keyOnlySpec(fixed.spec), true);
+  assert.equal(keyOnlySpec(inst.spec), false);
+  assert.equal(keyOnlySpec({ type: 'CR', key: { col: 'คีย์' }, amount: { fixed: 5 } }), true);
+  assert.equal(keyOnlySpec({ type: 'SETUP', key, right: 'สิทธิ', amount: { col: 'ยอด' } }), false);
+  const one = matchTypedTemplate(rows, [fixed], 'CR');
+  assert.deepEqual([one.template, one.headerRow, one.candidates.map((c) => c.name)], [null, -1, ['Streptokinase']]);
+  const two = matchTypedTemplate(rows, [fixed, inst], 'CR');
+  assert.equal(two.template.name, 'INSTRUMENT'); // the key-only template fits any file: it does not block the other
+  assert.equal(two.candidates.length, 2);
+  assert.equal(autoCandidate([{ ...fixed, type: 'CR' }]), null);
+  assert.equal(autoCandidate([{ ...fixed, type: 'CR' }, { name: 'S', type: 'SETUP', spec: { type: 'SETUP', key, right: 'R', amount: { col: 'ยอด' } } }]).name, 'S');
+  assert.equal(autoCandidate([]), null);
 });
 
 test('combineOpdSetup: same key inside one file folds (gross summed); across files the later file wins', () => {

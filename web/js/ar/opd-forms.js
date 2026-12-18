@@ -309,6 +309,7 @@ export function ambiguousHtml(amb) {
 }
 
 // Plain-text warnings of combineOpdSetup: one per non-zero stat, and one per file whose visits replaced an older file's.
+// The CR rows it could not place (crAmbiguous, crNotFound) are shown with their sheet rows by crUnplacedHtml.
 export function opdSetupWarnings(stats, winners) {
   const s = stats || {};
   const warns = [];
@@ -316,13 +317,23 @@ export function opdSetupWarnings(stats, winners) {
   add(s.dupAcross, (n) => `ครั้งบริการซ้ำข้ามไฟล์ตั้งหนี้ ${n} ครั้ง (ใช้ไฟล์ที่วันที่ไฟล์ใหม่กว่า)`);
   for (const w of winners || []) add(w.n, (n) => `ไฟล์ ${w.name} ใช้แทนไฟล์เก่า ${n} ครั้งบริการ`);
   add(s.dupWithin, (n) => `ครั้งบริการเดียวกันหลายแถวในไฟล์เดียว ${n} ครั้ง — รวมยอดแล้ว`);
-  add(s.crAmbiguous, (n) => `แถว CR กำกวม ${n} แถว (ไม่มีเวลาและ HN มีหลายครั้งในวันนั้น ไม่นำมาใช้)`);
-  add(s.crNotFound, (n) => `แถว CR ที่ไม่พบครั้งบริการในไฟล์ตั้งหนี้ ${n} แถว (ไม่นำมาใช้)`);
+  add(s.crDupAcross, (n) => `ครั้งบริการที่มีแถว CR ในหลายไฟล์ของแม่แบบ CR เดียวกัน ${n} ครั้ง (ใช้ไฟล์ที่วันที่ไฟล์ใหม่กว่า ไม่รวมซ้ำ)`);
   add(s.crOverGross, (n) => `ยอด CR เกินภาระหนี้ ${n} ครั้งบริการ (ไม่นำ CR มาใช้)`);
+  add(s.crNegative, (n) => `ยอด CR ติดลบ ${n} ครั้งบริการ (ไม่นำ CR มาใช้ ตรวจไฟล์ CR)`);
   add(s.dupCrFiles, (n) => `ไฟล์ CR ซ้ำ ${n} ไฟล์ (ข้ามไฟล์ที่เหมือนกันทุกแถว)`);
   add(s.zero, (n) => `มียอด 0 บาท ${n} ครั้งบริการ`);
   add(s.negative, (n) => `มียอดติดลบ ${n} ครั้งบริการ`);
   return warns;
+}
+
+// CR rows combineOpdSetup could not place, each kind with its rows per file ([{ name, n, rows: the first 100 sheet rows }]):
+// file names and row numbers only, never an HN.
+export function crUnplacedHtml(stats, ambiguousRows, notFoundRows) {
+  const s = stats || {};
+  const block = (n, title, files) => (Number(n) > 0 ? html`<div class="imp-warn" role="status">${title(fmtNum(n))}
+    ${(files || []).map((f) => html`<div>${f.name}: แถวที่ ${f.rows.join(', ')}${f.n > f.rows.length ? ` (แสดง ${fmtNum(f.rows.length)} แถวแรก)` : ''}</div>`)}</div>` : '');
+  return html`${block(s.crAmbiguous, (n) => `แถว CR กำกวม ${n} แถว (ไฟล์ไม่มีเวลา และ HN มีหลายครั้งบริการในวันนั้น ไม่ว่าสิทธิใด ไม่นำมาใช้)`, ambiguousRows)}${
+    block(s.crNotFound, (n) => `แถว CR ที่ไม่พบครั้งบริการ ${n} แถว (ไม่มีในไฟล์ตั้งหนี้ที่เลือก หรือครั้งบริการนั้นเป็นสิทธิที่ไม่อยู่ในทะเบียนนี้ ไม่นำมาใช้)`, notFoundRows)}`.toString().trim();
 }
 
 // Rows of a file the reader could not use (column name and row number only): the first five, then a count.
