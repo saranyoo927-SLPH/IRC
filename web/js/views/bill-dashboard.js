@@ -41,6 +41,7 @@ function showFund(d, code) {
   modalCharts.destroyAll();
   openModal({
     title: card.name,
+    focus: 'title',
     bodyHtml: billFundModalHtml({ code, monthly }).toString() + '<div class="modal-actions"><button type="button" class="btn btn-ghost" data-close>ปิด</button></div>',
     onMount: (box, close) => {
       box.querySelector('[data-close]').addEventListener('click', close);
