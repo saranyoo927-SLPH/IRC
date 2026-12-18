@@ -190,3 +190,53 @@ test('tableHtml formats money columns by column, counts by header', () => {
   assert.ok(!out.includes('฿2<') && !out.includes('฿1<'));
   assert.ok(out.includes('>2</td>') && out.includes('>1</td>'));
 });
+
+// ---- Task 6: per-register settings, OPD migration ----
+const { settingsSections, rightFields } = await import('../../web/js/views/ar-settings.js');
+const { foldSheetTotals, migrateFields } = await import('../../web/js/views/ar-opd-migrate.js');
+const { typedTemplateFromForm, typedTemplateFormHtml } = await import('../../web/js/ar/opd-forms.js');
+
+test('compareTotals compares only the fields it is given; default is the IPD set', () => {
+  const rows = compareTotals({ UC: tot() }, [{ group: 'UC', ...tot({ comp: 99, received: 5 }) }], ['n', 'due', 'net']);
+  assert.equal(rows[0].mismatch, false);
+  assert.deepEqual(Object.keys(rows[0].sheet), ['n', 'due', 'net']);
+  assert.equal(compareTotals({ UC: tot() }, [{ group: 'UC', ...tot({ comp: 99 }) }])[0].mismatch, true);
+  assert.equal(compareHtmlOf(rows, ['n', 'due', 'net']).includes('ลูกหนี้คงเหลือ'), false);
+});
+function compareHtmlOf(rows, fields) { return compareHtmlFn(rows, fields); }
+const { compareHtml: compareHtmlFn } = await import('../../web/js/views/ar-settings.js');
+
+test('settingsSections / rightFields per rule', () => {
+  assert.deepEqual(settingsSections('IPD'), ['mapping', 'migrate', 'rights', 'source']);
+  assert.deepEqual(settingsSections('OPD'), ['mapping', 'migrate', 'rights']);
+  assert.deepEqual(rightFields('IPD'), ['cr_right', 'prb_right']);
+  assert.deepEqual(rightFields('OPD'), ['cr_right']);
+});
+
+test('foldSheetTotals folds rights into MAPPING groups; unmapped rights go to the unmapped group', () => {
+  const map = [{ right_name: 'UCS  OP', group: 'UC' }, { right_name: 'UCS2', group: 'UC' }];
+  const f = foldSheetTotals({ ' UCS OP ': { n: 2, due: 10 }, UCS2: { n: 1, due: 5.5 }, XX: { n: 3, due: 1 } }, map);
+  assert.deepEqual(f.UC, { n: 3, due: 15.5 });
+  assert.deepEqual(f['ยังไม่จับคู่สิทธิ'], { n: 3, due: 1 });
+});
+
+test('migrateFields: n plus the totals the template mapped', () => {
+  assert.deepEqual(migrateFields({ UC: { n: 1, due: 1, outstanding: 2 }, B: { n: 1, net: 3 } }), ['n', 'due', 'net', 'outstanding']);
+  assert.deepEqual(migrateFields({}), ['n']);
+});
+
+test('MIGRATE template form: key, right and setup are required; optional columns are omitted when blank', () => {
+  const base = { keyMode: 'hnDateTime', hn: 'HN', date: 'วันที่', time: 'เวลา', right: 'สิทธิ', mSetup: 'ตั้งหนี้' };
+  const ok = typedTemplateFromForm('MIGRATE', { ...base, mDue: 'ภาระ', mPaidAmt: 'รับ' });
+  assert.equal(ok.error, null);
+  assert.deepEqual(ok.spec, { type: 'MIGRATE', key: { hn: 'HN', date: 'วันที่', time: 'เวลา' }, right: 'สิทธิ', setup: 'ตั้งหนี้', due: 'ภาระ', paidAmt: 'รับ' });
+  assert.ok(typedTemplateFromForm('MIGRATE', { ...base, time: '' }).error);
+  assert.ok(typedTemplateFromForm('MIGRATE', { ...base, right: '' }).error);
+  assert.ok(typedTemplateFromForm('MIGRATE', { ...base, mSetup: '' }).error);
+  const vn = typedTemplateFromForm('MIGRATE', { ...base, keyMode: 'hnVn', vn: 'VN', vnCol: 'VN2', name: 'ชื่อ' });
+  assert.deepEqual(vn.spec.key, { hn: 'HN', vn: 'VN' });
+  assert.equal(vn.spec.vn, undefined);
+  const form = typedTemplateFormHtml('MIGRATE', ['HN', 'วันที่', 'เวลา', 'สิทธิ', 'ตั้งหนี้'], null);
+  assert.match(form, /id="t-msetup"/);
+  assert.match(form, /data-type="MIGRATE"/);
+});

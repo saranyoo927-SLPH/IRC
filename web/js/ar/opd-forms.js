@@ -7,7 +7,7 @@ import { normText, round2 } from './util.js';
 import { columnIndex } from './rep-map.js';
 import { vnDateTime, matchTypedTemplate } from './opd-map.js';
 
-export const TYPE_TEXT = { SETUP: 'ไฟล์ตั้งหนี้', CR: 'ไฟล์แถว CR', REP: 'REP/Statement' };
+export const TYPE_TEXT = { SETUP: 'ไฟล์ตั้งหนี้', CR: 'ไฟล์แถว CR', REP: 'REP/Statement', MIGRATE: 'ทะเบียนเดิม' };
 export const VN_CONFIRM = 'วันเวลาที่ถอดจาก VN ถูกต้อง';
 export const VN_CONFIRM_MSG = `กรุณาตรวจตัวอย่างวันเวลาที่ถอดจาก VN แล้วติ๊ก "${VN_CONFIRM}" ก่อนบันทึกแม่แบบ`;
 export const TEMPLATE_NAME_MAX = 60;
@@ -29,6 +29,7 @@ function keyOf(type, v) {
     if (!hn) return { error: 'กรุณาเลือกคอลัมน์ HN' };
     if (!date) return { error: 'กรุณาเลือกคอลัมน์วันที่รับบริการ' };
     if (!time && type === 'SETUP') return { error: 'ไฟล์ตั้งหนี้ต้องมีเวลาของทุกครั้งบริการ กรุณาเลือกคอลัมน์เวลา หรือใช้วันเวลาจาก VN' };
+    if (!time && type === 'MIGRATE') return { error: 'ทะเบียนเดิมต้องมีเวลาของทุกครั้งบริการ กรุณาเลือกคอลัมน์เวลา หรือใช้วันเวลาจาก VN' };
     return { key: time ? { hn, date, time } : { hn, date } };
   }
   if (v.keyMode === 'hnVn') {
@@ -97,7 +98,21 @@ function repFields(v) {
   return { fields: { ref, comp, cr } };
 }
 
-const FIELDS = { SETUP: setupFields, CR: crFields, REP: repFields };
+// MIGRATE: the legacy register's columns. Key, right and setup are needed; every other column is optional and left out when blank.
+const MIGRATE_OPTIONAL = [['mAdj', 'adj'], ['mRef', 'ref'], ['mComp', 'comp'], ['mReceived', 'received'], ['mReceipt', 'receipt'], ['mDue', 'due'], ['mNet', 'net'], ['mPaidAmt', 'paidAmt'], ['mOutstanding', 'outstanding']];
+function migrateFields(v) {
+  const right = textOf(v.right), setup = textOf(v.mSetup);
+  if (!right) return { error: 'กรุณาเลือกคอลัมน์ชื่อสิทธิ' };
+  if (!setup) return { error: 'กรุณาเลือกคอลัมน์ยอดตั้งหนี้' };
+  const out = {};
+  if (v.keyMode !== 'hnVn' && textOf(v.vnCol)) out.vn = textOf(v.vnCol);
+  if (textOf(v.name)) out.name = textOf(v.name);
+  out.right = right; out.setup = setup;
+  for (const [k, f] of MIGRATE_OPTIONAL) if (textOf(v[k])) out[f] = textOf(v[k]);
+  return { fields: out };
+}
+
+const FIELDS = { SETUP: setupFields, CR: crFields, REP: repFields, MIGRATE: migrateFields };
 
 // Every column-name string of a spec, for the length check.
 const namesOf = (x) => (typeof x === 'string' ? [x] : Array.isArray(x) ? x.flatMap(namesOf) : x && typeof x === 'object' ? Object.values(x).flatMap(namesOf) : []);
@@ -150,6 +165,21 @@ function setupPart(cols, spec) {
     ${selField('t-paid', 'คอลัมน์ชำระแล้ว (ถ้ามี)', cols, a.paid || '', 'am:parts')}</div>`;
 }
 
+const MIGRATE_COLS = [['t-msetup', 'คอลัมน์ยอดตั้งหนี้', 'setup', /ตั้งหนี้|ภาระ/], ['t-madj', 'คอลัมน์ปรับปรุง (ถ้ามี)', 'adj', /ปรับปรุง/],
+  ['t-mref', 'คอลัมน์เลขงวด REP (ถ้ามี)', 'ref', /งวด|rep/i], ['t-mcomp', 'คอลัมน์ยอดชดเชย (ถ้ามี)', 'comp', /ชดเชย/],
+  ['t-mreceived', 'คอลัมน์วันที่รับเงิน (ถ้ามี)', 'received', /วันที่รับ/], ['t-mreceipt', 'คอลัมน์เลขที่ใบเสร็จ (ถ้ามี)', 'receipt', /ใบเสร็จ/],
+  ['t-mdue', 'คอลัมน์ภาระหนี้ ไว้เทียบยอด (ถ้ามี)', 'due', null], ['t-mnet', 'คอลัมน์ลูกหนี้รอชำระ ไว้เทียบยอด (ถ้ามี)', 'net', null],
+  ['t-mpaidamt', 'คอลัมน์ยอดรับชำระ ไว้เทียบยอด (ถ้ามี)', 'paidAmt', null], ['t-moutstanding', 'คอลัมน์ลูกหนี้คงเหลือ ไว้เทียบยอด (ถ้ามี)', 'outstanding', null]];
+
+function migratePart(cols, spec) {
+  const s = spec || {};
+  return html`<div class="filters">
+    ${selField('t-vncol', 'คอลัมน์ VN (ไม่บังคับ)', cols, pick(cols, spec, s.vn, /^vn$/i), 'km:hnDateTime col')}
+    ${selField('t-pname', 'คอลัมน์ชื่อผู้ป่วย (ไม่บังคับ)', cols, pick(cols, spec, s.name, /^ชื่อ(?!สิทธิ)/))}
+    ${selField('t-right', 'คอลัมน์ชื่อสิทธิ', cols, pick(cols, spec, s.right, /สิทธิ/))}
+    ${MIGRATE_COLS.map(([id, label, f, re]) => selField(id, label, cols, re ? pick(cols, spec, s[f], re) : s[f] || ''))}</div>`;
+}
+
 function crPart(cols, s) {
   const a = s.amount || {};
   const am = a.fixed !== undefined ? 'fixed' : a.factor !== undefined && a.factor !== 1 ? 'factor' : 'col';
@@ -179,8 +209,8 @@ export function typedTemplateFormHtml(type, headers, spec, { payers = [], tplNam
   const s = spec || {};
   const k = s.key || {};
   const km = k.col !== undefined ? 'col' : k.vn !== undefined ? 'hnVn' : 'hnDateTime';
-  const part = type === 'SETUP' ? setupPart(cols, spec) : type === 'CR' ? crPart(cols, s) : repPart(cols, s, payers);
-  const timeLabel = type === 'SETUP' ? 'คอลัมน์เวลา' : 'คอลัมน์เวลา (ถ้ามี)';
+  const part = type === 'SETUP' ? setupPart(cols, spec) : type === 'CR' ? crPart(cols, s) : type === 'MIGRATE' ? migratePart(cols, spec) : repPart(cols, s, payers);
+  const timeLabel = type === 'SETUP' || type === 'MIGRATE' ? 'คอลัมน์เวลา' : 'คอลัมน์เวลา (ถ้ามี)';
   return html`<form id="t-form" class="card-inner" data-type="${type}">
     <div class="filters">
       <div class="field"><label for="t-keymode">ระบุครั้งบริการด้วย</label><select id="t-keymode">${modes([['hnDateTime', 'HN + วันที่ + เวลา'], ['hnVn', 'HN + วันเวลาจาก VN'], ['col', 'คอลัมน์คีย์ (HN วันที่ เวลา)']], km)}</select></div>
@@ -205,6 +235,8 @@ export function readTypedForm(form) {
     vnCol: val('t-vncol'), name: val('t-pname'), right: val('t-right'), amountMode: val('t-amode'), amountCol: val('t-acol'),
     cost: val('t-cost'), discount: val('t-discount'), paid: val('t-paid'), factor: val('t-factor'), fixed: val('t-fixed'),
     refMode: val('t-refmode'), refCol: val('t-refcol'), fixedRef: val('t-fixedref'), comp: checked('t-comp'), cr: checked('t-cr'),
+    mSetup: val('t-msetup'), mAdj: val('t-madj'), mRef: val('t-mref'), mComp: val('t-mcomp'), mReceived: val('t-mreceived'), mReceipt: val('t-mreceipt'),
+    mDue: val('t-mdue'), mNet: val('t-mnet'), mPaidAmt: val('t-mpaidamt'), mOutstanding: val('t-moutstanding'),
     payer: val('t-payer'), tplName: val('t-tpl'), vnOk: !!form.querySelector('#t-vnok')?.checked,
   };
 }

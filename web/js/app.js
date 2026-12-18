@@ -19,6 +19,7 @@ const ROUTES = [
   { pattern: 'ar/:reg/receipts', view: () => import('./views/ar-receipts.js') },
   { pattern: 'ar/:reg/reports', view: () => import('./views/ar-reports.js') },
   { pattern: 'ar/settings', view: () => import('./views/ar-settings.js') },
+  { pattern: 'ar/:reg/settings', view: () => import('./views/ar-settings.js') },
   { pattern: 'chart', view: () => import('./views/chart-dashboard.js') },
   { pattern: 'chart/patients', view: () => import('./views/chart-patients.js') },
   { pattern: 'chart/report', view: () => import('./views/chart-report.js') },
