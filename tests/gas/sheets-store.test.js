@@ -128,7 +128,7 @@ test('makeSheetStore_ patchMany patches matched keys, skips unknown columns, one
   const st = G.makeSheetStore_(ss.getId());
   st.append('CASES', [
     { case_key: 'K1', comp: '1', refs: '', note: 'a' },
-    { case_key: 'K2', comp: '2', refs: '', note: '=1+1' },
+    { case_key: 'K2', comp: '=1+1', refs: '', note: 'b' },
     { case_key: 'K3', comp: '3', refs: '', note: 'c' },
   ]);
   stub.calls.length = 0;
@@ -136,8 +136,8 @@ test('makeSheetStore_ patchMany patches matched keys, skips unknown columns, one
   assert.equal(n, 2);
   assert.equal(stub.calls.filter((c) => c.op === 'setValues').length, 2);
   const rows = plain(st.read('CASES'));
-  assert.deepEqual(rows.map((r) => [r.case_key, r.comp, r.refs, r.note]), [['K1', '5', '', 'a'], ['K2', '2', '', '=1+1'], ['K3', '3', 'R1', 'c']]);
-  const raw = ss.getSheetByName('CASES').getRange(3, 4).getDisplayValues()[0][0];
+  assert.deepEqual(rows.map((r) => [r.case_key, r.comp, r.refs, r.note]), [['K1', '5', '', 'a'], ['K2', '=1+1', '', 'b'], ['K3', '3', 'R1', 'c']]);
+  const raw = ss.getSheetByName('CASES').getRange(3, 2).getDisplayValues()[0][0];
   assert.equal(raw, "'=1+1");
 });
 
