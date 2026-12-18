@@ -3,14 +3,14 @@ import { html } from '../html.js';
 import { api } from '../api.js';
 import { fmtDateTimeBE, currentFyBE } from '../format.js';
 import { getFy } from '../session.js';
-import { barChart, lineChart, chartRegistry } from '../ui/charts.js';
+import { barChart, lineChart, doughnutChart, chartRegistry } from '../ui/charts.js';
 import { pageHead } from '../ui/page.js';
 import { createIcons } from '../icons.js';
 import { skeleton, errorBox, chartCard, emptyCard, specHasData } from '../fin/parts.js';
 import { AMBER } from './common.js';
 
 // Series flagged `line: true` are drawn as a dashed line over a bar chart (like the FIN plan-mean line).
-const lineDataset = (s) => ({ type: 'line', label: s.label, data: s.data, borderColor: s.color || AMBER, borderDash: s.dash || [6, 3], borderWidth: 2, pointRadius: 0, fill: false });
+const lineDataset = (s) => ({ type: 'line', label: s.label, data: s.data, borderColor: s.color || AMBER, borderDash: s.dash || [6, 3], borderWidth: 2, pointRadius: 0, fill: false, stack: '_line' });
 
 // One chart card, or the empty card when the spec has nothing to draw.
 export const cardOf = (id, s) => (specHasData(s) ? chartCard(id, s.title, 'กราฟ ' + s.title) : emptyCard(s.title));
@@ -20,6 +20,11 @@ export function drawSpecs(body, specs, registry) {
   for (const [id, s] of Object.entries(specs || {})) {
     const canvas = body.querySelector('#' + id);
     if (!canvas) continue;
+    if (s.type === 'doughnut') {
+      const d = registry.track(doughnutChart(canvas, { labels: s.labels, values: s.values, colors: s.colors }));
+      if (!d) { const box = canvas.closest('.chart-box'); if (box) box.remove(); }
+      continue;
+    }
     const isLine = s.type === 'line';
     const bars = isLine ? s.series : s.series.filter((x) => !x.line);
     const opts = { labels: s.labels, series: bars, ...s.options };

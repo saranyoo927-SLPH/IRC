@@ -6,7 +6,7 @@ export { isNum, arr, round2 } from './model.js';
 
 // True when a chart spec has at least one numeric value to draw (threshold reference lines do not count).
 export const specHasData = (spec) => !!spec && (spec.type === 'doughnut'
-  ? arr(spec.values).some(isNum)
+  ? arr(spec.values).some((v) => isNum(v) && v > 0)
   : arr(spec.series).some((x) => !x.ref && arr(x.data).some(isNum)));
 
 // FY-mismatch note and warnings as warn badges; the period is plain muted text.
