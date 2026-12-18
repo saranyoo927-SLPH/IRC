@@ -84,13 +84,14 @@ export function reportExportSheets(table, cases) {
   return cases && cases.rows.length ? [{ name: 'สรุป', ...table }, { name: 'รายตัว', ...cases }] : [{ name: 'data', ...table }];
 }
 
-const cell = (v) => (typeof v === 'number' ? html`<td class="num">${Number.isInteger(v) ? fmtNum(v) : fmtBaht(v)}</td>` : html`<td>${v === '' ? '-' : v}</td>`);
+const isCountHeader = (h) => h === 'ราย' || /\(ราย\)$/.test(String(h));
+const cell = (v, count) => (typeof v === 'number' ? html`<td class="num">${count ? fmtNum(v) : fmtBaht(v)}</td>` : html`<td>${v === '' ? '-' : v}</td>`);
 
 export function tableHtml({ headers, rows }) {
   if (!rows.length) return '<p class="muted">ยังไม่มีข้อมูล</p>';
   const numCol = headers.map((_, i) => rows.some((r) => typeof r[i] === 'number'));
   return html`<div class="table-wrap"><table><thead><tr>${headers.map((h, i) => html`<th class="${numCol[i] ? 'num' : ''}">${h}</th>`)}</tr></thead>
-    <tbody>${rows.map((r) => html`<tr>${r.map(cell)}</tr>`)}</tbody></table></div>`.toString();
+    <tbody>${rows.map((r) => html`<tr>${r.map((v, i) => cell(v, isCountHeader(headers[i])))}</tr>`)}</tbody></table></div>`.toString();
 }
 
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;

@@ -29,7 +29,7 @@ export function refsRowsHtml(rows, { canEdit = false, isAdmin = false } = {}) {
     const btns = [
       canEdit && !done && Number(r.n_cases) > 0 ? html`<button type="button" class="btn ref-receive">ลงรับเงิน</button>` : '',
       isAdmin && done ? html`<button type="button" class="btn ref-unreceive">ยกเลิกการลงรับ</button>` : '',
-      isAdmin && !done ? html`<button type="button" class="btn ref-void">ยกเลิกผลงวดนี้</button>` : '',
+      isAdmin && !done && Number(r.n_cases) > 0 ? html`<button type="button" class="btn ref-void">ยกเลิกผลงวดนี้</button>` : '',
     ];
     return html`<tr data-ref="${r.ref}"><td>${dash(r.ref)}</td><td>${dash(r.payer)}</td><td class="num">${fmtNum(r.n_cases)}</td>
       <td class="num">${fmtBaht(r.total_comp)}</td><td class="num">${fmtBaht(r.net)}</td><td class="num">${fmtBaht(r.accrued)}</td>

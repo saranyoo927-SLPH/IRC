@@ -177,3 +177,16 @@ test('refsRowsHtml: no receive button on a voided ref with no cases (M1)', () =>
   assert.ok(!refsRowsHtml([ref({ n_cases: 0, note: 'ยกเลิกผล' })], { canEdit: true, isAdmin: false }).includes('ref-receive'));
   assert.ok(refsRowsHtml([ref()], { canEdit: true, isAdmin: false }).includes('ref-receive'));
 });
+
+test('refsRowsHtml: no void button on a ref with no cases', () => {
+  assert.ok(!refsRowsHtml([ref({ n_cases: 0 })], { canEdit: true, isAdmin: true }).includes('ref-void'));
+  assert.ok(refsRowsHtml([ref()], { canEdit: true, isAdmin: true }).includes('ref-void'));
+});
+
+test('tableHtml formats money columns by column, counts by header', () => {
+  const out = tableHtml({ headers: ['บัญชี', 'ราย', 'ภาระหนี้'], rows: [['1102.01', 2, 18000], ['1102.02', 1, 8300.5]] });
+  assert.ok(out.includes('฿18,000') || /฿\s?18,000/.test(out));
+  assert.ok(/฿\s?8,300\.50/.test(out));
+  assert.ok(!out.includes('฿2<') && !out.includes('฿1<'));
+  assert.ok(out.includes('>2</td>') && out.includes('>1</td>'));
+});
