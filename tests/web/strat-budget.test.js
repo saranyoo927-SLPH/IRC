@@ -216,3 +216,11 @@ test('csv view does not show the hub fiscal-year note', () => {
   assert.equal(ci.fyNote, ''); assert.equal(ci.source, 'csv'); assert.equal(ci.fileName, 'a.csv'); assert.equal(ci.fy, 2570);
   assert.ok(!V.budgetBodyHtml(sec, { tab: 'ov' }, ci).toString().includes(hubNote));
 });
+
+test('initialBudgetUi reads the tab from the router { params, query } shape', () => {
+  assert.equal(V.initialBudgetUi({ params: {}, query: { tab: 'projects' } }).tab, 'projects');
+  assert.equal(V.initialBudgetUi({ query: { tab: 'monthly' } }).tab, 'monthly');
+  assert.equal(V.initialBudgetUi({ query: { tab: 'zzz' } }).tab, 'ov');
+  assert.equal(V.initialBudgetUi(undefined).tab, 'ov');
+  assert.equal(V.initialBudgetUi({ tab: 'projects' }).tab, 'ov');
+});

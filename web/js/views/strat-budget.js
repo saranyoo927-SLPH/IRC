@@ -113,9 +113,12 @@ export function budgetBodyHtml(sec, ui, info) {
   return html`${note}${tabsHtml(BUDGET_TABS, u.tab)}${content}`;
 }
 
-export function mount(root, query) {
+// The router passes { params, query }; the tab comes from the query part.
+export const initialBudgetUi = (routeArg) => ({ ...DEFAULT_UI, tab: budgetTabOf(routeArg && routeArg.query) });
+
+export function mount(root, { query } = {}) {
   charts.destroyAll();
-  const ui = { ...DEFAULT_UI, tab: budgetTabOf(query) };
+  const ui = initialBudgetUi({ query });
   let hub = null; // { sec, info } from the hub
   let cur = null; // what is on screen
   let wired = null;
