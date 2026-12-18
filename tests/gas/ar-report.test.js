@@ -156,3 +156,32 @@ test('adjust report: splitPrb moves the amount from the MAIN account to the PRB 
   assert.deepEqual(ok(rep(f, loginAs(f, G, 'VIEWER'), 'adjust', { month: '2026-11' })).rows, []);
   assert.equal(rep(f, loginAs(f, G, 'VIEWER'), 'adjust', { month: '2026-1' }).error.code, 'INVALID_INPUT');
 });
+
+const OPD_K = '990100201|2026-11-05|0830';
+function fakeOpd() {
+  const f = makeFakeSvc({ props: { PIN_PEPPER: 'pep' } });
+  const o = { ...base, an: '990000101', disch_date: '2026-11-05' };
+  seedAr(f, {
+    mapping: MAPPING,
+    cases: [
+      { ...o, case_key: OPD_K, case_id: 'o1o1o1o1o1o1', setup_amount: 1000, gross_amount: 1500, comp: 1300, refs: 'R1' },
+      { ...o, case_key: OPD_K + ':CR', case_id: 'o2o2o2o2o2o2', kind: 'CR', right_name: CRR, setup_amount: 500, gross_amount: '' },
+      { ...o, case_key: '990100202|2026-11-06|1405', case_id: 'o3o3o3o3o3o3', hn: '990100202', disch_date: '2026-11-06', setup_amount: 700, gross_amount: 700, comp: 600, refs: 'R1' },
+    ],
+  }, 'OPD_UC');
+  return f;
+}
+test('OPD_UC outstanding: accrued and accruedLeft are zero on every row', () => {
+  const f = fakeOpd();
+  const d = ok(call(f, G, loginAs(f, G, 'VIEWER'), 'ar.report', { reg: 'OPD_UC', kind: 'outstanding' }));
+  assert.ok(d.rows.length > 0);
+  d.rows.forEach((r) => assert.deepEqual([r.accrued, r.accruedLeft], [0, 0]));
+  assert.equal(d.rows.reduce((s, r) => s + r.low, 0), 300);
+});
+test('OPD_UC setup report: MAIN + CR of one visit is one case', () => {
+  const f = fakeOpd();
+  const d = ok(call(f, G, loginAs(f, G, 'VIEWER'), 'ar.report', { reg: 'OPD_UC', kind: 'setup', from: '2026-11-01', to: '2026-11-30' }));
+  assert.equal(d.totals.n, 2);
+  assert.equal(d.totals.cr, 500);
+  assert.equal(d.totals.gross, 2200);
+});

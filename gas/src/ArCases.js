@@ -8,7 +8,7 @@ const AR_QUERY_MAX = 100;
 function arLoadCases_(svc, reg) {
   const store = arStore_(svc, reg);
   return {
-    store: store, cases: store.read('CASES'), mapIdx: arMappingIndex_(store.read('MAPPING')),
+    store: store, rule: arRule_(reg), cases: store.read('CASES'), mapIdx: arMappingIndex_(store.read('MAPPING')),
     settings: arRegSettings_(store), today: svc.clock.today(),
   };
 }
@@ -17,8 +17,11 @@ function arLoadCases_(svc, reg) {
 function arMaskCase_(c, calc, ctx) {
   const fullId = can_(ctx && ctx.role, 'view.hn');
   const i = String(c.case_key).indexOf(':');
+  const base = arBaseOf_(c.case_key);
+  const vt = AR_VISIT_RE.test(base) ? base.slice(-4) : '';
   return {
     id: c.case_id, part: i === -1 ? '' : String(c.case_key).slice(i + 1), kind: c.kind,
+    service_time: vt === '' ? '' : vt.slice(0, 2) + ':' + vt.slice(2),
     an: fullId ? c.an : maskHn_(c.an), hn: fullId ? c.hn : maskHn_(c.hn),
     name: ctx && ctx.unmasked ? c.name : maskName_(c.name),
     admit_date: c.admit_date, disch_date: c.disch_date, right_name: c.right_name, origin_right: c.origin_right,
@@ -98,7 +101,7 @@ function arCasesList_(params, ctx, svc) {
   const L = arLoadCases_(svc, reg);
   const hit = [];
   L.cases.forEach(function (c) {
-    const calc = arCaseCalc_(c, L.mapIdx, L.today);
+    const calc = arCaseCalc_(c, L.mapIdx, L.today, L.rule);
     if (arCaseMatches_(c, calc, f, ctx)) hit.push({ c: c, calc: calc });
   });
   hit.sort(arCaseOrder_);
@@ -125,5 +128,5 @@ function arCasesGet_(params, ctx, svc) {
     return { ts: r.ts, username: r.username, action: r.action, field: r.field, before: r.before, after: r.after, amount: r.amount, ref: r.ref, reason: r.reason };
   });
   audit_(svc, ctx, 'view.individual', 'ar', c.case_id, {});
-  return { case: arMaskCase_(c, arCaseCalc_(c, L.mapIdx, L.today), ctx), results: results, log: log };
+  return { case: arMaskCase_(c, arCaseCalc_(c, L.mapIdx, L.today, L.rule), ctx), results: results, log: log };
 }

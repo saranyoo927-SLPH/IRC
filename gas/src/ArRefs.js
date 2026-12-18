@@ -24,11 +24,11 @@ function arRefsList_(params, ctx, svc) {
   L.cases.forEach(function (c) {
     const refs = arRefList_(c.refs);
     if (!refs.length) return;
-    const calc = arCaseCalc_(c, L.mapIdx, L.today);
+    const calc = arCaseCalc_(c, L.mapIdx, L.today, L.rule);
     refs.forEach(function (r) {
       const s = sums[r] || (sums[r] = { net: 0, low: 0 });
       s.net += calc.net;
-      s.low += calc.low;
+      s.low += calc.accrued;
     });
   });
   let rows = L.store.read('REFS').map(function (r) {

@@ -302,7 +302,7 @@ function arMigratePreview_(job) {
   const sums = ['due', 'comp', 'net', 'received', 'outstanding'];
   const groups = Object.create(null);
   job.rows.forEach(function (r) {
-    const calc = arCaseCalc_(r, mapIdx, today);
+    const calc = arCaseCalc_(r, mapIdx, today, arRule_(job.reg));
     const g = groups[calc.group] || (groups[calc.group] = { group: calc.group, n: 0, due: 0, comp: 0, net: 0, received: 0, outstanding: 0 });
     g.n++;
     sums.forEach(function (k) { g[k] += calc[k]; });

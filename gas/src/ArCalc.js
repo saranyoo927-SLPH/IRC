@@ -53,14 +53,29 @@ function arMonthOf_(ymd) {
   return m ? m[1] : '';
 }
 
-// All figures of one CASES row (text columns) under the register rules.
-function arCaseCalc_(c, mapIdx, today) {
+// OPD visit key: HN|YYYY-MM-DD|HHMM. Extra parts hang after ':' (':CR', ':2'); the base is the text before the first ':'.
+const AR_VISIT_RE = /^[0-9A-Za-z-]{1,20}\|\d{4}-\d{2}-\d{2}\|([01]\d|2[0-3])[0-5]\d$/;
+
+function arVisitKey_(hn, ymd, hhmm) {
+  return hn + '|' + ymd + '|' + hhmm;
+}
+
+function arBaseOf_(caseKey) {
+  const k = String(caseKey);
+  const i = k.indexOf(':');
+  return i === -1 ? k : k.slice(0, i);
+}
+
+// All figures of one CASES row (text columns) under the register rules; rule 'OPD' lowers or raises the receivable by the
+// REP difference and carries no accrued revenue. Default 'IPD'.
+function arCaseCalc_(c, mapIdx, today, rule) {
   const due = arRound2_((Number(c.setup_amount) || 0) + (Number(c.adj_amount) || 0));
   const comp = arRound2_(Number(c.comp) || 0);
   const hasRep = c.refs !== '';
   const high = hasRep ? arRound2_(Math.max(due - comp, 0)) : 0;
   const low = hasRep ? arRound2_(Math.max(comp - due, 0)) : 0;
-  const net = arRound2_(due - high);
+  const opd = rule === 'OPD';
+  const net = arRound2_(opd ? due - high + low : due - high);
   const paid = c.receipt_no !== '';
   const received = paid ? net : 0;
   const m = mapIdx[arNormRight_(c.right_name)];
@@ -70,7 +85,7 @@ function arCaseCalc_(c, mapIdx, today) {
   return {
     due: due, comp: comp, hasRep: hasRep, high: high, low: low, net: net, paid: paid,
     received: received, outstanding: arRound2_(net - received),
-    accrued: low, accruedLeft: paid ? 0 : low,
+    accrued: opd ? 0 : low, accruedLeft: opd ? 0 : paid ? 0 : low,
     group: m ? m.group : AR_UNMAPPED, arAccount: m ? m.ar_account : '', revAccount: m ? m.rev_account : '', mapped: !!m,
     setupMonth: arMonthOf_(c.disch_date), paidMonth: arMonthOf_(c.received_date),
     ageDays: ageDays, ageBucket: arAgeBucket_(ageDays),

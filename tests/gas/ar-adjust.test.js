@@ -143,3 +143,16 @@ test('reason required except note; roles', () => {
   assert.equal(db(f).LOG.length, 0);
   assertNoPii(f.sheets.core.AUDIT);
 });
+
+const OPD_MAIN = { ...MAIN, case_key: '990100201|2026-10-05|0830', case_id: 'dddddddddddd', setup_amount: 1000, gross_amount: 1000 };
+test('OPD_UC: splitPrb refused, splitCr creates the :CR row', () => {
+  const f = makeFakeSvc({ props: { PIN_PEPPER: 'pep' } });
+  seedAr(f, { mapping: MAPPING, cases: [OPD_MAIN] }, 'OPD_UC');
+  const t = loginAs(f, G, 'CLAIM_STAFF');
+  const r = call(f, G, t, 'ar.cases.adjust', { reg: 'OPD_UC', id: 'dddddddddddd', op: 'splitPrb', reason: 'ทดสอบ', amount: 100 });
+  assert.equal(code(r), 'INVALID_INPUT');
+  assert.equal(r.error.message, 'ทะเบียนนี้ไม่มีส่วน พ.ร.บ.');
+  const s = call(f, G, t, 'ar.cases.adjust', { reg: 'OPD_UC', id: 'dddddddddddd', op: 'splitCr', reason: 'ทดสอบ', amount: 100 });
+  ok(s);
+  assert.ok(f.sheets['ar:OPD_UC'].CASES.some((c) => c.case_key === OPD_MAIN.case_key + ':CR' && c.kind === 'CR'));
+});

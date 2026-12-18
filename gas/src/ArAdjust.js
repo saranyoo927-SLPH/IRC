@@ -38,6 +38,7 @@ function arAdjustParse_(p, mapIdx) {
     q.amount = arAdjustMoney_(p.amount, 'ยอดไม่ถูกต้อง');
     if (q.amount === 0) throw apiError_('INVALID_INPUT', 'ยอดปรับต้องไม่เป็นศูนย์');
   } else if (p.op === 'splitPrb' || p.op === 'splitCr') {
+    if (p.op === 'splitPrb' && arRule_(reg) === 'OPD') throw apiError_('INVALID_INPUT', 'ทะเบียนนี้ไม่มีส่วน พ.ร.บ.');
     q.amount = arAdjustMoney_(p.amount, 'ยอดไม่ถูกต้อง');
     if (q.amount <= 0) throw apiError_('INVALID_INPUT', 'ยอดแยกต้องมากกว่าศูนย์');
   } else if (p.op === 'result') {
@@ -69,7 +70,7 @@ function arCasesAdjust_(params, ctx, svc) {
     const now = svc.clock.nowIso();
     const username = ctx.user.username;
     const key = c.case_key;
-    const calc = arCaseCalc_(c, L.mapIdx, L.today);
+    const calc = arCaseCalc_(c, L.mapIdx, L.today, L.rule);
     const adj = arRound2_(Number(c.adj_amount) || 0);
     const log = [];
     const L_ = function (action, field, before, after, amount, right, ref, logKey) {
@@ -125,7 +126,7 @@ function arCasesAdjust_(params, ctx, svc) {
     const fresh = store.read('CASES');
     const shape = function (id) {
       const x = fresh.filter(function (r) { return r.case_id === id; })[0];
-      return arMaskCase_(x, arCaseCalc_(x, L.mapIdx, L.today), ctx);
+      return arMaskCase_(x, arCaseCalc_(x, L.mapIdx, L.today, L.rule), ctx);
     };
     const out = { case: shape(c.case_id) };
     if (createdId) out.created = shape(createdId);

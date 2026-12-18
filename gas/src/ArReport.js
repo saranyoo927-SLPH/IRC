@@ -28,8 +28,9 @@ function arReportSetup_(L, q) {
   const byAn = Object.create(null);
   const order = [];
   L.cases.forEach(function (c) {
-    if (!byAn[c.an]) { byAn[c.an] = []; order.push(c.an); }
-    byAn[c.an].push(c);
+    const b = arBaseOf_(c.case_key);
+    if (!byAn[b]) { byAn[b] = []; order.push(b); }
+    byAn[b].push(c);
   });
   const acc = Object.create(null);
   const t = { n: 0, gross: 0, main: 0, cr: 0, prb: 0 };
@@ -72,7 +73,7 @@ function arReportOutstanding_(L) {
   const sums = ['due', 'comp', 'high', 'low', 'net', 'accrued', 'received', 'accruedReceived', 'outstanding', 'accruedLeft'];
   const acc = Object.create(null);
   L.cases.forEach(function (c) {
-    const calc = arCaseCalc_(c, L.mapIdx, L.today);
+    const calc = arCaseCalc_(c, L.mapIdx, L.today, L.rule);
     const k = calc.group + '\u0001' + (calc.setupMonth === '' ? '\uffff' : calc.setupMonth);
     let r = acc[k];
     if (!r) {
@@ -96,7 +97,7 @@ function arReportAging_(L) {
   const labels = AR_AGE_LABELS.concat([AR_AGE_NONE]);
   const acc = Object.create(null);
   L.cases.forEach(function (c) {
-    const calc = arCaseCalc_(c, L.mapIdx, L.today);
+    const calc = arCaseCalc_(c, L.mapIdx, L.today, L.rule);
     if (calc.outstanding === 0) return;
     const k = calc.group + '\u0001' + calc.arAccount;
     let r = acc[k];
@@ -168,7 +169,7 @@ function arReportReceipt_(L, q, ctx, svc) {
     const refs = arRefList_(c.refs);
     if (q.ref !== undefined && refs.indexOf(q.ref) === -1) return;
     if (want !== null && arReceiptOf_(refs, refMap).receipt_no !== want) return;
-    const calc = arCaseCalc_(c, L.mapIdx, L.today);
+    const calc = arCaseCalc_(c, L.mapIdx, L.today, L.rule);
     hit.push({ c: c, calc: calc });
     const k = calc.group + '\u0001' + calc.arAccount;
     const o = acc[k] || (acc[k] = { ar_account: calc.arAccount, group: calc.group, n: 0, net: 0, accrued: 0, received: 0, accruedReceived: 0 });

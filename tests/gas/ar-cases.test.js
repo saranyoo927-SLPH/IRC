@@ -141,3 +141,34 @@ test('meta: groups, counts, mapping; anonymous refused', () => {
   assert.equal(call(f, G, loginAs(f, G, 'VIEWER'), 'ar.meta', { reg: 'IPD' }).ok, true);
   assert.equal(call(f, G, '', 'ar.meta', { reg: 'IPD' }).error.code, 'AUTH_REQUIRED');
 });
+
+test('OPD_UC list: service_time, OPD rule figures, masked VN and HN', () => {
+  const k1 = '990100201|2026-11-05|0830';
+  const k2 = '990100202|2026-11-06|1405';
+  const k3 = '990100203|2026-11-07|0000';
+  const mk = (k, id, hn, o) => ({ case_key: k, case_id: id, an: '990000101', hn, name: 'สมชาย ทดสอบ', disch_date: '2026-11-05', right_name: 'UC ใน จังหวัด', kind: 'MAIN', ...o });
+  const f = makeFakeSvc({ props: { PIN_PEPPER: 'pep' } });
+  seedAr(f, {
+    mapping: MAPPING,
+    cases: [
+      mk(k1, 'o1', '990100201', { setup_amount: '1000', comp: '800', refs: 'R1' }),
+      mk(k2, 'o2', '990100202', { setup_amount: '1000', comp: '1300', refs: 'R1' }),
+      mk(k3 + ':CR', 'o3', '990100203', { kind: 'CR', setup_amount: '500' }),
+    ],
+  }, 'OPD_UC');
+  const r = call(f, G, loginAs(f, G, 'EXECUTIVE'), 'ar.cases.list', { reg: 'OPD_UC' });
+  assert.equal(r.ok, true, JSON.stringify(r.error));
+  const by = Object.fromEntries(r.data.rows.map((x) => [x.id, x]));
+  assert.deepEqual([by.o1.service_time, by.o2.service_time, by.o3.service_time], ['08:30', '14:05', '00:00']);
+  assert.deepEqual([by.o1.high, by.o1.low, by.o1.net, by.o1.accrued], [200, 0, 800, 0]);
+  assert.deepEqual([by.o2.high, by.o2.low, by.o2.net, by.o2.accrued], [0, 300, 1300, 0]);
+  assert.equal(by.o1.an, G.maskHn_('990000101'));
+  assert.equal(by.o1.hn, G.maskHn_('990100201'));
+  assertNoPii(r.data.rows);
+  const s = call(f, G, loginAs(f, G, 'CLAIM_STAFF'), 'ar.cases.list', { reg: 'OPD_UC' });
+  assert.equal(s.data.rows[0].an, '990000101');
+});
+test('IPD list: service_time is blank', () => {
+  const r = list(setup(), 'CLAIM_STAFF');
+  r.data.rows.forEach((x) => assert.equal(x.service_time, ''));
+});

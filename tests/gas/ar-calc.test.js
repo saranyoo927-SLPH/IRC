@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadGas, plain } from '../helpers/gas.js';
 
-const { ctx: G } = loadGas();
+const { ctx: G, ev } = loadGas();
 const TODAY = '2026-12-15';
 const map = () => G.arMappingIndex_([{ right_name: 'UC ใน จังหวัด', group: 'UC', ar_account: '1102', rev_account: '4101' }]);
 const base = { right_name: 'UC ใน จังหวัด', setup_amount: '', adj_amount: '', comp: '', refs: '', received_date: '', receipt_no: '', disch_date: '2026-11-01' };
@@ -56,4 +56,31 @@ test('arRefList_ and arMonthBE_', () => {
   assert.deepEqual(plain(G.arRefList_('')), []);
   assert.equal(G.arMonthBE_('2026-11'), '11/2569');
   assert.equal(G.arMonthBE_(''), 'ไม่ระบุ');
+});
+
+const opd = (o) => plain(G.arCaseCalc_({ ...base, ...o }, map(), TODAY, 'OPD'));
+
+test('OPD A: REP below due lowers the receivable', () => {
+  const r = opd({ setup_amount: '1000', refs: 'R1', comp: '800' });
+  assert.deepEqual([r.high, r.low, r.net, r.accrued, r.accruedLeft], [200, 0, 800, 0, 0]);
+});
+test('OPD B: REP above due adds revenue and receivable, received in full', () => {
+  const r = opd({ setup_amount: '1000', refs: 'R1', comp: '1300', receipt_no: 'RC1', received_date: '2026-11-20' });
+  assert.deepEqual([r.high, r.low, r.net, r.accrued, r.accruedLeft, r.received, r.outstanding], [0, 300, 1300, 0, 0, 1300, 0]);
+});
+test('OPD C: no REP keeps the due', () => {
+  const r = opd({ setup_amount: '1000', refs: '' });
+  assert.deepEqual([r.high, r.low, r.net], [0, 0, 1000]);
+});
+test('IPD rule given explicitly equals the default', () => {
+  const o = { setup_amount: '8000', comp: '8500', refs: 'R2' };
+  assert.deepEqual(plain(G.arCaseCalc_({ ...base, ...o }, map(), TODAY, 'IPD')), calc(o));
+});
+test('visit key helpers', () => {
+  assert.equal(G.arVisitKey_('990001', '2026-11-05', '0830'), '990001|2026-11-05|0830');
+  assert.equal(ev('AR_VISIT_RE').test('990001|2026-11-05|0830'), true);
+  ['990001|2026-11-05|2400', '990001|2026-11-05|0860', '990001|2026-11-05|08:30'].forEach((k) => assert.equal(ev('AR_VISIT_RE').test(k), false));
+  assert.equal(G.arBaseOf_('990001|2026-11-05|0830:CR'), '990001|2026-11-05|0830');
+  assert.equal(G.arBaseOf_('AN99:2'), 'AN99');
+  assert.equal(G.arBaseOf_('AN99'), 'AN99');
 });
