@@ -102,3 +102,15 @@ test('section escapes text and the link id', () => {
   assert.match(s, /t=x%22%3E%3Cb"/);
   assert.ok(!s.includes('เดือน')); // months null → no "· N เดือน"
 });
+
+test('an amount with no dated non-zero row shows no month count, never 0', () => {
+  const d = clone(billBody);
+  d.opFixed.items = [{ month: '', item: 'เหมาจ่ายทดสอบ', amount: -100, note: '' }]; // blank month becomes '—' in the table
+  d.telemed.months = [{ month: 'ต.ค. 69', count: 0, comp: 0 }]; // summary 50, every row 0
+  const c = billTableCards(billTables(d));
+  assert.equal(c.find((x) => x.id === 'opFixed').amount, 400);
+  assert.equal(c.find((x) => x.id === 'opFixed').months, null);
+  assert.equal(c.find((x) => x.id === 'telemed').amount, 50);
+  assert.equal(c.find((x) => x.id === 'telemed').months, null);
+  assert.ok(!V.billTableSectionHtml(c).toString().includes('· 0 เดือน'));
+});
