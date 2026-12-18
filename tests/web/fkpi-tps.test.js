@@ -63,6 +63,10 @@ test('tpsCatRows: no numbers is none, never a red zero bar', () => {
   assert.equal(rows[0].st, 'none'); assert.equal(rows[0].pct, 0);
   assert.equal(rows[1].st, 'none');
   assert.equal(rows[7].st, 'none'); assert.equal(rows[7].pct, 0);
+  const h = V.tpsBodyHtml({ ...t, state: 'ok' }, 'ov', 2570).toString();
+  assert.ok(h.includes('— / —'));
+  assert.ok(!h.includes('>0 / 0<'));
+  assert.ok(h.includes('ยังไม่มีข้อมูล'));
 });
 
 test('tpsTiles: p2 tiles carry criteria, result and score', () => {
@@ -101,7 +105,7 @@ test('tpsChartSpecs: one chart per unit', () => {
   const pct = Object.values(s).find((x) => x.title === 'ค่าจริงเทียบเกณฑ์ (%)');
   assert.deepEqual(pct.labels, ['1.3.1.3 LC ค่าแรงบุคลากร', '1.3.3.1 อัตราครองเตียง']);
   assert.deepEqual(pct.series[1].data, [49.09, 80]);
-  assert.equal(pct.series[0].colors.length, 2);
+  assert.deepEqual(pct.series[0].colors, ['1.3.1.3', '1.3.3.1'].map((c) => C.ST_COLOR[T.tpsIndSt(t.indicators.find((i) => i.code === c))]));
   const score = Object.values(s).find((x) => x.title === 'ค่าจริงเทียบเกณฑ์ (คะแนน)');
   assert.equal(score.series.length, 1);
   assert.ok(Object.values(s).some((x) => x.title === 'ค่าจริงเทียบเกณฑ์'));
@@ -122,7 +126,7 @@ test('tpsBodyHtml: grade C, criteria table, no fallback numbers', () => {
   assert.match(s, /<tr[^>]*aria-current="true"[^>]*>.*?พอใช้.*?← 9\.5 คะแนน/);
   assert.ok(s.includes('id="tps_score"'));
   const empty = V.tpsBodyHtml({ ...t, summary: { totalScore: null, totalMax: null, grade: null } }, 'ov', 2570).toString();
-  assert.ok(empty.includes('—'));
+  assert.ok(empty.includes('<strong class="v">—</strong>'));
   assert.ok(!empty.includes('aria-current'));
   assert.ok(!empty.includes('/ 15'));
   assert.ok(V.tpsBodyHtml({ state: 'nodata' }, 'ov', 2570).toString().includes('ยังไม่มีข้อมูล'));
@@ -134,7 +138,7 @@ test('tpsBodyHtml: grade C, criteria table, no fallback numbers', () => {
 test('tpsBodyHtml: sheet text is escaped', () => {
   const t = tpsOut();
   t.period = XSS; t.warnings = [XSS];
-  for (const i of t.indicators) { i.name = XSS; i.unit = XSS; i.criteria = XSS; i.result = XSS; }
+  for (const i of t.indicators) { i.code = XSS; i.name = XSS; i.unit = XSS; i.criteria = XSS; i.result = XSS; }
   t.cats.forEach((c) => { c.label = XSS; });
   for (const tab of T.TPS_TABS.map((x) => x.key)) {
     const s = V.tpsBodyHtml(t, tab, 2570).toString();

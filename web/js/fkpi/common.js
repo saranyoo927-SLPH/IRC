@@ -8,7 +8,7 @@ export const BENCH = 'rgba(245,158,11,.35)';
 export const OTHER = 'rgba(99,102,241,.4)';
 export const ST_COLOR = { ok: GREEN, warn: AMBER, bad: RED, info: SLATE, none: SLATE };
 
-const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+export const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 // Up to 2 decimals, Thai digit grouping; a missing value is a dash, never 0.
 export const fmtVal = (v) => (isNum(v) ? v.toLocaleString('th-TH', { maximumFractionDigits: 2 }) : '—');
 export const fmtInt = (v) => (isNum(v) ? v.toLocaleString('th-TH', { maximumFractionDigits: 0 }) : '—');

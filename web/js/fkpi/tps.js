@@ -1,9 +1,6 @@
 // Pure logic for the TPS page. Input is the whitelisted TpsOut from erp.fkpi.
-import { AMBER, SLATE, BENCH, ST_COLOR, fmtVal } from './common.js';
-
-const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
-const list = (v) => (Array.isArray(v) ? v : []);
-const round2 = (x) => Math.round(x * 100) / 100;
+import { AMBER, SLATE, BENCH, ST_COLOR, fmtVal, isNum } from './common.js';
+import { arr as list, round2 } from '../fin/model.js';
 
 export const TPS_TABS = [
   { key: 'ov', label: 'ภาพรวม TPS' },
@@ -47,7 +44,6 @@ export function tpsCatRows(t) {
   const rows = list(t && t.cats).map((c) => barRow(c.key, c.label, c.score, c.max));
   const g = tpsGradeInfo(sm.grade);
   rows.push(barRow('total', 'รวมทั้งหมด', sm.totalScore, sm.totalMax, () => (g ? g.st : 'none')));
-  if (!g) rows[rows.length - 1].st = 'none';
   return rows;
 }
 

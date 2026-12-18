@@ -2,14 +2,12 @@ import { html } from '../html.js';
 import { tlmKpiTileHtml } from './tlm-dashboard.js';
 import { noteHtml, insightHtml, chartCard, emptyCard, tabsHtml, errorBox, specHasData } from '../fin/parts.js';
 import { mountFkpi } from '../fkpi/page.js';
-import { ST_COLOR, fmtVal } from '../fkpi/common.js';
+import { ST_COLOR, fmtVal, isNum } from '../fkpi/common.js';
 import { TPS_TABS, TPS_GRADE_ROWS, tpsTabOf, tpsGradeInfo, tpsCatRows, tpsTiles, tpsAlert, tpsChartSpecs } from '../fkpi/tps.js';
 
-const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
-
-const catBarsHtml = (rows) => html`<div class="card"><h2>คะแนนรายหมวด</h2>${rows.map((r) => html`<div class="fund-row"><span>${r.label}</span>
-  <div class="fund-bar" role="img" aria-label="${r.label} ${r.pct}%"><i style="width:${r.pct}%;background:${ST_COLOR[r.st]}"></i></div>
-  <strong>${r.max === null ? '— / —' : fmtVal(r.score) + ' / ' + fmtVal(r.max)}</strong></div>`)}</div>`;
+const catBarsHtml = (rows) => html`<div class="card"><h2>คะแนนรายหมวด</h2>${rows.map((r) => html`<div class="fkpi-cat-row"><span>${r.label}</span>
+  <div class="fund-bar" role="img" aria-label="${r.label} ${r.st === 'none' ? 'ยังไม่มีข้อมูล' : r.pct + '%'}"><i style="width:${Math.max(0, Math.min(100, r.pct))}%;background:${ST_COLOR[r.st]}"></i></div>
+  <strong>${r.st === 'none' || !r.max ? '— / —' : fmtVal(r.score) + ' / ' + fmtVal(r.max)}</strong></div>`)}</div>`;
 
 const gradeTableHtml = (t, g) => {
   const sm = t.summary || {};
