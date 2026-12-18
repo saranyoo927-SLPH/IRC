@@ -175,3 +175,38 @@ function ucParse_(src, hcode, nameHint) {
   own.isOwn = true;
   return { state: 'ok', fy, period, quarter: fkpiInt_(src.quarter, 1, 4), warnings, own, hospitals: rows };
 }
+
+const FKPI_GRADE_LABELS = { A: 'ดีมาก', B: 'ดี', C: 'พอใช้', D: 'ต้องปรับปรุง', F: 'ไม่ผ่าน' };
+
+function fkpiErp_(params, ctx, svc) {
+  billParseFy_(svc, params && params.fy);
+  const loaded = d70Load_(svc);
+  ctx.cachedAt = loaded.fetchedAt;
+  return { tps: loaded.tps, risk: loaded.risk, uc: loaded.uc };
+}
+
+// Lets api errors propagate; the home summary catches them per card.
+function fkpiHomeCard_(svc, fy) {
+  if (!billFyInRange_(svc, fy)) return { state: 'nodata' };
+  const d = d70Load_(svc);
+  const tps = d.tps;
+  const risk = d.risk;
+  if (tps.state === 'error' && risk.state === 'error') throw apiError_('UPSTREAM_FAILED', tps.message);
+  const usable = (s) => s.state === 'ok' && (typeof s.fy !== 'number' || s.fy === fy);
+  const tpsOk = usable(tps);
+  const riskOk = usable(risk) && !!risk.latest;
+  if (!tpsOk && !riskOk) return { state: 'nodata' };
+  const grade = tpsOk && tps.summary ? tps.summary.grade : null;
+  const label = grade && FKPI_GRADE_LABELS[grade];
+  const tpsMetric = tpsOk
+    ? { label: 'คะแนน TPS', value: tps.summary.totalScore, unit: tps.summary.totalMax === null ? '' : '/ ' + tps.summary.totalMax }
+    : { label: 'คะแนน TPS', value: null, unit: '' };
+  const riskMetric = riskOk
+    ? { label: 'Risk Score (' + risk.latest.month + ')', value: risk.latest.riskScore, unit: '/ 6' }
+    : { label: 'Risk Score', value: null, unit: '' };
+  return {
+    state: 'ok',
+    badge: grade && label ? { label: 'เกรด TPS', value: grade, unit: label } : null,
+    metrics: [tpsMetric, riskMetric],
+  };
+}

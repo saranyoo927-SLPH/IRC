@@ -214,3 +214,12 @@ test('whitelist: control characters are stripped from strings, tab/LF/CR and Tha
   reply = () => json({ ...billBody, ktpClaim: { summary: {}, items: [{ code: 'K1', name: 'a\u0000b\u000Bc\u000Cd\u001Fe\u007Ff\u0008g\tห\nี\r', count: 1, comp: 2 }] } });
   assert.equal(call({ fy: 2570 }).data.data.ktpClaim.items[0].name, 'abcdefg\tห\nี\r');
 });
+
+test('erp.billing: { error:"other" } without success -> denied text; HTTP 500 -> exact fixed text', () => {
+  reply = () => json({ error: 'other' });
+  let r = call({ fy: 2570 });
+  assert.equal(r.error.code, 'UPSTREAM_FAILED'); assert.equal(r.error.message, DENIED);
+  reply = () => ({ status: 500, text: '' });
+  r = call({ fy: 2570 });
+  assert.equal(r.error.code, 'UPSTREAM_FAILED'); assert.equal(r.error.message, FAILED);
+});

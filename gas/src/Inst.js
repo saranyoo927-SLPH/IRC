@@ -3,7 +3,6 @@
 const INST_DASH_KEY = 'up:INST:dash';
 const INST_TABLE_KEY = 'up:INST:table';
 const INST_RIGHTS = ['ofc', 'ucs', 'lgo', 'bkk', 'bmt', 'nhs', 'sss'];
-const INST_DENIED = 'ระบบต้นทางปฏิเสธการเข้าถึง';
 
 // The legacy reply, or UPSTREAM_FAILED. Its own error text is never relayed.
 function instPost_(svc, action, params, failMsg) {
@@ -11,11 +10,11 @@ function instPost_(svc, action, params, failMsg) {
   try {
     res = postUpstream_(svc, 'INST', Object.assign({ action: action }, params || {}));
   } catch (e) {
-    if (isApiError_(e) && e.apiMessage === INST_DENIED) throw e;
+    if (isApiError_(e) && e.apiMessage === UPSTREAM_DENIED) throw e;
     throw apiError_('UPSTREAM_FAILED', failMsg);
   }
   if (res.error !== undefined && res.error !== null && res.error !== '') {
-    if (res.error === 'forbidden') throw apiError_('UPSTREAM_FAILED', INST_DENIED);
+    if (res.error === 'forbidden') throw apiError_('UPSTREAM_FAILED', UPSTREAM_DENIED);
     throw apiError_('UPSTREAM_FAILED', failMsg);
   }
   return res;

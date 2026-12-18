@@ -255,22 +255,13 @@ function pfClean_(src) {
   };
 }
 
-// DATA70 (finance workbook) proxy. Only the two parsed sections are cached; raw tables and other keys never are.
-const FIN_DENIED = 'ระบบต้นทางปฏิเสธการเข้าถึง';
+// DATA70 (finance workbook) proxy. Only the five parsed sections are cached; raw tables and other keys never are.
 const FIN_FAILED = 'ดึงข้อมูลการเงินไม่สำเร็จ';
 
 function d70Load_(svc) {
   const hit = cacheGetJson_(svc, 'up:D70');
-  if (hit && hit.fin && hit.planfin && hit.fetchedAt) return hit;
-  let body;
-  try {
-    body = fetchUpstreamQuery_(svc, 'D70', { action: 'all' });
-  } catch (e) {
-    if (isApiError_(e) && e.apiMessage === FIN_DENIED) throw e;
-    throw apiError_('UPSTREAM_FAILED', FIN_FAILED);
-  }
-  if (body.error === 'forbidden') throw apiError_('UPSTREAM_FAILED', FIN_DENIED);
-  if (body.success !== true) throw apiError_('UPSTREAM_FAILED', FIN_FAILED);
+  if (hit && hit.fin && hit.planfin && hit.tps && hit.risk && hit.uc && hit.fetchedAt) return hit;
+  const body = upstreamQueryOk_(svc, 'D70', { action: 'all' }, FIN_FAILED);
   const fiscalYear = finFy_(body.fiscalYear);
   // A section without its own fy falls back to the workbook-level year, so the FY guards still work.
   const withFy = (sec) => (sec && (sec.state === 'ok' || sec.state === 'nodata') && sec.fy === null && typeof fiscalYear === 'number' ? { ...sec, fy: fiscalYear } : sec);
@@ -278,6 +269,9 @@ function d70Load_(svc) {
     fiscalYear,
     fin: withFy(finParse_(body.fin)),
     planfin: withFy(pfClean_(body.planfin)),
+    tps: withFy(tpsParse_(body.tps)),
+    risk: withFy(riskParse_(body.risk)),
+    uc: withFy(ucParse_(body.uc, CONFIG.DMIS_HCODE, CONFIG.HOSPITAL_NAME.replace(/^รพ\.\s*/, ''))),
     fetchedAt: svc.clock.nowIso(),
   };
   try { cachePutJson_(svc, 'up:D70', out, CONFIG.UPSTREAM_TTL_SEC); } catch (e) { /* caching is best effort */ }
@@ -301,8 +295,8 @@ function finHomeCard_(svc, fy) {
     state: 'ok',
     badge: null,
     metrics: [
-      { label: 'รายรับรวม', value: fin.overview.incTotal, unit: 'ล้านบาท' },
-      { label: 'รายจ่ายรวม', value: fin.overview.expTotal, unit: 'ล้านบาท' },
+      { label: 'รายรับรวม', value: fin.overview.incTotal, unit: 'ล้านบาท', dp: 2 },
+      { label: 'รายจ่ายรวม', value: fin.overview.expTotal, unit: 'ล้านบาท', dp: 2 },
     ],
   };
 }

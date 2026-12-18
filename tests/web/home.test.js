@@ -105,3 +105,14 @@ test('currentFyBE uses Bangkok time', () => {
   assert.equal(currentFyBE(Date.parse('2026-09-30T05:00:00Z')), 2569);
   assert.equal(currentFyBE(Date.parse('2026-09-30T17:30:00Z')), 2570);
 });
+
+test('badge with a string value shows the text then the unit; dp:2 forces two decimals', () => {
+  const m = (metrics, badge) => renderHome(build({ cards: { TLM: { state: 'ok', badge, metrics } } })).toString();
+  const a = m([{ label: 'คะแนน TPS', value: 9.5, unit: '/ 15' }, { label: 'x', value: 1, unit: 'รายการ' }], { label: 'เกรด TPS', value: 'C', unit: 'พอใช้' });
+  assert.ok(a.includes('C พอใช้'));
+  const b = m([{ label: 'ก', value: 120, unit: 'ล้านบาท', dp: 2 }, { label: 'ข', value: 1234.5, unit: 'ล้านบาท', dp: 2 }], null);
+  assert.ok(b.includes('120.00 ล้านบาท'));
+  assert.ok(b.includes('1,234.50 ล้านบาท'));
+  const c = m([{ label: 'ก', value: 120, unit: 'ล้านบาท' }, { label: 'ข', value: 1, unit: 'รายการ' }], null);
+  assert.ok(c.includes('120 ล้านบาท') && !c.includes('120.00'));
+});

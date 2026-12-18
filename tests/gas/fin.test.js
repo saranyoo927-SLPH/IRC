@@ -31,9 +31,9 @@ test('erp.fin: GET action=all (no fy), only fin and planfin, whitelist cache, TT
   assert.equal(r.data.fin.state, 'ok'); assert.equal(r.data.planfin.state, 'ok');
   const cached = Array.from(cacheMap.entries()).filter(([k]) => k.startsWith('up:D70:') && !k.endsWith(':n')).map(([, v]) => v.value).join('');
   const parsed = JSON.parse(cached);
-  assert.deepEqual(Object.keys(parsed).sort(), ['fetchedAt', 'fin', 'fiscalYear', 'planfin']);
+  assert.deepEqual(Object.keys(parsed).sort(), ['fetchedAt', 'fin', 'fiscalYear', 'planfin', 'risk', 'tps', 'uc']);
   assert.equal(parsed.fiscalYear, 2570);
-  [JSON.stringify(r.data), cached].forEach((t) => ['hrd', 'tps', 'debug', 'sources', 'table', 'secretRows'].forEach((w) => assert.ok(!t.includes('"' + w + '"'), w)));
+  [JSON.stringify(r.data), cached].forEach((t) => ['hrd', 'debug', 'sources', 'table', 'secretRows'].forEach((w) => assert.ok(!t.includes('"' + w + '"'), w)));
   assert.ok(r.meta.cachedAt);
   call({ fy: 2570 });
   assert.equal(fetchCalls.length, 1);
@@ -79,7 +79,7 @@ test('erp.fin: fin.error makes only the fin section an error', () => {
 });
 
 test('home card: ok metrics, wrong fy / monthsFilled 0 -> nodata', () => {
-  assert.deepEqual(plain(G.finHomeCard_(svc, 2570)), { state: 'ok', badge: null, metrics: [{ label: 'รายรับรวม', value: 45.35, unit: 'ล้านบาท' }, { label: 'รายจ่ายรวม', value: 34.8, unit: 'ล้านบาท' }] });
+  assert.deepEqual(plain(G.finHomeCard_(svc, 2570)), { state: 'ok', badge: null, metrics: [{ label: 'รายรับรวม', value: 45.35, unit: 'ล้านบาท', dp: 2 }, { label: 'รายจ่ายรวม', value: 34.8, unit: 'ล้านบาท', dp: 2 }] });
   const n = fetchCalls.length;
   assert.deepEqual(plain(G.finHomeCard_(svc, 2568)), { state: 'nodata' });
   assert.equal(fetchCalls.length, n);
@@ -137,4 +137,32 @@ test('d70Load_: top-level fiscalYear fills a missing section fy (ok and nodata s
   assert.equal(call({ fy: 2570 }).data.fin.fy, 2570);
   build(); reply = () => json(body({ fiscalYear: undefined, fin: { ...finSource(), fy: undefined } }));
   assert.equal(call({ fy: 2570 }).data.fin.fy, null);
+});
+
+test('erp.fin: forbidden and a bare { error } without success -> denied text, never cached', () => {
+  [{ error: 'forbidden' }, { error: 'other' }, { success: false, error: 'forbidden' }].forEach((o) => {
+    build(); reply = () => json(o);
+    const r = call({ fy: 2570 });
+    assert.equal(r.error.code, 'UPSTREAM_FAILED'); assert.equal(r.error.message, DENIED);
+    assert.equal(cacheMap.size, 0);
+  });
+});
+
+test('erp.fin: HTTP 500 gives exactly the fixed failure text', () => {
+  reply = () => ({ status: 500, text: 'x' });
+  const r = call({ fy: 2570 });
+  assert.equal(r.error.code, 'UPSTREAM_FAILED');
+  assert.equal(r.error.message, 'ดึงข้อมูลการเงินไม่สำเร็จ');
+});
+
+test('setup: clearUpstreamCacheD70 makes erp.fin fetch again', () => {
+  G.Logger = { log: () => {} };
+  G.makeServices_ = () => svc;
+  try {
+    call({ fy: 2570 }); call({ fy: 2570 });
+    assert.equal(fetchCalls.length, 1);
+    G.clearUpstreamCacheD70();
+    call({ fy: 2570 });
+    assert.equal(fetchCalls.length, 2);
+  } finally { delete G.Logger; delete G.makeServices_; }
 });

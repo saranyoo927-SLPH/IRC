@@ -25,6 +25,12 @@ export function fmtNum(n) {
   return x === null ? DASH : signed(x, grouped(x));
 }
 
+// Like fmtNum but always two decimals (a whole number shows .00).
+export function fmtNum2(n) {
+  const x = num(n);
+  return x === null ? DASH : signed(x, dec2.format(Math.abs(x)));
+}
+
 export function fmtBaht(n) {
   const x = num(n);
   return x === null ? DASH : signed(x, grouped(x), '฿');
