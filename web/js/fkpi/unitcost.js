@@ -15,7 +15,8 @@ export const ucTabOf = (query) => {
 };
 
 const rows = (u) => arr(u && u.hospitals).filter((h) => h && typeof h === 'object');
-const passOf = (cost, mean) => (isNum(cost) && isNum(mean) ? cost <= mean : null);
+const hasMean = (m) => isNum(m) && m > 0;
+const passOf = (cost, mean) => (isNum(cost) && hasMean(mean) ? cost <= mean : null);
 const pctOf = (cost, mean) => (isNum(cost) && isNum(mean) && mean > 0 ? Math.round((cost - mean) / mean * 1000) / 10 : null);
 
 export function ucDerived(u) {
@@ -37,8 +38,8 @@ export function ucTiles(u) {
   const d = ucDerived(u);
   const o = d.own || {};
   const costTile = (label, unit, cost, mean, pass, pct, rankText) => ({
-    icon: 'calculator', label, value: fmtInt(cost) + ' ' + unit,
-    sub: (isNum(mean) && mean ? 'Mean+1SD ' + fmtInt(mean) + (pass === false && isNum(pct) ? ' · เกิน ' + pct + '%' : '') : 'ไม่มีค่า Mean+1SD') + (rankText ? ' · ' + rankText : ''),
+    icon: 'calculator', label, value: isNum(cost) ? fmtInt(cost) + ' ' + unit : '—',
+    sub: (hasMean(mean) ? 'Mean+1SD ' + fmtInt(mean) + (pass === false && isNum(pct) ? ' · เกิน ' + pct + '%' : '') : 'ไม่มีค่า Mean+1SD') + (rankText ? ' · ' + rankText : ''),
     st: passSt(pass),
   });
   const verdict = (label, kind, pass) => ({
@@ -79,7 +80,10 @@ export function ucSummary(u) {
   if (d.opdPass) good.push('OPD ผ่านเกณฑ์ Mean+1SD');
   if (d.opdPass === false) warn.push('OPD ' + fmtInt(o.opdCost) + ' เกิน Mean+1SD (' + fmtInt(o.opdMean) + ')');
   if (d.ipdPass === false) warn.push('IPD ' + fmtInt(o.ipdCost) + ' เกิน Mean+1SD (' + fmtInt(o.ipdMean) + ')');
-  return { good: good.length ? good : ['ไม่มีข้อมูล'], warn: warn.length ? warn : ['ผ่านเกณฑ์ทั้งหมด'] };
+  if (d.opdPass === null) warn.push('OPD ยังประเมินไม่ได้ (ไม่มีค่า Mean+1SD)');
+  if (d.ipdPass === null) warn.push('IPD ยังประเมินไม่ได้ (ไม่มีค่า Mean+1SD)');
+  const empty = d.opdPass === null && d.ipdPass === null ? 'ยังไม่มีข้อมูล' : 'ไม่มีรายการที่ผ่านเกณฑ์';
+  return { good: good.length ? good : [empty], warn: warn.length ? warn : ['ผ่านเกณฑ์ทั้งหมด'] };
 }
 
 const nameOf = (h) => (h.name ? h.name + (h.isOwn ? ' ★' : '') : h.isOwn ? '— ★' : '—');
@@ -90,7 +94,7 @@ function barSpec(list, key, meanKey, title, unit, own, desc) {
   const labels = hs.map(nameOf);
   const series = [{ label: unit, data: hs.map((h) => h[key]), colors: hs.map((h) => (h.isOwn ? INDIGO : OTHER)) }];
   const mean = own ? own[meanKey] : null;
-  if (isNum(mean)) series.push({ label: 'Mean+1SD ' + fmtInt(mean), data: hs.map(() => mean), color: AMBER, line: true, ref: true });
+  if (hasMean(mean)) series.push({ label: 'Mean+1SD ' + fmtInt(mean), data: hs.map(() => mean), color: AMBER, line: true, ref: true });
   return { type: 'bar', title, labels, series };
 }
 

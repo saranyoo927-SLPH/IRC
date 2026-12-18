@@ -29,8 +29,13 @@ test('ucDerived: pass, percent and IPD rank', () => {
   assert.equal(d.ipdPass, true); assert.equal(d.ipdPct, -33.4);
   assert.equal(d.rank, 1); assert.equal(d.rankN, 4); assert.equal(d.rankText, 'อันดับ 1/4 (ต่ำสุด)');
   assert.equal(d.province.length, 3);
-  const u = ucOut(); u.own.code = ''; u.hospitals[0].code = '';
-  assert.equal(U.ucDerived(u).rank, 1);
+  const src = ucSource(); src.data[0].B = '';
+  const byName = plain(G.ucParse_(src, '11069', 'เสลภูมิ'));
+  assert.equal(byName.own.code, ''); assert.equal(byName.hospitals.filter((h) => h.isOwn).length, 1);
+  const dn = U.ucDerived(byName);
+  assert.deepEqual([dn.rank, dn.rankN, dn.opdPass], [1, 4, false]);
+  assert.match(V.ucBodyHtml(byName, 'ov', 2570).toString(), /<h2>รพ\.เสลภูมิ · ร้อยเอ็ด<\/h2>/);
+  assert.deepEqual(U.ucChartSpecs(byName, 'prov').uc_opdProv.labels[0], 'รพ.เสลภูมิ ★');
   const u2 = ucOut(); u2.hospitals[0].ipdCost = 20000; u2.own.ipdCost = 20000;
   const d2 = U.ucDerived(u2);
   assert.deepEqual([d2.rank, d2.rankText], [4, 'อันดับ 4/4']);
@@ -39,7 +44,7 @@ test('ucDerived: pass, percent and IPD rank', () => {
   assert.deepEqual([d3.rank, d3.rankN, d3.rankText, d3.ipdPass, d3.ipdPct], [null, 3, '', null, null]);
   const u4 = ucOut(); u4.own.opdMean = 0; u4.own.province = '';
   const d4 = U.ucDerived(u4);
-  assert.equal(d4.opdPct, null); assert.equal(d4.opdPass, false);
+  assert.equal(d4.opdPct, null); assert.equal(d4.opdPass, null);
   assert.deepEqual(d4.province, [u4.own]);
   assert.equal(U.ucDerived({ state: 'nodata' }).own, null);
 });
@@ -68,10 +73,18 @@ test('ucInsights and ucSummary', () => {
   assert.deepEqual(s.good, ['IPD Unit Cost อันดับ 1/4 (ต่ำสุด)', 'IPD 10,743 ต่ำกว่า Mean+1SD 16,120']);
   assert.deepEqual(s.warn, ['OPD 1,038 เกิน Mean+1SD (1,010)']);
   const e = U.ucSummary(noMean());
-  assert.deepEqual(e.warn, ['ผ่านเกณฑ์ทั้งหมด']);
+  assert.deepEqual(e.warn, ['OPD ยังประเมินไม่ได้ (ไม่มีค่า Mean+1SD)', 'IPD ยังประเมินไม่ได้ (ไม่มีค่า Mean+1SD)']);
   assert.deepEqual(e.good, ['IPD Unit Cost อันดับ 1/4 (ต่ำสุด)']);
   const u = ucOut(); u.hospitals.forEach((h) => { h.ipdCost = null; h.opdMean = null; }); u.own.ipdCost = null; u.own.opdMean = null;
-  assert.deepEqual(U.ucSummary(u).good, ['ไม่มีข้อมูล']);
+  assert.deepEqual(U.ucSummary(u).good, ['ยังไม่มีข้อมูล']);
+  const ok = ucOut(); ok.own.opdMean = 2000; ok.own.ipdCost = 20000; ok.own.ipdMean = 30000; ok.hospitals[0].ipdCost = 20000;
+  assert.deepEqual(U.ucSummary(ok).warn, ['ผ่านเกณฑ์ทั้งหมด']);
+  const half = ucOut(); half.own.opdMean = null;
+  assert.deepEqual(U.ucSummary(half).warn, ['OPD ยังประเมินไม่ได้ (ไม่มีค่า Mean+1SD)']);
+  const none = ucOut(); none.own.ipdCost = 20000; none.hospitals[0].ipdCost = 20000;
+  none.hospitals.forEach((h) => { if (!h.isOwn) h.ipdCost = 1; });
+  none.own.ipdMean = 10000;
+  assert.deepEqual(U.ucSummary(none).good, ['ไม่มีรายการที่ผ่านเกณฑ์']);
 });
 
 test('ucChartSpecs: province from column A, zone order', () => {
@@ -130,4 +143,39 @@ test('ucBodyHtml: empty states and escaping', () => {
   u.own.name = XSS; u.own.province = XSS; u.own.code = XSS;
   for (const tab of U.UC_TABS.map((x) => x.key)) assert.ok(!V.ucBodyHtml(u, tab, 2570).toString().includes('<img'), tab);
   assert.ok(V.ucBodyHtml(u, 'ov', 2570).toString().includes('&lt;img'));
+});
+
+test('swapped verdicts: OPD passes, IPD fails', () => {
+  const u = ucOut();
+  for (const o of [u.own, u.hospitals[0]]) { o.opdCost = 900; o.ipdCost = 17000; }
+  const t = U.ucTiles(u);
+  assert.deepEqual([t[0].sub, t[0].st], ['Mean+1SD 1,010', 'ok']);
+  assert.deepEqual([t[1].sub, t[1].st], ['Mean+1SD 16,120 · เกิน 5.5% · อันดับ 4/4', 'warn']);
+  assert.deepEqual([t[2].value, t[2].st, t[3].value, t[3].st, t[3].sub], ['ผ่าน', 'ok', 'ไม่ผ่าน', 'bad', 'IPD เกิน Mean+1SD']);
+  const i = U.ucInsights(u);
+  assert.deepEqual(i[0], { tone: 'good', strong: 'OPD Unit Cost 900 บาท/ครั้ง', text: 'ผ่านเกณฑ์ ต่ำกว่า Mean+1SD (1,010)' });
+  assert.deepEqual(i[1], { tone: 'warn', strong: 'IPD Unit Cost 17,000 บาท/AdjRW', text: 'สูงกว่า Mean+1SD (16,120) เกิน 5.5% · อันดับ 4/4' });
+  const s = U.ucSummary(u);
+  assert.deepEqual(s.good, ['OPD ผ่านเกณฑ์ Mean+1SD']);
+  assert.deepEqual(s.warn, ['IPD 17,000 เกิน Mean+1SD (16,120)']);
+});
+
+test('Mean+1SD of 0 is missing; null cost has no unit', () => {
+  const u = ucOut(); u.own.opdMean = 0; u.hospitals[0].opdMean = 0;
+  const t = U.ucTiles(u);
+  assert.deepEqual([t[0].sub, t[0].st, t[2].value], ['ไม่มีค่า Mean+1SD', 'none', '—']);
+  assert.deepEqual(U.ucInsights(u).map((x) => x.strong), ['IPD Unit Cost 10,743 บาท/AdjRW']);
+  assert.ok(!U.ucSummary(u).warn.some((x) => x.includes('(0)')));
+  assert.ok(!U.ucChartSpecs(u, 'prov').uc_opdProv.series.some((x) => x.line));
+  assert.ok(!U.ucChartSpecs(u, 'zone').uc_opdZone.series.some((x) => x.line));
+  const n = ucOut(); n.own.opdCost = null; n.own.ipdCost = null;
+  const nt = U.ucTiles(n);
+  assert.equal(nt[0].value, '—'); assert.equal(nt[1].value, '—');
+});
+
+test('strengths card empty wording', () => {
+  const none = ucOut(); none.own.ipdCost = 20000; none.hospitals[0].ipdCost = 20000; none.own.ipdMean = 10000; none.hospitals.forEach((h) => { if (!h.isOwn) h.ipdCost = 1; });
+  assert.match(V.ucBodyHtml(none, 'sum', 2570).toString(), /จุดแข็ง<\/h2><ul><li>ไม่มีรายการที่ผ่านเกณฑ์<\/li>/);
+  const nd = noMean(); nd.own.ipdCost = null; nd.hospitals.forEach((h) => { h.ipdCost = null; });
+  assert.match(V.ucBodyHtml(nd, 'sum', 2570).toString(), /จุดแข็ง<\/h2><ul><li>ยังไม่มีข้อมูล<\/li>/);
 });
