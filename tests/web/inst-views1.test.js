@@ -9,7 +9,7 @@ globalThis.sessionStorage = {
 };
 globalThis.location = { hash: '#/inst', hostname: 'example.org' };
 
-const { instCartRows, instDashTiles, instShortLabel, INST_RIGHTS } = await import('../../web/js/inst/calc.js');
+const { instCartRows, instDashTiles, instShortLabel, instMonthLabel, INST_RIGHTS } = await import('../../web/js/inst/calc.js');
 const { instTableRowsHtml } = await import('../../web/js/views/inst-table.js');
 const { instSearchRowsHtml, instCartHtml } = await import('../../web/js/views/inst-calc.js');
 const { MODULES, navFor } = await import('../../web/js/nav.js');
@@ -52,6 +52,21 @@ test('instShortLabel cuts at 30 characters with an ellipsis', () => {
   assert.equal(instShortLabel('สั้น'), 'สั้น');
   assert.equal(instShortLabel('x'.repeat(30)), 'x'.repeat(30));
   assert.equal(instShortLabel('x'.repeat(31)), 'x'.repeat(30) + '…');
+});
+
+test('instMonthLabel: the legacy month cell (a date sent as ISO text) reads as a Thai month', () => {
+  // The legacy sheet types B.E. years and its script runs on Pacific time: 1 Oct is 07:00Z, 1 Jan is 08:00Z.
+  assert.equal(instMonthLabel('2568-10-01T07:00:00.000Z'), 'ต.ค. 2568');
+  assert.equal(instMonthLabel('2569-01-01T08:00:00.000Z'), 'ม.ค. 2569');
+  // Midnight in Bangkok is 17:00Z the day before; it is still the 1st's month.
+  assert.equal(instMonthLabel('2568-09-30T17:00:00.000Z'), 'ต.ค. 2568');
+  // A C.E. year gets 543 added.
+  assert.equal(instMonthLabel('2025-10-01T07:00:00.000Z'), 'ต.ค. 2568');
+  // Text labels and anything unreadable are shown as given.
+  assert.equal(instMonthLabel('ต.ค.69'), 'ต.ค.69');
+  assert.equal(instMonthLabel('9999-99-99T99:99:99.999Z'), '9999-99-99T99:99:99.999Z');
+  assert.equal(instMonthLabel(''), '');
+  assert.equal(instMonthLabel(null), '');
 });
 
 test('reference table escapes device name, code, category and unit', () => {
