@@ -78,9 +78,13 @@ function arSumBy_(list, f) {
   return arRound2_(list.reduce(function (s, x) { return s + f(x); }, 0));
 }
 
+// received: refs of the file that already have a receipt, and the matched rows under them; those cases count as paid
+// at once when every ref they hold is received (counts only).
 function arRepPreview_(job) {
   const plan = arRepPlan_(job);
   const fullId = can_(job.ctx.role, 'view.hn');
+  const refMap = arRefMap_(job.store);
+  const isReceived = function (ref) { return !!(refMap[ref] && refMap[ref].receipt_no); };
   const refs = Object.create(null);
   job.rows.forEach(function (r) {
     const x = refs[r.ref] || (refs[r.ref] = { ref: r.ref, rows: 0, comp: 0 });
@@ -96,6 +100,10 @@ function arRepPreview_(job) {
     dup: { n: plan.dup.length, comp: arSumBy_(plan.dup, function (it) { return it.comp; }) },
     crMissing: { n: plan.crMissing.length, amount: arSumBy_(plan.crMissing, function (it) { return it.cr; }) },
     crDup: { n: plan.crDup.length, amount: arSumBy_(plan.crDup, function (it) { return it.cr; }) },
+    received: {
+      refs: Object.keys(refs).filter(isReceived).length,
+      cases: plan.matched.filter(function (e) { return isReceived(e.it.ref); }).length,
+    },
   };
 }
 

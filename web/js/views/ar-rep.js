@@ -96,7 +96,7 @@ function rowsPreviewHtml(res) {
       <h3>ตัวอย่าง 10 แถวแรก</h3><div class="table-wrap"><table><thead><tr><th>AN</th><th>งวด</th><th class="num">ชดเชย</th><th class="num">CR</th></tr></thead><tbody>${sample}</tbody></table></div>` : ''}`.toString();
 }
 
-function repPreviewHtml(pv) {
+export function repPreviewHtml(pv) {
   const refs = (pv.refs || []).map((r) => html`<tr><td>${r.ref}</td><td class="num">${fmtNum(r.rows)}</td><td class="num">${fmtBaht(r.comp)}</td></tr>`);
   const m = pv.matched || {}, d = pv.dup || {}, cm = pv.crMissing || {}, cd = pv.crDup || {};
   return html`<h2>ตรวจก่อนนำเข้า</h2>
@@ -106,6 +106,7 @@ function repPreviewHtml(pv) {
       <li>ซ้ำ (มีผลงวดนี้แล้ว ข้าม) ${fmtNum(d.n)} ราย · ${fmtBaht(d.comp)}</li>
       <li>ไม่มีแถว CR ให้ลง ${fmtNum(cm.n)} ราย · ${fmtBaht(cm.amount)}${cd.n ? html` · CR ซ้ำ ${fmtNum(cd.n)} ราย · ${fmtBaht(cd.amount)}` : ''}</li>
       ${pv.merged ? html`<li>รวมแถวซ้ำในไฟล์ ${fmtNum(pv.merged)} แถว</li>` : ''}</ul>
+    ${pv.received?.refs ? html`<div class="imp-warn">ไฟล์นี้มี ${fmtNum(pv.received.refs)} งวดที่ลงรับเงินแล้ว: ${fmtNum(pv.received.cases)} รายที่จับคู่ได้ในงวดนั้นจะนับเป็นชำระแล้วทันทีหลังนำเข้า (เมื่อทุกงวดของรายนั้นลงรับแล้ว)</div>` : ''}
     ${pv.notFoundTotal ? html`<button type="button" class="btn" id="r-export">ส่งออก "ไม่พบรายใน IRC"</button>${pv.notFoundTotal > (pv.notFound || []).length ? html` <span class="muted">ส่งออกได้ ${fmtNum(pv.notFound.length)} รายแรก</span>` : ''}` : ''}`.toString();
 }
 

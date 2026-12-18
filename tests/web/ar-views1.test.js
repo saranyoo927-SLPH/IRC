@@ -179,3 +179,11 @@ test('unmappedBannerHtml: a count-only warning when cases have a right missing f
   assert.ok(out.includes('imp-warn') && out.includes('1,234 ราย') && out.includes('ยังไม่จับคู่สิทธิ'));
   for (const m of [{ counts: { unmapped: 0 } }, { counts: {} }, {}, null, undefined]) assert.equal(unmappedBannerHtml(m), '');
 });
+
+test('repPreviewHtml warns with counts when the file holds a ref already received (M10)', async () => {
+  const { repPreviewHtml } = await import('../../web/js/views/ar-rep.js');
+  const pv = { refs: [], matched: { n: 2 }, dup: {}, crMissing: {}, crDup: {}, notFoundTotal: 0 };
+  assert.ok(!repPreviewHtml({ ...pv, received: { refs: 0, cases: 0 } }).includes('ลงรับเงินแล้ว'));
+  const out = repPreviewHtml({ ...pv, received: { refs: 1, cases: 2 } });
+  assert.ok(out.includes('1 งวดที่ลงรับเงินแล้ว') && out.includes('2 รายที่จับคู่ได้') && out.includes('ชำระแล้วทันที'));
+});

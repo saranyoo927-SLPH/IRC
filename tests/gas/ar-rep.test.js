@@ -46,7 +46,7 @@ test('REP: preview, commit writes MAIN + CR, refs and logs', () => {
   assert.deepEqual(s.preview, {
     kind: 'REP', total: 3, merged: 1, refs: [{ ref: 'R1', rows: 3, comp: 6150 }],
     matched: { n: 1, comp: 6100, cr: 5000 }, notFound: [{ i: 2, an: '9900009' }], notFoundTotal: 1,
-    dup: { n: 0, comp: 0 }, crMissing: { n: 0, amount: 0 }, crDup: { n: 0, amount: 0 },
+    dup: { n: 0, comp: 0 }, crMissing: { n: 0, amount: 0 }, crDup: { n: 0, amount: 0 }, received: { refs: 0, cases: 0 },
   });
   assert.equal(db(f).RESULTS.length, 0);
   const r = ok(api(f, t, 'ar.import.commit', { importId: s.importId }));
@@ -237,4 +237,16 @@ test('REP: a refused CASES write is repaired by the retry too (I1)', () => {
   assert.equal(db(f).RESULTS.length, 1);
   assert.deepEqual([caseOf(f, '9900001').comp, caseOf(f, '9900001').refs], ['6000', 'R1']);
   assert.equal(db(f).REFS.length, 1);
+});
+
+test('REP preview warns (counts only) when a ref in the file is already received (M10)', () => {
+  const f = fake({ refs: [{ ref: 'R1', payer: 'UC', n_cases: 1, total_comp: 10, receipt_no: 'Q1', received_date: '2026-12-01' }] });
+  seedAr(f, { cases: [{ ...MAIN, case_key: '9900002', case_id: 'cccccccccccc', an: '9900002' }] });
+  const t = loginAs(f, G, 'CLAIM_STAFF');
+  const s = stage(f, t, [R('9900001', 'R1', 100), R('9900002', 'R1', 50), R('9900001', 'R2', 7), R('9900009', 'R1', 1)]);
+  assert.deepEqual(s.preview.received, { refs: 1, cases: 2 });
+  assertNoPii(s.preview.received);
+  const r = ok(api(f, t, 'ar.import.commit', { importId: s.importId }));
+  assert.equal(r.results, 3);
+  assert.equal(caseOf(f, '9900002').receipt_no, 'Q1');
 });
