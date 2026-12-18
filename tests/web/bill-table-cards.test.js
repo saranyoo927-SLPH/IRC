@@ -114,3 +114,23 @@ test('an amount with no dated non-zero row shows no month count, never 0', () =>
   assert.equal(c.find((x) => x.id === 'telemed').months, null);
   assert.ok(!V.billTableSectionHtml(c).toString().includes('· 0 เดือน'));
 });
+
+test('screen readers hear "of the total" right after the %, before the month count', () => {
+  const s = V.billTableSectionHtml([{ id: 'ip', group: 'IP รายเดือน', name: null, amount: 5, months: 3, pct: 52.08 }]).toString();
+  assert.match(s, /52\.08%<span class="sr-only"> ของยอดรวมทุกกองทุนในตาราง<\/span> · 3 เดือน/);
+});
+
+test('OP เหมาจ่าย counts the months of its transfer rows', () => {
+  assert.equal(by('opFixed').months, 1);
+  const d = clone(billBody);
+  d.opFixed.items = [{ month: 'ต.ค. 69', item: 'a', amount: 300, note: '' }, { month: 'ต.ค. 69', item: 'b', amount: 200, note: '' }, { month: 'พ.ย. 69', item: 'c', amount: -100, note: '' }];
+  assert.equal(billTableCards(billTables(d)).find((x) => x.id === 'opFixed').months, 2);
+});
+
+test('IP with an after-cut total counts only months that have an after-cut figure', () => {
+  const d = clone(billBody);
+  d.ip.months[2].compAfterCut = 0; // third month not cut yet
+  const ip = billTableCards(billTables(d)).find((x) => x.id === 'ip');
+  assert.equal(ip.amount, 180); // the table's "ชดเชยหลังหัก" total, not a month-by-month mix with before-cut
+  assert.equal(ip.months, 2);
+});

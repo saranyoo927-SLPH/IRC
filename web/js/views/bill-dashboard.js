@@ -38,7 +38,7 @@ export function billTableSectionHtml(cards) {
     html`<a class="card bill-fund" href="#/bill/detail?t=${encodeURIComponent(c.id)}" title="เปิดตาราง ${c.group}">
       <span class="code">${c.group}</span>${c.name === null ? '' : html`<span class="name">${c.name}</span>`}
       <strong class="amt">${fmtBaht(c.amount)}</strong>
-      <span class="share"><span class="bar" aria-hidden="true"><i style="width:${shareW(c.pct)}%"></i></span><span class="pct">${c.pct === null ? '—' : c.pct.toFixed(2) + '%'}${c.months === null ? '' : ` · ${c.months} เดือน`}<span class="sr-only"> ของยอดรวมทุกกองทุนในตาราง</span></span></span>
+      <span class="share"><span class="bar" aria-hidden="true"><i style="width:${shareW(c.pct)}%"></i></span><span class="pct">${c.pct === null ? '—' : c.pct.toFixed(2) + '%'}<span class="sr-only"> ของยอดรวมทุกกองทุนในตาราง</span>${c.months === null ? '' : ` · ${c.months} เดือน`}</span></span>
     </a>`)}</div></div>`;
 }
 
