@@ -80,6 +80,11 @@ test('cmdk search Thai/English', () => {
   assert.equal(ar.length, 1);
   assert.equal(ar[0].href, '#/ar');
 });
+test('cmdk search finds a module by its submenu name', () => {
+  const idx = searchIndex(PUBLIC);
+  assert.ok(searchItems(idx, 'claim center').some((i) => i.href === '#/bill'));
+  assert.ok(searchItems(idx, 'ชดเชยค่าบริการ').some((i) => i.href === '#/bill'));
+});
 test('searchItems empty query returns all', () => {
   const idx = searchIndex(PUBLIC);
   assert.equal(searchItems(idx, '').length, idx.length);
@@ -103,7 +108,7 @@ test('makeTlmUpstream is deterministic and synthetic', () => {
 test('MODULES exact code/title/group/icon/live', () => {
   const want = [
     ['EXEC', 'ภาพรวมผู้บริหาร', 'ภาพรวม', 'layout-dashboard', false],
-    ['BILL', 'การเรียกเก็บ สปสช.', 'รายได้-การเงิน', 'receipt', true],
+    ['BILL', 'รายงานการเรียกเก็บชดเชยค่าบริการทางการแพทย์', 'รายได้-การเงิน', 'receipt', true],
     ['FIN', 'การเงินการคลัง', 'รายได้-การเงิน', 'wallet', true],
     ['FKPI', 'ตัวชี้วัดการเงิน', 'ตัวชี้วัดการเงิน', 'gauge', false],
     ['STRAT', 'แผนยุทธศาสตร์', 'ยุทธศาสตร์', 'target', false],
@@ -271,7 +276,7 @@ test('menu markup: submenus open around the current page, follow the user choice
   assert.equal(headOf(s, 'รักษาธาลัสซีเมีย'), null);
   assert.deepEqual(headOf(s, 'อุปกรณ์/อวัยวะเทียม').slice(1), [undefined, undefined, 'false']);
   assert.deepEqual(headOf(s, 'Seamless For DMIS').slice(1), [undefined, undefined, 'false']);
-  assert.deepEqual(headOf(s, 'การเรียกเก็บ สปสช.').slice(1), [undefined, undefined, 'false']);
+  assert.deepEqual(headOf(s, 'Claim Center').slice(1), [undefined, undefined, 'false']);
   assert.equal((s.match(/class="tab sub-head/g) || []).length, 6);
   // children show the short label, keep the full one as tooltip; one page is current
   assert.match(s, /<a class="tab active "[^>]*href="#\/chart\/patients" title="ติดตามชาร์ต IP · รายชื่อผู้ป่วย"[^>]*aria-current="page"[^>]*>.*?<span class="lbl">รายชื่อผู้ป่วย<\/span>/);
