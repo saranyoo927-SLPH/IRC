@@ -97,10 +97,14 @@ export function adjustPayload(op, values) {
 }
 
 // Why an adjustment cannot be offered yet ('' when it can): right and result need the lists from ar.meta.
+// meta.status is 'loading' | 'ok' | 'failed' (missing counts as 'ok').
 export function opBlocked(op, meta) {
+  if (op !== 'right' && op !== 'result') return '';
   const m = meta || {};
-  if (op === 'right' && !(m.mapping || []).some((x) => x.right_name)) return 'ยังไม่มีรายการสิทธิ (โหลดตัวเลือกไม่สำเร็จ)';
-  if (op === 'result' && !(m.payers || []).length) return 'ยังไม่มีรายชื่อผู้จ่าย (โหลดตัวเลือกไม่สำเร็จ)';
+  if (m.status === 'loading') return 'กำลังโหลดตัวเลือก…';
+  if (m.status === 'failed') return 'โหลดตัวเลือกไม่สำเร็จ';
+  if (op === 'right' && !(m.mapping || []).some((x) => x.right_name)) return 'ยังไม่มีรายการสิทธิ';
+  if (op === 'result' && !(m.payers || []).length) return 'ยังไม่มีรายชื่อผู้จ่าย';
   return '';
 }
 
@@ -144,7 +148,7 @@ export async function mount(root, { params = {}, query = {} } = {}) {
   if (!getSession()) { root.innerHTML = loginBox(`#/ar/${reg}/cases`); return; }
   if (!hasCap('view.individual')) { root.innerHTML = note('บัญชีนี้ไม่มีสิทธิ์เข้าหน้านี้'); return; }
   const canEdit = hasCap('ar.edit');
-  const state = { page: Math.max(1, Math.floor(Number(query.page)) || 1), f: {}, meta: { mapping: [], payers: [], groups: [] } };
+  const state = { page: Math.max(1, Math.floor(Number(query.page)) || 1), f: {}, meta: { status: 'loading', mapping: [], payers: [], groups: [] }, refreshOps: null };
   root.innerHTML = html`${pageHead({ eyebrow: 'ลูกหนี้ค่ารักษาพยาบาล', title: 'ทะเบียนลูกหนี้ IPD' })}<p id="c-head" class="muted" aria-live="polite"></p>
     <div class="card">
       <form id="c-form" class="filters">
@@ -217,6 +221,8 @@ export async function mount(root, { params = {}, query = {} } = {}) {
       const body = box.querySelector('.modal-body');
       api('ar.cases.get', { reg, id }).then((d) => {
         const c = d.case || {};
+        const applyOps = () => body.querySelectorAll('.adj-op').forEach((b) => { const r = opBlocked(b.dataset.op, state.meta); b.disabled = !!r; b.title = r; });
+        state.refreshOps = applyOps;
         const showMain = () => {
           body.innerHTML = detailHtml(d, canEdit, state.meta);
           body.querySelectorAll('.adj-op').forEach((b) => b.addEventListener('click', () => showForm(b.dataset.op)));
@@ -264,11 +270,14 @@ export async function mount(root, { params = {}, query = {} } = {}) {
 
   load();
   api('ar.meta', { reg }).then((m) => {
-    state.meta = { mapping: m.mapping || [], payers: m.payers || [], groups: m.groups || [] };
+    state.meta = { status: 'ok', mapping: m.mapping || [], payers: m.payers || [], groups: m.groups || [] };
+    state.refreshOps?.();
     $('#c-group').insertAdjacentHTML('beforeend', state.meta.groups.map((g) => html`<option value="${g}">${g}</option>`).join(''));
     const rights = [...new Set(state.meta.mapping.map((x) => x.right_name).filter(Boolean))].sort();
     $('#c-right').insertAdjacentHTML('beforeend', rights.map((r) => html`<option value="${r}">${r}</option>`).join(''));
   }).catch((err) => {
+    state.meta = { ...state.meta, status: 'failed' };
+    state.refreshOps?.();
     const msg = 'โหลดตัวเลือกตัวกรองไม่สำเร็จ — ' + msgOf(err, 'ไม่ทราบสาเหตุ');
     maskEl.insertAdjacentHTML('afterend', html`<p class="imp-warn" role="alert">${msg}</p>`.toString());
     toast(msg, 'error');

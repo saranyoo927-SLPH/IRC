@@ -105,11 +105,15 @@ test('nav: AR extras', () => {
   assert.equal(items.find((i) => i.href === '#/ar/IPD/cases').parent, 'ลูกหนี้ค่ารักษาพยาบาล');
 });
 
-test('opBlocked: right and result need the meta lists', () => {
-  assert.ok(opBlocked('right', {}));
-  assert.ok(opBlocked('result', { mapping: [{ right_name: 'UC' }] }));
-  assert.equal(opBlocked('right', { mapping: [{ right_name: 'UC' }] }), '');
-  assert.equal(opBlocked('result', { payers: ['UC'] }), '');
-  assert.equal(opBlocked('amount', {}), '');
-  assert.equal(opBlocked('note', undefined), '');
+test('opBlocked: loading, failed, loaded-empty and loaded-with-values are told apart', () => {
+  const full = { status: 'ok', mapping: [{ right_name: 'UC' }], payers: ['UC'] };
+  for (const op of ['right', 'result']) {
+    assert.equal(opBlocked(op, { status: 'loading', mapping: [], payers: [] }), 'กำลังโหลดตัวเลือก…');
+    assert.equal(opBlocked(op, { ...full, status: 'failed' }), 'โหลดตัวเลือกไม่สำเร็จ');
+    assert.equal(opBlocked(op, full), '');
+  }
+  assert.equal(opBlocked('right', { status: 'ok', mapping: [], payers: ['UC'] }), 'ยังไม่มีรายการสิทธิ');
+  assert.equal(opBlocked('result', { status: 'ok', mapping: [{ right_name: 'UC' }], payers: [] }), 'ยังไม่มีรายชื่อผู้จ่าย');
+  for (const st of ['loading', 'failed', 'ok']) for (const op of ['amount', 'splitPrb', 'splitCr', 'note']) assert.equal(opBlocked(op, { status: st }), '');
+  assert.equal(opBlocked('right', undefined), 'ยังไม่มีรายการสิทธิ');
 });
