@@ -10,7 +10,7 @@ export const NAV_GROUPS = ['หน้าหลัก', 'ภาพรวม', '�
 // cardOn: the module has no sidebar entry; its pages open from cards on that page. They stay in navFor as hidden
 // items, so the crumb still names them and the sidebar opens the submenu holding that page while on them.
 export const MODULES = [
-  { code: 'EXEC', title: 'ภาพรวมผู้บริหาร', desc: 'รายได้รวมและความคืบหน้าเทียบแผนของโรงพยาบาล', icon: 'layout-dashboard', group: 'ภาพรวม', live: false, routes: {} },
+  { code: 'EXEC', title: 'ภาพรวมผู้บริหาร', desc: 'รายได้รวมและความคืบหน้าเทียบแผนของโรงพยาบาล', icon: 'layout-dashboard', group: 'ภาพรวม', live: true, routes: { dashboard: '#/exec' } },
   { code: 'BILL', title: 'รายงานการเรียกเก็บชดเชยค่าบริการทางการแพทย์', desc: 'ยอดเรียกเก็บและเงินชดเชยจาก สปสช. แยกตามกองทุน', icon: 'receipt', group: 'รายได้-การเงิน', live: true, routes: { dashboard: '#/bill' },
     sub: { label: 'Claim Center', icon: 'receipt' },
     extra: [

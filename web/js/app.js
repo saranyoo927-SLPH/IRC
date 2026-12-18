@@ -19,6 +19,7 @@ const ROUTES = [
   { pattern: 'bill', view: () => import('./views/bill-dashboard.js') },
   { pattern: 'bill/detail', view: () => import('./views/bill-detail.js') },
   { pattern: 'bill/report', view: () => import('./views/bill-report.js') },
+  { pattern: 'exec', view: () => import('./views/exec.js') },
   { pattern: 'fin', view: () => import('./views/fin-dashboard.js') },
   { pattern: 'fin/planfin', view: () => import('./views/fin-planfin.js') },
   { pattern: 'fkpi', view: () => import('./views/fkpi-tps.js') },

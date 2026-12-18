@@ -451,6 +451,20 @@ tfoot td { font-weight:700; background:var(--surface-2); border-bottom:0; }
 
 /* INST Excel pages */
 tr.row-warn td { background:var(--amber-bg); }
+.exec-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:16px; margin-bottom:16px; }
+.exec-grid > .card { margin:0; }
+.exec-label { margin:18px 0 8px; font-size:.95em; font-weight:600; color:var(--muted); }
+.ai-result h3 { margin:16px 0 6px; font-size:1em; }
+.ai-result .badge[data-st] { background:var(--st-bg); color:var(--st-ink); }
+.ai-status { padding:8px 12px; border-radius:10px; background:var(--st-bg); color:var(--st-ink); }
+.ai-score { display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; margin:10px 0; }
+.ai-score .fund-bar { flex:1 1 100%; }
+.ai-anomaly { padding:8px 0; border-top:1px solid var(--line); }
+.ai-anomaly p { margin:4px 0; }
+.ai-cols { display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:0 24px; }
+.ai-meta { margin:0 0 6px; font-size:.85em; }
+.ai-rec { color:var(--ink); }
+.ai-disclaimer { margin-top:14px; }
 .ai-box { white-space:pre-wrap; margin-top:12px; padding:14px 16px; border:1px solid var(--line); border-radius:14px; background:var(--surface-2); line-height:1.6; }
 
 /* BILL detail: share bar (width is set inline from a clamped number) */
