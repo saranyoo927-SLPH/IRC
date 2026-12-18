@@ -209,6 +209,19 @@ test('list titles are the brief titles', async () => {
 });
 
 
+test('ranked lists use exec-rank-row, and app.css stacks it on phones', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { fileURLToPath } = await import('node:url');
+  const { join, dirname } = await import('node:path');
+  const { strategyListHtml, topListHtml } = await import('../../web/js/exec/parts.js');
+  const one = { state: 'ok', fy: FY };
+  const strat = strategyListHtml([{ no: 1, name: 'ยุทธศาสตร์', pct: 50, pass: 1, total: 2, color: '#000' }], one, FY).toString();
+  const top = topListHtml([{ rank: 1, name: 'โครงการ', spentText: '1', pctText: '50%', barPct: 50, color: '#000' }], one, FY).toString();
+  assert.ok(strat.includes('exec-rank-row') && top.includes('exec-rank-row'));
+  const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'web', 'css', 'app.css'), 'utf8');
+  assert.ok(css.includes('.exec-rank-row'));
+});
+
 test('SMT charts and lists: error text, fy note, escaping', () => {
   const sp = M.execChartSpecs(exec());
   const err = P.execChartsHtml(sp, { state: 'error', message: 'ล้มเหลว <b>' }, FY).join('');

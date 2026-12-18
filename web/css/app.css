@@ -378,6 +378,8 @@ select:disabled, input:disabled { opacity:.7; }
   .topbar .btn { padding:8px 10px; }
   .phead { margin:20px 0 16px; }
   .phead h1 { font-size:23px; }
+  .exec-rank-row { grid-template-columns:minmax(0,1fr) auto; row-gap:4px; }
+  .exec-rank-row > span { grid-column:1 / -1; }
   .card { padding:16px; }
   .modal { padding:20px; }
   #toasts { right:12px; left:12px; bottom:12px; }
