@@ -181,3 +181,23 @@ test('fix round 1: filter trim, month fallback, modal names and dashes', () => {
   const rows = d.split('<tr>').slice(2, 4);
   for (const r of rows) assert.equal((r.match(/<td class="num">—<\/td>/g) || []).length, 2, r);
 });
+
+test('budgetBodyHtml: csv source shows the file note, restore button and escapes every cell', () => {
+  const fileName = XSS + '.csv';
+  const cell = { id: 1, name: XSS + 'n', strategy: XSS + 's', strategyNo: null, responsible: XSS + 'r', budget: 10, approved: null, spent: 5, remaining: 5, projectType: XSS + 't', planType: XSS + 'p', status: XSS + 'st', monthly: Array(12).fill(5) };
+  const sec = { state: 'ok', fy: 2570, months: C.fyMonths(2570), warnings: [], projects: [cell] };
+  const info = { fy: 2570, source: 'csv', fileName, truncated: true, namesHidden: false };
+  for (const tab of ['ov', 'projects', 'monthly']) {
+    const out = V.budgetBodyHtml(sec, { tab }, info).toString();
+    assert.ok(out.includes('กลับไปใช้ข้อมูลระบบ'), tab);
+    assert.ok(out.includes('ข้อมูลจากไฟล์'), tab);
+    assert.ok(out.includes('1 โครงการ'), tab);
+    assert.ok(out.includes('แสดง 500 แถวแรก'), tab);
+    assert.ok(out.includes('ยังไม่บันทึกในระบบ'), tab);
+    assert.ok(!out.includes('<img'), tab);
+  }
+  const detail = B.projectDetailHtml(cell, sec.months, { namesHidden: false }).toString();
+  assert.ok(!detail.includes('<img'));
+  const hub = V.budgetBodyHtml(sec, { tab: 'ov' }, { fy: 2570, namesHidden: false }).toString();
+  assert.ok(!hub.includes('กลับไปใช้ข้อมูลระบบ'));
+});

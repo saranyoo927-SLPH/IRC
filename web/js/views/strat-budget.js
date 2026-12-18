@@ -6,9 +6,11 @@ import { tlmKpiTileHtml } from './tlm-dashboard.js';
 import { noteHtml, errorBox, tabsHtml, emptyCard } from '../fin/parts.js';
 import { drawSpecs, cardOf } from '../fkpi/page.js';
 import { pageSlice, pagerHtml } from '../dmis/view-util.js';
-import { fmtNum, fmtPct } from '../format.js';
+import { fmtNum, fmtPct, currentFyBE } from '../format.js';
+import { getFy } from '../session.js';
 import { mountStrat } from '../strat/page.js';
-import { NAMES_NOTE } from '../strat/common.js';
+import { NAMES_NOTE, fyMonths } from '../strat/common.js';
+import { projectsFromCsv, csvFileProblem, CSV_MAX_ROWS } from '../strat/csv.js';
 import {
   BUDGET_TABS, BUDGET_PAGE_SIZE, budgetTabOf, budgetTotals, budgetGroups, statusTone, budgetFilterOptions, budgetFilter,
   budgetTimeline, budgetChartSpecs, projectDetailHtml, projectPct,
@@ -28,8 +30,20 @@ const badge = (t) => html`<p class="tlm-undated"><span class="badge badge-warn">
 function noteBar(b, info) {
   const k = b && typeof b === 'object' ? b : {};
   // fy stays undefined: the FY mismatch note comes from the hub (info.fyNote).
-  return html`${noteHtml({ fyView: info.fy, fy: undefined, warnings: k.warnings })}${info.fyNote ? badge(info.fyNote) : ''}${info.namesHidden ? badge(NAMES_NOTE) : ''}`;
+  const csv = info.source === 'csv' ? html`<div class="card"><p>ข้อมูลจากไฟล์ ${info.fileName} · ${(Array.isArray(k.projects) ? k.projects : []).length} โครงการ · ยังไม่บันทึกในระบบ${info.truncated ? ` · แสดง ${CSV_MAX_ROWS} แถวแรก` : ''}</p>
+    <button type="button" class="btn" data-csv-restore><i data-lucide="rotate-ccw"></i> กลับไปใช้ข้อมูลระบบ</button></div>` : '';
+  return html`${csv}${noteHtml({ fyView: info.fy, fy: undefined, warnings: k.warnings })}${info.fyNote ? badge(info.fyNote) : ''}${info.namesHidden ? badge(NAMES_NOTE) : ''}`;
 }
+
+// Static card (never redrawn, so the file input and focus survive redraws).
+export const csvCardHtml = () => html`<div class="card"><h2><i data-lucide="upload"></i> ดูจากไฟล์ CSV</h2>
+  <div id="csv-drop" class="imp-drop" tabindex="0" role="button" aria-label="ลากไฟล์ CSV มาวางที่นี่ หรือกดเพื่อเลือกไฟล์">
+    <p>ลากไฟล์ CSV มาวางที่นี่ หรือ</p>
+    <label class="btn btn-primary" for="csv-file">เลือกไฟล์</label>
+    <input id="csv-file" type="file" accept=".csv" class="sr-only">
+    <p class="muted">ไฟล์อ่านในเครื่องนี้เท่านั้น ไม่ส่งเข้าระบบและไม่บันทึก</p>
+  </div>
+  <p id="csv-msg" class="muted" aria-live="polite"></p></div>`;
 
 const projectsOf = (sec) => (Array.isArray(sec.projects) ? sec.projects : []);
 
@@ -99,63 +113,115 @@ export function budgetBodyHtml(sec, ui, info) {
 export function mount(root, query) {
   charts.destroyAll();
   const ui = { ...DEFAULT_UI, tab: budgetTabOf(query) };
+  let hub = null; // { sec, info } from the hub
+  let cur = null; // what is on screen
+  let wired = null;
+
+  const show = (body) => {
+    const sec = cur.sec, info = cur.info, ok = sec.state === 'ok';
+    const main = body.querySelector('#strat-main');
+    main.innerHTML = budgetBodyHtml(sec, ui, info).toString();
+    createIcons(body);
+    if (ok && ui.tab === 'ov') drawSpecs(main, budgetChartSpecs(projectsOf(sec), sec.months), charts); else charts.destroyAll();
+  };
+  const showResults = (body) => {
+    const box = body.querySelector('#strat-results');
+    if (box) box.innerHTML = budgetResultsHtml(cur.sec, ui, cur.info).toString();
+  };
+
+  async function readFile(body, file) {
+    const msg = body.querySelector('#csv-msg');
+    const bad = csvFileProblem(file);
+    if (bad) { msg.textContent = bad; return; }
+    let parsed;
+    try { parsed = projectsFromCsv(await file.text()); } catch { msg.textContent = 'อ่านไฟล์ไม่สำเร็จ'; return; }
+    if (!parsed.projects.length) { msg.textContent = 'ไม่พบข้อมูลโครงการในไฟล์ CSV'; return; }
+    msg.textContent = '';
+    cur = {
+      sec: { state: 'ok', fy: hub.info.fy, months: fyMonths(hub.info.fy), warnings: [], projects: parsed.projects },
+      info: { ...hub.info, source: 'csv', fileName: file.name, truncated: parsed.truncated, namesHidden: false },
+    };
+    ui.page = 1; ui.q = ''; ui.status = ''; ui.strategy = '';
+    show(body);
+  }
+
+  function wire(body) {
+    if (wired === body) return;
+    wired = body;
+    const drop = body.querySelector('#csv-drop'), input = body.querySelector('#csv-file');
+    input.addEventListener('change', () => { const f = input.files && input.files[0]; input.value = ''; if (f) readFile(body, f); });
+    drop.addEventListener('click', (e) => { if (!e.target.closest('label, input')) input.click(); });
+    drop.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === drop) { e.preventDefault(); input.click(); } });
+    drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
+    drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+    drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]; if (f) readFile(body, f); });
+    body.addEventListener('click', (e) => {
+      if (e.target.closest('[data-csv-restore]')) {
+        cur = hub; ui.page = 1; ui.q = ''; ui.status = ''; ui.strategy = '';
+        body.querySelector('#csv-msg').textContent = '';
+        show(body);
+        return;
+      }
+      const tab = e.target.closest('[data-tab]');
+      if (tab) {
+        ui.tab = budgetTabOf({ tab: tab.getAttribute('data-tab') });
+        show(body);
+        const again = body.querySelector(`[data-tab="${ui.tab}"]`);
+        if (again) again.focus();
+        try { globalThis.history.replaceState(null, '', `#/strat/budget?tab=${encodeURIComponent(ui.tab)}`); } catch { /* hash stays as is */ }
+        return;
+      }
+      const pg = e.target.closest('[data-pg]');
+      if (pg && !pg.disabled) { const dir = pg.dataset.pg;
+        ui.page = Math.max(1, ui.page + Number(dir));
+        showResults(body);
+        const next = body.querySelector(`[data-pg="${dir}"]:not([disabled])`) || body.querySelector('[data-pg]:not([disabled])');
+        if (next) next.focus();
+        return;
+      }
+      const pid = e.target.closest('[data-pid]');
+      if (pid) {
+        const p = projectsOf(cur.sec).find((x) => String(x.id) === pid.getAttribute('data-pid'));
+        if (p) {
+          openModal({
+            title: p.name,
+            bodyHtml: projectDetailHtml(p, cur.sec.months, { namesHidden: cur.info.namesHidden }).toString() + '<div class="modal-actions"><button type="button" class="btn btn-ghost" data-close>ปิด</button></div>',
+            onMount: (box, close) => box.querySelector('[data-close]').addEventListener('click', close),
+          });
+        }
+      }
+    });
+    const read = () => {
+      ui.q = body.querySelector('#strat-q').value;
+      ui.status = body.querySelector('#strat-status').value;
+      ui.strategy = body.querySelector('#strat-strategy').value;
+      ui.page = 1;
+      showResults(body);
+    };
+    body.addEventListener('change', (e) => { if (e.target.closest('select')) read(); });
+    body.addEventListener('input', (e) => { if (e.target.id === 'strat-q') read(); });
+  }
+
+  const frame = (body) => {
+    body.innerHTML = html`${csvCardHtml()}<div id="strat-main"></div>`.toString();
+    createIcons(body);
+    wire(body);
+  };
+
   return mountStrat(root, {
     action: 'erp.budget', section: 'budget', eyebrow: 'ยุทธศาสตร์', title: 'แผนงบประมาณ/โครงการ', desc: PAGE_DESC,
     onData(body, sec, info) {
-      const ok = sec.state === 'ok';
       const sub = body.parentElement && body.parentElement.querySelector('.phead-txt p');
-      if (sub && ok) sub.textContent = `ปีงบ ${info.fy} · ${budgetDesc(sec)}`;
-      const draw = () => {
-        body.innerHTML = budgetBodyHtml(sec, ui, info).toString();
-        createIcons(body);
-        if (ok && ui.tab === 'ov') drawSpecs(body, budgetChartSpecs(projectsOf(sec), sec.months), charts); else charts.destroyAll();
-      };
-      // Filters and pager redraw only the results part: no API call.
-      const drawResults = () => {
-        const box = body.querySelector('#strat-results');
-        if (box) box.innerHTML = budgetResultsHtml(sec, ui, info).toString();
-      };
-      draw();
-      if (!ok) return;
-      body.addEventListener('click', (e) => {
-        const tab = e.target.closest('[data-tab]');
-        if (tab) {
-          ui.tab = budgetTabOf({ tab: tab.getAttribute('data-tab') });
-          draw();
-          const again = body.querySelector(`[data-tab="${ui.tab}"]`);
-          if (again) again.focus();
-          try { globalThis.history.replaceState(null, '', `#/strat/budget?tab=${encodeURIComponent(ui.tab)}`); } catch { /* hash stays as is */ }
-          return;
-        }
-        const pg = e.target.closest('[data-pg]');
-        if (pg && !pg.disabled) { const dir = pg.dataset.pg;
-          ui.page = Math.max(1, ui.page + Number(dir));
-          drawResults();
-          const next = body.querySelector(`[data-pg="${dir}"]:not([disabled])`) || body.querySelector('[data-pg]:not([disabled])');
-          if (next) next.focus();
-          return;
-        }
-        const pid = e.target.closest('[data-pid]');
-        if (pid) {
-          const p = projectsOf(sec).find((x) => String(x.id) === pid.getAttribute('data-pid'));
-          if (p) {
-            openModal({
-              title: p.name,
-              bodyHtml: projectDetailHtml(p, sec.months, { namesHidden: info.namesHidden }).toString() + '<div class="modal-actions"><button type="button" class="btn btn-ghost" data-close>ปิด</button></div>',
-              onMount: (box, close) => box.querySelector('[data-close]').addEventListener('click', close),
-            });
-          }
-        }
-      });
-      const read = () => {
-        ui.q = body.querySelector('#strat-q').value;
-        ui.status = body.querySelector('#strat-status').value;
-        ui.strategy = body.querySelector('#strat-strategy').value;
-        ui.page = 1;
-        drawResults();
-      };
-      body.addEventListener('change', (e) => { if (e.target.closest('select')) read(); });
-      body.addEventListener('input', (e) => { if (e.target.id === 'strat-q') read(); });
+      if (sub && sec.state === 'ok') sub.textContent = `ปีงบ ${info.fy} · ${budgetDesc(sec)}`;
+      hub = { sec, info }; cur = hub;
+      frame(body);
+      show(body);
+    },
+    // A failed hub load still lets a file be previewed.
+    onError(body, message, { fy } = {}) {
+      hub = { sec: { state: 'error', message }, info: { fy: fy ?? getFy() ?? currentFyBE(), namesHidden: false } }; cur = hub;
+      frame(body);
+      show(body);
     },
   });
 }

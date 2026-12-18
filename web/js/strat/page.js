@@ -9,7 +9,7 @@ import { billFyNote } from '../bill/model.js';
 
 let loadSeq = 0;
 
-// cfg = { action, section, eyebrow, title, desc, onData(body, sec, { fy, fyNote, namesHidden }) }
+// cfg = { action, section, eyebrow, title, desc, onData(body, sec, { fy, fyNote, namesHidden }), onError?(body, message, { fy }) }
 export async function mountStrat(root, cfg) {
   const fy = getFy() ?? currentFyBE();
   root.innerHTML = html`${pageHead({ eyebrow: cfg.eyebrow, title: cfg.title, desc: `ปีงบ ${fy} · ${cfg.desc}` })}
@@ -28,6 +28,7 @@ export async function mountStrat(root, cfg) {
   } catch (err) {
     if (mine !== loadSeq) return;
     body.removeAttribute('aria-busy');
+    if (typeof cfg.onError === 'function') { cfg.onError(body, err && err.message, { fy }); return; }
     body.innerHTML = errorBox(err && err.message).toString();
   }
 }
