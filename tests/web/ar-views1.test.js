@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 globalThis.location = { hash: '#/', hostname: 'example.org' };
 
-const { caseRowsHtml, listParams, adjustPayload } = await import('../../web/js/views/ar-cases.js');
+const { caseRowsHtml, listParams, adjustPayload, opBlocked } = await import('../../web/js/views/ar-cases.js');
 const { fileKindsHtml, conflictTableHtml, commitPayload } = await import('../../web/js/views/ar-setup.js');
 const { templateFromForm, notFoundRows } = await import('../../web/js/views/ar-rep.js');
 const { arRegOf, fmtSigned } = await import('../../web/js/ar/view-util.js');
@@ -103,4 +103,13 @@ test('nav: AR extras', () => {
   assert.equal(items.find((i) => i.href === '#/ar/settings').locked, true);
   assert.equal(items.find((i) => i.href === '#/ar/settings').parent, undefined);
   assert.equal(items.find((i) => i.href === '#/ar/IPD/cases').parent, 'ลูกหนี้ค่ารักษาพยาบาล');
+});
+
+test('opBlocked: right and result need the meta lists', () => {
+  assert.ok(opBlocked('right', {}));
+  assert.ok(opBlocked('result', { mapping: [{ right_name: 'UC' }] }));
+  assert.equal(opBlocked('right', { mapping: [{ right_name: 'UC' }] }), '');
+  assert.equal(opBlocked('result', { payers: ['UC'] }), '');
+  assert.equal(opBlocked('amount', {}), '');
+  assert.equal(opBlocked('note', undefined), '');
 });

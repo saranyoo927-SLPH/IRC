@@ -11,6 +11,7 @@ import { pageHead } from '../ui/page.js';
 import { toNum } from '../ar/util.js';
 import { arRegOf } from '../ar/view-util.js';
 
+const msgOf = (e, fallback) => (e && e.message) || fallback;
 const dash = (v) => (v === null || v === undefined || v === '' ? '-' : v);
 const KIND_LABEL = { MAIN: 'หลัก', CR: 'CR', PRB: 'พ.ร.บ.', EXTRA: 'เพิ่มเติม' };
 const AGE_CHOICES = ['30 วัน', '90 วัน', 'ไม่เกิน 1 ปี', 'เกิน 1 ปี', 'ไม่ระบุ'];
@@ -95,6 +96,14 @@ export function adjustPayload(op, values) {
   return out;
 }
 
+// Why an adjustment cannot be offered yet ('' when it can): right and result need the lists from ar.meta.
+export function opBlocked(op, meta) {
+  const m = meta || {};
+  if (op === 'right' && !(m.mapping || []).some((x) => x.right_name)) return 'ยังไม่มีรายการสิทธิ (โหลดตัวเลือกไม่สำเร็จ)';
+  if (op === 'result' && !(m.payers || []).length) return 'ยังไม่มีรายชื่อผู้จ่าย (โหลดตัวเลือกไม่สำเร็จ)';
+  return '';
+}
+
 const field = (id, label, control) => html`<div class="field"><label for="${id}">${label}</label>${control}</div>`;
 
 function adjustForm(op, c, meta) {
@@ -117,14 +126,14 @@ function adjustForm(op, c, meta) {
     <button class="btn btn-primary" type="submit">บันทึก</button> <button class="btn" type="button" id="a-back">กลับ</button></form>`.toString();
 }
 
-function detailHtml(d, canEdit) {
+function detailHtml(d, canEdit, meta) {
   const c = d.case || {};
   const results = (d.results || []).map((r) => html`<tr><td>${dash(r.ref)}</td><td>${dash(r.payer)}</td><td class="num">${fmtBaht(r.comp)}</td><td>${r.void === 'Y' ? 'ยกเลิก' : ''}</td></tr>`);
   const log = (d.log || []).map((l) => html`<li>${fmtDateTimeBE(l.ts)} · ${dash(l.username)} · ${dash(l.action)} · ${dash(l.field)}: ${dash(l.before)} → ${dash(l.after)}${l.ref ? html` · งวด ${l.ref}` : ''}${l.reason ? html` · ${l.reason}` : ''}</li>`);
   return html`<div id="d-main"><p>${dash(c.an)} · ${dash(c.hn)} · ${dash(c.name)} · ${dash(c.right_name)} · ${KIND_LABEL[c.kind] || dash(c.kind)}</p>
     <p>ยอดลูกหนี้ ${fmtBaht(c.due)} · ชดเชยแล้ว ${fmtBaht(c.received)} · ค้างชำระ ${fmtBaht(c.outstanding)} · <span class="badge ${c.status === 'ชำระแล้ว' ? 'badge-ok' : 'st-todo'}">${dash(c.status)}</span></p>
     ${c.note ? html`<p class="muted">${c.note}</p>` : ''}
-    ${canEdit ? html`<div class="filters">${Object.keys(OP_LABEL).map((op) => html`<button type="button" class="btn adj-op" data-op="${op}">${OP_LABEL[op]}</button>`)}</div>` : ''}
+    ${canEdit ? html`<div class="filters">${Object.keys(OP_LABEL).map((op) => html`<button type="button" class="btn adj-op" data-op="${op}" ${opBlocked(op, meta) ? raw('disabled') : ''} title="${opBlocked(op, meta)}">${OP_LABEL[op]}</button>`)}</div>` : ''}
     <h3>ผล REP</h3>${results.length ? html`<div class="table-wrap"><table><thead><tr><th>งวด</th><th>ผู้จ่าย</th><th class="num">ชดเชย</th><th></th></tr></thead><tbody>${results}</tbody></table></div>` : html`<p class="muted">ยังไม่มีข้อมูล</p>`}
     <h3>ประวัติการเปลี่ยนแปลง</h3>${log.length ? html`<ul>${log}</ul>` : html`<p class="muted">ยังไม่มีข้อมูล</p>`}</div>`.toString();
 }
@@ -209,7 +218,7 @@ export async function mount(root, { params = {}, query = {} } = {}) {
       api('ar.cases.get', { reg, id }).then((d) => {
         const c = d.case || {};
         const showMain = () => {
-          body.innerHTML = detailHtml(d, canEdit);
+          body.innerHTML = detailHtml(d, canEdit, state.meta);
           body.querySelectorAll('.adj-op').forEach((b) => b.addEventListener('click', () => showForm(b.dataset.op)));
         };
         const showForm = (op) => {
@@ -259,5 +268,9 @@ export async function mount(root, { params = {}, query = {} } = {}) {
     $('#c-group').insertAdjacentHTML('beforeend', state.meta.groups.map((g) => html`<option value="${g}">${g}</option>`).join(''));
     const rights = [...new Set(state.meta.mapping.map((x) => x.right_name).filter(Boolean))].sort();
     $('#c-right').insertAdjacentHTML('beforeend', rights.map((r) => html`<option value="${r}">${r}</option>`).join(''));
-  }).catch(() => { /* filters stay at "all" */ });
+  }).catch((err) => {
+    const msg = 'โหลดตัวเลือกตัวกรองไม่สำเร็จ — ' + msgOf(err, 'ไม่ทราบสาเหตุ');
+    maskEl.insertAdjacentHTML('afterend', html`<p class="imp-warn" role="alert">${msg}</p>`.toString());
+    toast(msg, 'error');
+  });
 }
