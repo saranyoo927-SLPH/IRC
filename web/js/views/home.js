@@ -107,7 +107,7 @@ function bodyHtml(c) {
 function cardHtml(c, loggedIn) {
   return html`<article class="card home-card${c.state === 'ok' ? '' : ' is-empty'}" data-code="${c.code}">
     <header class="home-card-head"><i data-lucide="${c.icon}"></i>
-      <div class="fund-title"><h2>${c.title}</h2><p class="muted home-desc" title="${c.desc}">${c.desc}</p></div>
+      <div class="fund-title"><h2 class="home-card-title">${c.title}</h2><p class="muted home-desc" title="${c.desc}">${c.desc}</p></div>
       <span class="badge badge-muted">${c.code}</span></header>
     ${bodyHtml(c)}
     <footer class="home-actions">${c.actions.map((a) => actionHtml(a, loggedIn))}</footer>

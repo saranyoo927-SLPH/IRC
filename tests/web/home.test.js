@@ -61,6 +61,17 @@ test('render texts and escaping', () => {
   assert.ok(out.includes('ระบบเดิม'));
 });
 
+test('card title shows the whole module name: its own class wraps, DMIS fund cards keep one line', async () => {
+  const { readFileSync } = await import('node:fs');
+  const out = renderHome(build()).toString();
+  const bill = MODULES.find((m) => m.code === 'BILL').title;
+  assert.ok(out.includes(`<h2 class="home-card-title">${bill}</h2>`));
+  const css = readFileSync(new URL('../../web/css/app.css', import.meta.url), 'utf8');
+  assert.match(css, /\.home-card :is\(h2, h3\)\s*\{[^}]*white-space:\s*nowrap/);
+  assert.match(css, /\.home-card \.home-card-title\s*\{[^}]*white-space:\s*normal/);
+  assert.doesNotMatch(css.match(/\.home-card \.home-card-title\s*\{[^}]*\}/)?.[0] ?? '', /ellipsis/);
+});
+
 test('one failing source does not blank the page', () => {
   const s = { cards: { TLM: { state: 'error', message: 'x' } } };
   const m = build(s);
