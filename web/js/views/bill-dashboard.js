@@ -18,8 +18,15 @@ const skeleton = () => html`<div aria-busy="true"><div class="kpi-grid">${Array.
 
 export const billTilesHtml = (tiles) => html`<div class="kpi-grid">${tiles.map(tlmKpiTileHtml)}</div>`;
 
-export const billFundCardsHtml = (cards) => html`<div class="kpi-grid">${cards.map((c) =>
-  html`<button type="button" class="card kpi-tile bill-fund" data-code="${c.code}" title="คลิกเพื่อดูกราฟรายเดือน"><span class="l">${c.code}</span><strong class="v">${c.name}</strong><small class="m muted">${c.remain === null ? '—' : fmtBaht(c.remain)} · ${c.pct === null ? '—' : c.pct.toFixed(2) + '%'}</small></button>`)}</div>`;
+// Card order = reading order: code, fund name, the remaining amount (the figure that matters, largest),
+// then its share of all funds as a bar + %. The amount sits at the bottom so a row's amounts line up.
+const shareW = (pct) => (pct > 0 ? Math.max(1, Math.min(100, pct)).toFixed(2) : '0');
+export const billFundCardsHtml = (cards) => html`<div class="kpi-grid bill-funds">${cards.map((c) =>
+  html`<button type="button" class="card bill-fund" data-code="${c.code}" title="คลิกเพื่อดูกราฟรายเดือน">
+    <span class="code">${c.code}</span>${c.name === c.code ? '' : html`<span class="name">${c.name}</span>`}
+    <strong class="amt">${c.remain === null ? '—' : fmtBaht(c.remain)}</strong>
+    <span class="share"><span class="bar" aria-hidden="true"><i style="width:${shareW(c.pct)}%"></i></span><span class="pct">${c.pct === null ? '—' : c.pct.toFixed(2) + '%'}<span class="sr-only"> ของยอดคงเหลือทั้งหมด</span></span></span>
+  </button>`)}</div>`;
 
 export function billFundModalHtml({ code, monthly }) {
   const stats = monthly ? billFundStats(monthly.values) : null;
