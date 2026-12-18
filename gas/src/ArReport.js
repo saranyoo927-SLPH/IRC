@@ -23,19 +23,19 @@ function arReportRange_(p) {
 
 function arReportCmp_(a, b) { return a < b ? -1 : a > b ? 1 : 0; }
 
-// Per AN: MAIN gross, the CR and PRB split-offs; EXTRA rows are not counted.
+// Per case base (the AN of IPD, the visit key of OPD): MAIN gross, the CR and PRB split-offs; EXTRA rows are not counted.
 function arReportSetup_(L, q) {
-  const byAn = Object.create(null);
+  const byBase = Object.create(null);
   const order = [];
   L.cases.forEach(function (c) {
     const b = arBaseOf_(c.case_key);
-    if (!byAn[b]) { byAn[b] = []; order.push(b); }
-    byAn[b].push(c);
+    if (!byBase[b]) { byBase[b] = []; order.push(b); }
+    byBase[b].push(c);
   });
   const acc = Object.create(null);
   const t = { n: 0, gross: 0, main: 0, cr: 0, prb: 0 };
-  order.forEach(function (an) {
-    const rows = byAn[an];
+  order.forEach(function (base) {
+    const rows = byBase[base];
     const main = rows.filter(function (c) { return c.kind === 'MAIN'; })[0];
     const head = main || rows[0];
     if (head.disch_date < q.from || head.disch_date > q.to) return;

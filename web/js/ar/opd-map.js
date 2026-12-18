@@ -10,7 +10,8 @@ const pad2 = (n) => String(n).padStart(2, '0');
 const hhmmOf = (h, m) => (h >= 0 && h <= 23 && m >= 0 && m <= 59 ? pad2(h) + pad2(m) : null);
 
 // Time of a cell -> 'HHMM' or null. Text '8:30', '08.30', '0830', '08:30:15', '8.30 น.', a date-time text; a number is an
-// Excel day fraction (0..1), a date-time serial (>= 20000 with a fraction) or hhmm typed as a number (830). Seconds drop.
+// Excel day fraction (0..1), a date-time serial (>= 20000 with a fraction) or hhmm typed as a number (830, at least 100:
+// a bare 30 is not read as 00:30). Seconds drop.
 export function parseTime(v) {
   if (v == null || v === '') return null;
   if (typeof v === 'number') {
@@ -20,7 +21,7 @@ export function parseTime(v) {
       return frac > 0 ? parseTime(frac) : null;
     }
     if (v < 1) { const mins = Math.floor(v * 1440 + 1e-3); return hhmmOf(Math.floor(mins / 60), mins % 60); }
-    return Number.isInteger(v) && v <= 2359 ? hhmmOf(Math.floor(v / 100), v % 100) : null;
+    return Number.isInteger(v) && v >= 100 && v <= 2359 ? hhmmOf(Math.floor(v / 100), v % 100) : null;
   }
   const s = String(v).replace(/น\.?\s*$/, '').trim();
   let m = s.match(/^\d{1,2}\/\d{1,2}\/\d{4}\s+(\d{1,2})[:.](\d{2})(?:[:.]\d{2})?$/) || s.match(/^\d{4}-\d{1,2}-\d{1,2}[T\s]\s*(\d{1,2})[:.](\d{2})(?:[:.]\d{2})?$/)

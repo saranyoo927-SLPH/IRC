@@ -15,6 +15,10 @@ test('parseTime: formats, fractions, date-times, invalid', () => {
   assert.equal(parseTime(0.5), '1200');
   assert.equal(parseTime(0), '0000');
   for (const v of ['24:00', '08:60', 'abc', '', null, 46000, 2400, 860, 1.5]) assert.equal(parseTime(v), null, String(v));
+  // FR4: a bare number below 100 (not a day fraction) is not a time: 30 is not read as 00:30
+  for (const v of [1, 5, 30, 59, 99]) assert.equal(parseTime(v), null, String(v));
+  assert.equal(parseTime(100), '0100');
+  assert.equal(parseTime(2359), '2359');
 });
 
 test('vnDateTime and visitKey', () => {

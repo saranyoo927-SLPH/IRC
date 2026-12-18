@@ -243,7 +243,7 @@ export async function mount(root, { params = {} } = {}) {
         tplEl.innerHTML = templateChoiceHtml(candidates);
         msgEl.textContent = MANY_TEMPLATES_MSG;
         $('#r-tpl').addEventListener('change', (e) => {
-          const t = candidates[Number(e.target.value)];
+          const t = e.target.value === '' ? null : candidates[Number(e.target.value)]; // the "เลือกแม่แบบ" placeholder is no template
           dropPending(); st.read = null; rowsEl.innerHTML = '';
           if (!t) { mapEl.innerHTML = ''; refresh(); return; }
           renderMapping(t.spec, t.payer, t.name);
