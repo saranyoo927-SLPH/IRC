@@ -3,7 +3,7 @@
 import { loadGas } from '../tests/helpers/gas.js';
 import { makeFakeSvc } from '../tests/helpers/fakes.js';
 import { loginAs, call } from '../tests/helpers/dmis.js';
-import { combineSetup, dedupeSetupFiles, lastFileCrRows } from '../web/js/ar/setup-parse.js';
+import { combineSetup, dedupeSetupFiles, lastFileCrRows, orderSetupFiles } from '../web/js/ar/setup-parse.js';
 import { normText, round2 } from '../web/js/ar/util.js';
 import { chunkRows } from '../web/js/dmis/import-run.js';
 
@@ -60,7 +60,8 @@ export function verifyRegister({ mapping, parsed }) {
   return lines;
 }
 
-// files: parseSetupFile results in file-name order (an { error } result is counted and skipped).
+// files: parseSetupFile results, each with the file's name and lastModified (fs mtime, ms); they apply by date then name
+// (R19) and an { error } result is counted and skipped.
 // Returns totals per ar_account (gross, main = gross - cr, cr) for discharge dates in [from, to] (YYYY-MM-DD).
 export function verifySetup({ mapping, files, from, to }) {
   const good = files.filter((x) => x && !x.error);
@@ -68,7 +69,7 @@ export function verifySetup({ mapping, files, from, to }) {
   good.forEach((x) => { byKind[x.kind] = (byKind[x.kind] || 0) + 1; });
   const kinds = ['MAIN', 'INST', 'REFER'].map((k) => `${k} ${byKind[k] || 0}`).join(' | ');
   const lines = [`ไฟล์ ${files.length} | ${kinds} | ข้าม ${files.length - good.length} (ไม่ใช่ไฟล์ตั้งหนี้หรืออ่านไม่ได้)`];
-  const { rows, stats } = combineSetup(good);
+  const { rows, stats, winners } = combineSetup(good);
   const acct = new Map();
   (mapping.rows || []).forEach((m) => { const k = normText(m.right_name); if (!acct.has(k)) acct.set(k, m.ar_account); }); // first wins, like the sheet's VLOOKUP
   const by = new Map();
@@ -90,9 +91,12 @@ export function verifySetup({ mapping, files, from, to }) {
   lines.push(`รวม ${from} ถึง ${to} | ${fmt(total)}`);
   // INSTRUMENT / REFER totals of the ANs discharged in range, to compare with the month report's columns
   const dischOf = new Map(rows.map((x) => [x.an, x.disch_date]));
-  const sumKind = (kind) => round2(lastFileCrRows(dedupeSetupFiles(good).files, kind).rows
+  const sumKind = (kind) => round2(lastFileCrRows(dedupeSetupFiles(orderSetupFiles(good)).files, kind).rows
     .reduce((t, r) => { const d = dischOf.get(r.an); return d && d >= from && d <= to ? t + r.amount : t; }, 0));
   lines.push(`ยอดไฟล์ตามวันจำหน่ายในช่วง | INSTRUMENT ${money(sumKind('INST'))} | REFER ${money(sumKind('REFER'))}`);
+  if (['MAIN', 'INST', 'REFER'].some((k) => winners[k].length)) {
+    lines.push(`ไฟล์ที่ใช้เมื่อ AN ซ้ำ (ใหม่สุด) | ${['MAIN', 'INST', 'REFER'].map((k) => `${k} ${winners[k].join(', ') || '-'}`).join(' | ')}`);
+  }
   lines.push(`ข้อสังเกต: ภาระหนี้ 0 ${stats.zero} | ติดลบ ${stats.negative} | CR เกินภาระหนี้ ${stats.crOverGross} | CR ไม่มีไฟล์หลัก ${stats.crNoMain} | AN ซ้ำข้ามไฟล์ ${stats.dupAcross} | ไฟล์ซ้ำ ${stats.dupFiles} | AN ซ้ำข้ามไฟล์ INSTRUMENT/REFER ${stats.dupAcrossCr}`);
   return lines;
 }

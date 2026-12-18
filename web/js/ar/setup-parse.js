@@ -61,6 +61,13 @@ export function parseSetupFile(model) {
   return { error: BAD_FILE };
 }
 
+// Ruling R19: files apply in File.lastModified order (ms, ascending), then by name; for an AN in several files of the
+// same kind the last one wins. A file without lastModified counts as 0 (name order).
+export function orderSetupFiles(files) {
+  return [...files].sort((a, b) => (Number(a.lastModified) || 0) - (Number(b.lastModified) || 0)
+    || String(a.name ?? '').localeCompare(String(b.name ?? '')));
+}
+
 // Drops a file whose rows are exactly those of an earlier file of the same kind (a copied file). Partial overlaps stay.
 export function dedupeSetupFiles(files) {
   const seen = new Set();
@@ -75,8 +82,13 @@ export function dedupeSetupFiles(files) {
   return { files: kept, dupFiles };
 }
 
+// Names of the files (in order) that won at least one AN found in several files; last: AN -> file index.
+const winnerNames = (files, last, seen) => [...new Set([...seen.keys()].map((an) => last.get(an)))].sort((a, b) => a - b)
+  .map((i) => files[i].name ?? '');
+
 // INST / REFER rows of one kind where an AN seen in several files counts only from the last of them (a re-export
-// replaces, not adds). Returns the rows kept and the number of ANs that were in more than one file.
+// replaces, not adds). files must already be in order (orderSetupFiles). Returns the rows kept, the number of ANs that
+// were in more than one file and the names of the files that won them.
 export function lastFileCrRows(files, kind) {
   const last = new Map();
   const seen = new Map();
@@ -89,26 +101,33 @@ export function lastFileCrRows(files, kind) {
   });
   const rows = [];
   files.forEach((f, i) => { if (f.kind === kind) for (const r of f.rows) if (last.get(r.an) === i) rows.push(r); });
-  return { rows, dup: seen.size };
+  return { rows, dup: seen.size, winners: winnerNames(files, last, seen) };
 }
 
-// files: results of parseSetupFile in file-name order. A later MAIN file wins for an AN seen before.
+// files: results of parseSetupFile, each with the file's name and lastModified (ms). They apply in orderSetupFiles
+// order: for an AN in several files of one kind the newest file wins. winners names, per kind, the files that won an
+// AN found in more than one file (for the page's warning; never sent to the backend).
 export function combineSetup(allFiles) {
-  const { files, dupFiles } = dedupeSetupFiles(allFiles);
+  const { files, dupFiles } = dedupeSetupFiles(orderSetupFiles(allFiles));
   const stats = { zero: 0, negative: 0, crOverGross: 0, crNoMain: 0, dupAcross: 0, dupFiles, dupAcrossCr: 0 };
   const main = new Map();
+  const mainLast = new Map();
+  const mainSeen = new Map();
   files.forEach((f, i) => {
     if (f.kind !== 'MAIN') return;
     for (const r of f.rows) {
       const prev = main.get(r.an);
-      if (prev && prev.file !== i) stats.dupAcross++;
+      if (prev && prev.file !== i) { stats.dupAcross++; mainSeen.set(r.an, true); }
       main.set(r.an, { file: i, row: r });
+      mainLast.set(r.an, i);
     }
   });
+  const winners = { MAIN: winnerNames(files, mainLast, mainSeen), INST: [], REFER: [] };
   const cr = new Map();
   for (const kind of ['INST', 'REFER']) {
-    const { rows: kept, dup } = lastFileCrRows(files, kind);
+    const { rows: kept, dup, winners: won } = lastFileCrRows(files, kind);
     stats.dupAcrossCr += dup;
+    winners[kind] = won;
     for (const r of kept) cr.set(r.an, (cr.get(r.an) || 0) + r.amount);
   }
   for (const an of cr.keys()) if (!main.has(an)) stats.crNoMain++;
@@ -120,5 +139,5 @@ export function combineSetup(allFiles) {
     if (row.gross < 0) stats.negative++;
     rows.push({ an: row.an, hn: row.hn, name: row.name, admit_date: row.admit_date, disch_date: row.disch_date, right_name: row.right_name, gross: row.gross, cr: c });
   }
-  return { rows, stats };
+  return { rows, stats, winners };
 }

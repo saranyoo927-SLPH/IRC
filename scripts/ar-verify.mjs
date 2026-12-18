@@ -62,8 +62,10 @@ if (mode === 'register') {
   let paths;
   try { paths = walk(folder).sort(); } catch { die('เปิดโฟลเดอร์ไฟล์ตั้งหนี้ไม่ได้ ตรวจชื่อโฟลเดอร์อีกครั้ง'); }
   if (!paths.length) die('ไม่พบไฟล์ .xlsx หรือ .xls ในโฟลเดอร์นี้');
+  // R19: each file carries its name and modified time (ms) so the newest file wins an AN, as on the import page
   const files = paths.map((p) => {
-    try { return parseSetupFile(workbookToModel(XLSX, XLSX.read(fs.readFileSync(p), { type: 'buffer' }))); } catch { return { error: 'อ่านไฟล์ไม่ได้' }; }
+    const meta = { name: path.basename(p), lastModified: fs.statSync(p).mtimeMs };
+    try { return { ...meta, ...parseSetupFile(workbookToModel(XLSX, XLSX.read(fs.readFileSync(p), { type: 'buffer' }))) }; } catch { return { ...meta, error: 'อ่านไฟล์ไม่ได้' }; }
   });
   verifySetup({ mapping, files, from, to }).forEach((l) => console.log(l));
 }

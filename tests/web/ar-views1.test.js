@@ -137,3 +137,12 @@ test('templateChoiceHtml: the ambiguous-template chooser starts with nothing pic
   assert.ok(!out.includes('selected'));
   assert.ok(out.includes('value="1"') && out.includes('&lt;b&gt;x&lt;/b&gt;') && !out.includes('<b>'));
 });
+
+test('setupWarnings names the winning file of each kind for duplicates (R19)', async () => {
+  const { setupWarnings } = await import('../../web/js/views/ar-setup.js');
+  const stats = { zero: 0, negative: 0, crOverGross: 0, crNoMain: 0, dupAcross: 2, dupFiles: 0, dupAcrossCr: 1 };
+  const w = setupWarnings({}, stats, { MAIN: ['A.xlsx'], INST: [], REFER: ['r2.xlsx'] });
+  assert.ok(w.some((x) => x.includes('AN ซ้ำข้ามไฟล์หลัก 2') && x.includes('A.xlsx')), w.join('\n'));
+  assert.ok(w.some((x) => x.includes('REFER') && x.includes('r2.xlsx')), w.join('\n'));
+  assert.deepEqual(setupWarnings({}, { ...stats, dupAcross: 0, dupAcrossCr: 0 }, {}), []);
+});

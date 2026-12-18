@@ -315,3 +315,26 @@ test('combineSetup R16: a later INST / REFER file replaces the earlier one per A
   assert.equal(c.rows[0].cr, 500);
   assert.equal(c.stats.dupAcrossCr, 1);
 });
+
+test('combineSetup R19: same-kind files apply by lastModified then name; the newest wins and is named', () => {
+  const mk = (an, gross) => ({ an, hn: '99', name: 'n', admit_date: '', disch_date: '', right_name: 'R', gross });
+  // A is newer than B, but B's name sorts later: A's values must win.
+  const A = { name: 'A.xlsx', lastModified: 2000, kind: 'MAIN', rows: [mk('9900001', 500), mk('9900002', 70)], skipped: 0 };
+  const B = { name: 'B.xlsx', lastModified: 1000, kind: 'MAIN', rows: [mk('9900001', 300)], skipped: 0 };
+  for (const files of [[A, B], [B, A]]) {
+    const out = combineSetup(files);
+    assert.equal(out.rows.find((r) => r.an === '9900001').gross, 500);
+    assert.equal(out.stats.dupAcross, 1);
+    assert.deepEqual(out.winners, { MAIN: ['A.xlsx'], INST: [], REFER: [] });
+  }
+  // same date: the name decides
+  const out2 = combineSetup([{ ...B, lastModified: 2000 }, A]);
+  assert.equal(out2.rows.find((r) => r.an === '9900001').gross, 300);
+  assert.deepEqual(out2.winners.MAIN, ['B.xlsx']);
+  // INST: the newer file replaces, whatever the names
+  const instOld = { name: 'z-inst.xlsx', lastModified: 10, kind: 'INST', rows: [{ an: '9900001', amount: 40 }], skipped: 0 };
+  const instNew = { name: 'a-inst.xlsx', lastModified: 20, kind: 'INST', rows: [{ an: '9900001', amount: 25 }], skipped: 0 };
+  const out3 = combineSetup([A, instOld, instNew]);
+  assert.equal(out3.rows.find((r) => r.an === '9900001').cr, 25);
+  assert.deepEqual(out3.winners, { MAIN: [], INST: ['a-inst.xlsx'], REFER: [] });
+});

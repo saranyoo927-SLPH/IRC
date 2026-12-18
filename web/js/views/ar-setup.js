@@ -5,7 +5,7 @@ import { getSession, hasCap } from '../session.js';
 import { toast } from '../ui/toast.js';
 import { loginBox, noteBox as note } from '../dmis/view-util.js';
 import { pageHead } from '../ui/page.js';
-import { parseSetupFile, combineSetup } from '../ar/setup-parse.js';
+import { parseSetupFile, combineSetup, orderSetupFiles } from '../ar/setup-parse.js';
 import { runArImport, commitArImport } from '../ar/import-run.js';
 import { arRegOf, fmtSigned, readWorkbookModel, importHistoryHtml, NO_ROWS_MSG } from '../ar/view-util.js';
 
@@ -35,17 +35,29 @@ export function commitPayload(reg, importId, selected, all) {
   return all ? { reg, importId, applyAll: true } : { reg, importId, applyRows: [...selected].sort((a, b) => a - b) };
 }
 
-function previewHtml(pv, stats, selected) {
+// Plain-text warnings of the preview. winners (combineSetup) names the file whose values were used when an AN is in
+// several files of one kind: the newest by file date (R19). File names stay in the browser.
+export function setupWarnings(pv, stats, winners) {
+  const p = pv || {}, s = stats || {}, w = winners || {};
+  const names = (k) => (w[k] || []).join(', ');
+  const warns = [];
+  if (p.zero) warns.push(`มียอด 0 บาท ${fmtNum(p.zero)} รายการ`);
+  if (p.negative) warns.push(`มียอดติดลบ ${fmtNum(p.negative)} รายการ`);
+  if (s.crOverGross) warns.push(`ยอด CR เกินยอดตั้งหนี้ ${fmtNum(s.crOverGross)} รายการ (ไม่นำ CR มาใช้)`);
+  if (s.crNoMain) warns.push(`ไฟล์ CR ที่ไม่มีแถวในไฟล์หลัก ${fmtNum(s.crNoMain)} รายการ`);
+  if (s.dupAcross) warns.push(`AN ซ้ำข้ามไฟล์หลัก ${fmtNum(s.dupAcross)} รายการ (ใช้ไฟล์ที่วันที่ไฟล์ใหม่กว่า: ${names('MAIN') || '-'})`);
+  if (s.dupAcrossCr) {
+    const used = ['INST', 'REFER'].filter((k) => names(k)).map((k) => `${k === 'INST' ? 'INSTRUMENT' : 'REFER'} ${names(k)}`).join(' · ');
+    warns.push(`AN ที่มีในไฟล์ INSTRUMENT/REFER มากกว่าหนึ่งไฟล์ ${fmtNum(s.dupAcrossCr)} ราย (ใช้ไฟล์ที่วันที่ไฟล์ใหม่กว่า: ${used || '-'})`);
+  }
+  if (s.dupFiles) warns.push(`ไฟล์ซ้ำ ${fmtNum(s.dupFiles)} ไฟล์ (ข้ามไฟล์ที่เหมือนกันทุกแถว)`);
+  return warns;
+}
+
+function previewHtml(pv, stats, winners, selected) {
   const acc = (pv.byAccount || []).map((a) => html`<tr><td>${a.ar_account || '-'}</td><td>${a.group}</td><td class="num">${fmtNum(a.n)}</td>
     <td class="num">${fmtBaht(a.gross)}</td><td class="num">${fmtBaht(a.main)}</td><td class="num">${fmtBaht(a.cr)}</td></tr>`);
-  const warns = [];
-  if (pv.zero) warns.push(`มียอด 0 บาท ${fmtNum(pv.zero)} รายการ`);
-  if (pv.negative) warns.push(`มียอดติดลบ ${fmtNum(pv.negative)} รายการ`);
-  if (stats.crOverGross) warns.push(`ยอด CR เกินยอดตั้งหนี้ ${fmtNum(stats.crOverGross)} รายการ (ไม่นำ CR มาใช้)`);
-  if (stats.crNoMain) warns.push(`ไฟล์ CR ที่ไม่มีแถวในไฟล์หลัก ${fmtNum(stats.crNoMain)} รายการ`);
-  if (stats.dupAcross) warns.push(`AN ซ้ำข้ามไฟล์หลัก ${fmtNum(stats.dupAcross)} รายการ (ใช้ไฟล์หลังสุด)`);
-  if (stats.dupAcrossCr) warns.push(`AN ที่มีในไฟล์ INSTRUMENT/REFER มากกว่าหนึ่งไฟล์ ${fmtNum(stats.dupAcrossCr)} ราย (ใช้ไฟล์หลังสุด)`);
-  if (stats.dupFiles) warns.push(`ไฟล์ซ้ำ ${fmtNum(stats.dupFiles)} ไฟล์ (ข้ามไฟล์ที่เหมือนกันทุกแถว)`);
+  const warns = setupWarnings(pv, stats, winners);
   const c = pv.counts || {};
   return html`<h2>ตรวจก่อนนำเข้า</h2>
     <p>ทั้งหมด ${fmtNum(pv.total)} แถว · ใหม่ ${fmtNum(c.new)} · ซ้ำยอดเท่าเดิม (ข้าม) ${fmtNum(c.same)} · ขัดแย้ง ${fmtNum(c.conflict)}</p>
@@ -92,7 +104,7 @@ export async function mount(root, { params = {} } = {}) {
   const msgEl = $('#s-msg'), kindsEl = $('#s-kinds'), actEl = $('#s-act'), checkBtn = $('#s-check'), progEl = $('#s-prog'), barEl = $('#s-bar'),
     progT = $('#s-prog-t'), previewEl = $('#s-preview'), commitEl = $('#s-commit'), goBtn = $('#s-go'), cancelBtn = $('#s-cancel'),
     sumEl = $('#s-sum'), histEl = $('#s-hist'), fileEl = $('#s-file'), dropEl = $('#s-drop');
-  const st = { files: [], busy: false, importId: null, preview: null, stats: null, selected: new Set(), all: false };
+  const st = { files: [], busy: false, importId: null, preview: null, stats: null, winners: null, selected: new Set(), all: false };
   const usable = () => st.files.filter((f) => !f.error);
 
   const refresh = () => {
@@ -123,7 +135,7 @@ export async function mount(root, { params = {} } = {}) {
 
   async function handleFiles(list) {
     if (st.busy) return;
-    const files = [...list].sort((a, b) => a.name.localeCompare(b.name));
+    const files = orderSetupFiles([...list]); // R19: the order the files apply in (file date, then name)
     if (!files.length) return;
     st.busy = true; refresh();
     await dropPending();
@@ -132,9 +144,9 @@ export async function mount(root, { params = {} } = {}) {
     for (const f of files) {
       try {
         const res = parseSetupFile(await readWorkbookModel(f));
-        st.files.push({ name: f.name, ...res });
+        st.files.push({ name: f.name, lastModified: f.lastModified, ...res });
       } catch (e) {
-        st.files.push({ name: f.name, error: msgOf(e, 'อ่านไฟล์ไม่ได้') });
+        st.files.push({ name: f.name, lastModified: f.lastModified, error: msgOf(e, 'อ่านไฟล์ไม่ได้') });
       }
     }
     msgEl.textContent = '';
@@ -153,7 +165,7 @@ export async function mount(root, { params = {} } = {}) {
       const out = await runArImport(api, { reg, kind: 'SETUP', fileNames: usable().map((f) => f.name), rows: combined.rows }, {
         onProgress: ({ sent, total }) => { barEl.value = Math.round((sent / total) * 100); progT.textContent = `${fmtNum(sent)} / ${fmtNum(total)} แถว`; },
       });
-      st.importId = out.importId; st.preview = out.preview; st.stats = combined.stats;
+      st.importId = out.importId; st.preview = out.preview; st.stats = combined.stats; st.winners = combined.winners;
       renderPreview();
     } catch (e) {
       msgEl.textContent = msgOf(e, 'ตรวจไฟล์ไม่สำเร็จ');
@@ -162,7 +174,7 @@ export async function mount(root, { params = {} } = {}) {
   }
 
   function renderPreview() {
-    previewEl.innerHTML = previewHtml(st.preview, st.stats, st.selected);
+    previewEl.innerHTML = previewHtml(st.preview, st.stats, st.winners, st.selected);
     const allEl = previewEl.querySelector('#s-all');
     const confEl = previewEl.querySelector('#s-conf');
     const sync = () => {

@@ -108,3 +108,16 @@ test('verifySetup R16: a re-exported INST file replaces the earlier one in total
   assert.ok(lines.some((l) => /INSTRUMENT 250\.00/.test(l)));
   assert.match(lines.find((l) => l.startsWith('ข้อสังเกต')), /INSTRUMENT\/REFER 1/);
 });
+
+test('verifySetup R19: files apply by lastModified then name and the winner of each kind is printed', () => {
+  const files = [
+    { name: 'A.xlsx', lastModified: 2000, ...MAIN([row('9900001', 'สิทธิ ก', 500, '2026-11-02')]) },
+    { name: 'B.xlsx', lastModified: 1000, ...MAIN([row('9900001', 'สิทธิ ก', 300, '2026-11-02')]) },
+    { name: 'i-new.xlsx', lastModified: 30, kind: 'INST', rows: [{ an: '9900001', amount: 40 }], skipped: 0 },
+    { name: 'j-old.xlsx', lastModified: 20, kind: 'INST', rows: [{ an: '9900001', amount: 90 }], skipped: 0 },
+  ];
+  const lines = verifySetup({ mapping: M, files, from: '2026-11-01', to: '2026-11-30' });
+  assert.match(lines.find((l) => l.startsWith('บัญชี 1101 ')), /gross 500\.00 \| main 460\.00 \| cr 40\.00/);
+  assert.ok(lines.some((l) => /INSTRUMENT 40\.00/.test(l)), lines.join('\n'));
+  assert.equal(lines.find((l) => l.startsWith('ไฟล์ที่ใช้เมื่อ AN ซ้ำ')), 'ไฟล์ที่ใช้เมื่อ AN ซ้ำ (ใหม่สุด) | MAIN A.xlsx | INST i-new.xlsx | REFER -');
+});
