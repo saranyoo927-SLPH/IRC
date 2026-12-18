@@ -307,6 +307,16 @@ test('parseMapping rule', () => {
   assert.ok(parseMapping(model({ MAPPING: [['ชื่อสิทธิ HOSxP', 'ชื่อสิทธิการเงิน', 'ลูกหนี้ IPD', 'รายรับ IPD']] }), { rule: 'OPD' }).error);
 });
 
+test('I5 parseMapping OPD: the first heading may be "ชื่อสิทธิ" (the OPD workbook) or "ชื่อสิทธิ HOSxP"; IPD keeps its heading', () => {
+  const opd = model({ MAPPING: [['ชื่อสิทธิ', 'ชื่อสิทธิการเงิน', 'ลูกหนี้ OPD', 'รายรับ OPD'], ['UC ใน จังหวัด', 'UC', 'o1', 'o2'], ['', 'x', 'y', 'z']] });
+  const r = parseMapping(opd, { rule: 'OPD' });
+  assert.equal(r.error, undefined);
+  assert.deepEqual(r.rows, [{ right_name: 'UC ใน จังหวัด', group: 'UC', ar_account: 'o1', rev_account: 'o2' }]);
+  const both = model({ MAPPING: [['ชื่อสิทธิ HOSxP', 'ชื่อสิทธิ', 'ชื่อสิทธิการเงิน', 'ลูกหนี้ OPD', 'รายรับ OPD'], ['UC', 'อื่น', 'G', 'o1', 'o2']] });
+  assert.equal(parseMapping(both, { rule: 'OPD' }).rows[0].right_name, 'UC'); // the HOSxP heading first when both are there
+  assert.ok(parseMapping(model({ MAPPING: [['ชื่อสิทธิ', 'ชื่อสิทธิการเงิน', 'ลูกหนี้ IPD', 'รายรับ IPD'], ['UC', 'G', 'i1', 'i2']] })).error);
+});
+
 test('error messages never carry an HN, VN or name', () => {
   const hr = 2;
   const all = [

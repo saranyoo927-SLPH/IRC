@@ -15,12 +15,20 @@ function findSheet(model, wanted) {
   return name === undefined ? null : model.sheets[name];
 }
 
+// The right-name heading of the MAPPING sheet: IPD 'ชื่อสิทธิ HOSxP'; the OPD workbook heads it 'ชื่อสิทธิ' (either is read,
+// 'ชื่อสิทธิ HOSxP' first).
+const RIGHT_HEADS = { IPD: ['ชื่อสิทธิ HOSxP'], OPD: ['ชื่อสิทธิ HOSxP', 'ชื่อสิทธิ'] };
+
 export function parseMapping(model, { rule = 'IPD' } = {}) {
   const sheet = findSheet(model, 'MAPPING');
   if (!sheet) return { error: 'ไม่พบแผ่น MAPPING ในไฟล์' };
   const rows = sheet.rows || [];
-  const heads = ['ชื่อสิทธิ HOSxP', 'ชื่อสิทธิการเงิน', `ลูกหนี้ ${rule}`, `รายรับ ${rule}`];
-  const hr = findHeaderRow(rows, heads);
+  let heads = [], hr = -1;
+  for (const right of RIGHT_HEADS[rule] || RIGHT_HEADS.IPD) {
+    heads = [right, 'ชื่อสิทธิการเงิน', `ลูกหนี้ ${rule}`, `รายรับ ${rule}`];
+    hr = findHeaderRow(rows, heads);
+    if (hr >= 0) break;
+  }
   if (hr < 0) return { error: 'แผ่น MAPPING ไม่มีหัวคอลัมน์ที่ต้องใช้' };
   const idx = heads.map((h) => (rows[hr] || []).map(normText).indexOf(h));
   const out = [];
