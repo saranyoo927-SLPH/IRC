@@ -261,12 +261,19 @@ export function skippedRightsHtml(list) {
     <div>ถ้าเป็นสิทธิของทะเบียนนี้ที่ตกหล่น ให้เพิ่มเข้า MAPPING ที่หน้าตั้งค่าลูกหนี้ แล้วตรวจไฟล์ใหม่</div></div>`.toString();
 }
 
-// The REP preview's ambiguous { n, rows: 1-based row numbers of the rows sent, at most 100 }.
+// Backend positions (1-based into the rows sent) -> the sheet rows they came from (rowNos of applyOpdRepTemplate, from the
+// snapshot of what was sent); a position outside the rows sent is dropped.
+export function sheetRowsOf(positions, rowNos) {
+  const nos = rowNos || [];
+  return (positions || []).map((p) => nos[p - 1]).filter((n) => Number.isInteger(n));
+}
+
+// The ambiguous rows of the REP preview: { n, rows: sheet row numbers (sheetRowsOf of the backend's first 100) }.
 export function ambiguousHtml(amb) {
   if (!amb || !(Number(amb.n) > 0)) return '';
   const rows = amb.rows || [];
   return html`<div class="imp-warn" role="status">กำกวม ${fmtNum(amb.n)} แถว (HN เดียวหลายครั้งในวันเดียว ไฟล์ไม่มีเวลา) ไม่ลงผล
-    <div>ลำดับแถวข้อมูล: ${rows.join(', ')}${amb.n > rows.length ? ` (แสดง ${fmtNum(rows.length)} แถวแรก)` : ''}</div></div>`.toString();
+    <div>แถวที่ ${rows.join(', ')}${amb.n > rows.length ? ` (แสดง ${fmtNum(rows.length)} แถวแรก)` : ''}</div></div>`.toString();
 }
 
 // Plain-text warnings of combineOpdSetup: one per non-zero stat, and one per file whose visits replaced an older file's.

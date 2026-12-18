@@ -233,10 +233,12 @@ export function combineOpdSetup({ setupFiles = [], crFiles = [] }, mappingRows =
   return { rows, skippedRights, stats, winners };
 }
 
-// REP file -> { rows: [{ key, ref, comp, cr } | { hn, date, ref, comp, cr }], skipped, errors }. A row with a time has a
-// key; without one it carries hn + date and no key property at all (the backend treats any key property as a key row).
+// REP file -> { rows: [{ key, ref, comp, cr } | { hn, date, ref, comp, cr }], rowNos, skipped, errors }. A row with a time
+// has a key; without one it carries hn + date and no key property at all (the backend treats any key property as a key
+// row). rowNos[i] is the 1-based sheet row of rows[i]: it stays in the browser, to name the rows the backend reports by
+// position (ambiguous, not found).
 export function applyOpdRepTemplate(rows, headerRow, spec, { fileName = '', fixedRef = '' } = {}) {
-  const out = { rows: [], skipped: 0, errors: [] };
+  const out = { rows: [], rowNos: [], skipped: 0, errors: [] };
   const sum = (row, idx, names, rowNo) => {
     let t = 0;
     for (const n of names) { const v = money(row, idx, n, rowNo, out.errors); if (v === null) return null; t += v; }
@@ -254,6 +256,7 @@ export function applyOpdRepTemplate(rows, headerRow, spec, { fileName = '', fixe
     const cr = hasCr ? sum(row, idx, spec.cr, rowNo) : null;
     if (hasCr && cr === null) return;
     out.rows.push(k.hhmm ? { key: visitKey(k.hn, k.ymd, k.hhmm), ref, comp, cr } : { hn: k.hn, date: k.ymd, ref, comp, cr });
+    out.rowNos.push(rowNo);
   });
   return out;
 }

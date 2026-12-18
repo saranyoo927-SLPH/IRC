@@ -16,7 +16,7 @@ import { runArImport, commitArImport } from '../ar/import-run.js';
 import { readWorkbookModel, importHistoryHtml, NO_ROWS_MSG, unmappedBannerHtml } from '../ar/view-util.js';
 import {
   TEMPLATE_NAME_MAX, typedTemplateFormHtml, typedTemplateFromForm, confirmedSpec, readTypedForm, bindTypedForm, ambiguousHtml, rowErrorsHtml,
-  guessHeaderRow, headersAt, headerRowFrom, fileCandidates, sourceBarHtml, visitLabelBE,
+  guessHeaderRow, headersAt, headerRowFrom, fileCandidates, sourceBarHtml, visitLabelBE, sheetRowsOf,
 } from '../ar/opd-forms.js';
 import { repPreviewHtml, templateChoiceHtml, MANY_TEMPLATES_MSG } from './ar-rep.js';
 
@@ -44,13 +44,15 @@ export function opdRepRowsHtml(res) {
       <h3>ตัวอย่าง 10 แถวแรก</h3><div class="table-wrap"><table><thead><tr><th>วันที่รับบริการ</th><th>เวลา</th><th>งวด</th><th class="num">ชดเชย</th><th class="num">CR</th></tr></thead><tbody>${sample}</tbody></table></div>` : ''}`.toString();
 }
 
-// Export rows [แถวที่, ครั้งบริการ, งวด, ยอด] of the preview's notFound items. The visit is the backend's label (HN masked
-// unless view.hn), never the key held in the browser. OPD notFound rows are not merged, so each row is its own.
-export function opdNotFoundRows(rows, notFound) {
+// Export rows [แถวที่ (sheet row), ครั้งบริการ, งวด, ยอด] of the preview's notFound items (nf.i: 0-based into the rows sent),
+// read from the snapshot { rows, rowNos } of what was sent. The visit is the backend's label (HN masked unless view.hn),
+// never the key held in the browser. OPD notFound rows are not merged, so each row is its own.
+export function opdNotFoundRows(sent, notFound) {
   const out = [];
+  if (!sent) return out;
   for (const nf of notFound || []) {
-    const r = rows[nf.i];
-    if (r) out.push([nf.i + 1, visitLabelBE(nf.an), r.ref, r.comp]);
+    const r = sent.rows[nf.i];
+    if (r) out.push([sent.rowNos[nf.i], visitLabelBE(nf.an), r.ref, r.comp]);
   }
   return out;
 }
@@ -91,7 +93,8 @@ export async function mount(root, { params = {} } = {}) {
   const msgEl = $('#r-msg'), tplEl = $('#r-tplbox'), srcEl = $('#r-src'), mapEl = $('#r-mapbox'), rowsEl = $('#r-rows'), actEl = $('#r-act'), checkBtn = $('#r-check'),
     progEl = $('#r-prog'), barEl = $('#r-bar'), progT = $('#r-prog-t'), previewEl = $('#r-preview'), commitEl = $('#r-commit'), goBtn = $('#r-go'),
     cancelBtn = $('#r-cancel'), sumEl = $('#r-sum'), histEl = $('#r-hist'), fileEl = $('#r-file'), dropEl = $('#r-drop');
-  const st = { busy: false, fileName: '', model: null, sheet: '', headerRow: 0, templates: [], payers: [], read: null, tplName: '', payer: '', importId: null, preview: null };
+  const st = { busy: false, fileName: '', model: null, sheet: '', headerRow: 0, templates: [], payers: [], read: null, tplName: '', payer: '', importId: null, preview: null, sent: null };
+  // sent: the snapshot { rows, rowNos } of the rows the pending import was built from; the preview's positions refer to it
   const rowsOf = () => st.model?.sheets[st.sheet]?.rows || [];
 
   const refresh = () => {
@@ -100,7 +103,7 @@ export async function mount(root, { params = {} } = {}) {
     commitEl.hidden = !st.importId;
     goBtn.disabled = st.busy; cancelBtn.disabled = st.busy;
   };
-  const resetImport = () => { st.importId = null; st.preview = null; previewEl.innerHTML = ''; };
+  const resetImport = () => { st.importId = null; st.preview = null; st.sent = null; previewEl.innerHTML = ''; };
   const dropPending = async () => {
     if (!st.importId) return;
     const importId = st.importId;
@@ -138,6 +141,7 @@ export async function mount(root, { params = {} } = {}) {
   }
 
   function readRows(form) {
+    if (st.busy) return;
     const v = readTypedForm(form);
     const { spec, error } = typedTemplateFromForm('REP', v);
     if (error) { toast(error, 'error'); return; }
@@ -217,12 +221,14 @@ export async function mount(root, { params = {} } = {}) {
     if (!st.read.rows.length) { msgEl.textContent = NO_ROWS_MSG; return; }
     st.busy = true; refresh();
     progEl.hidden = false; sumEl.innerHTML = '';
+    const snap = { rows: st.read.rows, rowNos: st.read.rowNos };
     try {
-      const out = await runArImport(api, { reg, kind: 'REP', fileNames: [st.fileName], rows: st.read.rows, meta: { payer: st.payer, template: st.tplName } }, {
+      const out = await runArImport(api, { reg, kind: 'REP', fileNames: [st.fileName], rows: snap.rows, meta: { payer: st.payer, template: st.tplName } }, {
         onProgress: ({ sent, total }) => { barEl.value = Math.round((sent / total) * 100); progT.textContent = `${fmtNum(sent)} / ${fmtNum(total)} แถว`; },
       });
-      st.importId = out.importId; st.preview = out.preview;
-      previewEl.innerHTML = repPreviewHtml(st.preview) + ambiguousHtml(st.preview.ambiguous);
+      st.importId = out.importId; st.preview = out.preview; st.sent = snap;
+      const amb = st.preview.ambiguous; // positions into the rows sent -> sheet rows
+      previewEl.innerHTML = repPreviewHtml(st.preview) + ambiguousHtml(amb && { n: amb.n, rows: sheetRowsOf(amb.rows, snap.rowNos) });
       previewEl.querySelector('#r-export')?.addEventListener('click', exportNotFound);
       msgEl.textContent = '';
     } catch (e) { msgEl.textContent = msgOf(e, 'ตรวจไฟล์ไม่สำเร็จ'); }
@@ -230,8 +236,10 @@ export async function mount(root, { params = {} } = {}) {
   }
 
   async function exportNotFound() {
+    const sent = st.sent, pv = st.preview;
+    if (!sent || !pv) return; // the import was dropped: nothing to export
     if (!globalThis.XLSX) { toast('ไม่พบไลบรารีส่งออก Excel', 'error'); return; }
-    const rows = opdNotFoundRows(st.read.rows, st.preview.notFound);
+    const rows = opdNotFoundRows(sent, pv.notFound);
     try {
       // audit first: no file without a record; the label shows the full HN only with view.hn
       await api('audit.export', { module: 'ar.rep', rowCount: rows.length, masked: !hasCap('view.hn') });

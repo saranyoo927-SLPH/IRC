@@ -5,7 +5,7 @@ globalThis.location = { hash: '#/', hostname: 'example.org' };
 
 const {
   typedTemplateFormHtml, typedTemplateFromForm, confirmedSpec, vnSampleHtml, vnSamplesOf, skippedRightsHtml, ambiguousHtml,
-  opdSetupWarnings, rowErrorsHtml, guessHeaderRow, fileCandidates, visitLabelBE, VN_CONFIRM,
+  opdSetupWarnings, rowErrorsHtml, guessHeaderRow, fileCandidates, visitLabelBE, sheetRowsOf, VN_CONFIRM,
 } = await import('../../web/js/ar/opd-forms.js');
 const { opdConflictTableHtml, setupFilesHtml } = await import('../../web/js/views/ar-opd-setup.js');
 const { opdRepRowsHtml, opdNotFoundRows } = await import('../../web/js/views/ar-opd-rep.js');
@@ -133,9 +133,10 @@ test('skippedRightsHtml: five rights with counts, then the rest as a count; name
   assert.equal(skippedRightsHtml(undefined), '');
 });
 
-test('ambiguousHtml: count and row numbers', () => {
+test('ambiguousHtml: count and sheet row numbers', () => {
   const out = ambiguousHtml({ n: 2, rows: [4, 9] });
-  assert.ok(out.includes('กำกวม 2 แถว') && out.includes('4, 9'));
+  assert.ok(out.includes('กำกวม 2 แถว') && out.includes('แถวที่ 4, 9'));
+  assert.ok(!out.includes('ลำดับแถวข้อมูล'));
   assert.ok(out.includes('HN เดียวหลายครั้งในวันเดียว'));
   assert.ok(ambiguousHtml({ n: 150, rows: [1, 2, 3] }).includes('แสดง 3 แถวแรก'));
   assert.equal(ambiguousHtml({ n: 0, rows: [] }), '');
@@ -215,8 +216,17 @@ test('opdRepRowsHtml never shows an HN; dates in B.E.', () => {
   assert.ok(out.includes('ไม่มีเวลา 1 แถว'));
 });
 
-test('opdNotFoundRows exports the backend label, never the browser key', () => {
-  const rows = [{ key: '990001|2026-11-05|0830', ref: 'R', comp: 10, cr: null }, { hn: '990002', date: '2026-11-06', ref: 'R', comp: 5, cr: null }];
-  assert.deepEqual(opdNotFoundRows(rows, [{ i: 1, an: '99xx02 2026-11-06' }]), [[2, '99xx02 06/11/2569', 'R', 5]]);
-  assert.deepEqual(opdNotFoundRows(rows, [{ i: 9, an: 'x' }]), []);
+test('sheetRowsOf turns backend positions (1-based into the rows sent) into sheet rows', () => {
+  const sent = { rows: [{}, {}, {}], rowNos: [4, 8, 10] };
+  assert.deepEqual(sheetRowsOf([1, 3], sent.rowNos), [4, 10]);
+  assert.deepEqual(sheetRowsOf([2, 4, 0], sent.rowNos), [8]); // a position outside the rows sent is dropped
+  assert.deepEqual(sheetRowsOf(undefined, sent.rowNos), []);
+  assert.deepEqual(sheetRowsOf([1], undefined), []);
+});
+
+test('opdNotFoundRows exports the sheet row and the backend label, never the browser key', () => {
+  const sent = { rows: [{ key: '990001|2026-11-05|0830', ref: 'R', comp: 10, cr: null }, { hn: '990002', date: '2026-11-06', ref: 'R', comp: 5, cr: null }], rowNos: [4, 8] };
+  assert.deepEqual(opdNotFoundRows(sent, [{ i: 1, an: '99xx02 2026-11-06' }]), [[8, '99xx02 06/11/2569', 'R', 5]]);
+  assert.deepEqual(opdNotFoundRows(sent, [{ i: 9, an: 'x' }]), []);
+  assert.deepEqual(opdNotFoundRows(null, [{ i: 0, an: 'x' }]), []);
 });

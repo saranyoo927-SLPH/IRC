@@ -151,6 +151,26 @@ test('applyOpdRepTemplate', () => {
   assert.deepEqual(withTime.rows[1], { hn: '990002', date: '2026-11-05', ref: 'rep_68', comp: 1000, cr: null });
 });
 
+test('applyOpdRepTemplate rowNos: the 1-based sheet row of each output row, never inside a row', () => {
+  const rows = [
+    ['REP สังเคราะห์'], [],
+    ['HN', 'วันที่', 'เวลา', 'จ่าย'], // header on sheet row 3
+    ['990001', '05/11/2569', '08:30', 800], // row 4
+    [], // row 5: blank
+    ['รวม', '', '', 800], // row 6: total line without an HN (skipped)
+    ['990002', '05/11/2569', '', 'abc'], // row 7: amount error
+    ['990003', '06/11/2569', '', 50], // row 8
+    ['990004', '06/11/2569', '25:00', 10], // row 9: time error
+    ['990005', '07/11/2569', '10:15', 20], // row 10
+  ];
+  const r = applyOpdRepTemplate(rows, 2, { type: 'REP', key: { hn: 'HN', date: 'วันที่', time: 'เวลา' }, ref: { fixed: true }, comp: ['จ่าย'], cr: [] }, { fixedRef: 'R1' });
+  assert.equal(r.rows.length, 3);
+  assert.deepEqual(r.rowNos, [4, 8, 10]);
+  assert.equal(r.skipped, 1);
+  assert.equal(r.errors.length, 2);
+  for (const x of r.rows) assert.ok(!('rowNo' in x) && !('rowNos' in x)); // the rows sent to the backend stay as they were
+});
+
 test('applyMigrateTemplate', () => {
   const rows = [
     ['HN', 'VN', 'ชื่อ', 'วันที่', 'เวลา', 'สิทธิ', 'ตั้งหนี้', 'ปรับ', 'REP', 'ชดเชย', 'รับ', 'ใบเสร็จ', 'หนี้', 'สุทธิ', 'รับเงิน', 'ค้าง'],
