@@ -6,6 +6,7 @@ import { getSession, getFy, hasCap } from '../session.js';
 import { currentFyBE } from './home.js';
 import { skeletonRows } from '../auth-ui.js';
 import { pageHead } from '../ui/page.js';
+import { fitStyle } from '../ui/fit.js';
 
 const has = (caps, c) => Array.isArray(caps) && caps.includes(c);
 
@@ -120,8 +121,8 @@ function heroHtml(c) {
   const p = Number.isFinite(c.pct) ? Math.max(0, Math.min(100, c.pct)) : 0;
   return html`<div class="fund-hero">
     <div class="fund-pair">
-      <div class="fund-fig"><span>เรียกเก็บ</span><strong>${fmtBaht(c.claim)}</strong></div>
-      <div class="fund-fig"><span>ชดเชย</span><strong>${fmtBaht(c.pay)}</strong></div>
+      <div class="fund-fig"><span>เรียกเก็บ</span><strong style="${fitStyle(fmtBaht(c.claim))}">${fmtBaht(c.claim)}</strong></div>
+      <div class="fund-fig"><span>ชดเชย</span><strong style="${fitStyle(fmtBaht(c.pay))}">${fmtBaht(c.pay)}</strong></div>
     </div>
     <div class="fund-bar" aria-hidden="true"><i style="width:${p.toFixed(1)}%"></i></div>
     <p class="fund-pct"><span>อัตราชดเชย</span><strong>${fmtPct(c.pct)}</strong></p>${treatNoteHtml(c)}
