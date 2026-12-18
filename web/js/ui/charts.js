@@ -44,9 +44,12 @@ export function barChart(canvas, { labels, series, stacked = false, horizontal =
   const v = horizontal ? 'x' : 'y';
   if (horizontal) options.indexAxis = 'y';
   if (typeof yMax === 'number') options.scales[v].max = yMax;
+  const val = (c) => (horizontal ? c.parsed.x : c.parsed.y);
   if (yUnit !== undefined) {
     options.scales[v].ticks.callback = (value) => value + yUnit;
-    options.plugins.tooltip = { callbacks: { label: (c) => `${c.dataset.label}: ${horizontal ? c.parsed.x : c.parsed.y}${yUnit}` } };
+    options.plugins.tooltip = { callbacks: { label: (c) => `${c.dataset.label}: ${val(c)}${yUnit}` } };
+  } else if (horizontal) {
+    options.plugins.tooltip = { callbacks: { label: (c) => `${c.dataset.label}: ${fmtBaht(val(c))}` } };
   }
   return new C(canvas, {
     type: 'bar',

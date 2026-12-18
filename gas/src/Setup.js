@@ -172,3 +172,17 @@ function clearUpstreamCacheKpi(fy) {
   years.forEach(function (y) { clearUpstreamCache_(svc, 'KPI:' + y); });
   Logger.log('ล้างแคชของ KPI แล้ว ปีงบ ' + years.join(', '));
 }
+
+// KPI70 lives in the same Apps Script project as the billing system, so one HUB_KEY serves both. Never logs the key.
+function shareUpstreamKeyKpiWithBill() {
+  const svc = makeServices_();
+  const key = svc.props.get('UPSTREAM_KEY_BILL');
+  if (!key) {
+    Logger.log('ยังไม่มีรหัสของระบบเรียกเก็บ ให้รัน makeUpstreamKeyBill ก่อน');
+    return;
+  }
+  svc.props.set('UPSTREAM_KEY_KPI', key);
+  const svcYears = [fyOfYmd_(svc.clock.today()), fyOfYmd_(svc.clock.today()) - 1];
+  svcYears.forEach(function (y) { clearUpstreamCache_(svc, 'KPI:' + y); });
+  Logger.log('ตั้งรหัส KPI ให้ตรงกับรหัสของระบบเรียกเก็บแล้ว');
+}

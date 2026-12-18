@@ -45,6 +45,9 @@ export const csvCardHtml = () => html`<div class="card"><h2><i data-lucide="uplo
   </div>
   <p id="csv-msg" class="muted" aria-live="polite"></p></div>`;
 
+// Info for a CSV preview: keeps the hub's year and names rule but never its fiscal-year note.
+export const csvInfo = (hubInfo, file, parsed) => ({ ...hubInfo, source: 'csv', fileName: file.name, truncated: parsed.truncated, namesHidden: false, fyNote: '' });
+
 const projectsOf = (sec) => (Array.isArray(sec.projects) ? sec.projects : []);
 
 function tilesOf(t) {
@@ -129,19 +132,40 @@ export function mount(root, query) {
     if (box) box.innerHTML = budgetResultsHtml(cur.sec, ui, cur.info).toString();
   };
 
+  // The page header and cache line describe the hub data; a CSV preview replaces them, restore puts them back.
+  let readSeq = 0;
+  let headSaved = null;
+  const headEls = (body) => ({ sub: body.parentElement && body.parentElement.querySelector('.phead-txt p'), asof: body.parentElement && body.parentElement.querySelector('#strat-asof') });
+  const headForCsv = (body, n) => {
+    const { sub, asof } = headEls(body);
+    if (!headSaved) headSaved = { sub: sub ? sub.textContent : null, asof: asof ? asof.textContent : null };
+    if (sub) sub.textContent = `ปีงบ ${hub.info.fy} · ${n} โครงการ (จากไฟล์)`;
+    if (asof) asof.textContent = '';
+  };
+  const headRestore = (body) => {
+    if (!headSaved) return;
+    const { sub, asof } = headEls(body);
+    if (sub && headSaved.sub !== null) sub.textContent = headSaved.sub;
+    if (asof && headSaved.asof !== null) asof.textContent = headSaved.asof;
+    headSaved = null;
+  };
+
   async function readFile(body, file) {
     const msg = body.querySelector('#csv-msg');
     const bad = csvFileProblem(file);
     if (bad) { msg.textContent = bad; return; }
+    const mineSeq = ++readSeq;
     let parsed;
-    try { parsed = projectsFromCsv(await file.text()); } catch { msg.textContent = 'อ่านไฟล์ไม่สำเร็จ'; return; }
+    try { parsed = projectsFromCsv(await file.text()); } catch { if (mineSeq === readSeq && body.isConnected) msg.textContent = 'อ่านไฟล์ไม่สำเร็จ'; return; }
+    if (mineSeq !== readSeq || !body.isConnected) return;
     if (!parsed.projects.length) { msg.textContent = 'ไม่พบข้อมูลโครงการในไฟล์ CSV'; return; }
     msg.textContent = '';
     cur = {
       sec: { state: 'ok', fy: hub.info.fy, months: fyMonths(hub.info.fy), warnings: [], projects: parsed.projects },
-      info: { ...hub.info, source: 'csv', fileName: file.name, truncated: parsed.truncated, namesHidden: false },
+      info: csvInfo(hub.info, file, parsed),
     };
     ui.page = 1; ui.q = ''; ui.status = ''; ui.strategy = '';
+    headForCsv(body, parsed.projects.length);
     show(body);
   }
 
@@ -157,7 +181,9 @@ export function mount(root, query) {
     drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]; if (f) readFile(body, f); });
     body.addEventListener('click', (e) => {
       if (e.target.closest('[data-csv-restore]')) {
+        readSeq++;
         cur = hub; ui.page = 1; ui.q = ''; ui.status = ''; ui.strategy = '';
+        headRestore(body);
         body.querySelector('#csv-msg').textContent = '';
         show(body);
         return;

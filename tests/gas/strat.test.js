@@ -23,7 +23,8 @@ test('erp.kpi: parsed KPI block, cached, raw keys never cached', () => {
   const r = call({ fy: 2570 });
   assert.equal(r.ok, true);
   assert.equal(fetchCalls.length, 1);
-  assert.ok(fetchCalls[0].includes(KPI_URL));
+  assert.match(KPI_URL, /^https:\/\//);
+  assert.ok(fetchCalls[0].startsWith(KPI_URL));
   assert.match(fetchCalls[0], /[?&]action=kpi(&|$)/); assert.match(fetchCalls[0], /[?&]fy=2570(&|$)/);
   assert.equal(r.data.kpi.state, 'ok');
   assert.equal(r.data.fyReturned, 2570);
@@ -103,7 +104,7 @@ test('stratHomeCard_: partial, mismatch and failure', () => {
   assert.deepEqual(plain(G.stratHomeCard_(svc, 2570)), { state: 'nodata' });
   build();
   reply = () => json({ ...kpiBody(), kpi: { error: 'x' }, budget: { error: 'y' } });
-  assert.throws(() => G.stratHomeCard_(svc, 2570), (e) => e.apiCode === 'UPSTREAM_FAILED');
+  assert.throws(() => G.stratHomeCard_(svc, 2570), (e) => e.apiCode === 'UPSTREAM_FAILED' && e.apiMessage === 'อ่านชีต KPI ไม่สำเร็จ' && e.apiMessage !== 'x' && e.apiMessage !== 'y');
   build();
   reply = () => json({ ...kpiBody(), kpi: null, budget: null });
   assert.deepEqual(plain(G.stratHomeCard_(svc, 2570)), { state: 'nodata' });
@@ -116,4 +117,46 @@ test('stratBudgetTotals_ and stratKpiCounts_', () => {
   const b = { state: 'ok', projects: [{ budget: 5, spent: null }, { budget: null, spent: null }] };
   assert.deepEqual(plain(G.stratBudgetTotals_(b)), { budget: 5, spent: null });
   assert.deepEqual(plain(G.stratBudgetTotals_({ state: 'nodata' })), { budget: null, spent: null });
+});
+
+test('stratKpiCounts_: all five counts for the fixture', () => {
+  const kpi = call({ fy: 2570 }).data.kpi;
+  assert.deepEqual(plain(G.stratKpiCounts_(kpi)), { total: 7, pass: 3, fail: 1, wait: 1, notarget: 2 });
+  assert.deepEqual(plain(G.stratKpiCounts_(null)), { total: 0, pass: 0, fail: 0, wait: 0, notarget: 0 });
+});
+
+test('setup: makeUpstreamKeyKpi writes UPSTREAM_KEY_KPI; clearUpstreamCacheKpi clears one year or current and previous', () => {
+  const logs = []; G.Logger = { log: (m) => logs.push(String(m)) };
+  build('2027-12-15T10:00:00+07:00'); // current FY 2571
+  G.makeServices_ = () => svc;
+  try {
+    G.makeUpstreamKeyKpi();
+    assert.ok(svc.props.get('UPSTREAM_KEY_KPI'));
+    const has = (fy) => Array.from(cacheMap.keys()).some((k) => k.startsWith('up:KPI:' + fy));
+    call({ fy: 2571 }); call({ fy: 2570 }); call({ fy: 2569 });
+    assert.ok(has(2571) && has(2570) && has(2569));
+    G.clearUpstreamCacheKpi();
+    assert.ok(!has(2571) && !has(2570)); assert.ok(has(2569));
+    G.clearUpstreamCacheKpi(2569);
+    assert.ok(!has(2569));
+  } finally { delete G.Logger; delete G.makeServices_; }
+});
+
+test('setup: shareUpstreamKeyKpiWithBill copies the BILL key, clears the KPI cache, never logs it', () => {
+  const logs = []; G.Logger = { log: (m) => logs.push(String(m)) };
+  build();
+  svc.props.set('UPSTREAM_KEY_BILL', 'billsecret99');
+  G.makeServices_ = () => svc;
+  try {
+    call({ fy: 2570 });
+    assert.ok(Array.from(cacheMap.keys()).some((k) => k.startsWith('up:KPI:')));
+    G.shareUpstreamKeyKpiWithBill();
+    assert.equal(svc.props.get('UPSTREAM_KEY_KPI'), 'billsecret99');
+    assert.ok(!Array.from(cacheMap.keys()).some((k) => k.startsWith('up:KPI:')));
+    assert.ok(!logs.join('\n').includes('billsecret99'));
+    build(); G.makeServices_ = () => svc;
+    G.shareUpstreamKeyKpiWithBill();
+    assert.equal(svc.props.get('UPSTREAM_KEY_KPI'), null);
+    assert.ok(logs[logs.length - 1].includes('makeUpstreamKeyBill'));
+  } finally { delete G.Logger; delete G.makeServices_; }
 });

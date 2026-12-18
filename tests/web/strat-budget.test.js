@@ -96,8 +96,10 @@ test('strat-budget view: escapes, names hidden, pager, empty states', () => {
   for (const tab of ['ov', 'projects', 'monthly']) {
     const out = V.budgetBodyHtml(sec, { tab, q: '', status: XSS, strategy: XSS }, info).toString();
     assert.ok(!out.includes('<img'), tab);
+    assert.ok(out.includes('&lt;img'), tab);
   }
   assert.ok(!B.projectDetailHtml(xssProject()).toString().includes('<img'));
+  assert.ok(B.projectDetailHtml(xssProject()).toString().includes('&lt;img'));
 
   const named = V.budgetBodyHtml(secOf(projects()), { tab: 'projects' }, info).toString();
   assert.ok(named.includes('ผู้รับผิดชอบ ทดสอบ 1'));
@@ -164,6 +166,7 @@ test('group cards match the legacy tab', () => {
   assert.ok(ov.includes('เบิกจ่าย —'));
   const x = V.budgetBodyHtml(secOf([xssProject()]), { tab: 'ov' }, info).toString();
   assert.ok(!x.includes('<img'));
+  assert.ok(x.includes('&lt;img'));
 });
 
 test('fix round 1: filter trim, month fallback, modal names and dashes', () => {
@@ -195,9 +198,21 @@ test('budgetBodyHtml: csv source shows the file note, restore button and escapes
     assert.ok(out.includes('แสดง 500 แถวแรก'), tab);
     assert.ok(out.includes('ยังไม่บันทึกในระบบ'), tab);
     assert.ok(!out.includes('<img'), tab);
+    assert.ok(out.includes('&lt;img'), tab);
   }
   const detail = B.projectDetailHtml(cell, sec.months, { namesHidden: false }).toString();
   assert.ok(!detail.includes('<img'));
+  assert.ok(detail.includes('&lt;img'));
   const hub = V.budgetBodyHtml(sec, { tab: 'ov' }, { fy: 2570, namesHidden: false }).toString();
   assert.ok(!hub.includes('กลับไปใช้ข้อมูลระบบ'));
+});
+
+test('csv view does not show the hub fiscal-year note', () => {
+  const sec = secOf(projects());
+  const hubNote = 'หมายเหตุปีงบประมาณจากระบบ';
+  const hubInfo = { ...info, fyNote: hubNote };
+  assert.ok(V.budgetBodyHtml(sec, { tab: 'ov' }, hubInfo).toString().includes(hubNote));
+  const ci = V.csvInfo(hubInfo, { name: 'a.csv' }, { truncated: false });
+  assert.equal(ci.fyNote, ''); assert.equal(ci.source, 'csv'); assert.equal(ci.fileName, 'a.csv'); assert.equal(ci.fy, 2570);
+  assert.ok(!V.budgetBodyHtml(sec, { tab: 'ov' }, ci).toString().includes(hubNote));
 });

@@ -14,7 +14,7 @@ export function parseCsv(text) {
     const c = s[i];
     if (quoted) {
       if (c === '"') { if (s[i + 1] === '"') { cell += '"'; i++; } else quoted = false; } else cell += c;
-    } else if (c === '"') { quoted = true; any = true; }
+    } else if (c === '"' && cell === '') { quoted = true; any = true; }
     else if (c === ',') { row.push(cell); cell = ''; any = true; }
     else if (c === '\n' || c === '\r') {
       if (c === '\r' && s[i + 1] === '\n') i++;
@@ -49,6 +49,8 @@ export function projectsFromCsv(src) {
     const r = rows[i];
     const name = text(r[1]);
     if (name === '') continue;
+    // A blank ลำดับ marks a total or group row (the legacy page skips it too).
+    if (String(r[0] ?? '').trim() === '') continue;
     if (projects.length >= CSV_MAX_ROWS) { truncated = true; break; }
     const strategy = text(r[2]);
     const m = RE_STRATEGY_NO.exec(strategy);

@@ -78,4 +78,29 @@ test('csv.js never touches the network', () => {
   assert.ok(!/fetch\(/.test(src));
   assert.ok(!/\bapi\(/.test(src));
   assert.ok(!/import .*api\.js/.test(src));
+  for (const w of ['XMLHttpRequest', 'sendBeacon', 'localStorage', 'sessionStorage', 'indexedDB', 'console.']) assert.ok(!src.includes(w), w);
+});
+
+test('projectsFromCsv: rows with a blank ลำดับ (total and group rows) are skipped', () => {
+  const text = [HEAD,
+    ',ยุทธศาสตร์ที่ 1 ทดสอบ,,,"20,000"',
+    '1,โครงการทดสอบ 1,,,"10,000"',
+    '2,โครงการทดสอบ 2,,,"20,000"',
+    ',รวมทั้งสิ้น,,,"30,000"'].join('\n');
+  const r = C.projectsFromCsv(text);
+  assert.equal(r.projects.length, 2);
+  assert.deepEqual(r.projects.map((p) => p.id), [1, 2]);
+  assert.equal(r.projects.reduce((a, p) => a + p.budget, 0), 30000);
+});
+
+test('parseCsv: a quote inside an unquoted cell is a literal character', () => {
+  const r = C.projectsFromCsv([HEAD, '1,ท่อ 5" นิ้ว,x', '2,โครงการทดสอบ 2,y', '3,โครงการทดสอบ 3,z'].join('\n'));
+  assert.equal(r.projects.length, 3);
+  assert.equal(r.projects[0].name, 'ท่อ 5" นิ้ว');
+  assert.deepEqual(C.parseCsv('a,"b,c",d"e,f'), [['a', 'b,c', 'd"e', 'f']]);
+});
+
+test('projectsFromCsv: remaining from the sheet is kept even when it is not budget minus spent', () => {
+  const r = C.projectsFromCsv([HEAD, '1,โครงการทดสอบ 1,,,100,,,,,30,50'].join('\n'));
+  assert.equal(r.projects[0].remaining, 50);
 });
