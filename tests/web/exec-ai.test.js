@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-const { AI_STATUS, AI_LEVEL, AI_DISCLAIMER, scoreSt, aiResultHtml } = await import('../../web/js/exec/ai.js');
+const { AI_STATUS, AI_LEVEL, AI_DISCLAIMER, AI_NEED_TWO, scoreSt, aiResultHtml, aiCardHtml } = await import('../../web/js/exec/ai.js');
 const { navFor, MODULES } = await import('../../web/js/nav.js');
 
 const IMG = '<img src=x onerror=alert(1)>';
@@ -61,11 +61,29 @@ test('empty lists and missing sections', () => {
   const s = run({ ...good(), anomalies: [], strengths: [], risks: [] }, ['รายรับ SMT']);
   assert.ok(s.includes('✅ ไม่พบความผิดปกติที่มีนัยสำคัญ'));
   assert.ok(s.includes('หมวดที่ไม่มีข้อมูลขณะวิเคราะห์: รายรับ SMT'));
-  assert.ok(s.includes('—'));
+  assert.equal(s.split('<p class="muted">—</p>').length - 1, 2);
+  const e = run({ ...good(), strengths: [], risks: [], recommendations: [] });
+  assert.equal(e.split('<p class="muted">—</p>').length - 1, 3);
 });
 
 test('EXEC is live with a #/exec link visible to the public', () => {
   assert.equal(MODULES.find((m) => m.code === 'EXEC').live, true);
-  const items = navFor([]).flatMap((g) => g.items);
-  assert.ok(items.some((i) => i.href === '#/exec'));
+  const item = navFor(['view.summary']).flatMap((g) => g.items).find((i) => i.href === '#/exec');
+  assert.ok(item);
+  assert.equal(item.locked, false);
+});
+
+test('AI card: logged out, no reports cap, too little data, ready', () => {
+  const out = aiCardHtml({ session: null, canReports: false, usable: 8 }).toString();
+  assert.ok(out.includes('เข้าสู่ระบบเพื่อใช้ AI วิเคราะห์'));
+  assert.ok(out.includes('href="#/login?returnTo=%23%2Fexec"'));
+  assert.ok(!out.includes('id="ai-go"'));
+  assert.equal(String(aiCardHtml({ session: { token: 't' }, canReports: false, usable: 8 })), '');
+  const few = aiCardHtml({ session: { token: 't' }, canReports: true, usable: 1 }).toString();
+  assert.match(few, /id="ai-go"[^>]*disabled/);
+  assert.ok(few.includes(AI_NEED_TWO));
+  const ok = aiCardHtml({ session: { token: 't' }, canReports: true, usable: 2 }).toString();
+  assert.match(ok, /id="ai-go"/);
+  assert.doesNotMatch(ok, /id="ai-go"[^>]*disabled/);
+  assert.ok(!ok.includes(AI_NEED_TWO));
 });

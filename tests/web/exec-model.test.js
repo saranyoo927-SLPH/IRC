@@ -201,3 +201,9 @@ test('every icon is known', async () => {
   const items = [...M.execTiles(d, FY), M.planfinCard(d.planfin, FY), M.financeCard(d.fin, FY), M.tpsCard(d.tps, FY), M.riskCard(d.risk, FY), ...M.ucCards(d.uc, FY)];
   for (const i of items) assert.ok(hasIcon(i.icon), i.icon);
 });
+
+test('list titles are the brief titles', async () => {
+  const { strategyListHtml, topListHtml } = await import('../../web/js/exec/parts.js');
+  assert.ok(strategyListHtml([], { state: 'nodata' }).toString().includes('สถานะ KPI 5 ยุทธศาสตร์'));
+  assert.ok(topListHtml([], { state: 'nodata' }).toString().includes('โครงการใช้งบสูงสุด (10 อันดับ)'));
+});

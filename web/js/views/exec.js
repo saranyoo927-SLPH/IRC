@@ -11,28 +11,14 @@ import { cardOf, drawSpecs } from '../fkpi/page.js';
 import { tlmKpiTileHtml } from './tlm-dashboard.js';
 import { secOf, usableCount, execTiles, planfinCard, financeCard, tpsCard, riskCard, ucCards, execChartSpecs, strategyRows, topProjectRows } from '../exec/model.js';
 import { execCardHtml, strategyListHtml, topListHtml } from '../exec/parts.js';
-import { aiResultHtml } from '../exec/ai.js';
+import { aiResultHtml, aiCardHtml } from '../exec/ai.js';
 
 let loadSeq = 0;
 const charts = chartRegistry();
-const NEED_TWO = 'ต้องมีข้อมูลอย่างน้อย 2 หมวดจึงจะวิเคราะห์ได้';
-
 const label = (t) => html`<h2 class="exec-label">${t}</h2>`;
 
-function aiCardHtml(usable) {
-  if (!getSession()) return html`<div class="card"><h2>AI วิเคราะห์</h2><p>เข้าสู่ระบบเพื่อใช้ AI วิเคราะห์ <a class="btn" href="${'#/login?returnTo=' + encodeURIComponent('#/exec')}">เข้าสู่ระบบ</a></p></div>`;
-  if (!hasCap('view.reports')) return '';
-  const ok = usable >= 2;
-  return html`<div class="card"><h2>AI วิเคราะห์</h2>
-    <p><button class="btn btn-primary" type="button" id="ai-go" ${ok ? '' : html`disabled`}><i data-lucide="message-square"></i> AI วิเคราะห์</button></p>
-    ${ok ? '' : html`<p class="muted">${NEED_TWO}</p>`}
-    <p class="muted" id="ai-status" role="status" aria-live="polite"></p>
-    <div id="ai-out" aria-live="polite"></div></div>`;
-}
-
-function bodyHtml(d, fy) {
+function bodyHtml(d, fy, specs) {
   const ucs = ucCards(secOf(d, 'uc'), fy);
-  const specs = execChartSpecs(d);
   const stratSec = secOf(d, 'kpi');
   const budgetSec = secOf(d, 'budget');
   return html`${label('ตัวชี้วัดหลัก')}<div class="kpi-grid">${execTiles(d, fy).map(tlmKpiTileHtml)}</div>
@@ -40,10 +26,10 @@ function bodyHtml(d, fy) {
     ${label('Unit Cost — OPD และ IPD')}<div class="exec-grid">${ucs.map(execCardHtml)}</div>
     ${label('กราฟสรุป')}${Object.entries(specs).map(([id, s]) => cardOf(id, s))}
     ${strategyListHtml(strategyRows(stratSec), stratSec)}${topListHtml(topProjectRows(budgetSec), budgetSec)}
-    ${aiCardHtml(usableCount(d, fy))}`;
+    ${aiCardHtml({ session: getSession(), canReports: hasCap('view.reports'), usable: usableCount(d, fy) })}`;
 }
 
-export async function mount(root) {
+export async function mount(root, { query } = {}) { // eslint-disable-line no-unused-vars
   const fy = getFy() ?? currentFyBE();
   const mine = ++loadSeq;
   charts.destroyAll();
@@ -57,9 +43,11 @@ export async function mount(root) {
     const d = data && typeof data === 'object' ? data : {};
     root.querySelector('#exec-asof').textContent = meta && meta.cachedAt ? `แคชเมื่อ ${fmtDateTimeBE(meta.cachedAt)} น.` : '';
     body.removeAttribute('aria-busy');
-    body.innerHTML = bodyHtml(d, fy).toString();
+    const specs = execChartSpecs(d);
+    body.innerHTML = bodyHtml(d, fy, specs).toString();
     createIcons(root);
-    drawSpecs(body, execChartSpecs(d), charts);
+    if (mine !== loadSeq || !root.isConnected) return;
+    drawSpecs(body, specs, charts);
     wireAi(root, mine, fy);
   } catch (err) {
     if (mine !== loadSeq) return;

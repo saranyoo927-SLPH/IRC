@@ -55,3 +55,17 @@ export function aiResultHtml(res, { at } = {}) {
     ${missing.length ? html`<p class="muted">หมวดที่ไม่มีข้อมูลขณะวิเคราะห์: ${missing.join(', ')}</p>` : ''}
     <p class="muted ai-disclaimer">${AI_DISCLAIMER}</p></div>`;
 }
+
+export const AI_NEED_TWO = 'ต้องมีข้อมูลอย่างน้อย 2 หมวดจึงจะวิเคราะห์ได้';
+
+// The AI card by visitor state: logged out gets a login link, no view.reports gets nothing, otherwise the button.
+export function aiCardHtml({ session, canReports, usable }) {
+  if (!session) return html`<div class="card"><h2>AI วิเคราะห์</h2><p>เข้าสู่ระบบเพื่อใช้ AI วิเคราะห์ <a class="btn" href="${'#/login?returnTo=' + encodeURIComponent('#/exec')}">เข้าสู่ระบบ</a></p></div>`;
+  if (!canReports) return '';
+  const ok = usable >= 2;
+  return html`<div class="card"><h2>AI วิเคราะห์</h2>
+    <p><button class="btn btn-primary" type="button" id="ai-go" ${ok ? '' : html`disabled`}><i data-lucide="message-square"></i> AI วิเคราะห์</button></p>
+    ${ok ? '' : html`<p class="muted">${AI_NEED_TWO}</p>`}
+    <p class="muted" id="ai-status" role="status" aria-live="polite"></p>
+    <div id="ai-out" aria-live="polite"></div></div>`;
+}
