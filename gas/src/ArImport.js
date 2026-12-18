@@ -22,11 +22,12 @@ const AR_MIGRATE_ONCE = 'ทะเบียนมีข้อมูลแล้�
 //   commit(job, apply) → { result, audit }: writes the register. result goes to IMPORTS.result and the reply;
 //                      audit (counts and money totals only) joins the AUDIT detail.
 // job = { svc, ctx, reg, store, imp (the IMPORTS row), meta (begin's meta + files), rows (staged; rows[i] is row i) };
-// apply(i) is true when conflict row i is to be applied. A kind missing here (REP until it is added) is refused.
+// apply(i) is true when conflict row i is to be applied. A kind missing here is refused.
 function arImportKinds_() {
   return {
     SETUP: { validate: arSetupValidate_, preview: arSetupPreview_, commit: arSetupCommit_ },
     MIGRATE: { validate: arMigrateValidate_, preview: arMigratePreview_, commit: arMigrateCommit_ },
+    REP: { validate: arRepValidate_, preview: arRepPreview_, commit: arRepCommit_ },
   };
 }
 

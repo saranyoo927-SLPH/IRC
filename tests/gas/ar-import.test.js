@@ -505,11 +505,11 @@ test('capacity: a full register refuses begin; a nearly full one warns on commit
   assert.equal(importAll(near, loginAs(near, G, 'CLAIM_STAFF'), ROWS).result.capacityWarn, true);
 });
 
-test('begin: kind, file names, rowCount, meta and caps are checked; REP is not open yet', () => {
+test('begin: kind, file names, rowCount, meta and caps are checked', () => {
   const f = fake();
   const claim = loginAs(f, G, 'CLAIM_STAFF');
   const bad = (extra) => assert.equal(begin(f, claim, ROWS, extra).error.code, 'INVALID_INPUT', JSON.stringify(extra).slice(0, 80));
-  [{ kind: 'REP', meta: { payer: 'UC', template: '' } }, { kind: 'X' }, { kind: undefined }, { kind: 'toString' },
+  [{ kind: 'REP', meta: { template: '' } }, { kind: 'X' }, { kind: undefined }, { kind: 'toString' },
     { fileNames: [] }, { fileNames: Array(201).fill('a.xlsx') }, { fileNames: ['x'.repeat(121)] }, { fileNames: ['C:\\dir\\'] },
     { fileNames: ['   '] }, { fileNames: [5] }, { fileNames: 'a.xlsx' },
     { rowCount: 0 }, { rowCount: 30001 }, { rowCount: 1.5 }, { rowCount: '3' },
