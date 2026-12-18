@@ -138,6 +138,18 @@ test('html: hostile fund names are escaped in tiles, cards and modal', () => {
   noRaw(V.billFundModalHtml({ code: 'OP', name: XSS, monthly: { labels: [XSS], values: [1] } }).toString());
 });
 
+test('hero tiles: the figure scales with its tile and stays on one line (฿39,493,244.97 overflowed a 272px tile)', () => {
+  const out = V.billTilesHtml(M.billHeroTiles(clone(billBody))).toString();
+  assert.ok(out.startsWith('<div class="kpi-grid bill-kpi">'));
+  // the fund modal's ยอดรวม/สูงสุด/ต่ำสุด tiles overflowed the same way on a 560–760px screen
+  assert.match(V.billFundModalHtml({ code: 'OP', monthly: { labels: ['ต.ค.'], values: [11000000] } }).toString(), /<div class="kpi-grid bill-kpi">/);
+  const css = readFileSync(new URL('../../web/css/app.css', import.meta.url), 'utf8');
+  assert.match(css, /\.bill-kpi\s*\{[^}]*grid-template-columns:\s*repeat\(auto-fill,\s*minmax\(min\(100%,\s*300px\)/);
+  assert.match(css, /\.bill-kpi \.kpi-tile\s*\{[^}]*container-type:\s*inline-size/);
+  assert.match(css, /\.bill-kpi \.kpi-tile \.v\s*\{[^}]*font-size:\s*clamp\(16px,[^;]*cqi[^;]*,\s*30px\)/);
+  assert.match(css, /\.bill-kpi \.kpi-tile \.v\s*\{[^}]*white-space:\s*nowrap/);
+});
+
 test('modal without data says so', () => {
   const s = V.billFundModalHtml({ code: 'OP', name: 'x', monthly: null }).toString();
   assert.match(s, /ยังไม่มีข้อมูลรายเดือนของกองทุนนี้/);
