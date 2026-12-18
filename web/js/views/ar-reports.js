@@ -1,0 +1,123 @@
+import { html } from '../html.js';
+import { api } from '../api.js';
+import { fmtNum, fmtBaht } from '../format.js';
+import { getSession, hasCap } from '../session.js';
+import { toast } from '../ui/toast.js';
+import { exportXlsx } from '../ui/export.js';
+import { skeletonRows } from '../auth-ui.js';
+import { loginBox, noteBox as note } from '../dmis/view-util.js';
+import { pageHead } from '../ui/page.js';
+import { arRegOf } from '../ar/view-util.js';
+
+const msgOf = (e, fallback) => (e && e.message) || fallback;
+const AGE_LABELS = ['30 วัน', '90 วัน', 'ไม่เกิน 1 ปี', 'เกิน 1 ปี', 'ไม่ระบุ'];
+const N = (v) => Number(v) || 0;
+
+export const REPORT_KINDS = [
+  { kind: 'setup', label: 'ตั้งลูกหนี้ตามผังบัญชี' },
+  { kind: 'outstanding', label: 'คงเหลือตามเดือน' },
+  { kind: 'aging', label: 'อายุลูกหนี้' },
+  { kind: 'receipt', label: 'ตัดลูกหนี้ตามงวด' },
+  { kind: 'adjust', label: 'ปรับปรุงประจำเดือน' },
+];
+
+// ar.report data -> { headers, rows } for the table and the Excel export alike. Money and counts stay numbers.
+export function reportTable(kind, data) {
+  const d = data || {};
+  if (kind === 'setup') {
+    const rows = (d.rows || []).map((r) => [r.ar_account ?? '', r.group ?? '', r.right ?? '', N(r.n), N(r.gross), N(r.main), N(r.cr), N(r.prb)]);
+    if (d.totals) rows.push(['', 'รวม', '', N(d.totals.n), N(d.totals.gross), N(d.totals.main), N(d.totals.cr), N(d.totals.prb)]);
+    return { headers: ['บัญชี', 'กลุ่ม', 'สิทธิ', 'ราย', 'ยอดตั้งหนี้รวม', 'หลัก', 'ยอด CR', 'พ.ร.บ.'], rows };
+  }
+  if (kind === 'outstanding') {
+    return { headers: ['กลุ่ม', 'เดือนตั้งหนี้', 'ราย', 'ยอดลูกหนี้', 'ชดเชย', 'ชดเชยสูง', 'ชดเชยต่ำ', 'ชดเชยสุทธิ', 'รับรู้รายได้', 'รับเงินแล้ว', 'รับรู้ที่รับแล้ว', 'ค้างชำระ', 'รับรู้คงเหลือ'],
+      rows: (d.rows || []).map((r) => [r.group ?? '', r.month || 'ไม่ระบุ', N(r.n), N(r.due), N(r.comp), N(r.high), N(r.low), N(r.net), N(r.accrued), N(r.received), N(r.accruedReceived), N(r.outstanding), N(r.accruedLeft)]) };
+  }
+  if (kind === 'aging') {
+    return { headers: ['บัญชี', 'กลุ่ม', ...AGE_LABELS.flatMap((l) => [`${l} (ราย)`, `${l} (บาท)`])],
+      rows: (d.rows || []).map((r) => [r.ar_account ?? '', r.group ?? '', ...AGE_LABELS.flatMap((l) => [N(r.buckets?.[l]?.n), N(r.buckets?.[l]?.amount)])]) };
+  }
+  if (kind === 'receipt') {
+    return { headers: ['บัญชี', 'กลุ่ม', 'ราย', 'ชดเชยสุทธิ', 'รับรู้รายได้'],
+      rows: (d.totals || []).map((r) => [r.ar_account ?? '', r.group ?? '', N(r.n), N(r.net), N(r.accrued)]) };
+  }
+  return { headers: ['บัญชี', 'กลุ่ม', 'เพิ่ม', 'ลด', 'สุทธิ'], rows: (d.rows || []).map((r) => [r.ar_account ?? '', r.group ?? '', N(r.increase), N(r.decrease), N(r.net)]) };
+}
+
+const cell = (v) => (typeof v === 'number' ? html`<td class="num">${Number.isInteger(v) ? fmtNum(v) : fmtBaht(v)}</td>` : html`<td>${v === '' ? '-' : v}</td>`);
+
+export function tableHtml({ headers, rows }) {
+  if (!rows.length) return '<p class="muted">ยังไม่มีข้อมูล</p>';
+  const numCol = headers.map((_, i) => rows.some((r) => typeof r[i] === 'number'));
+  return html`<div class="table-wrap"><table><thead><tr>${headers.map((h, i) => html`<th class="${numCol[i] ? 'num' : ''}">${h}</th>`)}</tr></thead>
+    <tbody>${rows.map((r) => html`<tr>${r.map(cell)}</tr>`)}</tbody></table></div>`.toString();
+}
+
+const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+export async function mount(root, { params = {} } = {}) {
+  const reg = arRegOf(params);
+  if (!reg) { root.innerHTML = note('ไม่พบทะเบียนนี้'); return; }
+  if (!getSession()) { root.innerHTML = loginBox(`#/ar/${reg}/reports`); return; }
+  if (!hasCap('view.reports')) { root.innerHTML = note('บัญชีนี้ไม่มีสิทธิ์เข้าหน้านี้'); return; }
+  const now = new Date();
+  const first = ymd(new Date(now.getFullYear(), now.getMonth(), 1)), last = ymd(new Date(now.getFullYear(), now.getMonth() + 1, 0));
+  const month = first.slice(0, 7);
+  root.innerHTML = html`${pageHead({ eyebrow: 'ลูกหนี้ค่ารักษาพยาบาล', title: 'รายงานลูกหนี้' })}
+    <div class="card"><div class="filters" role="tablist" aria-label="รายงาน">${REPORT_KINDS.map((k, i) => html`<button type="button" role="tab" class="btn rp-tab ${i ? '' : 'btn-primary'}" data-kind="${k.kind}" aria-selected="${i ? 'false' : 'true'}">${k.label}</button>`)}</div>
+      <form id="rp-form" class="filters">
+        <div class="field" data-for="setup"><label for="rp-from">ตั้งแต่</label><input id="rp-from" type="date" value="${first}"></div>
+        <div class="field" data-for="setup"><label for="rp-to">ถึง</label><input id="rp-to" type="date" value="${last}"></div>
+        <div class="field" data-for="adjust" hidden><label for="rp-month">เดือน</label><input id="rp-month" type="month" value="${month}"></div>
+        <div class="field" data-for="receipt" hidden><label for="rp-ref">งวด</label><select id="rp-ref"><option value="">เลือกงวด</option></select></div>
+        <button type="submit" class="btn btn-primary">ดูรายงาน</button>
+        <button type="button" class="btn" id="rp-export" disabled>ส่งออก Excel</button>
+      </form>
+      <div id="rp-out" aria-live="polite"><p class="muted">กด "ดูรายงาน"</p></div></div>`.toString();
+  const $ = (s) => root.querySelector(s);
+  const outEl = $('#rp-out'), exportBtn = $('#rp-export'), refEl = $('#rp-ref');
+  let kind = 'setup', table = null, seq = 0, exporting = false;
+
+  const showFields = () => root.querySelectorAll('[data-for]').forEach((el) => { el.hidden = el.dataset.for !== kind; });
+  const paramsOf = () => {
+    if (kind === 'setup') return { from: $('#rp-from').value, to: $('#rp-to').value };
+    if (kind === 'adjust') return { month: $('#rp-month').value };
+    if (kind === 'receipt') return { ref: refEl.value };
+    return {};
+  };
+  async function run() {
+    const my = ++seq;
+    const p = paramsOf();
+    if (kind === 'receipt' && !p.ref) { outEl.innerHTML = '<p class="muted">เลือกงวดก่อน</p>'; return; }
+    outEl.innerHTML = skeletonRows(5).toString(); table = null; exportBtn.disabled = true;
+    try {
+      const data = await api('ar.report', { reg, kind, ...p });
+      if (my !== seq) return;
+      table = reportTable(kind, data);
+      outEl.innerHTML = tableHtml(table);
+      if (kind === 'receipt' && !data.rows) outEl.insertAdjacentHTML('beforeend', '<p class="muted">รายการรายตัวแสดงเฉพาะผู้มีสิทธิ์ดูข้อมูลรายบุคคล</p>');
+      exportBtn.disabled = !table.rows.length;
+    } catch (e) {
+      if (my === seq) outEl.innerHTML = note(msgOf(e, 'โหลดรายงานไม่สำเร็จ'));
+    }
+  }
+  root.querySelectorAll('.rp-tab').forEach((b) => b.addEventListener('click', () => {
+    kind = b.dataset.kind; seq++; table = null;
+    root.querySelectorAll('.rp-tab').forEach((x) => { const on = x === b; x.classList.toggle('btn-primary', on); x.setAttribute('aria-selected', String(on)); });
+    showFields(); exportBtn.disabled = true;
+    outEl.innerHTML = '<p class="muted">กด "ดูรายงาน"</p>';
+  }));
+  $('#rp-form').addEventListener('submit', (e) => { e.preventDefault(); run(); });
+  exportBtn.addEventListener('click', async () => {
+    if (!table || exporting) return;
+    if (!globalThis.XLSX) { toast('ไม่พบไลบรารีส่งออก Excel', 'error'); return; }
+    exporting = true; exportBtn.disabled = true;
+    try {
+      await api('audit.export', { module: 'ar.report', rowCount: table.rows.length, masked: true }); // audit first: no file without a record
+      exportXlsx(`ar-${reg}-${kind}-${ymd(new Date())}.xlsx`, table.headers, table.rows);
+    } catch (e) { toast(msgOf(e, 'ส่งออกไม่สำเร็จ'), 'error'); } finally { exporting = false; exportBtn.disabled = !table?.rows.length; }
+  });
+  api('ar.refs.list', { reg }).then(({ rows }) => {
+    refEl.insertAdjacentHTML('beforeend', rows.map((r) => html`<option value="${r.ref}">${r.ref} · ${r.payer || '-'}</option>`).join(''));
+  }).catch((e) => toast(msgOf(e, 'โหลดรายการงวดไม่สำเร็จ'), 'error'));
+}
