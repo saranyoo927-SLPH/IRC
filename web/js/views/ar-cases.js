@@ -110,7 +110,8 @@ export function opBlocked(op, meta) {
 
 const field = (id, label, control) => html`<div class="field"><label for="${id}">${label}</label>${control}</div>`;
 
-function adjustForm(op, c, meta) {
+// The form of one adjustment; splitCr starts blank (the CR part is never the whole due by default).
+export function adjustForm(op, c, meta) {
   const reasonField = field('a-reason', 'เหตุผล (บังคับ)', html`<textarea id="a-reason" maxlength="${REASON_MAX}" rows="2"></textarea>`);
   const amountInput = (label, value = '') => field('a-amount', label, html`<input id="a-amount" inputmode="decimal" autocomplete="off" value="${value}">`);
   let fields;
@@ -120,7 +121,7 @@ function adjustForm(op, c, meta) {
       ${amountInput('ยอดลูกหนี้ใหม่ (ไม่ใส่ = คงยอดเดิม)')}`;
   } else if (op === 'amount') fields = amountInput('ยอดปรับ (บวกเพิ่ม ลบลด)');
   else if (op === 'splitPrb') fields = amountInput('ยอดที่แยกเป็น พ.ร.บ.', String(Math.min(Number(c.due) || 0, SPLIT_PRB_DEFAULT)));
-  else if (op === 'splitCr') fields = amountInput('ยอดที่แยกเป็น CR', String(Number(c.due) || 0));
+  else if (op === 'splitCr') fields = amountInput('ยอดที่แยกเป็น CR');
   else if (op === 'result') {
     fields = html`${field('a-ref', 'เลขงวด', html`<input id="a-ref" maxlength="64" autocomplete="off">`)}
       ${field('a-payer', 'ผู้จ่าย', html`<select id="a-payer">${(meta.payers || []).map((p) => html`<option value="${p}">${p}</option>`)}</select>`)}

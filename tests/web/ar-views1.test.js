@@ -164,3 +164,11 @@ test('fileKindsHtml lists unreadable amount rows of a file (R20)', () => {
   assert.ok(out.includes('และอีก 2 แถว'));
   assert.ok(!fileKindsHtml([{ name: 'm.xlsx', kind: 'MAIN', rows: [{}], skipped: 0, errors: [] }]).includes('อ่านยอดไม่ได้'));
 });
+
+test('adjustForm: splitCr starts blank, splitPrb starts at min(due, 30,000) (M6)', async () => {
+  const { adjustForm } = await import('../../web/js/views/ar-cases.js');
+  const val = (op, due) => adjustForm(op, row({ due }), {}).match(/id="a-amount"[^>]*value="([^"]*)"/)[1];
+  assert.equal(val('splitCr', 45000), '');
+  assert.equal(val('splitPrb', 45000), '30000');
+  assert.equal(val('splitPrb', 1200), '1200');
+});
