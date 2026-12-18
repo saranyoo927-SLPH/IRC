@@ -169,6 +169,48 @@ export function billTables(d) {
 // pivotMap is a reference mapping, not billing data: on its own it is an empty year.
 export const billHasData = (tables) => arr(tables).some((t) => t.id !== 'pivotMap');
 
+// Dashboard fund cards, one per fund table, read from the same total rows as the fund-table page so the figures match.
+// A rule reads one row (the total row for the amount, each data row to count months). `other` gets one card per fund column.
+// Tables not listed (ipSum, smt, pivotMap, unknown ids) get no card.
+const num0 = (v) => (isNum(v) ? v : 0);
+const col = (key) => () => (r) => r[key];
+const CARD_RULES = {
+  op: (t) => { const keys = t.columns.filter((c) => c.kind === 'baht').map((c) => c.key); return (r) => (keys.some((k) => isNum(r[k])) ? keys.reduce((a, k) => a + num0(r[k]), 0) : null); },
+  opFixed: col('amount'),
+  ip: (t) => (isNum(t.total.compAfterCut) && t.total.compAfterCut > 0 ? (r) => r.compAfterCut : (r) => r.compBeforeCut),
+  anc: col('totalAll'),
+  ofc: col('total'), lgo: col('total'), hcDrug: col('total'),
+  telemed: col('comp'), kidney: col('comp'), rh: col('comp'), ktp: col('comp'), moph: col('comp'),
+};
+
+function cardOf(t, group, name, valueOf) {
+  const amount = valueOf(t.total);
+  if (!isNum(amount) || amount === 0) return null;
+  const hasMonth = t.columns[0] && t.columns[0].key === 'month';
+  const counted = (r) => { const v = valueOf(r); return isNum(v) && v !== 0 && !!r.month && r.month !== '—'; };
+  const months = hasMonth ? new Set(t.rows.filter(counted).map((r) => r.month)).size : null;
+  return { id: t.id, group, name, amount, months, pct: null };
+}
+
+export function billTableCards(tables) {
+  const out = [];
+  for (const t of arr(tables)) {
+    if (!t || !t.total) continue;
+    if (t.id === 'other') {
+      for (const c of t.columns) {
+        if (c.kind !== 'baht' || c.key === 'total') continue;
+        out.push(cardOf(t, t.title, c.label, (r) => r[c.key]));
+      }
+    } else if (CARD_RULES[t.id]) {
+      out.push(cardOf(t, t.title, null, CARD_RULES[t.id](t)));
+    }
+  }
+  const cards = out.filter(Boolean);
+  const base = cards.reduce((a, c) => a + (c.amount > 0 ? c.amount : 0), 0);
+  for (const c of cards) c.pct = c.amount > 0 && base > 0 ? (c.amount / base) * 100 : null;
+  return cards.sort((a, b) => b.amount - a.amount);
+}
+
 // Unknown or missing id selects the first table.
 export function billSelectTable(tables, id) {
   const list = arr(tables);
