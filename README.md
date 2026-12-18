@@ -21,6 +21,7 @@
 6. [06 เปิดใช้ INST (Smart Instruments)](docs/setup/06-INST.md)
 7. [07 เปิดใช้ BILL (การเรียกเก็บ สปสช. และรายงาน AI)](docs/setup/07-BILL.md)
 8. [08 เปิดใช้ FIN (แผนเงินบำรุงและ PlanFin)](docs/setup/08-FIN.md)
+9. [09 เปิดใช้ FKPI (ตัวชี้วัดการเงิน TPS, Risk Score, Unit Cost)](docs/setup/09-FKPI.md)
 
 ## พัฒนาในเครื่อง
 

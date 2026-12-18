@@ -532,6 +532,83 @@ const D70_EXPENSE = [
   ['ค่าประกันภัย', 0.1e6],
 ];
 
+// [code, name, unit, criteria, maxScore, make(rnd) -> actual]. Headers (1.1, 1.3.1, 1.3.3, ...) carry no score.
+const TPS_DEV_ROWS = [
+  ['1.1', 'การบริหารแผน Planfin'],
+  ['1.1.1', 'มิติรายได้', '%', '±5%', 1, (n) => n(-6, 6)],
+  ['1.1.2', 'มิติค่าใช้จ่าย', '%', '±5%', 1, (n) => n(-6, 6)],
+  ['1.2.1', 'ระยะเวลาชำระเจ้าหนี้การค้า', 'วัน', '≤ 90 วัน', 1, (n) => n(60, 130)],
+  ['1.2.2', 'ระยะเรียกเก็บหนี้สิทธิ UC', 'วัน', '≤ 60 วัน', 0.5, (n) => n(30, 80)],
+  ['1.2.3', 'ระยะเรียกเก็บหนี้สิทธิ OFC', 'วัน', '≤ 60 วัน', 0.5, (n) => n(30, 80)],
+  ['1.2.4', 'การบริหารสินค้าคงคลัง', 'วัน', '≤ 60 วัน', 1, (n) => n(30, 80)],
+  ['1.3.1', 'การบริหารต้นทุนและค่าใช้จ่าย'],
+  ['1.3.1.1', 'OPD Unit Cost', 'บาท/ครั้ง', 'ค่ากลาง 1,010', 1, (n) => n(950, 1100)],
+  ['1.3.1.2', 'IPD Unit Cost', 'บาท/AdjRW', 'ค่ากลาง 16,120', 1, (n) => n(14000, 17500)],
+  ['1.3.1.3', 'LC ค่าแรงบุคลากร', '%', 'ค่ากลาง 49.09', 0, (n) => n(40, 55)],
+  ['1.3.2', 'งบทดลองผ่านการตรวจ', 'คะแนน', 'ผ่าน', 1, (n) => n(250, 320)],
+  ['1.3.3', 'ผลผลิต (PRODUCTIVITY)'],
+  ['1.3.3.1', 'อัตราครองเตียง', '%', '≥ 80%', 1, (n) => n(70, 100)],
+  ['1.3.3.2', 'SumAdjRW', '', 'ผ่านเกณฑ์', 1, (n) => n(3000, 4200)],
+  ['2.1.1', 'Operating Margin', '%', '≥ ค่ากลาง 17.83', 1, (n) => n(8, 22)],
+  ['2.1.2', 'ROA', '%', '≥ ค่ากลาง 3.02', 1, (n) => n(1, 6)],
+  ['2.1.3', 'EBITDA', 'ล้านบาท', '≥ 0', 1, (n) => n(-3, 16)],
+  ['2.2.1', 'NWC', 'ล้านบาท', '≥ 0', 1, (n) => n(-3, 12)],
+  ['2.2.2', 'Cash Ratio', 'เท่า', '≥ 0.8', 1, (n) => n(0.2, 1.1)],
+  ['2.2.3', 'ทุนสำรองสุทธิ', 'ล้านบาท', '≥ 0', 0, (n) => n(-4, 6)],
+];
+
+function makeTpsDev_(rnd) {
+  const num = (lo, hi) => Math.round((lo + rnd() * (hi - lo)) * 100) / 100;
+  const indicators = TPS_DEV_ROWS.map(([code, name, unit, criteria, maxScore, make]) => {
+    if (!make) return { code, name: code + ' ' + name, unit: '', criteria: '', actual: null, score: null, maxScore: null, result: '' };
+    const pick = rnd();
+    const score = maxScore === 0 ? 0 : pick < 0.6 ? maxScore : maxScore === 1 && pick < 0.8 ? 0.5 : 0;
+    return { code, name, unit, criteria, actual: make(num), score, maxScore, result: maxScore === 0 ? '' : score >= maxScore ? 'ผ่าน' : 'ไม่ผ่าน' };
+  });
+  const scored = () => indicators.filter((i) => i.maxScore === 1);
+  const total = () => Math.round(indicators.reduce((a, i) => a + (i.score || 0), 0) * 100) / 100;
+  // The grade table covers exactly 7.5 in no row, so never produce it.
+  if (total() === 7.5) { const t = scored()[0]; t.score = t.score === 1 ? 0 : 1; }
+  const totalScore = total();
+  const grade = totalScore > 12 ? 'A' : totalScore > 10.5 ? 'B' : totalScore > 9 ? 'C' : totalScore > 7.5 ? 'D' : 'F';
+  return {
+    fy: 2570, period: 'Q2/2570 (ม.ค.–มี.ค. 70)', quarter: 2, monthsFilled: D70_FILLED, warnings: [],
+    summary: { totalScore, totalMax: 15, grade }, indicators,
+  };
+}
+
+function makeRiskDev_(rnd) {
+  const r2 = (x) => Math.round(x * 100) / 100;
+  const monthly = D70_LABELS.map((month, i) => {
+    if (i >= D70_FILLED) return { month, currentRatio: 0, quickRatio: 0, cashRatio: 0, nwc: 0, niDep: 0, ebitda: 0, netCash: 0, riskScore: 0 };
+    const cr = r2(0.9 + rnd() * 0.7);
+    return {
+      month, currentRatio: cr, quickRatio: r2(cr * 0.75), cashRatio: r2(cr * 0.3), nwc: r2(-5 + rnd() * 25),
+      niDep: r2(5 + rnd() * 20), ebitda: r2(8 + rnd() * 15), netCash: r2(-70 + rnd() * 30), riskScore: 2 + Math.floor(rnd() * 4),
+    };
+  });
+  const annual = [2562, 2563, 2564, 2565, 2566, 2567, 2568, 2569].map((year) => {
+    const cr = r2(0.8 + rnd() * 0.9);
+    return { year, currentRatio: cr, quickRatio: r2(cr * 0.75), cashRatio: r2(cr * 0.3), riskScore: 1 + Math.floor(rnd() * 6) };
+  });
+  return { fy: 2570, period: 'ต.ค. 69 – มี.ค. 70', warnings: [], monthly, annual };
+}
+
+function makeUcDev_(rnd) {
+  const row = (A, B, C, opdCost, opdMean, ipdCost, ipdMean) => {
+    const visits = 500 + Math.floor(rnd() * 60000), adj = Math.round((50 + rnd() * 4000) * 100) / 100;
+    return { A, B, C, D: Math.round(opdCost * visits), E: visits, F: opdCost, G: opdMean, H: Math.round(ipdCost * adj), I: adj, J: ipdCost, K: ipdMean };
+  };
+  const jit = (base, spread) => Math.round(base + (rnd() - 0.5) * spread);
+  // Own row: OPD above its mean (fails), IPD below its mean (passes), so the page shows both verdicts.
+  const rows = [row('ร้อยเอ็ด', '11069', 'รพ.เสลภูมิ', jit(1060, 20), 1010, jit(10800, 400), 16120)];
+  for (let n = 1; n <= 14; n++) {
+    const hasMean = n <= 5; // a few hospitals leave Mean+1SD empty
+    rows.push(row(n <= 8 ? 'ร้อยเอ็ด' : 'ขอนแก่น', String(90000 + n), 'รพ.ทดสอบ ' + n, jit(1020, 300), hasMean ? 1010 : '', jit(14500, 5000), hasMean ? 16120 : ''));
+  }
+  return { status: 'ok', ok: true, fy: 2570, period: 'Q2/2570', quarter: 2, data: rows };
+}
+
 export function makeD70Upstream({ seed = 1 } = {}) {
   const rnd = mulberry32(seed * 104729 + 17);
   const r1k = (x) => Math.round(x / 1000) * 1000;
@@ -612,6 +689,7 @@ export function makeD70Upstream({ seed = 1 } = {}) {
     success: true, fiscalYear: 2570, sources: { fin: 'dev', planfin: 'dev' },
     fin: { table: { rows }, monthLabels: D70_LABELS.slice(), monthsFilled: D70_FILLED, fy: 2570, period },
     planfin,
+    tps: makeTpsDev_(rnd), risk: makeRiskDev_(rnd), uc: makeUcDev_(rnd),
   };
 }
 
