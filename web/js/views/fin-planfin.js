@@ -6,27 +6,18 @@ import { barChart, lineChart, doughnutChart, chartRegistry } from '../ui/charts.
 import { pageHead } from '../ui/page.js';
 import { createIcons } from '../icons.js';
 import { tlmKpiTileHtml } from './tlm-dashboard.js';
-import { billFyNote } from '../bill/model.js';
 import { fmtM } from '../fin/model.js';
+import { noteHtml, chartCard, emptyCard, tabsHtml, skeleton, errorBox, insightHtml } from '../fin/parts.js';
 import { PF_TABS, pfTabOf, pfTiles, pfInsight, pfRevKpis, pfItemRows, pfTotalRow, pfFundCards, pfChartSpecs, pfSpecHasData } from '../fin/planfin.js';
 
 const charts = chartRegistry();
 let loadSeq = 0;
 
-const skeleton = () => html`<div aria-busy="true"><div class="kpi-grid">${Array.from({ length: 6 }, () =>
-  html`<div class="card kpi-tile"><div class="skeleton" style="height:1rem;width:60%"></div><div class="skeleton" style="height:1.8rem;margin:.5rem 0"></div><div class="skeleton" style="height:.9rem"></div></div>`)}</div></div>`;
-
-const noteHtml = (p) => { const n = billFyNote(p.fyView, p.fy); return html`${n ? html`<p class="tlm-undated"><span class="badge badge-warn">${n}</span></p>` : ''}${p.period ? html`<p class="muted">${p.period}</p>` : ''}`; };
-const insightHtml = (i) => (i ? html`<div class="card"><p><span class="badge badge-${i.tone === 'good' ? 'ok' : 'warn'}">${i.tone === 'good' ? 'ปกติ' : 'ควรติดตาม'}</span> <strong>${i.strong}</strong> ${i.text}</p></div>` : '');
-const chartCard = (id, title, label) => html`<div class="card"><h2>${title}</h2><div class="chart-box"><canvas id="${id}" role="img" aria-label="${label}"></canvas></div></div>`;
 const tilesHtml = (tiles) => html`<div class="kpi-grid">${tiles.map(tlmKpiTileHtml)}</div>`;
 const badgeOf = (st) => (st === 'ok' ? 'ok' : st === 'bad' ? 'error' : 'warn');
 const pctCell = (v) => (typeof v === 'number' ? (v > 0 ? '+' : '') + v.toFixed(2) + '%' : '—');
 // Canvas card, or the empty note when the spec has nothing to draw.
-const chartOrEmpty = (p, tab, id, title, label) => (pfSpecHasData(pfChartSpecs(p, tab)[id]) ? chartCard(id, title, label) : html`<div class="card"><h2>${title}</h2><p class="muted">ยังไม่มีข้อมูล</p></div>`);
-
-const tabsHtml = (tab) => html`<div class="home-chips" role="group" aria-label="เลือกแท็บ">${PF_TABS.map((t) =>
-  html`<button type="button" class="chip btn" data-tab="${t.key}" aria-pressed="${t.key === tab ? 'true' : 'false'}">${t.label}</button>`)}</div>`;
+const chartOrEmpty = (p, tab, id, title, label) => (pfSpecHasData(pfChartSpecs(p, tab)[id]) ? chartCard(id, title, label) : emptyCard(title));
 
 const fundCardsHtml = (cards) => (cards.length ? html`<div class="kpi-grid">${cards.map((c) =>
   html`<div class="card kpi-tile" data-st="${c.st}"><span class="l">${c.name}</span><strong class="v">${c.actual === null ? '—' : fmtM(c.actual) + ' ลบ.'}</strong>
@@ -34,9 +25,9 @@ const fundCardsHtml = (cards) => (cards.length ? html`<div class="kpi-grid">${ca
     <small class="m muted">แผน ${fmtM(c.planMonth)} ลบ. · ผลต่าง ${fmtM(c.diff)} · ${c.barPct === null ? '—' : c.barPct.toFixed(0) + '%'} ${c.pct === null ? html`<span class="muted">—</span>` : html`<span class="badge badge-${badgeOf(c.st)}">${pctCell(c.pct)}</span>`}</small></div>`)}</div>`
   : html`<p class="muted">ยังไม่มีข้อมูล</p>`);
 
-const itemTableHtml = (items, yearLabel) => {
+const itemTableHtml = (items, yearLabel, section, totalLabel) => {
   const rows = pfItemRows(items);
-  const total = pfTotalRow(items);
+  const total = pfTotalRow(items, section, totalLabel);
   if (!rows.length) return html`<p class="muted">ยังไม่มีข้อมูล</p>`;
   const row = (r) => html`<tr><td>${r.name}</td><td>${fmtM(r.planYear)}</td><td>${fmtM(r.planMonth)}</td><td>${fmtM(r.actual)}</td><td>${fmtM(r.diff)}</td><td>${pctCell(r.pct)}</td><td>${r.status}</td></tr>`;
   return html`<div class="table-wrap"><table><thead><tr><th>รายการ</th><th>${yearLabel} (ลบ.)</th><th>แผนสะสม (ลบ.)</th><th>ผลจริง (ลบ.)</th><th>ผลต่าง (ลบ.)</th><th>% ต่างจากแผน</th><th>สถานะ</th></tr></thead>
@@ -47,12 +38,12 @@ function tabHtml(p, tab, fy) {
   const year = 'แผนปีงบ ' + (p.fy ?? fy);
   if (tab === 'rev') {
     return html`${tilesHtml(pfRevKpis(p))}<div class="card"><h2>รายได้แยกรายการ</h2>${fundCardsHtml(pfFundCards(p.revItems))}</div>
-      <div class="card"><h2>ตารางรายได้</h2>${itemTableHtml(p.revItems, year)}</div>
+      <div class="card"><h2>ตารางรายได้</h2>${itemTableHtml(p.revItems, year, p.revenue, 'รวมรายได้')}</div>
       ${chartOrEmpty(p, 'rev', 'pf_pie', 'สัดส่วนรายได้', 'กราฟโดนัทสัดส่วนรายได้')}`;
   }
   if (tab === 'exp') {
     return html`${chartOrEmpty(p, 'exp', 'pf_exp', 'ค่าใช้จ่ายแผนเทียบผล', 'กราฟแท่งค่าใช้จ่ายแผนเทียบผล')}
-      <div class="card"><h2>ตารางค่าใช้จ่าย</h2>${itemTableHtml(p.expItems, year)}</div>`;
+      <div class="card"><h2>ตารางค่าใช้จ่าย</h2>${itemTableHtml(p.expItems, year, p.expense, 'รวมค่าใช้จ่าย')}</div>`;
   }
   if (tab === 'assess') {
     return html`${tilesHtml(pfTiles(p).slice(4, 5))}${chartOrEmpty(p, 'assess', 'pf_revpct', 'รายได้ต่างจากแผน (%)', 'กราฟเส้นรายได้ต่างจากแผน')}${chartOrEmpty(p, 'assess', 'pf_exppct', 'ค่าใช้จ่ายต่างจากแผน (%)', 'กราฟเส้นค่าใช้จ่ายต่างจากแผน')}`;
@@ -64,9 +55,9 @@ function tabHtml(p, tab, fy) {
 export function pfBodyHtml(planfin, tab, fy) {
   const p = planfin && typeof planfin === 'object' ? planfin : {};
   const note = noteHtml({ fyView: fy, fy: p.fy, period: p.period });
-  if (p.state === 'error') return html`${note}<div class="card error-box" role="alert"><h2>โหลดข้อมูลไม่สำเร็จ</h2><p class="muted">${p.message || ''}</p></div>`;
+  if (p.state === 'error') return html`${note}${errorBox(p.message)}`;
   if (p.state !== 'ok') return html`${note}<div class="card"><p class="muted">ยังไม่มีข้อมูล</p></div>`;
-  return html`${note}${tabsHtml(tab)}<div id="pf-tab">${tabHtml(p, tab, fy)}</div>`;
+  return html`${note}${tabsHtml(PF_TABS, tab)}<div id="pf-tab">${tabHtml(p, tab, fy)}</div>`;
 }
 
 function drawCharts(body, p, tab) {
@@ -88,7 +79,7 @@ export async function mount(root, { query } = {}) {
   let tab = pfTabOf(query);
   root.innerHTML = html`${pageHead({ eyebrow: 'รายได้-การเงิน', title: 'PlanFin', desc: `ปีงบ ${fy} · แผนเทียบผลการดำเนินงาน` })}
     <p class="muted" id="pf-asof" aria-live="polite"></p>
-    <div id="pf-body" aria-busy="true">${skeleton()}</div>`.toString();
+    <div id="pf-body" aria-busy="true">${skeleton(6)}</div>`.toString();
   const body = root.querySelector('#pf-body');
   let pf = null;
   const draw = () => {
@@ -118,6 +109,6 @@ export async function mount(root, { query } = {}) {
     pf = null;
     charts.destroyAll();
     body.removeAttribute('aria-busy');
-    body.innerHTML = html`<div class="card error-box" role="alert"><h2>โหลดข้อมูลไม่สำเร็จ</h2><p class="muted">${(err && err.message) || ''}</p></div>`.toString();
+    body.innerHTML = errorBox(err && err.message).toString();
   }
 }

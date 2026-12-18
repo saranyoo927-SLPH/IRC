@@ -164,7 +164,7 @@ function finParse_(src) {
     incPlan, expPlan,
     incUC, incCBC, incSVC, incOther: rest(incTotal, [incUC, incCBC, incSVC]),
     expPers, expDrug, expMed, expOther: rest(expTotal, [expPers, expDrug, expMed]),
-    incPlanMonthly: finRound2_(incPlanAccum / mc),
+    incPlanMonthly: incPlanAccum > 0 ? finRound2_(incPlanAccum / mc) : null,
     incOpsDetail: incOpsD, incOtherDetail: incOthD,
     expPersDetail: expPersD, expOpsDetail: expOpsD, expInvestDetail: expInvD, expOtherDetail: expOthD,
   };
@@ -203,8 +203,14 @@ function pfMoney_(obj, base) {
   return raw === null ? null : finRound2_(raw / 1e6);
 }
 
+// pct follows legacy: (actual - planMonth) / planMonth on raw baht when both are present, else on the million values; null when no plan > 0.
 function pfTotals_(o) {
-  return { planYear: pfMoney_(o, 'planYear'), planMonth: pfMoney_(o, 'planMonth'), actual: pfMoney_(o, 'actual') };
+  const planMonth = pfMoney_(o, 'planMonth'), actual = pfMoney_(o, 'actual');
+  const rawPlan = billIsObj_(o) ? pfNum_(o.planMonth) : null, rawAct = billIsObj_(o) ? pfNum_(o.actual) : null;
+  let pct = null;
+  if (rawPlan !== null && rawAct !== null && rawPlan > 0) pct = finRound2_((rawAct - rawPlan) / rawPlan * 100);
+  else if (planMonth !== null && actual !== null && planMonth > 0) pct = finRound2_((actual - planMonth) / planMonth * 100);
+  return { planYear: pfMoney_(o, 'planYear'), planMonth, actual, pct };
 }
 
 function pfItems_(list) {
@@ -265,10 +271,13 @@ function d70Load_(svc) {
   }
   if (body.error === 'forbidden') throw apiError_('UPSTREAM_FAILED', FIN_DENIED);
   if (body.success !== true) throw apiError_('UPSTREAM_FAILED', FIN_FAILED);
+  const fiscalYear = finFy_(body.fiscalYear);
+  // A section without its own fy falls back to the workbook-level year, so the FY guards still work.
+  const withFy = (sec) => (sec && (sec.state === 'ok' || sec.state === 'nodata') && sec.fy === null && typeof fiscalYear === 'number' ? { ...sec, fy: fiscalYear } : sec);
   const out = {
-    fiscalYear: finFy_(body.fiscalYear),
-    fin: finParse_(body.fin),
-    planfin: pfClean_(body.planfin),
+    fiscalYear,
+    fin: withFy(finParse_(body.fin)),
+    planfin: withFy(pfClean_(body.planfin)),
     fetchedAt: svc.clock.nowIso(),
   };
   try { cachePutJson_(svc, 'up:D70', out, CONFIG.UPSTREAM_TTL_SEC); } catch (e) { /* caching is best effort */ }

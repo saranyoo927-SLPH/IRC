@@ -20,7 +20,7 @@ test('pfDerived', () => {
   assert.deepEqual(d, { revPct: 4, expPct: -3.53, niPlan: 2.5, niDiffPct: 132, margin: 12.39, expSaved: 1.5 });
   const a = pf(); a.niMargin = null;
   assert.equal(M.pfDerived(a).margin, 12.4);
-  const b = pf(); b.revenue.planMonth = null;
+  const b = pf(); b.revenue.planMonth = null; b.revenue.pct = null;
   assert.equal(M.pfDerived(b).revPct, null);
   assert.equal(M.pfDerived(b).niPlan, null);
   assert.equal(M.pfDerived(b).niDiffPct, null);
@@ -39,7 +39,7 @@ test('pfTiles', () => {
   const n = pf(); n.assessment = null; n.ebitda = null;
   assert.equal(M.pfTiles(n)[4].value, '—');
   assert.equal(M.pfTiles(n)[3].value, '—');
-  const over = pf(); over.expense.actual = 50;
+  const over = pf(); over.expense.pct = null; over.expense.actual = 50;
   assert.equal(M.pfTiles(over)[1].st, 'bad');
   assert.ok(M.pfTiles(over)[1].sub.includes('▲ เกิน +'));
 });
@@ -75,6 +75,12 @@ test('pfItemRows, pfTotalRow, pfFundCards', () => {
   const tot = M.pfTotalRow(pf().revItems);
   assert.equal(tot.actual, 31.8);
   assert.equal(tot.planMonth, 30);
+  const p0 = pf();
+  const st = M.pfTotalRow(p0.revItems, p0.revenue, 'รวมรายได้');
+  assert.deepEqual(st, { name: 'รวมรายได้', planYear: 180, planMonth: 45, actual: 46.8, diff: 1.8, pct: 4, status: 'สูงกว่า' });
+  const half = pf(); half.revenue.actual = null; half.revenue.pct = null;
+  const hf = M.pfTotalRow(half.revItems, half.revenue);
+  assert.equal(hf.planMonth, 45); assert.equal(hf.actual, 31.8); assert.equal(hf.diff, null); assert.equal(hf.pct, null);
   const c = M.pfFundCards(pf().revItems);
   assert.equal(c[0].barPct, 100);
   assert.equal(c[1].barPct, null);
@@ -91,22 +97,32 @@ test('pfItemRows, pfTotalRow, pfFundCards', () => {
 });
 
 test('pfTiles: tile 1 tiers, NI direction, total tile comparison', () => {
-  const lo = pf(); lo.revenue.actual = 42;
+  const lo = pf(); lo.revenue.pct = null; lo.revenue.actual = 42;
   assert.equal(M.pfTiles(lo)[0].st, 'warn');
   assert.ok(M.pfTiles(lo)[0].sub.includes('▼ 6.67% vs แผน'));
   assert.equal(M.pfRevKpis(lo)[0].st, 'bad');
-  const mid = pf(); mid.revenue.actual = 44;
+  const mid = pf(); mid.revenue.pct = null; mid.revenue.actual = 44;
   assert.equal(M.pfRevKpis(mid)[0].st, 'warn');
-  const bad = pf(); bad.revenue.actual = 40;
+  const bad = pf(); bad.revenue.pct = null; bad.revenue.actual = 40;
   assert.equal(M.pfRevKpis(bad)[0].st, 'bad');
   const k = M.pfRevKpis(pf())[0];
   assert.equal(k.st, 'ok');
   assert.ok(k.sub.includes('▲ +4.00% vs แผน'));
-  const n = pf(); n.revenue.planMonth = null;
+  const n = pf(); n.revenue.planMonth = null; n.revenue.pct = null;
   assert.equal(M.pfRevKpis(n)[0].st, 'none');
   assert.ok(M.pfTiles(pf())[2].sub.includes('▲ +132.0% vs แผน'));
   const d = pf(); d.netIncome = 1;
   assert.ok(M.pfTiles(d)[2].sub.includes('▼ 60.0% vs แผน'));
+});
+
+test('pfDerived and tiles prefer the section pct (raw-baht result) over rounded millions', () => {
+  const p = pf(); p.revenue.planMonth = 45.01; p.revenue.actual = 46.8; p.revenue.pct = 4;
+  assert.equal(M.pfDerived(p).revPct, 4); // rounded millions would give 3.98
+  assert.ok(M.pfTiles(p)[0].sub.includes('▲ +4.00% vs แผน'));
+  assert.ok(M.pfRevKpis(p)[0].sub.includes('▲ +4.00% vs แผน'));
+  p.expense.pct = -3.5; p.expense.planMonth = 42.5; p.expense.actual = 41;
+  assert.equal(M.pfDerived(p).expPct, -3.5);
+  assert.ok(M.pfTiles(p)[1].sub.includes('ประหยัด 3.50%'));
 });
 
 test('pfTabOf', () => {
@@ -124,6 +140,15 @@ test('pfBodyHtml escapes sheet text everywhere', () => {
     const s = V.pfBodyHtml(p, tab, 2570).toString();
     noRaw(s);
   }
+});
+
+test('PlanFin table footer shows the section totals, matching the tile', () => {
+  const rev = V.pfBodyHtml(pf(), 'rev', 2570).toString();
+  const foot = rev.split('<tfoot>')[1].split('</tfoot>')[0];
+  assert.ok(foot.includes('<td>รวมรายได้</td>') && foot.includes('<td>45.00</td>') && foot.includes('<td>46.80</td>') && foot.includes('<td>1.80</td>') && foot.includes('+4.00%'));
+  assert.ok(rev.includes('46.80 ล้านบาท')); // the total tile
+  const exp = V.pfBodyHtml(pf(), 'exp', 2570).toString().split('<tfoot>')[1].split('</tfoot>')[0];
+  assert.ok(exp.includes('<td>รวมค่าใช้จ่าย</td>') && exp.includes('<td>42.50</td>') && exp.includes('<td>41.00</td>'));
 });
 
 test('pfBodyHtml tables and states', () => {

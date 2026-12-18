@@ -83,8 +83,8 @@ test('finParse_: names are capped strings, not escaped', () => {
 test('pfClean_: ok', () => {
   const o = plain(G.pfClean_(pfSource()));
   assert.equal(o.state, 'ok'); assert.equal(o.fy, 2570); assert.equal(o.monthCount, 3); assert.equal(o.lastMonthLabel, 'ธ.ค.69');
-  assert.deepEqual(o.revenue, { planYear: 180, planMonth: 45, actual: 46.8 });
-  assert.deepEqual(o.expense, { planYear: 170, planMonth: 42.5, actual: 41 });
+  assert.deepEqual(o.revenue, { planYear: 180, planMonth: 45, actual: 46.8, pct: 4 });
+  assert.deepEqual(o.expense, { planYear: 170, planMonth: 42.5, actual: 41, pct: -3.53 });
   assert.equal(o.netIncome, 5.8); assert.equal(o.ebitda, 7.1); assert.equal(o.niMargin, 12.39); assert.equal(o.assessment, 'ผ่าน 2/3');
   assert.equal(o.revItems[0].pct, 5); assert.equal(o.revItems[1].pct, null); assert.equal(o.expItems[0].pct, -6.67);
   assert.deepEqual(o.niMonthly, [2.5, 1.5, 1.8]);
@@ -161,4 +161,33 @@ test('finParse_: control characters stripped, caps on details and warnings', () 
   const o = parse(s);
   assert.equal(o.charts.incOpsDetail.length, 40); assert.equal(o.warnings.length, 10);
   assert.deepEqual(parse({ ...finSource(), warnings: 'text' }).warnings, []);
+});
+
+test('pfClean_: section pct comes from raw baht, not rounded millions', () => {
+  let s = pfSource(); s.revenue = { planMonth: 45005000, actual: 46804999 };
+  const r = plain(G.pfClean_(s)).revenue;
+  assert.equal(r.actual, 46.8); assert.equal(r.planMonth, 45.01);
+  assert.equal(r.pct, 4); // legacy raw-baht result; the rounded millions would give 3.98
+  s = pfSource();
+  const base = plain(G.pfClean_(s));
+  assert.equal(base.revenue.pct, 4); assert.equal(base.expense.pct, -3.53);
+  // only *M fields: use the million values
+  s = pfSource(); s.revenue = { planMonthM: 45, actualM: 46.8 };
+  assert.equal(plain(G.pfClean_(s)).revenue.pct, 4);
+  // plan 0 / missing, or actual missing: null, never 0
+  s = pfSource(); s.revenue = { planMonth: 0, actual: 5e6 };
+  assert.equal(plain(G.pfClean_(s)).revenue.pct, null);
+  s = pfSource(); s.revenue = { planMonthM: 45 };
+  assert.equal(plain(G.pfClean_(s)).revenue.pct, null);
+  s = pfSource(); s.expense = {};
+  assert.equal(plain(G.pfClean_(s)).expense.pct, null);
+});
+
+test('finParse_: blank plan cells give no plan-average line (null, not 0)', () => {
+  const s = finSource();
+  s.table.rows.forEach((r) => { for (let m = 0; m < 12; m++) r.c[4 + 4 * m] = { v: null }; });
+  const o = parse(s);
+  assert.equal(o.state, 'ok');
+  assert.equal(o.charts.incPlanMonthly, null);
+  assert.equal(parse(finSource()).charts.incPlanMonthly, 14.45);
 });

@@ -1,8 +1,8 @@
 // Pure logic for the FIN finance-plan page. Input is the whitelisted FinOut from erp.fin (million baht).
 const NF = new Intl.NumberFormat('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
-const arr = (v) => (Array.isArray(v) ? v : []);
-const round2 = (x) => Math.round(x * 100) / 100;
+export const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+export const arr = (v) => (Array.isArray(v) ? v : []);
+export const round2 = (x) => Math.round(x * 100) / 100;
 const MINUS = '\u2212';
 
 export const FIN_TABS = [
@@ -31,12 +31,19 @@ export function finTiles(f) {
   const mc = f.monthCount;
   const ip = pctText(o.incPctYear);
   const ep = pctText(o.expPctYear);
+  // Accumulated plan stays visible when the full-year share is unknown; a plan of 0 or none is not shown.
+  const planSub = (accum, p) => {
+    const parts = [];
+    if (isNum(accum) && accum > 0) parts.push('แผนสะสม ' + fmtM(accum) + ' ลบ.');
+    if (p !== null) parts.push(p + '% ของแผนปี');
+    return parts.length ? parts.join(' · ') : '—';
+  };
   const bal = o.balTotal;
   return [
     { icon: 'wallet', st: ip === null ? 'none' : o.incPctYear >= 40 ? 'ok' : 'warn', label: 'รายรับรวม ' + mc + ' เดือน',
-      value: fmtM(o.incTotal) + ' ล้านบาท', sub: ip === null ? '—' : 'แผนสะสม ' + fmtM(o.incPlanAccum) + ' ลบ. · ' + ip + '% ของแผนปี' },
+      value: fmtM(o.incTotal) + ' ล้านบาท', sub: planSub(o.incPlanAccum, ip) },
     { icon: 'receipt', st: ep === null ? 'none' : o.expPctYear > 50 ? 'bad' : 'warn', label: 'รายจ่ายรวม ' + mc + ' เดือน',
-      value: fmtM(o.expTotal) + ' ล้านบาท', sub: ep === null ? '—' : 'แผนสะสม ' + fmtM(o.expPlanAccum) + ' ลบ. · ' + ep + '% ของแผนปี' },
+      value: fmtM(o.expTotal) + ' ล้านบาท', sub: planSub(o.expPlanAccum, ep) },
     { icon: 'activity', st: !isNum(bal) ? 'none' : bal >= 0 ? 'ok' : 'bad', label: 'ดุลสะสม',
       value: isNum(bal) ? signed(bal) + ' ล้านบาท' : '—', sub: !isNum(bal) ? '—' : bal >= 0 ? 'รายรับมากกว่ารายจ่าย' : 'รายจ่ายมากกว่ารายรับ' },
     { icon: 'banknote', st: 'info', label: 'เงินคงเหลือ ' + f.lastMonthLabel,
@@ -113,3 +120,41 @@ export const FIN_DETAIL = {
 export const finDetailSeries = (list, palette, labelFn) => arr(list).map((it, i) => ({
   label: labelFn(it.name), data: arr(it.monthly), color: palette[i % palette.length],
 }));
+
+// Drawing inputs per canvas id for a tab: { type, labels, series, options, mean }. mean = plan-average line value or null (only when a real plan > 0).
+const GREEN = '#10b981', RED = '#f43f5e', BAD = '#ef4444', INDIGO = '#6366f1', AMBER = '#f59e0b', SLATE = '#94a3b8';
+const UNIT = ' ลบ.';
+export function finChartSpecs(f, tab) {
+  const c = ch(f);
+  const labels = arr(f && f.monthLabels);
+  const mean = isNum(c.incPlanMonthly) && c.incPlanMonthly > 0 ? c.incPlanMonthly : null;
+  const balColors = (a) => arr(a).map((v) => (v >= 0 ? GREEN : BAD));
+  const bar = (series, options = {}, m = null) => ({ type: 'bar', labels, series, options: { yUnit: UNIT, ...options }, mean: m });
+  const detail = (list, key) => bar(finDetailSeries(list, FIN_DETAIL[key].palette, FIN_DETAIL[key].label), { stacked: true });
+  const specs = {};
+  if (tab === 'ov') {
+    specs.fin_bar = bar([{ label: 'รายรับ', data: c.incTotal, color: GREEN }, { label: 'รายจ่าย', data: c.expTotal, color: RED }], {}, mean);
+    specs.fin_bal = bar([{ label: 'ดุล', data: c.balance, colors: balColors(c.balance) }]);
+    const cum = finCumulative(f);
+    specs.fin_cumulative = { type: 'line', labels, options: { yUnit: UNIT }, mean: null,
+      series: [{ label: 'รายรับสะสม', data: cum.inc, color: GREEN }, { label: 'รายจ่ายสะสม', data: cum.exp, color: RED }] };
+  } else if (tab === 'income') {
+    specs.fin_inc = bar([{ label: 'UC สปสช.', data: c.incUC, color: GREEN }, { label: 'เบิกจ่ายตรง', data: c.incCBC, color: INDIGO },
+      { label: 'ค่ารักษาอื่น', data: c.incSVC, color: AMBER }, { label: 'รายรับอื่น', data: c.incOther, color: SLATE }], {}, mean);
+    specs.fin_inc_ops = detail(c.incOpsDetail, 'incOps');
+    specs.fin_inc_other = detail(c.incOtherDetail, 'incOther');
+  } else if (tab === 'expense') {
+    specs.fin_expStack = bar([{ label: 'บุคลากร', data: c.expPers, color: '#f97316' }, { label: 'ยา', data: c.expDrug, color: BAD },
+      { label: 'วัสดุการแพทย์', data: c.expMed, color: '#f87171' }, { label: 'อื่นๆ', data: c.expOther, color: SLATE }], { stacked: true });
+    specs.fin_exp_pers = detail(c.expPersDetail, 'expPers');
+    specs.fin_exp_ops = detail(c.expOpsDetail, 'expOps');
+    specs.fin_exp_invest = detail(c.expInvestDetail, 'expInvest');
+    specs.fin_exp_other = detail(c.expOtherDetail, 'expOther');
+  } else if (tab === 'balance') {
+    specs.fin_bal_compare = bar([{ label: 'รายรับ', data: c.incTotal, color: GREEN }, { label: 'รายจ่าย', data: c.expTotal, color: RED }]);
+    specs.fin_bal_bar = bar([{ label: 'ดุล (รายรับ−รายจ่าย)', data: c.balance, colors: balColors(c.balance) }]);
+  } else if (tab === 'cash' && arr(c.cashTotal).some(isNum)) {
+    specs.fin_cash = { type: 'line', labels, options: { yUnit: UNIT }, mean: null, series: [{ label: 'เงินคงเหลือ', data: c.cashTotal, color: INDIGO }] };
+  }
+  return specs;
+}

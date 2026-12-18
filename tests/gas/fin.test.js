@@ -119,3 +119,22 @@ test('setup: shareUpstreamKeyD70WithBill copies the key, clears cache, never log
     assert.ok(svc.props.get('UPSTREAM_KEY_D70'));
   } finally { delete G.Logger; delete G.makeServices_; }
 });
+
+test('d70Load_: top-level fiscalYear fills a missing section fy (ok and nodata states)', () => {
+  const noFy = (o) => { const c = JSON.parse(JSON.stringify(o)); delete c.fy; return c; };
+  reply = () => json(body({ fiscalYear: 2569, fin: noFy(finSource()), planfin: noFy(pfSource()) }));
+  let r = call({ fy: 2570 });
+  assert.equal(r.data.fin.fy, 2569); assert.equal(r.data.planfin.fy, 2569);
+  // the home card treats the mismatched fallback year as nodata
+  assert.deepEqual(plain(G.finHomeCard_(svc, 2570)), { state: 'nodata' });
+  // nodata sections get the fallback too
+  build(); reply = () => json(body({ fiscalYear: 2570, fin: { monthsFilled: 0, table: { rows: [] } }, planfin: { status: 'empty' } }));
+  r = call({ fy: 2570 });
+  assert.equal(r.data.fin.state, 'nodata'); assert.equal(r.data.fin.fy, 2570);
+  assert.equal(r.data.planfin.state, 'nodata'); assert.equal(r.data.planfin.fy, 2570);
+  // a section's own fy wins; no top-level year leaves null
+  build(); reply = () => json(body({ fiscalYear: 2569 }));
+  assert.equal(call({ fy: 2570 }).data.fin.fy, 2570);
+  build(); reply = () => json(body({ fiscalYear: undefined, fin: { ...finSource(), fy: undefined } }));
+  assert.equal(call({ fy: 2570 }).data.fin.fy, null);
+});

@@ -1,9 +1,6 @@
 // Pure logic for the PlanFin page. Input is the whitelisted PfOut from erp.fin (million baht, absent = null).
-import { fmtM } from './model.js';
+import { fmtM, isNum, arr, round2 } from './model.js';
 
-const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
-const arr = (v) => (Array.isArray(v) ? v : []);
-const round2 = (x) => Math.round(x * 100) / 100;
 const round1 = (x) => Math.round(x * 10) / 10;
 
 export const PF_TABS = [
@@ -31,7 +28,9 @@ export function pfDerived(p) {
   let margin = null;
   if (p && isNum(p.niMargin)) margin = p.niMargin;
   else if (isNum(ni) && isNum(rev.actual) && rev.actual > 0) margin = round1(ni / rev.actual * 100);
-  return { revPct: pctVs(rev.actual, rev.planMonth), expPct: pctVs(exp.actual, exp.planMonth), niPlan, niDiffPct, margin, expSaved: sub(exp.planMonth, exp.actual) };
+  // The section pct (computed from raw baht by the hub, as legacy did) wins over a recomputation from rounded millions.
+  const pctOf = (s) => (isNum(s.pct) ? s.pct : pctVs(s.actual, s.planMonth));
+  return { revPct: pctOf(rev), expPct: pctOf(exp), niPlan, niDiffPct, margin, expSaved: sub(exp.planMonth, exp.actual) };
 }
 
 const pctStr = (v, d) => (v < 0 ? '' : '+') + Math.abs(v).toFixed(d);
@@ -96,15 +95,22 @@ export const pfItemRows = (items) => arr(items).map((it) => ({
   diff: sub(it.actual, it.planMonth), pct: isNum(it.pct) ? it.pct : null, status: statusOf(it.pct),
 }));
 
-// Total row from the item sums (million baht). Null values are skipped in the sums, but diff and pct are null when any plan or actual is missing; no items = null.
-export function pfTotalRow(items) {
+// Total row: the section totals (as legacy "รวม" rows and tiles), falling back to item sums only for a missing section value.
+// Item-sum fallbacks give no diff/pct when any item lacks that value; no items = null.
+export function pfTotalRow(items, section, label = 'รวม') {
   const list = arr(items);
   if (!list.length) return null;
-  const sum = (k) => { const v = list.filter((i) => isNum(i[k])); return v.length ? round2(v.reduce((s, i) => s + i[k], 0)) : null; };
-  const planYear = sum('planYear'); const planMonth = sum('planMonth'); const actual = sum('actual');
-  const whole = list.every((i) => isNum(i.planMonth) && isNum(i.actual));
-  const pct = whole ? pctVs(actual, planMonth) : null;
-  return { name: 'รวม', planYear, planMonth, actual, diff: whole ? sub(actual, planMonth) : null, pct, status: statusOf(pct) };
+  const s = section || {};
+  const val = (k) => {
+    if (isNum(s[k])) return { v: s[k], sec: true, whole: true };
+    const v = list.filter((i) => isNum(i[k]));
+    return { v: v.length ? round2(v.reduce((t, i) => t + i[k], 0)) : null, sec: false, whole: list.every((i) => isNum(i[k])) };
+  };
+  const py = val('planYear'), pm = val('planMonth'), ac = val('actual');
+  // A diff only compares like with like: both from the section, or both from complete item sums.
+  const diff = pm.sec === ac.sec && pm.whole && ac.whole ? sub(ac.v, pm.v) : null;
+  const pct = isNum(s.pct) ? s.pct : (diff !== null ? pctVs(ac.v, pm.v) : null);
+  return { name: label, planYear: py.v, planMonth: pm.v, actual: ac.v, diff, pct, status: statusOf(pct) };
 }
 
 export const pfFundCards = (items) => arr(items).map((it) => {

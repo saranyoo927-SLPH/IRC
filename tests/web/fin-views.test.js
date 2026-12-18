@@ -37,8 +37,14 @@ test('finTiles: unknown plan share gives st none and a dash; no cash gives a das
   f.overview.incPctYear = null; f.overview.cashTotal = null;
   const t = M.finTiles(f);
   assert.equal(t[0].st, 'none');
-  assert.equal(t[0].sub, '—');
+  assert.equal(t[0].sub, 'แผนสะสม 43.35 ลบ.'); // the accumulated plan stays; only the yearly share goes
+  assert.ok(!t[0].sub.includes('ของแผนปี'));
   assert.equal(t[3].value, '—');
+  f.overview.expPctYear = null;
+  assert.equal(M.finTiles(f)[1].sub, 'แผนสะสม 29.10 ลบ.');
+  f.overview.incPlanAccum = 0; f.overview.expPlanAccum = null;
+  assert.equal(M.finTiles(f)[0].sub, '—');
+  assert.equal(M.finTiles(f)[1].sub, '—');
 });
 
 test('finInsights', () => {
@@ -103,7 +109,61 @@ test('finBodyHtml states', () => {
   const f = finOut(); f.fy = 2569;
   assert.ok(V.finBodyHtml(f, 'ov', 2570).toString().includes('ข้อมูลที่ได้เป็นของปีงบ 2569'));
   const ok = V.finBodyHtml(finOut(), 'ov', 2570).toString();
-  assert.ok(ok.includes('data-tab="cash"') && ok.includes('fin_cumulative') && !ok.includes('เป้าหมาย'));
+  assert.ok(ok.includes('data-tab="cash"') && ok.includes('fin_cumulative'));
+});
+
+test('finBodyHtml: FY note is a warn badge, period is muted text, warnings are warn badges', () => {
+  const f = finOut(); f.fy = 2569; f.warnings = ['เตือนหนึ่ง'];
+  const s = V.finBodyHtml(f, 'ov', 2570).toString();
+  assert.ok(s.includes('<span class="badge badge-warn">ข้อมูลที่ได้เป็นของปีงบ 2569'));
+  assert.ok(s.includes('<p class="muted">ต.ค. 69 – ธ.ค. 69</p>'));
+  assert.ok(s.includes('<span class="badge badge-warn">เตือนหนึ่ง</span>'));
+  assert.ok(!s.includes('badge-warn">ต.ค. 69'));
+  const ok = V.finBodyHtml(finOut(), 'ov', 2570).toString();
+  assert.ok(!ok.includes('badge-warn') && ok.includes('<p class="muted">ต.ค. 69 – ธ.ค. 69</p>'));
+});
+
+test('finBodyHtml: insight renders before the charts on income, expense and cash tabs', () => {
+  const f = finOut(); f.charts.incUC = [30, 9, 11];
+  const at = (tab, chartId) => { const s = V.finBodyHtml(f, tab, 2570).toString(); return [s.indexOf('ควรติดตาม'), s.indexOf('id="' + chartId + '"')]; };
+  for (const [tab, id] of [['income', 'fin_inc'], ['expense', 'fin_expStack'], ['cash', 'fin_cash']]) {
+    const [i, c] = at(tab, id);
+    assert.ok(i >= 0 && c >= 0 && i < c, tab);
+  }
+});
+
+test('finBodyHtml: cash tab with no cash row shows the empty note and no canvas', () => {
+  for (const cashTotal of [[], [null, null, null]]) {
+    const f = finOut(); f.charts.cashTotal = cashTotal;
+    const s = V.finBodyHtml(f, 'cash', 2570).toString();
+    assert.ok(!s.includes('<canvas') && !s.includes('fin_cash') && s.includes('ยังไม่มีข้อมูล'));
+  }
+  assert.ok(V.finBodyHtml(finOut(), 'cash', 2570).toString().includes('id="fin_cash"'));
+});
+
+test('finBodyHtml: bad balance pill uses badge-error, good uses badge-ok', () => {
+  const f = finOut(); f.balanceCards[1].value = -5;
+  const s = V.finBodyHtml(f, 'balance', 2570).toString();
+  assert.ok(s.includes('badge badge-error">ลบ ✗') && s.includes('badge badge-ok">บวก ✓'));
+});
+
+test('finChartSpecs: cash has one dataset and no target/mean line; plan-average only when > 0', () => {
+  const cash = M.finChartSpecs(finOut(), 'cash').fin_cash;
+  assert.equal(cash.series.length, 1);
+  assert.equal(cash.series[0].label, 'เงินคงเหลือ');
+  assert.deepEqual(cash.series[0].data, [25, 24.6, 29.25]);
+  assert.equal(cash.mean, null);
+  assert.ok(!JSON.stringify(cash).includes('เป้าหมาย'));
+  const none = finOut(); none.charts.cashTotal = [];
+  assert.deepEqual(M.finChartSpecs(none, 'cash'), {});
+  assert.equal(M.finChartSpecs(finOut(), 'ov').fin_bar.mean, 14.45);
+  assert.equal(M.finChartSpecs(finOut(), 'income').fin_inc.mean, 14.45);
+  for (const v of [null, 0, undefined]) {
+    const f = finOut(); f.charts.incPlanMonthly = v;
+    assert.equal(M.finChartSpecs(f, 'ov').fin_bar.mean, null);
+    assert.equal(M.finChartSpecs(f, 'income').fin_inc.mean, null);
+  }
+  assert.deepEqual(Object.keys(M.finChartSpecs(finOut(), 'balance')), ['fin_bal_compare', 'fin_bal_bar']);
 });
 
 test('finBodyHtml: empty detail group shows the empty note instead of a chart', () => {
