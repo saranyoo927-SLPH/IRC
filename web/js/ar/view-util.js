@@ -3,8 +3,10 @@ import { fmtNum, fmtDateTimeBE } from '../format.js';
 import { workbookToModel } from '../dmis/xlsx-model.js';
 import { MAX_FILE_BYTES } from '../dmis/import-run.js';
 
-// The only register this build serves; anything else is "not found".
-export const arRegOf = (params) => (params && params.reg === 'IPD' ? 'IPD' : null);
+import { arRegOf } from './registers.js';
+
+// A register key the build serves, else null ("not found").
+export { arRegOf };
 
 // Money/count with an explicit '+' on positive values (for before/after differences).
 export const fmtSigned = (n) => (Number(n) > 0 ? '+' : '') + fmtNum(n);

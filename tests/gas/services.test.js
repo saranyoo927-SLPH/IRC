@@ -147,4 +147,5 @@ test('makeServices_ store(ar:IPD) reads AR_IPD_SPREADSHEET_ID; unknown register 
   delete propsObj.AR_IPD_SPREADSHEET_ID;
   const svc2 = GG.makeServices_();
   assert.throws(() => svc2.store('ar:IPD'), /setup/);
+  assert.throws(() => svc2.store('ar:OPD_UC'), (e) => e.apiCode === 'INTERNAL' && /ผู้ป่วยนอก UC/.test(e.apiMessage));
 });

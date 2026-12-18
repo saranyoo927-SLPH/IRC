@@ -9,9 +9,9 @@ export const AR_PII = ['990000101', '990000102', '990000103', '990100201', '9901
 const str = (v) => (v === null || v === undefined ? '' : String(v));
 const fill = (sheet, row) => Object.fromEntries(SCHEMA_AR[sheet].map((c) => [c, str(row[c])]));
 
-// Writes rows straight into the fake 'ar:IPD' sheets; every column not given is ''.
-export function seedAr(f, { mapping = [], cases = [], results = [], refs = [], log = [] } = {}) {
-  const db = f.sheets['ar:IPD'];
+// Writes rows straight into the fake 'ar:<reg>' sheets (IPD unless given); every column not given is ''.
+export function seedAr(f, { mapping = [], cases = [], results = [], refs = [], log = [] } = {}, reg = 'IPD') {
+  const db = f.sheets['ar:' + reg];
   mapping.forEach((r) => db.MAPPING.push(fill('MAPPING', r)));
   cases.forEach((r) => db.CASES.push(fill('CASES', r)));
   results.forEach((r) => db.RESULTS.push(fill('RESULTS', r)));

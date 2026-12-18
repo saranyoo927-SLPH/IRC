@@ -1,9 +1,14 @@
 // Receivable register storage helpers: register parsing, version counter, settings, ids and pure value rules.
 
-// 'IPD' for a known register key, else INVALID_INPUT.
+// A known register key (IPD, OPD_UC), else INVALID_INPUT.
 function arParseReg_(v) {
   if (typeof v === 'string' && Object.prototype.hasOwnProperty.call(AR_REGISTERS, v)) return v;
   throw apiError_('INVALID_INPUT', 'ไม่พบทะเบียนนี้');
+}
+
+// 'IPD' | 'OPD': the rule a register follows (reg already passed arParseReg_).
+function arRule_(reg) {
+  return AR_REGISTERS[reg].rule;
 }
 
 function arStore_(svc, reg) {
@@ -59,7 +64,13 @@ function arTemplateSignature_(spec) {
 }
 
 // Seed rows for a fresh register spreadsheet (pure: no Google calls).
-function arSetupRows_() {
+function arSetupRows_(reg) {
+  if (arRule_(reg) === 'OPD') {
+    return {
+      SETTINGS: [{ key: 'cr_right', value: AR_SETTING_DEFAULTS.cr_right, updated_at: '', updated_by: 'setup' }],
+      TEMPLATES: [],
+    };
+  }
   return {
     SETTINGS: Object.keys(AR_SETTING_DEFAULTS).map(function (k) {
       return { key: k, value: AR_SETTING_DEFAULTS[k], updated_at: '', updated_by: 'setup' };

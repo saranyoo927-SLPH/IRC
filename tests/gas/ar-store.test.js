@@ -3,9 +3,10 @@ import { loadGas, plain } from '../helpers/gas.js';
 import { makeFakeSvc } from '../helpers/fakes.js';
 const { ctx: G, ev } = loadGas();
 
-test('arParseReg_ accepts IPD and rejects anything else', () => {
+test('arParseReg_ accepts the known registers and rejects anything else', () => {
   assert.equal(G.arParseReg_('IPD'), 'IPD');
-  assert.throws(() => G.arParseReg_('OPD_UC'), (e) => e.apiCode === 'INVALID_INPUT' && e.apiMessage === 'ไม่พบทะเบียนนี้');
+  assert.equal(G.arParseReg_('OPD_UC'), 'OPD_UC');
+  assert.throws(() => G.arParseReg_('opd_uc'), (e) => e.apiCode === 'INVALID_INPUT' && e.apiMessage === 'ไม่พบทะเบียนนี้');
   assert.throws(() => G.arParseReg_(undefined), (e) => e.apiCode === 'INVALID_INPUT');
   assert.throws(() => G.arParseReg_('toString'), (e) => e.apiCode === 'INVALID_INPUT');
 });
@@ -65,7 +66,7 @@ test('arTemplateSignature_ lists referenced columns, unique and sorted', () => {
 });
 
 test('arSetupRows_ gives 2 SETTINGS and 4 TEMPLATES rows matching the schema', () => {
-  const r = plain(G.arSetupRows_());
+  const r = plain(G.arSetupRows_('IPD'));
   const schema = plain(ev('SCHEMA.ar'));
   assert.deepEqual(r.SETTINGS.map((s) => [s.key, s.value]), [['cr_right', 'กองทุนย่อยCENTRAL REIMBURSE'], ['prb_right', '32 รถมี พ.ร.บ. (ส่งหลักฐานครบ)']]);
   assert.equal(r.TEMPLATES.length, 4);
@@ -80,10 +81,24 @@ test('arSetupRows_ gives 2 SETTINGS and 4 TEMPLATES rows matching the schema', (
   assert.deepEqual(JSON.parse(r.TEMPLATES[3].spec).ref, { fixed: true });
 });
 
+test('arRule_ maps a register to its rule', () => {
+  assert.equal(G.arRule_('OPD_UC'), 'OPD');
+  assert.equal(G.arRule_('IPD'), 'IPD');
+});
+
+test('arSetupRows_ for OPD_UC seeds only cr_right and no templates', () => {
+  const r = plain(G.arSetupRows_('OPD_UC'));
+  assert.deepEqual(r.SETTINGS.map((s) => [s.key, s.value]), [['cr_right', 'กองทุนย่อยCENTRAL REIMBURSE']]);
+  assert.deepEqual(r.TEMPLATES, []);
+});
+
 test('SCHEMA.ar and AR constants', () => {
   assert.deepEqual(Object.keys(plain(ev('SCHEMA.ar'))), ['CASES', 'RESULTS', 'REFS', 'LOG', 'MAPPING', 'TEMPLATES', 'IMPORTS', 'STAGE', 'SETTINGS']);
   assert.equal(ev('SCHEMA.ar.CASES.length'), 22);
   assert.equal(ev('CONFIG.AR_MAX_ROWS'), 30000);
-  assert.deepEqual(plain(ev('AR_REGISTERS')), { IPD: { prop: 'AR_IPD_SPREADSHEET_ID', title: 'IRC-AR-IPD', label: 'ผู้ป่วยใน' } });
+  assert.deepEqual(plain(ev('AR_REGISTERS')), {
+    IPD: { prop: 'AR_IPD_SPREADSHEET_ID', title: 'IRC-AR-IPD', label: 'ผู้ป่วยใน', rule: 'IPD' },
+    OPD_UC: { prop: 'AR_OPD_UC_SPREADSHEET_ID', title: 'IRC-AR-OPD-UC', label: 'ผู้ป่วยนอก UC', rule: 'OPD' },
+  });
   assert.equal(ev('AR_PAYERS.length'), 9);
 });

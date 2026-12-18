@@ -18,7 +18,7 @@ export function makeFakeSvc({ now = '2026-12-15T10:00:00+07:00', props = {}, fet
   const sheets = {
     core: { USERS: [], AUDIT: [], SETTINGS: [] },
     dmis: { REPS: [], CASES: [], CASE_LOG: [], DENY_CODES: [], FUNDS: [], AGG: [], IMPORTS: [] },
-    'ar:IPD': Object.fromEntries(Object.keys(SCHEMA.ar).map((n) => [n, []])),
+    ...Object.fromEntries(Object.keys(gasEv('AR_REGISTERS')).map((reg) => ['ar:' + reg, Object.fromEntries(Object.keys(SCHEMA.ar).map((n) => [n, []]))])),
   };
   const sheetColumns = (db, sheet) => (db === 'dmis' && sheet.startsWith('ITEMS_') ? ITEM_COLUMNS : ((db.startsWith('ar:') ? SCHEMA.ar : SCHEMA[db]) && (db.startsWith('ar:') ? SCHEMA.ar : SCHEMA[db])[sheet]) || extraColumns[db + '.' + sheet] || []);
   const extraColumns = {};

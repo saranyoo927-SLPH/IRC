@@ -35,7 +35,7 @@ function createSchemaSheets_(ss, schema, log) {
 // Fills a sheet with seed rows when it has no data rows yet (a rerun after a partial setup still seeds).
 function seedIfEmpty_(ss, name, rows, log, schema) {
   const sh = ss.getSheetByName(name);
-  if (!sh || sh.getLastRow() >= 2) return;
+  if (!sh || !rows.length || sh.getLastRow() >= 2) return;
   const cols = (schema || SCHEMA.dmis)[name];
   const data = rowsToValues_(cols, rows);
   sh.getRange(2, 1, data.length, cols.length).setValues(data);
@@ -78,7 +78,7 @@ function setup() {
   Object.keys(AR_REGISTERS).forEach(function (reg) {
     const r = AR_REGISTERS[reg];
     const ar = provisionSpreadsheet_(props, r.prop, r.title, SCHEMA.ar, log);
-    const arSeed = arSetupRows_();
+    const arSeed = arSetupRows_(reg);
     seedIfEmpty_(ar.ss, 'SETTINGS', arSeed.SETTINGS, log, SCHEMA.ar);
     seedIfEmpty_(ar.ss, 'TEMPLATES', arSeed.TEMPLATES, log, SCHEMA.ar);
   });

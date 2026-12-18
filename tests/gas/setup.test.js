@@ -33,7 +33,7 @@ test('dmisSeedRows_', () => {
   s.DENY_CODES.forEach(c => assert.deepEqual(Object.keys(c), schema.DENY_CODES));
 });
 
-test('setup() provisions IRC-AR-IPD with 9 sheets, seeds once, and is idempotent', async () => {
+test('setup() provisions IRC-AR-IPD and IRC-AR-OPD-UC with 9 sheets each, seeds once, and is idempotent', async () => {
   const { makeSheetsStub } = await import('../helpers/sheets-stub.js');
   const stub = makeSheetsStub();
   const store = { ADMIN_USERNAME: 'admin', PIN_PEPPER: 'pep' };
@@ -60,10 +60,20 @@ test('setup() provisions IRC-AR-IPD with 9 sheets, seeds once, and is idempotent
   const st = GG.makeSheetStore_(arId);
   assert.equal(st.read('SETTINGS').length, 2);
   assert.equal(st.read('TEMPLATES').length, 4);
+  const opdId = store.AR_OPD_UC_SPREADSHEET_ID;
+  assert.ok(opdId && opdId !== arId);
+  const opd = stub.books.get(opdId);
+  assert.equal(opd.title, 'IRC-AR-OPD-UC');
+  assert.equal(opd.api.getSheets().length, 9);
+  const ost = GG.makeSheetStore_(opdId);
+  assert.deepEqual([...ost.read('SETTINGS').map((s) => s.key)], ['cr_right']);
+  assert.equal(ost.read('TEMPLATES').length, 0);
   const books = stub.books.size;
   GG.setup();
   assert.equal(stub.books.size, books);
   assert.equal(store.AR_IPD_SPREADSHEET_ID, arId);
+  assert.equal(store.AR_OPD_UC_SPREADSHEET_ID, opdId);
+  assert.equal(ost.read('SETTINGS').length, 1);
   assert.equal(st.read('SETTINGS').length, 2);
   assert.equal(st.read('TEMPLATES').length, 4);
 });
