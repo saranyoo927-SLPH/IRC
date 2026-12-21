@@ -325,7 +325,14 @@ export async function mount(root) {
 
   checkBtn.addEventListener('click', () => run(check));
   goBtn.addEventListener('click', () => run(commit));
-  cancelBtn.addEventListener('click', () => run(async () => { await cancelEntries(api, entries); render(); toast('ยกเลิกแล้ว'); }));
+  // Cancel drops the plan as the per-register page does: the table, warnings, progress and result go, the files stay,
+  // and run() draws the page again with "ตรวจสอบไฟล์" back.
+  cancelBtn.addEventListener('click', () => run(async () => {
+    await cancelEntries(api, entries);
+    entries = []; hasCr = false; fileNames = [];
+    combineEl.innerHTML = ''; regsEl.innerHTML = ''; sumEl.innerHTML = ''; hideProgress();
+    toast('ยกเลิกแล้ว');
+  }));
   retryBtn.addEventListener('click', () => run(async () => { const regs = retryRegs(entries); if (regs.length) await stage(regs); }));
   regsEl.addEventListener('change', (ev) => {
     const t = ev.target;
