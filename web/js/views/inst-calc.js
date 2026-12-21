@@ -19,7 +19,7 @@ export async function mount(root) {
   const canHn = hasCap('view.individual');
   const cart = [];
   let found = [];
-  root.innerHTML = html`${pageHead({ eyebrow: 'เรียกเก็บ/ลูกหนี้', title: 'ประมาณราคาตามสิทธิ', desc: 'เลือกอุปกรณ์แล้วดูยอดที่เบิกได้และส่วนเกินตามสิทธิการรักษา' })}
+  root.innerHTML = html`${pageHead({ eyebrow: 'ระบบงานอุปกรณ์และอวัยวะเทียม', title: 'ประมาณราคาตามสิทธิ', desc: 'เลือกอุปกรณ์แล้วดูยอดที่เบิกได้และส่วนเกินตามสิทธิการรักษา' })}
     <div class="card">
       <div class="filters">
         ${canHn ? html`<form id="c-hnform" class="filters"><div class="field"><label for="c-hn">HN (ใช้ตรวจสอบสิทธิ ไม่แสดงซ้ำ)</label><input id="c-hn" type="text" maxlength="20" autocomplete="off"></div>

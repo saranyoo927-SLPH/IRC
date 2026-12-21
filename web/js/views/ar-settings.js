@@ -75,7 +75,7 @@ export async function mount(root, { params = {} } = {}) {
   if (!adminGate(root)) return;
   const rule = AR_REGS[reg].rule, opd = rule === 'OPD';
   const sections = settingsSections(rule), rights = rightFields(rule);
-  root.innerHTML = html`${pageHead({ eyebrow: 'ลูกหนี้ค่ารักษาพยาบาล', title: `ตั้งค่าทะเบียนลูกหนี้ ${AR_REGS[reg].short}` })}${regTabsHtml(reg, 'settings')}
+  root.innerHTML = html`${pageHead({ eyebrow: 'ทะเบียนลูกหนี้ค่ารักษาพยาบาล', title: `ตั้งค่าทะเบียนลูกหนี้ ${AR_REGS[reg].short}` })}${regTabsHtml(reg, 'settings')}
     <div id="ar-unmapped"></div><div class="card" id="st-body" aria-busy="true">${skeletonRows(5)}</div>`.toString();
   const body = root.querySelector('#st-body');
   const bannerEl = root.querySelector('#ar-unmapped');

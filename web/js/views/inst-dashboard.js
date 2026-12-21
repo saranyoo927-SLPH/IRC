@@ -53,7 +53,7 @@ function drawBody(body, s) {
 
 export async function mount(root) {
   charts.destroyAll();
-  root.innerHTML = html`${pageHead({ eyebrow: 'เรียกเก็บ/ลูกหนี้', title: 'อุปกรณ์/อวัยวะเทียม', desc: 'สรุปการใช้อุปกรณ์และยอดชดเชยผู้ป่วยนอก (OP) และผู้ป่วยใน (IP)',
+  root.innerHTML = html`${pageHead({ eyebrow: 'ระบบงานอุปกรณ์และอวัยวะเทียม', title: 'อุปกรณ์/อวัยวะเทียม', desc: 'สรุปการใช้อุปกรณ์และยอดชดเชยผู้ป่วยนอก (OP) และผู้ป่วยใน (IP)',
     actions: html`<button class="btn" type="button" id="inst-refresh">รีเฟรช</button>` })}
     <p class="muted" id="inst-asof" aria-live="polite"></p>
     <div id="inst-body">${skeleton()}</div>`.toString();

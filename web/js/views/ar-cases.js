@@ -168,7 +168,7 @@ export async function mount(root, { params = {}, query = {} } = {}) {
   const canEdit = hasCap('ar.edit');
   const rule = AR_REGS[reg].rule;
   const state = { page: Math.max(1, Math.floor(Number(query.page)) || 1), f: {}, meta: { status: 'loading', mapping: [], payers: [], groups: [] }, refreshOps: null };
-  root.innerHTML = html`${pageHead({ eyebrow: 'ลูกหนี้ค่ารักษาพยาบาล', title: 'ทะเบียนลูกหนี้ ' + AR_REGS[reg].short })}${regTabsHtml(reg, 'cases')}<div id="ar-unmapped"></div><p id="c-head" class="muted" aria-live="polite"></p>
+  root.innerHTML = html`${pageHead({ eyebrow: 'ทะเบียนลูกหนี้ค่ารักษาพยาบาล', title: 'ทะเบียนลูกหนี้ ' + AR_REGS[reg].short })}${regTabsHtml(reg, 'cases')}<div id="ar-unmapped"></div><p id="c-head" class="muted" aria-live="polite"></p>
     <div class="card">
       <form id="c-form" class="filters">
         <div class="field"><label for="c-group">กลุ่ม</label><select id="c-group"><option value="">ทั้งหมด</option></select></div>
