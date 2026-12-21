@@ -32,16 +32,17 @@ const fundsData = () => ({ fy: 2570, cards: [
 ] });
 const cardOf = (m, code) => m.cards.find((c) => c.code === code);
 
-test('nav: DMIS sits in the finance group after Claim Center and การเงินการคลัง; guide and settings close its submenu', () => {
+test('nav: DMIS sits in the finance group between Claim Center and การเงินการคลัง; guide and settings close its submenu', () => {
   const groups = navFor(['view.summary']);
   assert.ok(!groups.some((x) => x.group === 'Seamless DMIS'));
   const fin = groups.find((x) => x.group === 'รายได้-การเงิน');
-  // Claim Center and การเงินการคลัง (FIN and FKPI) first, then the DMIS work pages, help and admin settings,
+  // Claim Center first, then the DMIS work pages, help and admin settings, then การเงินการคลัง (FIN and FKPI),
   // then the thalassemia pages (hidden: they open from cards on #/dmis)
   const dmisAt = fin.items.findIndex((i) => i.href === '#/dmis');
-  assert.ok(fin.items.slice(0, dmisAt).every((i) => /^#\/(bill|fin|fkpi)(\/|$)/.test(i.href)));
-  assert.ok(fin.items.slice(0, dmisAt).some((i) => i.href === '#/bill') && fin.items.slice(0, dmisAt).some((i) => i.href === '#/fin'));
-  const whole = { items: fin.items.slice(dmisAt) };
+  const finAt = fin.items.findIndex((i) => i.href === '#/fin');
+  assert.deepEqual(fin.items.slice(0, dmisAt).map((i) => i.href), ['#/bill', '#/bill/detail', '#/bill/report']);
+  assert.ok(finAt > dmisAt && fin.items.slice(finAt).filter((i) => !i.hidden).every((i) => /^#\/(fin|fkpi)(\/|$)/.test(i.href)));
+  const whole = { items: [...fin.items.slice(dmisAt, finAt), ...fin.items.slice(finAt).filter((i) => i.hidden)] };
   assert.deepEqual(whole.items.map((i) => i.href), ['#/dmis', '#/dmis/OVERVIEW/summary', '#/dmis/OVERVIEW/items',
     '#/dmis/cases', '#/dmis/compare', '#/dmis/import', '#/dmis/guide', '#/dmis/settings', '#/tlm', '#/tlm/patients', '#/dmis/DTDT/dashboard']);
   // all eight DMIS pages sit under one submenu: the group is shared, so guide and settings stay with DMIS
@@ -61,12 +62,12 @@ test('nav: DMIS sits in the finance group after Claim Center and การเง
   assert.ok(all.items.filter((i) => i.href.startsWith('#/dmis') || i.href.startsWith('#/tlm')).every((i) => i.locked === false));
 });
 
-test('searchIndex: extras present and locked by cap; only BILL, FIN, FKPI, STRAT, DMIS, AR, CHART, TLM and INST have extra', () => {
+test('searchIndex: extras present and locked by cap; only BILL, DMIS, FIN, FKPI, STRAT, AR, CHART, TLM and INST have extra', () => {
   const idx = searchIndex(['view.summary']);
   const imp = idx.find((i) => i.label === 'นำเข้าไฟล์ REP');
   assert.equal(imp.href, '#/dmis/import'); assert.equal(imp.locked, true);
   assert.equal(idx.find((i) => i.label === 'คู่มือ DMIS').locked, false);
-  assert.deepEqual(MODULES.filter((m) => m.extra).map((m) => m.code), ['BILL', 'FIN', 'FKPI', 'STRAT', 'DMIS', 'AR', 'CHART', 'TLM', 'INST']);
+  assert.deepEqual(MODULES.filter((m) => m.extra).map((m) => m.code), ['BILL', 'DMIS', 'FIN', 'FKPI', 'STRAT', 'AR', 'CHART', 'TLM', 'INST']);
 });
 
 test('buildFundCards: filters, DNAP lock, no fake numbers', () => {
