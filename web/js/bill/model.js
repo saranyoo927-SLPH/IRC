@@ -60,17 +60,32 @@ const rows = (section, valueOf, skipTotal) => {
   return ms.length ? { labels: ms.map((m) => m.month), values: ms.map(valueOf) } : null;
 };
 
-// Monthly series for one fund code, from the same per-code source as the legacy chart; null when there is none (never estimated).
+// Monthly series for one fund code; null when there is none (never estimated).
 // source: 'fund' = the fund's own section, 'smt' = smt.byMonth[].byFund (SMT transfers).
+// OP reads OP เหมาจ่ายรายหัว (opFixed items summed by month; undated rows in a last "ไม่ระบุเดือน" bar), the table whose net is
+// the OP card's figure and that its "เปิดตาราง" opens (owner, 2026-12-21). OP รายเดือน has its own card.
 // IP falls back to compBeforeCut per month (a real figure, as legacy). LGO reads `total` on purpose: the legacy chart read
-// fields LGO rows never carry. The hub sends no `amount` for HD/TTM/RH, so `comp` is the only field.
+// fields LGO rows never carry. The hub sends no `amount` for HD/RH, so `comp` is the only field. TTM (แพทย์แผนไทย) has no
+// table of its own (Telemedicine is a different fund), so it reads SMT.
+const UNDATED = 'ไม่ระบุเดือน';
+function opFixedByMonth(f) {
+  const sums = new Map();
+  for (const r of arr(f && f.items)) {
+    if (!r || !isNum(r.amount)) continue;
+    const m = typeof r.month === 'string' && r.month.trim() && r.month.trim() !== '—' ? r.month.trim() : UNDATED;
+    sums.set(m, (sums.get(m) || 0) + r.amount);
+  }
+  if (!sums.size) return null;
+  const labels = [...sums.keys()].filter((m) => m !== UNDATED).concat(sums.has(UNDATED) ? [UNDATED] : []);
+  return { labels, values: labels.map((m) => sums.get(m)) };
+}
+
 export function billFundMonthly(d, code) {
   if (!d) return null;
   let own = null;
-  if (code === 'OP') own = rows(d.op, (m) => OP_FIELDS.reduce((a, k) => a + n0(m[k]), 0));
+  if (code === 'OP') own = opFixedByMonth(d.opFixed);
   else if (code === 'IP') own = rows(d.ip, (m) => n0(m.compAfterCut) || n0(m.compBeforeCut));
   else if (code === 'HD') own = rows(d.kidney, (m) => n0(m.comp));
-  else if (code === 'TTM') own = rows(d.telemed, (m) => n0(m.comp));
   else if (code === 'LGO') own = rows(d.lgo, (m) => n0(m.total), true);
   else if (code === 'RH') own = rows(d.rh, (m) => n0(m.comp));
   if (own) return { ...own, source: 'fund' };
