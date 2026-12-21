@@ -143,5 +143,27 @@ test('modal actions: table link only when the fund has a table, naming that tabl
   assert.match(a, /data-close>ปิด</);
   assert.ok(!V.billModalActionsHtml(null).toString().includes('data-table'));
   const src = readFileSync(new URL('../../web/js/views/bill-dashboard.js', import.meta.url), 'utf8');
-  assert.match(src, /querySelector\('\[data-table\]'\)\?\.addEventListener\('click', close\)/);
+  assert.match(src, /querySelector\('\[data-table\]'\)\?\.addEventListener\('click', billTableLinkClick\(close\)\)/);
+});
+
+test('เปิดตาราง: a plain click closes the window; Ctrl/Cmd/Shift-click opens a new tab or window and keeps it', () => {
+  let n = 0;
+  const h = V.billTableLinkClick(() => { n += 1; });
+  h({ ctrlKey: true }); h({ metaKey: true }); h({ shiftKey: true });
+  assert.equal(n, 0);
+  h({});
+  assert.equal(n, 1);
+});
+
+test('a table card without a month count says only "ตามตาราง"', () => {
+  const s = V.billFundSummaryHtml([{ key: 'table:ktp', label: 'KTP-Claim', name: null, amount: 100, source: 'table', code: null, tableId: 'ktp', months: null, group: 'nhso', pct: 100 }]).toString();
+  assert.match(s, /<span class="src">ตามตาราง<\/span>/);
+  assert.ok(!/ตามตาราง ·/.test(s));
+});
+
+test('css: data marks use the darker ink of their group; stripe and pill outline set groups apart', () => {
+  const css = readFileSync(new URL('../../web/css/app.css', import.meta.url), 'utf8');
+  assert.match(css, /\.bill-fund \.bar i\s*\{[^}]*background:\s*var\(--fc-ink/); // ≥4.5:1 on white and on its track, even as a 1% sliver
+  assert.match(css, /\.bill-fund::before\s*\{[^}]*height:\s*5px/);
+  assert.match(css, /\.bill-fund \.code\s*\{[^}]*box-shadow:\s*inset 0 0 0 1px color-mix\(in srgb, var\(--fc/);
 });

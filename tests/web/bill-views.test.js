@@ -68,7 +68,7 @@ test('billFundCards: names from pivotMap, pct sums to 100', () => {
 
 test('billFundMonthly: per-code sources', () => {
   const d = clone(billBody);
-  assert.deepEqual(M.billFundMonthly(d, 'OP').values, [37, 37, 37]);
+  assert.deepEqual(M.billFundMonthly(d, 'OP'), { labels: ['ต.ค. 69'], values: [-100], source: 'fund' }); // OP เหมาจ่ายรายหัว items
   assert.deepEqual(M.billFundMonthly(d, 'IP'), { labels: ['ต.ค. 69', 'พ.ย. 69', 'ธ.ค. 69'], values: [90, 90, 90], source: 'fund' });
   assert.equal(M.billFundMonthly(d, 'TTM'), null); // TTM = แพทย์แผนไทย, never the Telemedicine table; fixture has no SMT TTM
   assert.deepEqual(M.billFundMonthly(d, 'RH'), { labels: ['ต.ค. 69'], values: [70], source: 'fund' });
@@ -100,8 +100,8 @@ test('billFundMonthly: never estimates by proportion', () => {
   const d = clone(billBody);
   d.smt.byMonth.forEach((m) => { delete m.byFund; });
   assert.equal(M.billFundMonthly(d, 'PP'), null);
-  assert.equal(M.billFundMonthly(d, 'OP').values.length, 3);
-  d.op = null;
+  assert.equal(M.billFundMonthly(d, 'OP').values.length, 1); // OP เหมาจ่ายรายหัว: one dated row in the fixture
+  d.opFixed = null;
   assert.equal(M.billFundMonthly(d, 'OP'), null);
   assert.equal(M.billFundMonthly({}, 'IP'), null);
 });
@@ -215,4 +215,20 @@ test('views: no back link to the dashboard on the report page; fund modal has a 
   const det = readFileSync(new URL('../../web/js/views/bill-detail.js', import.meta.url), 'utf8');
   const catchPart = det.slice(det.indexOf('} catch (err) {'));
   assert.match(catchPart, /removeAttribute\('aria-busy'\)/);
+});
+
+test('billFundMonthly: OP sums OP เหมาจ่ายรายหัว by month, so the chart adds up to the card and its linked table', () => {
+  const d = clone(billBody);
+  d.opFixed.items = [
+    { month: 'ต.ค. 69', item: 'รับโอน', amount: 500, note: '' },
+    { month: '', item: 'ไม่มีเดือน', amount: 7, note: '' },
+    { month: 'ต.ค. 69', item: 'หักคืน', amount: -100, note: '' },
+    { month: 'พ.ย. 69', item: 'รับโอน', amount: 300, note: '' },
+  ];
+  // undated rows are kept in their own bar, last, so the bars still add up to the table's net
+  assert.deepEqual(M.billFundMonthly(d, 'OP'), { labels: ['ต.ค. 69', 'พ.ย. 69', 'ไม่ระบุเดือน'], values: [400, 300, 7], source: 'fund' });
+  d.opFixed.items = [];
+  assert.deepEqual(M.billFundMonthly(d, 'OP'), { labels: ['ต.ค. 69', 'พ.ย. 69'], values: [300, 400], source: 'smt' }); // no rows: SMT byFund.OP
+  d.opFixed = null;
+  assert.equal(M.billFundMonthly(d, 'OP').source, 'smt');
 });

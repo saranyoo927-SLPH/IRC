@@ -65,6 +65,10 @@ export const billModalActionsHtml = (table) => html`<div class="modal-actions">$
   ? html`<a class="btn" data-table href="#/bill/detail?t=${encodeURIComponent(table.id)}">เปิดตาราง ${table.title}</a>`
   : ''}<button type="button" class="btn btn-ghost" data-close>ปิด</button></div>`;
 
+// "เปิดตาราง" changes the route, so a plain click closes the window with it. Ctrl/Cmd/Shift-click opens a new tab or
+// window instead: the chart stays open here.
+export const billTableLinkClick = (close) => (e) => { if (!(e.ctrlKey || e.metaKey || e.shiftKey)) close(); };
+
 function showFund(d, code) {
   const card = billFundCards(d).find((c) => c.code === code);
   if (!card) return;
@@ -76,7 +80,7 @@ function showFund(d, code) {
     bodyHtml: billFundModalHtml({ code, monthly }).toString() + billModalActionsHtml(billFundTable(d, code)).toString(),
     onMount: (box, close) => {
       box.querySelector('[data-close]').addEventListener('click', close);
-      box.querySelector('[data-table]')?.addEventListener('click', close); // the link changes the route; the window goes with it
+      box.querySelector('[data-table]')?.addEventListener('click', billTableLinkClick(close));
       const canvas = box.querySelector('#bill-fund-canvas');
       if (!canvas || !monthly) return;
       const chart = modalCharts.track(barChart(canvas, { labels: monthly.labels, series: [{ label: card.name, data: monthly.values, color: CHART_COLORS[0] }] }));
