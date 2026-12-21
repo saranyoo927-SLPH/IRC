@@ -8,18 +8,39 @@ import { openModal } from '../ui/modal.js';
 import { createIcons } from '../icons.js';
 import { tlmKpiTileHtml } from './tlm-dashboard.js';
 import { billHeroTiles, billFundCards, billFundMonthly, billFundStats, billSmtSeries, billDqNote, billFyNote } from '../bill/model.js';
+import { billTables, billTableCards } from '../bill/tables.js';
 
 const charts = chartRegistry();
 const modalCharts = chartRegistry();
 let loadSeq = 0;
 
-const skeleton = () => html`<div aria-busy="true"><div class="kpi-grid">${Array.from({ length: 7 }, () =>
+const skeleton = () => html`<div aria-busy="true"><div class="kpi-grid bill-kpi">${Array.from({ length: 7 }, () =>
   html`<div class="card kpi-tile"><div class="skeleton" style="height:1rem;width:60%"></div><div class="skeleton" style="height:1.8rem;margin:.5rem 0"></div><div class="skeleton" style="height:.9rem"></div></div>`)}</div></div>`;
 
-export const billTilesHtml = (tiles) => html`<div class="kpi-grid">${tiles.map(tlmKpiTileHtml)}</div>`;
+export const billTilesHtml = (tiles) => html`<div class="kpi-grid bill-kpi">${tiles.map(tlmKpiTileHtml)}</div>`;
 
-export const billFundCardsHtml = (cards) => html`<div class="kpi-grid">${cards.map((c) =>
-  html`<button type="button" class="card kpi-tile bill-fund" data-code="${c.code}" title="คลิกเพื่อดูกราฟรายเดือน"><span class="l">${c.code}</span><strong class="v">${c.name}</strong><small class="m muted">${c.remain === null ? '—' : fmtBaht(c.remain)} · ${c.pct === null ? '—' : c.pct.toFixed(2) + '%'}</small></button>`)}</div>`;
+// Card order = reading order: code, fund name, the remaining amount (the figure that matters, largest),
+// then its share of all funds as a bar + %. The amount sits at the bottom so a row's amounts line up.
+const shareW = (pct) => (pct > 0 ? Math.max(1, Math.min(100, pct)).toFixed(2) : '0');
+export const billFundCardsHtml = (cards) => html`<div class="kpi-grid bill-funds">${cards.map((c) =>
+  html`<button type="button" class="card bill-fund" data-code="${c.code}" title="คลิกเพื่อดูกราฟรายเดือน">
+    <span class="code">${c.code}</span>${c.name === c.code ? '' : html`<span class="name">${c.name}</span>`}
+    <strong class="amt">${c.remain === null ? '—' : fmtBaht(c.remain)}</strong>
+    <span class="share"><span class="bar" aria-hidden="true"><i style="width:${shareW(c.pct)}%"></i></span><span class="pct">${c.pct === null ? '—' : c.pct.toFixed(2) + '%'}<span class="sr-only"> ของยอดคงเหลือทั้งหมด</span></span></span>
+  </button>`)}</div>`;
+
+// Fund cards from the fund-table totals (billTableCards). Same look as the SMT cards, but each card is a link to its
+// tab on the fund-table page, so it has no data-code and never opens the SMT chart window. No cards: no section.
+export function billTableSectionHtml(cards) {
+  if (!cards.length) return '';
+  return html`<div class="card"><h2>ยอดชดเชยตามตารางรายกองทุน</h2><p class="muted">คลิกการ์ดเพื่อเปิดตารางของกองทุนนั้น</p>
+    <div class="kpi-grid bill-funds">${cards.map((c) =>
+    html`<a class="card bill-fund" href="#/bill/detail?t=${encodeURIComponent(c.id)}" title="เปิดตาราง ${c.group}">
+      <span class="code">${c.group}</span>${c.name === null ? '' : html`<span class="name">${c.name}</span>`}
+      <strong class="amt">${fmtBaht(c.amount)}</strong>
+      <span class="share"><span class="bar" aria-hidden="true"><i style="width:${shareW(c.pct)}%"></i></span><span class="pct">${c.pct === null ? '—' : c.pct.toFixed(2) + '%'}<span class="sr-only"> ของยอดรวมทุกกองทุนในตาราง</span>${c.months === null ? '' : ` · ${c.months} เดือน`}</span></span>
+    </a>`)}</div></div>`;
+}
 
 export function billFundModalHtml({ code, monthly }) {
   const stats = monthly ? billFundStats(monthly.values) : null;
@@ -27,7 +48,7 @@ export function billFundModalHtml({ code, monthly }) {
   const at = (v) => monthly.labels[monthly.values.indexOf(v)];
   return html`<p class="muted">${code} · ${monthly.source === 'smt' ? 'ยอดโอน SMT รายเดือน (บาท)' : 'ยอดรายเดือน (บาท)'}</p>
     <div class="chart-box"><canvas id="bill-fund-canvas" role="img" aria-label="กราฟแท่งรายเดือน"></canvas></div>
-    <div class="kpi-grid">
+    <div class="kpi-grid bill-kpi">
       <div class="card kpi-tile"><span class="l">ยอดรวม</span><strong class="v">${fmtBaht(stats.total)}</strong><small class="m muted">เฉลี่ย ${fmtBaht(stats.avg)}/เดือน</small></div>
       <div class="card kpi-tile"><span class="l">สูงสุด</span><strong class="v">${fmtBaht(stats.max)}</strong><small class="m muted">${at(stats.max)}</small></div>
       <div class="card kpi-tile"><span class="l">ต่ำสุด</span><strong class="v">${fmtBaht(stats.min)}</strong><small class="m muted">${at(stats.min)}</small></div>
@@ -67,6 +88,7 @@ function drawBody(body, d, fyNote) {
     <div class="card"><h2>กองทุน (ยอด SMT คงเหลือ)</h2>${cards.length
       ? html`<p class="muted">คลิกที่กองทุนเพื่อดูกราฟรายเดือน</p>${billFundCardsHtml(cards)}`
       : html`<p class="muted">ยังไม่มีข้อมูล</p>`}</div>
+    ${billTableSectionHtml(billTableCards(billTables(d)))}
     <div class="card"><h2>แนวโน้ม SMT รายเดือน</h2>
       <div class="chart-box" id="bill-smt-box"><canvas id="bill-smt" role="img" aria-label="กราฟเส้นยอด SMT รายเดือน"></canvas></div></div>`.toString();
   createIcons(body);

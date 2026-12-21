@@ -5,7 +5,7 @@ import { barChart, chartRegistry, CHART_COLORS } from '../ui/charts.js';
 import { pageHead } from '../ui/page.js';
 import { createIcons } from '../icons.js';
 import { tlmKpiTileHtml } from './tlm-dashboard.js';
-import { instDashTiles, instShortLabel } from '../inst/calc.js';
+import { instDashTiles, instShortLabel, instMonthLabel } from '../inst/calc.js';
 
 const charts = chartRegistry();
 let loadSeq = 0;
@@ -35,7 +35,7 @@ function drawBody(body, s) {
   createIcons(body);
   const q = (id) => body.querySelector('#' + id);
   if (monthOk) {
-    charts.track(barChart(q('inst-month'), { labels: m.labels, series: [
+    charts.track(barChart(q('inst-month'), { labels: m.labels.map(instMonthLabel), series: [
       { label: 'OP', data: m.op || [], color: CHART_COLORS[0] }, { label: 'IP', data: m.ip || [], color: CHART_COLORS[2] }] }));
   }
   for (const [key, id, , label, color, unit] of TOPS) {

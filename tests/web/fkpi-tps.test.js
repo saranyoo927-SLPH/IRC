@@ -154,7 +154,7 @@ test('tpsBodyHtml: grade C, criteria table, no fallback numbers', () => {
   assert.match(s, /<tr[^>]*aria-current="true"[^>]*>.*?พอใช้.*?← 9\.5 คะแนน/);
   assert.ok(s.includes('id="tps_score"'));
   const empty = V.tpsBodyHtml({ ...t, summary: { totalScore: null, totalMax: null, grade: null } }, 'ov', 2570).toString();
-  assert.ok(empty.includes('<strong class="v">—</strong>'));
+  assert.ok(empty.includes('<strong class="v" style="--fit-len:1">—</strong>'), empty);
   assert.ok(!empty.includes('aria-current'));
   assert.ok(!empty.includes('/ 15'));
   assert.ok(V.tpsBodyHtml({ state: 'nodata' }, 'ov', 2570).toString().includes('ยังไม่มีข้อมูล'));

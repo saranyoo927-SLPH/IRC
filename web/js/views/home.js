@@ -6,6 +6,7 @@ import { LEGACY_URLS } from '../config.js';
 import { fmtPct, fmtBaht, fmtNum, fmtNum2, currentFyBE } from '../format.js';
 import { getSession, hasCap, getFy } from '../session.js';
 import { pageHead } from '../ui/page.js';
+import { fitStyle } from '../ui/fit.js';
 
 const FALLBACK_ERROR = 'ไม่มีข้อมูลจากเซิร์ฟเวอร์';
 export { currentFyBE };
@@ -82,7 +83,8 @@ const EMPTY = {
 
 function figHtml(x) {
   const sub = x.value2 === undefined || x.value2 === null ? '' : html`<small>${oneMetric(x.value2, x.unit2, x.dp)}</small>`;
-  return html`<div class="fund-fig"><span>${x.label}</span><strong>${oneMetric(x.value, x.unit, x.dp, x.signed)}</strong>${sub}</div>`;
+  const fig = oneMetric(x.value, x.unit, x.dp, x.signed);
+  return html`<div class="fund-fig"><span>${x.label}</span><strong style="${fitStyle(fig)}">${fig}</strong>${sub}</div>`;
 }
 
 function rateHtml(b) {
@@ -108,7 +110,7 @@ function bodyHtml(c) {
 function cardHtml(c, loggedIn) {
   return html`<article class="card home-card${c.state === 'ok' ? '' : ' is-empty'}" data-code="${c.code}">
     <header class="home-card-head"><i data-lucide="${c.icon}"></i>
-      <div class="fund-title"><h2>${c.title}</h2><p class="muted home-desc" title="${c.desc}">${c.desc}</p></div>
+      <div class="fund-title"><h2 class="home-card-title">${c.title}</h2><p class="muted home-desc" title="${c.desc}">${c.desc}</p></div>
       <span class="badge badge-muted">${c.code}</span></header>
     ${bodyHtml(c)}
     <footer class="home-actions">${c.actions.map((a) => actionHtml(a, loggedIn))}</footer>

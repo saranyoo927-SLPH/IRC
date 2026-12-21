@@ -242,21 +242,24 @@ function bindMenu() {
     again.focus();
     again.setSelectionRange(pos, pos);
   });
-  document.getElementById('menu')?.addEventListener('click', (e) => {
-    const head = e.target.closest('button.sub-head');
-    if (head) {
-      const open = head.getAttribute('aria-expanded') !== 'true';
-      subState[head.dataset.sub] = open;
-      head.setAttribute('aria-expanded', String(open));
-      head.parentElement.classList.toggle('open', open);
-      head.nextElementSibling.hidden = !open;
-      return;
-    }
-    const a = e.target.closest('a.tab');
-    if (!a) return;
-    if (a.dataset.locked) { e.preventDefault(); lockedClick(a.getAttribute('href')); }
-    setDrawer(false);
-  });
+}
+
+// Bound once on #menu in renderShell: #menu outlives every renderMenu (only its innerHTML is replaced),
+// so binding it per render would run this once per past render on a single click.
+function onMenuClick(e) {
+  const head = e.target.closest('button.sub-head');
+  if (head) {
+    const open = head.getAttribute('aria-expanded') !== 'true';
+    subState[head.dataset.sub] = open;
+    head.setAttribute('aria-expanded', String(open));
+    head.parentElement.classList.toggle('open', open);
+    head.nextElementSibling.hidden = !open;
+    return;
+  }
+  const a = e.target.closest('a.tab');
+  if (!a) return;
+  if (a.dataset.locked) { e.preventDefault(); lockedClick(a.getAttribute('href')); }
+  setDrawer(false);
 }
 
 function renderTopbar() {
@@ -333,6 +336,7 @@ export function renderShell(root) {
     <main class="main"><header id="topbar" class="topbar"></header><div id="content" class="wrap" tabindex="-1"></div></main>`.toString();
   document.body.classList.toggle('no-icons', !hasIcons());
   document.body.classList.toggle('collapsed', shouldCollapse(readCollapsed(safeStorage()), hasIcons()));
+  document.getElementById('menu').addEventListener('click', onMenuClick);
   document.getElementById('side-collapse').addEventListener('click', toggleCollapsed);
   document.getElementById('side-scrim').addEventListener('click', () => setDrawer(false));
   // The app routes on the hash, so the skip link moves focus itself instead of navigating to #content.
