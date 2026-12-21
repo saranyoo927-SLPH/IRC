@@ -121,7 +121,7 @@ test('MODULES exact code/title/group/icon/live', () => {
     ['EXEC', 'ภาพรวมผู้บริหาร', 'ภาพรวม', 'layout-dashboard', true],
     ['BILL', 'รายงานการเรียกเก็บชดเชยค่าบริการทางการแพทย์', 'รายได้-การเงิน', 'receipt', true],
     ['FIN', 'การเงินการคลัง', 'รายได้-การเงิน', 'wallet', true],
-    ['FKPI', 'ตัวชี้วัดการเงิน', 'ตัวชี้วัดการเงิน', 'gauge', true],
+    ['FKPI', 'ตัวชี้วัดการเงิน', 'รายได้-การเงิน', 'gauge', true],
     ['STRAT', 'แผนยุทธศาสตร์', 'ยุทธศาสตร์', 'target', true],
     ['DMIS', 'Seamless For DMIS', 'Seamless DMIS', 'file-check', true],
     ['AR', 'ลูกหนี้ค่ารักษาพยาบาล', 'ทะเบียนลูกหนี้ค่ารักษาพยาบาล', 'landmark', true],
@@ -286,7 +286,7 @@ test('menu markup: submenus open around the current page, follow the user choice
   assert.deepEqual(headOf(s, 'อุปกรณ์/อวัยวะเทียม').slice(1), [undefined, undefined, 'false']);
   assert.deepEqual(headOf(s, 'Seamless For DMIS').slice(1), [undefined, undefined, 'false']);
   assert.deepEqual(headOf(s, 'Claim Center').slice(1), [undefined, undefined, 'false']);
-  assert.equal((s.match(/class="tab sub-head/g) || []).length, 10);
+  assert.equal((s.match(/class="tab sub-head/g) || []).length, 9);
   // children show the short label, keep the full one as tooltip; one page is current
   assert.match(s, /<a class="tab active "[^>]*href="#\/chart\/patients" title="ติดตามชาร์ต IP · รายชื่อผู้ป่วย"[^>]*aria-current="page"[^>]*>.*?<span class="lbl">รายชื่อผู้ป่วย<\/span>/);
   assert.equal((s.match(/aria-current="page"/g) || []).length, 1);
@@ -303,8 +303,9 @@ test('menu markup: submenus open around the current page, follow the user choice
 test('navFor: AR, CHART and INST each have a group of their own; AR splits into IPD, OPD and settings rows', () => {
   const g = navFor(ADMIN);
   assert.deepEqual(g.map((x) => x.group), ['หน้าหลัก', 'ภาพรวม', 'รายได้-การเงิน', 'ทะเบียนลูกหนี้ค่ารักษาพยาบาล', 'ระบบติดตาม Chart IP',
-    'ระบบงานอุปกรณ์และอวัยวะเทียม', 'Seamless DMIS', 'ยุทธศาสตร์', 'ตัวชี้วัดการเงิน', 'ผู้ดูแลระบบ']);
+    'ระบบงานอุปกรณ์และอวัยวะเทียม', 'Seamless DMIS', 'ยุทธศาสตร์', 'ผู้ดูแลระบบ']);
   assert.ok(!NAV_GROUPS.includes('เรียกเก็บ/ลูกหนี้'));
+  assert.ok(!NAV_GROUPS.includes('ตัวชี้วัดการเงิน'));
   const rows = (name) => {
     const out = [];
     for (const i of g.find((x) => x.group === name).items) {
@@ -411,6 +412,38 @@ test('menu markup: thalassemia pages never show in the sidebar; on them the DMIS
 test('STRAT menu entries: KPI and budget, open to a view.summary viewer', () => {
   const items = allItems(navFor(PUBLIC)).filter((i) => i.parent === 'KPI ยุทธศาสตร์');
   assert.deepEqual(items.map((i) => [i.short, i.href, i.icon, i.locked]), [['KPI', '#/strat', 'target', false], ['แผนงบ/โครงการ', '#/strat/budget', 'folder', false]]);
+});
+
+test('TPS, Risk Score and Unit Cost sit in the การเงินการคลัง submenu after PlanFin; no ตัวชี้วัดการเงิน group is left', () => {
+  const g = navFor(PUBLIC);
+  const fin = allItems(g).filter((i) => i.parent === 'การเงินการคลัง');
+  assert.deepEqual(fin.map((i) => [i.short, i.href, i.parentIcon]), [
+    ['แผนเงินบำรุง', '#/fin', 'wallet'], ['PlanFin', '#/fin/planfin', 'wallet'], ['TPS', '#/fkpi', 'wallet'],
+    ['Risk Score', '#/fkpi/risk', 'wallet'], ['Unit Cost', '#/fkpi/unitcost', 'wallet']]);
+  assert.ok(!allItems(g).some((i) => i.parent === 'ตัวชี้วัดการเงิน'));
+  assert.ok(!g.some((x) => x.group === 'ตัวชี้วัดการเงิน'));
+  // the crumb names the group the pages now sit in
+  assert.deepEqual(pageTitleFor('#/fkpi?tab=fin', g), { group: 'รายได้-การเงิน', title: 'ตัวชี้วัดการเงิน' });
+  assert.deepEqual(pageTitleFor('#/fkpi/risk', g), { group: 'รายได้-การเงิน', title: 'Risk Score' });
+  assert.deepEqual(pageTitleFor('#/fkpi/unitcost', g), { group: 'รายได้-การเงิน', title: 'Unit Cost' });
+  // search finds the FKPI pages by their submenu name
+  const hits = searchItems(searchIndex(PUBLIC), 'การเงินการคลัง').map((i) => i.href);
+  assert.ok(['#/fin', '#/fin/planfin', '#/fkpi', '#/fkpi/risk', '#/fkpi/unitcost'].every((h) => hits.includes(h)), hits.join(', '));
+});
+test('menu markup: one การเงินการคลัง submenu holds TPS, Risk Score and Unit Cost and opens on them', async () => {
+  globalThis.sessionStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
+  const { menuHtmlFor } = await import('../../web/js/shell.js');
+  const groups = navFor(PUBLIC);
+  for (const h of ['#/fkpi', '#/fkpi/risk?tab=annual', '#/fkpi/unitcost']) {
+    const s = menuHtmlFor(groups, h, '').toString();
+    assert.equal((s.match(/data-sub="การเงินการคลัง"/g) || []).length, 1, h);
+    assert.doesNotMatch(s, /data-sub="ตัวชี้วัดการเงิน"|<div class="grp">ตัวชี้วัดการเงิน/, h);
+    const fin = s.slice(s.indexOf('data-sub="การเงินการคลัง"'));
+    const kids = fin.slice(0, fin.indexOf('</div></div>'));
+    assert.match(fin, /^data-sub="การเงินการคลัง" aria-expanded="true"/, h);
+    assert.deepEqual([...kids.matchAll(/href="([^"]+)"/g)].map((m) => m[1]), ['#/fin', '#/fin/planfin', '#/fkpi', '#/fkpi/risk', '#/fkpi/unitcost'], h);
+    assert.equal((s.match(/aria-current="page"/g) || []).length, 1, h);
+  }
 });
 
 test('AR module: IPD, OPD UC and OPD other items with caps', () => {
