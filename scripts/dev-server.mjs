@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadGas } from '../tests/helpers/gas.js';
 import { makeFakeSvc } from '../tests/helpers/fakes.js';
-import { makeDmisReps, makeLegacyFetch, makeGeminiFake, makeArIpdDev, arIpdDevModel, makeArOpdDev, arOpdDevModel, arOpdDevSpec, AR_DEV_CR_RIGHT, CHART_DEV_USER, CHART_DEV_PIN, BILL_DEV_GEMINI_KEY } from './dev-data.mjs';
+import { makeDmisReps, makeLegacyFetch, makeGeminiFake, makeArIpdDev, arIpdDevModel, makeArOpdDev, arOpdDevModel, arOpdDevSpec, AR_DEV_CR_RIGHT, AR_OPD_OTHER_DEV_RIGHTS, CHART_DEV_USER, CHART_DEV_PIN, BILL_DEV_GEMINI_KEY } from './dev-data.mjs';
 import { importRep, loginAs, call } from '../tests/helpers/dmis.js';
 import { parseMapping, parseRegister } from '../web/js/ar/migrate-parse.js';
 import { chunkRows } from '../web/js/dmis/import-run.js';
@@ -90,6 +90,32 @@ for (const [username, role] of USERS) {
   if (r.ok) r = api('ar.import.commit', { importId });
   if (r.ok) console.log(`AR OPD UC dev data: ${r.data.cases} visits`);
   else console.log(`AR OPD UC dev data failed (${r.error.code})`);
+}
+
+// AR OPD other: mark OPD UC and the four other OPD registers installed (the one-right-one-register rule only checks installed
+// registers), save each one's MAPPING, then migrate OFC's synthetic register. No MIGRATE template is saved for OFC, so the
+// pages offer the one borrowed from OPD UC.
+{
+  const token = loginAs(fake, ctx, 'ADMIN');
+  const mapRows = (rights) => parseMapping(arOpdDevModel(makeArOpdDev({ rights, cr: false })), { rule: 'OPD' }).rows;
+  for (const prop of ['AR_OPD_UC_SPREADSHEET_ID', 'AR_OPD_OFC_SPREADSHEET_ID', 'AR_OPD_LGO_SPREADSHEET_ID', 'AR_OPD_SSS_SPREADSHEET_ID', 'AR_OPD_OTH_SPREADSHEET_ID']) {
+    if (!fake.propsMap.get(prop)) fake.propsMap.set(prop, 'dev');
+  }
+  let r = { ok: true };
+  for (const [reg, rights] of Object.entries(AR_OPD_OTHER_DEV_RIGHTS)) {
+    if (r.ok) r = call(fake, ctx, token, 'ar.mapping.save', { reg, rows: mapRows(rights) });
+  }
+  const api = (action, p) => call(fake, ctx, token, action, { reg: 'OPD_OFC', ...p });
+  const dev = makeArOpdDev({ today: new Date().toISOString().slice(0, 10), seed: 31, n: 150, rights: AR_OPD_OTHER_DEV_RIGHTS.OPD_OFC, cr: false, title: 'ทะเบียนคุมลูกหนี้ผู้ป่วยนอก จ่ายตรง (ข้อมูลทดลอง)' });
+  const rows = dev.registerRows;
+  const parsed = applyMigrateTemplate(rows, findHeaderBySpec(rows, specColumnsOf(arOpdDevSpec)), arOpdDevSpec, { crRight: AR_DEV_CR_RIGHT });
+  if (r.ok) r = api('ar.import.begin', { kind: 'MIGRATE', fileNames: ['dev-opd-ofc-register.xlsx'], rowCount: parsed.rows.length, meta: {} });
+  const importId = r.ok && r.data.importId;
+  chunkRows(parsed.rows).forEach((chunk, seq) => { if (r.ok) r = api('ar.import.chunk', { importId, seq, rows: chunk }); });
+  if (r.ok) r = api('ar.import.preview', { importId });
+  if (r.ok) r = api('ar.import.commit', { importId });
+  if (r.ok) console.log(`AR OPD OFC dev data: ${r.data.cases} visits`);
+  else console.log(`AR OPD OFC dev data failed (${r.error.code})`);
 }
 
 function resolveStatic(urlPath) {

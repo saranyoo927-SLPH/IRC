@@ -651,7 +651,13 @@ const AR_OPD_DEV_RIGHTS = [ // [right, group, ar_account, rev_account]
   ['UC ใน จังหวัด', 'UC', '1102.11', '4101.11'], ['UC นอก จังหวัด', 'UC', '1102.11', '4101.11'],
   ['UC ต่างด้าว', 'UC-ต่างด้าว', '1102.12', '4101.12'], [AR_DEV_CR_RIGHT, 'CR', '1102.05', '4101.05'],
 ];
-const AR_OPD_DEV_MAIN_RIGHTS = AR_OPD_DEV_RIGHTS.filter((r) => r[0] !== AR_DEV_CR_RIGHT).map((r) => r[0]);
+// Synthetic rights of the other OPD registers: no name repeats across registers or with OPD UC (the save rule refuses it).
+export const AR_OPD_OTHER_DEV_RIGHTS = {
+  OPD_OFC: [['จ่ายตรง ข้าราชการ', 'OFC', '1102.21', '4101.21'], ['จ่ายตรง ข้าราชการบำนาญ', 'OFC', '1102.21', '4101.21'], ['จ่ายตรง เบิกต้นสังกัด', 'OFC-ต้นสังกัด', '1102.22', '4101.22']],
+  OPD_LGO: [['อปท. เทศบาล', 'LGO', '1102.31', '4101.31'], ['อปท. อบต.', 'LGO', '1102.31', '4101.31'], ['กทม. ข้าราชการ', 'BMA', '1102.32', '4101.32']],
+  OPD_SSS: [['ประกันสังคม กรณีทั่วไป', 'SSS', '1102.41', '4101.41'], ['ประกันสังคม อุบัติเหตุ', 'SSS', '1102.41', '4101.41']],
+  OPD_OTH: [['พรบ. รถ', 'OTH-พรบ', '1102.51', '4101.51'], ['ชำระเงินเอง แปลงยอด', 'OTH', '1102.52', '4101.52']],
+};
 const AR_OPD_DEV_HEAD = ['VN', 'HN', 'ชื่อ-สกุล', 'วันที่รับบริการ', 'เวลา', 'สิทธิ', 'ภาระหนี้', 'ปรับปรุง', 'ภาระหนี้รวม', 'งวด REP', 'ชดเชย',
   'ปรับปรุงลดลูกหนี้', 'ปรับปรุงเพิ่มรายได้และลูกหนี้', 'ลูกหนี้สุทธิ', 'วันที่รับเงิน', 'เลขที่ใบเสร็จ', 'รับชำระ', 'คงเหลือ', 'กลุ่ม'];
 
@@ -662,12 +668,13 @@ export const arOpdDevSpec = {
   due: 'ภาระหนี้รวม', net: 'ลูกหนี้สุทธิ', paidAmt: 'รับชำระ', outstanding: 'คงเหลือ',
 };
 
-export function makeArOpdDev({ today = '2026-12-15', seed = 21, n = 400 } = {}) {
+export function makeArOpdDev({ today = '2026-12-15', seed = 21, n = 400, rights = AR_OPD_DEV_RIGHTS, cr = true, title = 'ทะเบียนคุมลูกหนี้ผู้ป่วยนอก UC (ข้อมูลทดลอง)' } = {}) {
+  const mainRights = rights.filter((r) => r[0] !== AR_DEV_CR_RIGHT).map((r) => r[0]);
   const rnd = mulberry32(seed);
   const pick = (a) => a[Math.floor(rnd() * a.length)];
-  const mapping = [['ชื่อสิทธิ HOSxP', 'ชื่อสิทธิการเงิน', 'ลูกหนี้ OPD', 'รายรับ OPD'], ...AR_OPD_DEV_RIGHTS.map((r) => r.slice())];
-  const group = Object.fromEntries(AR_OPD_DEV_RIGHTS.map((r) => [r[0], r[1]]));
-  const registerRows = [['ทะเบียนคุมลูกหนี้ผู้ป่วยนอก UC (ข้อมูลทดลอง)'], [], AR_OPD_DEV_HEAD];
+  const mapping = [['ชื่อสิทธิ HOSxP', 'ชื่อสิทธิการเงิน', 'ลูกหนี้ OPD', 'รายรับ OPD'], ...rights.map((r) => r.slice())];
+  const group = Object.fromEntries(rights.map((r) => [r[0], r[1]]));
+  const registerRows = [[title], [], AR_OPD_DEV_HEAD];
   const vnOf = (ymd, hh, mm) => String(Number(ymd.slice(0, 4)) + 543).slice(2) + ymd.slice(5, 7) + ymd.slice(8, 10) + pad(hh) + pad(mm) + pad(Math.floor(rnd() * 60));
   // date shapes: B.E. serial, B.E. text dd/mm/yyyy; time shapes: 'HH:MM' text, Excel day fraction, 'H.MM' text
   const dateCell = (ymd, mode) => {
@@ -694,7 +701,7 @@ export function makeArOpdDev({ today = '2026-12-15', seed = 21, n = 400 } = {}) 
     const ymd = addDays(today, -age);
     const dm = rnd() < 0.6 ? 0 : 1;
     const tm = Math.floor(rnd() * 3);
-    const right = pick(AR_OPD_DEV_MAIN_RIGHTS);
+    const right = pick(mainRights);
     const waiting = rnd() < (age < 30 ? 0.6 : 0.08);
     const settle = (due) => {
       if (waiting) return { ref: '' };
@@ -716,7 +723,7 @@ export function makeArOpdDev({ today = '2026-12-15', seed = 21, n = 400 } = {}) 
     const mm = Math.floor(rnd() * 60);
     visit(hh, mm);
     if (i % 11 === 0) visit(hh + 1 + Math.floor(rnd() * 2), mm); // the same HN again that day, at another time
-    if (i % 7 === 2) { // a CR row on the visit: same HN, date and time, its own right
+    if (cr && i % 7 === 2) { // a CR row on the visit: same HN, date and time, its own right
       const cg = r2((1 + Math.floor(rnd() * 5)) * 200);
       registerRows.push(line({ vn: vnOf(ymd, hh, mm), hn: String(hn), name, ymd, hh, mm, right: AR_DEV_CR_RIGHT, setup: cg, dm, tm, ...settle(cg) }));
     }
@@ -726,9 +733,9 @@ export function makeArOpdDev({ today = '2026-12-15', seed = 21, n = 400 } = {}) 
   return { mapping, registerRows };
 }
 
-export function arOpdDevModel(dev) {
+export function arOpdDevModel(dev, sheetName = AR_OPD_DEV_REG_SHEET) {
   return {
-    sheetNames: [AR_OPD_DEV_REG_SHEET, 'MAPPING'],
-    sheets: { [AR_OPD_DEV_REG_SHEET]: { rows: dev.registerRows, merges: [] }, MAPPING: { rows: dev.mapping, merges: [] } },
+    sheetNames: [sheetName, 'MAPPING'],
+    sheets: { [sheetName]: { rows: dev.registerRows, merges: [] }, MAPPING: { rows: dev.mapping, merges: [] } },
   };
 }

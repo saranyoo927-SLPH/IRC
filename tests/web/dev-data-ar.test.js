@@ -1,7 +1,8 @@
 import { test } from 'node:test';
+import crypto from 'node:crypto';
 import assert from 'node:assert/strict';
 import { loadGas } from '../helpers/gas.js';
-import { makeArIpdDev, arIpdDevModel, makeArOpdDev, arOpdDevModel, arOpdDevSpec, AR_DEV_CR_RIGHT } from '../../scripts/dev-data.mjs';
+import { makeArIpdDev, arIpdDevModel, makeArOpdDev, arOpdDevModel, arOpdDevSpec, AR_DEV_CR_RIGHT, AR_OPD_OTHER_DEV_RIGHTS } from '../../scripts/dev-data.mjs';
 import { makeFakeSvc } from '../helpers/fakes.js';
 import { loginAs, call } from '../helpers/dmis.js';
 import { applyMigrateTemplate, findHeaderBySpec, specColumnsOf } from '../../web/js/ar/opd-map.js';
@@ -163,6 +164,76 @@ test('OPD dev data: through the real MIGRATE actions the compare differs by 0.00
   assert.deepEqual(cmp.map((c) => c.group).sort(), ['CR', 'UC', 'UC-ต่างด้าว', 'ยังไม่จับคู่สิทธิ']);
   const total = cmp.find((c) => c.group === 'ยังไม่จับคู่สิทธิ');
   assert.deepEqual([total.sheet, total.irc], [{ n: 1, due: 0, comp: 0, net: 0, received: 0, outstanding: 0 }, { n: 0, due: 0, comp: 0, net: 0, received: 0, outstanding: 0 }]);
+  cmp.filter((c) => c !== total).forEach((c) => fields.forEach((f) => assert.equal(c.diff[f], 0, `${c.group} ${f}`)));
+  assert.ok(cmp.some((c) => c.sheet.net > 0 && c.sheet.comp > 0));
+  r = api('ar.import.commit', { importId });
+  assert.equal(r.ok, true, JSON.stringify(r.error));
+});
+
+// ---- OPD other (OFC/LGO/SSS/OTH) dev data ----
+test('OPD other dev rights: four registers, no right shared with OPD UC or another register', () => {
+  assert.deepEqual(Object.keys(AR_OPD_OTHER_DEV_RIGHTS), ['OPD_OFC', 'OPD_LGO', 'OPD_SSS', 'OPD_OTH']);
+  Object.values(AR_OPD_OTHER_DEV_RIGHTS).forEach((l) => assert.ok(l.length >= 2 && l.length <= 3));
+  const names = [...Object.values(AR_OPD_OTHER_DEV_RIGHTS).flat().map((r) => r[0]), ...opd.mapping.slice(1).map((r) => r[0])];
+  assert.equal(new Set(names).size, names.length);
+});
+
+test('OPD dev data defaults are unchanged', () => {
+  // pinned on the code before the rights/cr options existed (Ruling R1)
+  const d = makeArOpdDev({ today: '2026-12-15' });
+  assert.equal(crypto.createHash('sha256').update(JSON.stringify(d)).digest('hex'), '83ed7ace0cf1bbba722aef4ce9ca3d3e56db02835fdebd82ea035a5e7302a5cf');
+  assert.equal(d.registerRows.length, 498);
+  const noCr = makeArOpdDev({ today: TODAY, rights: AR_OPD_OTHER_DEV_RIGHTS.OPD_OFC, cr: false });
+  assert.ok(!noCr.registerRows.some((r) => r[5] === AR_DEV_CR_RIGHT));
+});
+
+const ofc = makeArOpdDev({ today: TODAY, seed: 31, n: 150, rights: AR_OPD_OTHER_DEV_RIGHTS.OPD_OFC, cr: false, title: 'ทะเบียนคุมลูกหนี้ผู้ป่วยนอก จ่ายตรง (ข้อมูลทดลอง)' });
+const ofcModel = arOpdDevModel(ofc);
+const ofcMapping = parseMapping(ofcModel, { rule: 'OPD' });
+const ofcRows = ofc.registerRows;
+const ofcHeader = findHeaderBySpec(ofcRows, specColumnsOf(arOpdDevSpec));
+const ofcParsed = applyMigrateTemplate(ofcRows, ofcHeader, arOpdDevSpec, { crRight: AR_DEV_CR_RIGHT });
+
+test('OFC dev data: synthetic ids only, no 13-digit number', () => {
+  assert.equal(ofcMapping.error, undefined);
+  const own = AR_OPD_OTHER_DEV_RIGHTS.OPD_OFC.map((r) => r[0]);
+  assert.deepEqual(ofcMapping.rows.map((r) => r.right_name).sort(), own.slice().sort());
+  assert.ok(ofcHeader >= 0);
+  assert.equal(ofcParsed.errors.length, 0);
+  assert.ok(ofcParsed.rows.length >= 150);
+  ofcParsed.rows.forEach((r) => {
+    assert.match(r.hn, /^99\d{4}$/);
+    assert.match(r.vn, /^69\d{10}$/);
+    assert.notEqual(r.kind, 'CR');
+  });
+  assert.ok(!/\d{13}/.test(JSON.stringify(ofc)));
+});
+
+test('OFC dev data: through the real MIGRATE actions the compare differs by 0.00 in every group', () => {
+  const { ctx } = loadGas();
+  const fake = makeFakeSvc({ props: { PIN_PEPPER: 'pep' } });
+  const token = loginAs(fake, ctx, 'ADMIN');
+  const as = (reg) => (action, p) => call(fake, ctx, token, action, { reg, ...p });
+  let r = as('OPD_UC')('ar.mapping.save', { rows: opdMapping.rows });
+  assert.equal(r.ok, true, JSON.stringify(r.error));
+  fake.propsMap.set('AR_OPD_UC_SPREADSHEET_ID', 'u');
+  fake.propsMap.set('AR_OPD_OFC_SPREADSHEET_ID', 'o');
+  const api = as('OPD_OFC');
+  r = api('ar.mapping.save', { rows: ofcMapping.rows });
+  assert.equal(r.ok, true, JSON.stringify(r.error));
+  r = api('ar.import.begin', { kind: 'MIGRATE', fileNames: ['dev.xlsx'], rowCount: ofcParsed.rows.length, meta: {} });
+  assert.equal(r.ok, true, JSON.stringify(r.error));
+  const importId = r.data.importId;
+  for (let i = 0, seq = 0; i < ofcParsed.rows.length; i += 500, seq++) {
+    r = api('ar.import.chunk', { importId, seq, rows: ofcParsed.rows.slice(i, i + 500) });
+    assert.equal(r.ok, true, JSON.stringify(r.error));
+  }
+  const pv = api('ar.import.preview', { importId });
+  assert.equal(pv.ok, true, JSON.stringify(pv.error));
+  const fields = ['n', 'due', 'comp', 'net', 'received', 'outstanding'];
+  const cmp = compareTotals(foldSheetTotals(ofcParsed.sheetTotals, ofcMapping.rows), pv.data.byGroup, fields);
+  const total = cmp.find((c) => c.group === 'ยังไม่จับคู่สิทธิ');
+  assert.ok(total);
   cmp.filter((c) => c !== total).forEach((c) => fields.forEach((f) => assert.equal(c.diff[f], 0, `${c.group} ${f}`)));
   assert.ok(cmp.some((c) => c.sheet.net > 0 && c.sheet.comp > 0));
   r = api('ar.import.commit', { importId });
