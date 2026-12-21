@@ -174,7 +174,7 @@ test('redactLegacy keeps line count, blanks out-of-range and long-digit lines', 
 test('redactLegacy refuses to blank a comment boundary', () => {
   assert.throws(() => redactLegacy('/* x 1234567', [[1, 1]], []), /comment/);
 });
-test('redactLegacy refuses output with a 13-digit run or AIza', () => {
+test('redactLegacy refuses output with a 13-digit run or a Google API key prefix', () => {
   assert.throws(() => redactLegacy('x="' + 'AI' + 'zaXX"', [[1, 1]], []));   // ต่อสตริงตอนรัน ไฟล์จึงไม่มีคำนี้
   assert.throws(() => redactLegacy('x=' + '1'.repeat(13), [[1, 1]], []));
 });
