@@ -191,7 +191,8 @@ export function mountSetupFiles(box, { api, reg, hint, msgEl, onChange = () => {
   async function pickTemplate(sel) {
     const f = st.files[Number(sel.dataset.f)];
     const c = sel.value === '' ? null : [...(f?.candidates || []), ...(f?.borrowed || [])][Number(sel.value)];
-    if (!c || blocked()) return;
+    // nothing picked, or busy: nothing changes, and the list is drawn again so the select shows the template in use
+    if (!c || blocked()) { renderFiles(); return; }
     if (!c.from) { await beforeChange('template'); useFile(f, useOf(c)); closeMap(); renderFiles(); return; }
     // a borrowed template is copied into this register first; no copy, nothing used. The page stays busy until the
     // pending import is dropped and the other files are matched again, so a second pick cannot save a duplicate copy.
