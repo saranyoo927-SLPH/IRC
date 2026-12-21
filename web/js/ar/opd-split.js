@@ -33,7 +33,8 @@ export function rightOwnership(data) {
 
 const asMapping = (names) => names.map((right_name) => ({ right_name }));
 
-// { setupFiles, crFiles } + the ar.mappings answer -> rows per register plus the counts for the page (see the task brief).
+// { setupFiles, crFiles } + the ar.mappings answer -> rows per register plus the counts for the page (spec 2026-12-21
+// section 6.4).
 export function splitOpdSetup({ setupFiles = [], crFiles = [] }, data) {
   const { regs, owner, multi } = rightOwnership(data);
   const byReg = {};
