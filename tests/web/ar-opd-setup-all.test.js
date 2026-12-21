@@ -58,6 +58,11 @@ test('regSummaryHtml: one row per register with its state; an empty register off
   const done = safe(regSummaryHtml([entry('OPD_OFC', 'done', { empty: true, include: true, preview: PV, result: { created: 3 } })]));
   assert.ok(/class="ar-inc" data-reg="OPD_OFC" checked disabled>/.test(done) && done.includes(STATE_TEXT.done));
   assert.ok(safe(regSummaryHtml([entry('OPD_UC', 'commit-failed', { error: 'ไม่พบการนำเข้านี้' })])).includes('ไม่พบการนำเข้านี้'));
+  // each include box is named by its register (the text beside it reads the same in every row)
+  assert.ok(out.includes('<input type="checkbox" aria-label="รวมทะเบียน OPD จ่ายตรง ด้วย" class="ar-inc" data-reg="OPD_OFC"'));
+  assert.ok(done.includes('aria-label="รวมทะเบียน OPD จ่ายตรง ด้วย"'));
+  const two = safe(regSummaryHtml([entry('OPD_OFC', 'empty', { empty: true }), entry('OPD_OTH', 'empty', { empty: true })]));
+  assert.deepEqual([...two.matchAll(/aria-label="([^"]*)" class="ar-inc"/g)].map((m) => m[1]), ['รวมทะเบียน OPD จ่ายตรง ด้วย', 'รวมทะเบียน OPD อื่น ๆ ด้วย']);
 });
 
 test('regDetailsHtml uses per-register ids and opens registers with conflicts', () => {

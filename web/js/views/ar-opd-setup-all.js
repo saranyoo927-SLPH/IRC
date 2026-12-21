@@ -39,8 +39,8 @@ function stateHtml(e) {
 }
 
 // A register with no cases yet is imported only when ticked (its one-time migration needs it empty). Once its import
-// is done the box stays, ticked and disabled.
-const includeHtml = (e) => html`<label class="ar-check"><input type="checkbox" class="ar-inc" data-reg="${e.reg}" ${e.include ? raw('checked') : ''}${e.state === 'done' ? raw(' disabled') : ''}> รวมทะเบียนนี้ด้วย</label>
+// is done the box stays, ticked and disabled. Its accessible name carries the register: every row's box reads the same.
+const includeHtml = (e) => html`<label class="ar-check"><input type="checkbox" aria-label="รวมทะเบียน ${short(e.reg)} ด้วย" class="ar-inc" data-reg="${e.reg}" ${e.include ? raw('checked') : ''}${e.state === 'done' ? raw(' disabled') : ''}> รวมทะเบียนนี้ด้วย</label>
   <div class="imp-warn">หลังนำเข้า จะย้ายทะเบียนเดิมเข้าทะเบียนนี้ไม่ได้อีก</div>`;
 
 // One row per register: the visits are the rows split for it until its preview counts them; the other figures wait
