@@ -114,15 +114,46 @@ function arLoad_(svc) {
   return out;
 }
 
+// The 9 non-personal fields of every register case, cached per register version.
+function arIrcRows_(svc, reg) {
+  const key = 'ar:' + reg + ':rows:' + arVersion_(svc, reg);
+  const hit = cacheGetJson_(svc, key);
+  if (hit) return hit;
+  const L = arLoadCases_(svc, reg);
+  const rows = L.cases.map(function (c) {
+    const calc = arCaseCalc_(c, L.mapIdx, L.today);
+    return {
+      fn: calc.group, db: calc.due, cp: calc.comp, pd: calc.received, ou: calc.outstanding,
+      md: arMonthBE_(calc.setupMonth), st: calc.paid ? 'ชำระแล้ว' : 'ค้างชำระ', ag: calc.ageBucket,
+      cl: calc.hasRep ? 'ได้รับ REP แล้ว' : 'รอ REP',
+    };
+  });
+  const out = { builtAt: svc.clock.nowIso(), rows: rows };
+  cachePutJson_(svc, key, out, CONFIG.AR_CACHE_TTL_SEC);
+  return out;
+}
+
+// 'YYYY-MM-DD' -> 'd/m/yyyy' (CE): the legacy asOf shape the dashboard shows in BE.
+function arAsOfText_(ymd) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(ymd || ''));
+  return m ? Number(m[3]) + '/' + Number(m[2]) + '/' + m[1] : String(ymd || '');
+}
+
 function arData_(params, ctx, svc) {
+  if (arSource_(svc, 'IPD') === 'irc') {
+    const built = arIrcRows_(svc, 'IPD');
+    ctx.cachedAt = built.builtAt;
+    return { asOf: arAsOfText_(svc.clock.today()), rows: built.rows };
+  }
   const loaded = arLoad_(svc);
   ctx.cachedAt = loaded.fetchedAt;
   return { asOf: loaded.asOf, rows: loaded.rows };
 }
 
 // Receivables are cumulative, so the card ignores the fiscal year. Lets api errors propagate to the home summary.
+// The module card also names OPD UC, but its figures are the IPD register's only: each label says IPD.
 function arHomeCard_(svc) {
-  const rows = arLoad_(svc).rows;
+  const rows = arSource_(svc, 'IPD') === 'irc' ? arIrcRows_(svc, 'IPD').rows : arLoad_(svc).rows;
   if (rows.length === 0) return { state: 'nodata' };
   let cp = 0;
   let pd = 0;
@@ -130,10 +161,10 @@ function arHomeCard_(svc) {
   rows.forEach(function (r) { cp += r.cp; pd += r.pd; ou += r.ou; });
   return {
     state: 'ok',
-    badge: cp !== 0 ? { label: 'เก็บได้', value: (pd / cp) * 100, unit: '%' } : null,
+    badge: cp !== 0 ? { label: 'เก็บได้ (IPD)', value: (pd / cp) * 100, unit: '%' } : null,
     metrics: [
-      { label: 'ลูกหนี้คงเหลือ', value: ou, unit: 'บาท' },
-      { label: 'จำนวนราย', value: rows.length, unit: 'ราย' },
+      { label: 'ลูกหนี้คงเหลือ (IPD)', value: ou, unit: 'บาท' },
+      { label: 'จำนวนราย (IPD)', value: rows.length, unit: 'ราย' },
     ],
   };
 }

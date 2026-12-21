@@ -1,6 +1,8 @@
 // Turns a SheetJS workbook into a plain Model so the REP parser stays pure and testable in Node.
 // Model = { sheetNames: string[], sheets: { [name]: { rows: any[][], merges: {s:{r,c}, e:{r,c}}[] } } }
 // rows[r][c] matches the absolute Excel position (r = 0 is row 1, c = 0 is column A); empty = null.
+// An error cell (#N/A, #DIV/0!...) is its error text, never SheetJS's numeric error code (#N/A is 42), so no reader can
+// take it for a number.
 // Only XLSX.utils.decode_range and XLSX.utils.encode_cell are used.
 
 export function workbookToModel(XLSX, wb) {
@@ -16,7 +18,7 @@ export function workbookToModel(XLSX, wb) {
         const row = new Array(range.e.c + 1);
         for (let c = 0; c <= range.e.c; c++) {
           const cell = ws[XLSX.utils.encode_cell({ r, c })];
-          row[c] = cell && cell.v !== undefined ? cell.v : null;
+          row[c] = !cell ? null : cell.t === 'e' ? cell.w || '#ERROR' : cell.v !== undefined ? cell.v : null;
         }
         rows.push(row);
       }

@@ -8,7 +8,7 @@ function homeProviders_() {
 
 function homeSummary_(params, ctx, svc) {
   const fy = tlmParseFy_(params && params.fy);
-  const key = 'home:' + fy + ':' + dmisVersion_(svc);
+  const key = 'home:' + fy + ':' + dmisVersion_(svc) + ':' + arVersion_(svc, 'IPD');
   const hit = cacheGetJson_(svc, key);
   if (hit) return hit;
 

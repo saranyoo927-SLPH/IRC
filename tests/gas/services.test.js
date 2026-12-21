@@ -128,3 +128,24 @@ test('lockedStore_ runs writeAll and ensureSheet inside the lock; cellCount pass
   assert.deepEqual(seen, [['writeAll', 'AGG', 1, 1], ['ensureSheet', 'ITEMS_X', 1, 1], ['cellCount', 0]]);
   assert.equal(raw.held, false);
 });
+
+test('makeServices_ store(ar:IPD) reads AR_IPD_SPREADSHEET_ID; unknown register or missing property throws', () => {
+  const opened = [];
+  const propsObj = { CORE_SPREADSHEET_ID: 'core1', AR_IPD_SPREADSHEET_ID: 'ar1' };
+  const { ctx: GG } = loadGas({
+    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => propsObj[k] || null }) },
+    CacheService: { getScriptCache: () => ({}) },
+    LockService: { getScriptLock: () => ({}) },
+    SpreadsheetApp: { openById: (id) => { opened.push(id); return {}; } },
+  });
+  const svc = GG.makeServices_();
+  const a = svc.store('ar:IPD');
+  assert.equal(typeof a.patchMany, 'function');
+  assert.equal(svc.store('ar:IPD'), a);
+  assert.deepEqual(opened, ['ar1']);
+  assert.throws(() => svc.store('ar:XXX'), /unknown/);
+  delete propsObj.AR_IPD_SPREADSHEET_ID;
+  const svc2 = GG.makeServices_();
+  assert.throws(() => svc2.store('ar:IPD'), /setup/);
+  assert.throws(() => svc2.store('ar:OPD_UC'), (e) => e.apiCode === 'INTERNAL' && /ผู้ป่วยนอก UC/.test(e.apiMessage));
+});

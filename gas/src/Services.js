@@ -28,6 +28,9 @@ function lockedStore_(store, lock) {
       return lock.withLock(function () { return store.append(name, rows); });
     },
     update: function (name, keyCol, key, patch) { return store.update(name, keyCol, key, patch); },
+    patchMany: function (name, keyCol, patches) {
+      return lock.withLock(function () { return store.patchMany(name, keyCol, patches); });
+    },
     writeAll: function (name, rows) {
       return lock.withLock(function () { return store.writeAll(name, rows); });
     },
@@ -58,6 +61,16 @@ function makeServices_() {
           stores.dmis = lockedStore_(makeSheetStore_(dmisId), lock);
         }
         return stores.dmis;
+      }
+      if (typeof db === 'string' && db.indexOf('ar:') === 0) {
+        const reg = db.slice(3);
+        if (!Object.prototype.hasOwnProperty.call(AR_REGISTERS, reg)) throw new Error('unknown db: ' + db);
+        if (!stores[db]) {
+          const arId = props.getProperty(AR_REGISTERS[reg].prop);
+          if (!arId) throw apiError_('INTERNAL', 'ยังไม่ได้ติดตั้งทะเบียน ' + AR_REGISTERS[reg].label + ' กรุณารัน setup อีกครั้ง');
+          stores[db] = lockedStore_(makeSheetStore_(arId), lock);
+        }
+        return stores[db];
       }
       throw new Error('unknown db: ' + db);
     },
