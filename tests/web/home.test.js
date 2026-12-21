@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 globalThis.location = { hash: '#/', hostname: 'example.org' };
 
-const { buildHomeModel, renderHome, currentFyBE } = await import('../../web/js/views/home.js');
+const { buildHomeModel, renderHome, currentFyBE, HOME_SECTIONS } = await import('../../web/js/views/home.js');
 const { MODULES } = await import('../../web/js/nav.js');
 
 const summary = { fy: 2570, cards: { TLM: { state: 'ok', badge: { label: 'ได้ชดเชย', value: 45.16, unit: '%' },
@@ -32,6 +32,42 @@ test('filter and query', () => {
   const q = build(summary, {}, [], { q: 'tlm', filter: 'none' });
   assert.deepEqual(q.counts, { all: 1, has: 1, none: 0 });
   assert.deepEqual(q.cards, []);
+});
+
+const secs = (m) => m.sections.map((s) => [s.title, s.cards.map((c) => c.code)]);
+
+test('home sections: groups in order, INST last', () => {
+  const m = build(summary, {}, [], {}, MODULES);
+  assert.deepEqual(secs(m), [
+    ['ภาพรวมและยุทธศาสตร์', ['EXEC', 'STRAT']],
+    ['การเรียกเก็บและเงินชดเชย', ['BILL', 'DMIS', 'TLM']],
+    ['การเงินการคลัง', ['FIN', 'FKPI']],
+    ['ลูกหนี้และชาร์ตผู้ป่วยใน', ['AR', 'CHART']],
+    ['อุปกรณ์และอวัยวะเทียม', ['INST']],
+  ]);
+  assert.deepEqual(codes(m), ['EXEC', 'STRAT', 'BILL', 'DMIS', 'TLM', 'FIN', 'FKPI', 'AR', 'CHART', 'INST']);
+});
+
+test('every module sits in exactly one home section', () => {
+  const listed = HOME_SECTIONS.flatMap((s) => s.codes);
+  assert.equal(new Set(listed).size, listed.length);
+  assert.deepEqual([...listed].sort(), MODULES.map((m) => m.code).sort());
+});
+
+test('unlisted modules go to อื่น ๆ at the end', () => {
+  const m = build();
+  assert.deepEqual(secs(m).at(-1), ['อื่น ๆ', ['ZZZ']]);
+  assert.equal(m.counts.all, 11);
+  const only = buildHomeModel([ZZZ], null, {}, [], {});
+  assert.deepEqual(secs(only), [['อื่น ๆ', ['ZZZ']]]);
+});
+
+test('home sections drop empty groups after filter and query', () => {
+  assert.deepEqual(secs(build(summary, {}, [], { filter: 'has' })), [['การเรียกเก็บและเงินชดเชย', ['TLM']]]);
+  assert.deepEqual(secs(build(summary, {}, [], { q: 'ลูกหนี้' })), [['ลูกหนี้และชาร์ตผู้ป่วยใน', ['AR']]]);
+  assert.deepEqual(secs(build(summary, {}, [], { q: 'ติดตาม' })),
+    [['การเรียกเก็บและเงินชดเชย', ['DMIS', 'TLM']], ['ลูกหนี้และชาร์ตผู้ป่วยใน', ['CHART']]]);
+  assert.deepEqual(build(summary, {}, [], { q: 'tlm', filter: 'none' }).sections, []);
 });
 
 test('individual button locked for public', () => {
@@ -67,11 +103,37 @@ test('card title shows the whole module name: its own class wraps, DMIS fund car
   const { readFileSync } = await import('node:fs');
   const out = renderHome(build()).toString();
   const bill = MODULES.find((m) => m.code === 'BILL').title;
-  assert.ok(out.includes(`<h2 class="home-card-title">${bill}</h2>`));
+  assert.ok(out.includes(`<h3 class="home-card-title">${bill}</h3>`));
   const css = readFileSync(new URL('../../web/css/app.css', import.meta.url), 'utf8');
   assert.match(css, /\.home-card :is\(h2, h3\)\s*\{[^}]*white-space:\s*nowrap/);
   assert.match(css, /\.home-card \.home-card-title\s*\{[^}]*white-space:\s*normal/);
   assert.doesNotMatch(css.match(/\.home-card \.home-card-title\s*\{[^}]*\}/)?.[0] ?? '', /ellipsis/);
+});
+
+test('render: one heading and grid per section, in order', () => {
+  const out = renderHome(build(summary, {}, [], {}, MODULES)).toString();
+  const titles = ['ภาพรวมและยุทธศาสตร์', 'การเรียกเก็บและเงินชดเชย', 'การเงินการคลัง', 'ลูกหนี้และชาร์ตผู้ป่วยใน', 'อุปกรณ์และอวัยวะเทียม'];
+  assert.equal(out.match(/<h2 class="sec-head"/g).length, 5);
+  assert.equal(out.match(/class="home-grid"/g).length, 5);
+  const at = titles.map((t) => out.indexOf(`>${t}</h2>`));
+  assert.ok(at.every((i, n) => i > 0 && (n === 0 || i > at[n - 1])), String(at));
+  assert.ok(out.includes('<section aria-labelledby="home-sec-inst"><h2 class="sec-head" id="home-sec-inst">'));
+  assert.ok(!out.includes('<h2 class="home-card-title">'));
+});
+
+test('render: filtered home shows only sections with cards', () => {
+  const has = renderHome(build(summary, {}, [], { filter: 'has' })).toString();
+  assert.ok(has.includes('การเรียกเก็บและเงินชดเชย'));
+  assert.ok(!has.includes('ภาพรวมและยุทธศาสตร์'));
+  const none = renderHome(build(summary, {}, [], { q: 'tlm', filter: 'none' })).toString();
+  assert.ok(none.includes('ไม่พบระบบที่ค้นหา'));
+  assert.ok(!none.includes('sec-head'));
+});
+
+test('CSS: home sections stack with a gap', async () => {
+  const { readFileSync } = await import('node:fs');
+  const css = readFileSync(new URL('../../web/css/app.css', import.meta.url), 'utf8');
+  assert.match(css, /\.home-sections\s*\{[^}]*flex-direction:\s*column[^}]*gap:/);
 });
 
 test('one failing source does not blank the page', () => {
