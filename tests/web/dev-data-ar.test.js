@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import crypto from 'node:crypto';
 import assert from 'node:assert/strict';
 import { loadGas } from '../helpers/gas.js';
-import { makeArIpdDev, arIpdDevModel, makeArOpdDev, arOpdDevModel, arOpdDevSpec, AR_DEV_CR_RIGHT, AR_OPD_OTHER_DEV_RIGHTS } from '../../scripts/dev-data.mjs';
+import { makeArIpdDev, arIpdDevModel, makeArOpdDev, arOpdDevModel, arOpdDevSpec, AR_DEV_CR_RIGHT, AR_OPD_OTHER_DEV_RIGHTS, makeArOpdSetupDev } from '../../scripts/dev-data.mjs';
 import { makeFakeSvc } from '../helpers/fakes.js';
 import { loginAs, call } from '../helpers/dmis.js';
 import { applyMigrateTemplate, findHeaderBySpec, specColumnsOf } from '../../web/js/ar/opd-map.js';
@@ -238,4 +238,18 @@ test('OFC dev data: through the real MIGRATE actions the compare differs by 0.00
   assert.ok(cmp.some((c) => c.sheet.net > 0 && c.sheet.comp > 0));
   r = api('ar.import.commit', { importId });
   assert.equal(r.ok, true, JSON.stringify(r.error));
+});
+
+test('makeArOpdSetupDev: synthetic rows of every OPD register, one right no register has, one visit with two rights', () => {
+  const { setup, cr } = makeArOpdSetupDev();
+  assert.doesNotMatch(JSON.stringify({ setup, cr }), /\d{13}/);
+  const body = setup.slice(1);
+  assert.ok(body.every((r) => /^99\d{4}$/.test(String(r[0]))));
+  const rights = new Set(body.map((r) => r[5]));
+  for (const list of Object.values(AR_OPD_OTHER_DEV_RIGHTS)) for (const [name] of list) assert.ok(rights.has(name), name);
+  assert.ok(rights.has('สิทธิทดลอง ไม่มีทะเบียน'));
+  const byVisit = new Map();
+  for (const r of body) { const k = `${r[0]}|${r[3]}|${r[4]}`; byVisit.set(k, [...(byVisit.get(k) || []), r[5]]); }
+  assert.equal([...byVisit.values()].filter((v) => new Set(v).size > 1).length, 1);
+  assert.equal(cr.length - 1, 4);
 });

@@ -1015,3 +1015,39 @@ export function arOpdDevModel(dev, sheetName = AR_OPD_DEV_REG_SHEET) {
     sheets: { [sheetName]: { rows: dev.registerRows, merges: [] }, MAPPING: { rows: dev.mapping, merges: [] } },
   };
 }
+
+// ---- One synthetic HOSxP OPD setup file (and CR file) for the all-registers setup page on the dev hub ----
+// All invented: HN 99xxxx, VN 12 digits (yymmddhhmmss, B.E.), made-up names. Rows cycle the UC rights and every right of
+// the other OPD registers, plus a right no register has and one visit that carries two rights (UC and direct pay).
+export function makeArOpdSetupDev({ today = '2026-12-15', seed = 41 } = {}) {
+  const rnd = mulberry32(seed);
+  const pick = (a) => a[Math.floor(rnd() * a.length)];
+  const ucRights = AR_OPD_DEV_RIGHTS.filter((r) => r[0] !== AR_DEV_CR_RIGHT).map((r) => r[0]);
+  const otherRights = Object.values(AR_OPD_OTHER_DEV_RIGHTS).flatMap((list) => list.map((r) => r[0]));
+  const NO_REG = 'สิทธิทดลอง ไม่มีทะเบียน';
+  const cycle = [...ucRights, ...otherRights];
+  const plan = [];
+  for (let i = 0; i < 56; i++) plan.push(i < 52 ? cycle[i % cycle.length] : NO_REG);
+  const dText = (ymd) => { const [y, m, d] = ymd.split('-').map(Number); return `${pad(d)}/${pad(m)}/${y + 543}`; };
+  const setup = [['HN', 'VN', 'ชื่อ-สกุล', 'วันที่รับบริการ', 'เวลา', 'สิทธิ', 'ภาระหนี้']];
+  const visits = [];
+  const add = (hn, name, ymd, hh, mm, right) => {
+    const vn = String(Number(ymd.slice(0, 4)) + 543).slice(2) + ymd.slice(5, 7) + ymd.slice(8, 10) + pad(hh) + pad(mm) + pad(Math.floor(rnd() * 60));
+    const amount = r2((1 + Math.floor(rnd() * 30)) * 100);
+    setup.push([String(hn), vn, name, dText(ymd), `${pad(hh)}:${pad(mm)}`, right, amount]);
+    visits.push({ hn: String(hn), ymd, hh, mm, right });
+  };
+  plan.forEach((right, i) => {
+    const hn = 990001 + i;
+    add(hn, `${pick(PREFIXES)} ${pick(SURNAMES)} ${i + 1}`, addDays(today, -(3 + (i * 4) % 60)), 7 + (i % 9), (i * 7) % 60, right);
+  });
+  // one visit with two rights: same HN, date and time, a UC right and a direct-pay right
+  const two = { hn: 990100, ymd: addDays(today, -5), hh: 10, mm: 20, name: `${pick(PREFIXES)} ${pick(SURNAMES)} 100` };
+  add(two.hn, two.name, two.ymd, two.hh, two.mm, ucRights[0]);
+  add(two.hn, two.name, two.ymd, two.hh, two.mm, AR_OPD_OTHER_DEV_RIGHTS.OPD_OFC[0][0]);
+  const cr = [['HN', 'วันที่', 'เวลา', 'ยอด CR']];
+  const ucVisits = visits.filter((v) => ucRights.includes(v.right)).slice(0, 3);
+  const directVisit = visits.find((v) => AR_OPD_OTHER_DEV_RIGHTS.OPD_OFC.some((r) => r[0] === v.right) && v.hn !== String(two.hn));
+  [...ucVisits, directVisit].forEach((v, i) => cr.push([v.hn, dText(v.ymd), `${pad(v.hh)}:${pad(v.mm)}`, (i + 1) * 200]));
+  return { setup, cr };
+}
