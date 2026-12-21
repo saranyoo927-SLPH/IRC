@@ -253,7 +253,7 @@ test('pageTitleFor: DMIS fund pages get a crumb from the path; menu entries stil
 test('navFor: submenu children carry parent, short label and keep the full label', () => {
   const g = navFor(EXEC);
   const pick = (href) => { const i = find(g, href); return [i.label, i.parent, i.short]; };
-  assert.deepEqual(pick('#/ar'), ['ลูกหนี้ค่ารักษาพยาบาล', 'ลูกหนี้ค่ารักษาพยาบาล', 'IPD']);
+  assert.deepEqual(pick('#/ar'), ['ลูกหนี้ค่ารักษาพยาบาล', 'ลูกหนี้ค่ารักษาพยาบาล', 'แดชบอร์ด']);
   assert.deepEqual(pick('#/chart'), ['ติดตามชาร์ต IP', 'ติดตามชาร์ต IP', 'แดชบอร์ด']);
   assert.deepEqual(pick('#/chart/patients'), ['ติดตามชาร์ต IP · รายชื่อผู้ป่วย', 'ติดตามชาร์ต IP', 'รายชื่อผู้ป่วย']);
   assert.deepEqual(pick('#/chart/report'), ['รายงานส่งกลุ่ม LINE', 'ติดตามชาร์ต IP', 'รายงานส่งกลุ่ม LINE']);
@@ -386,4 +386,42 @@ test('web router: ar/:reg/settings gives the register; ar/settings still matches
   const routes = [{ pattern: 'ar/settings', view: 'old' }, { pattern: 'ar/:reg/settings', view: 'reg' }];
   assert.equal(matchRoute(routes, ['ar', 'OPD_UC', 'settings']).params.reg, 'OPD_UC');
   assert.equal(matchRoute(routes, ['ar', 'settings']).route.view, 'old');
+});
+
+// ---- AR submenu sections ----
+test('navFor: AR children sit in three register sections with short names; full labels stay for crumb and search', () => {
+  const ar = allItems(navFor(ADMIN)).filter((i) => i.parent === 'ลูกหนี้ค่ารักษาพยาบาล');
+  const counts = {};
+  for (const i of ar) counts[i.section] = (counts[i.section] || 0) + 1;
+  assert.deepEqual(counts, { 'ผู้ป่วยใน (IPD)': 7, 'ผู้ป่วยนอก UC': 6, 'ผู้ป่วยนอก สิทธิอื่น': 6 });
+  // a section's children are neighbours, so the menu draws each heading once
+  assert.deepEqual([...new Set(ar.map((i) => i.section))], ['ผู้ป่วยใน (IPD)', 'ผู้ป่วยนอก UC', 'ผู้ป่วยนอก สิทธิอื่น']);
+  const pick = (href) => { const i = find(navFor(ADMIN), href); return [i.label, i.short, i.section]; };
+  assert.deepEqual(pick('#/ar'), ['ลูกหนี้ค่ารักษาพยาบาล', 'แดชบอร์ด', 'ผู้ป่วยใน (IPD)']);
+  assert.deepEqual(pick('#/ar/IPD/cases'), ['ทะเบียน IPD', 'ทะเบียนลูกหนี้', 'ผู้ป่วยใน (IPD)']);
+  assert.deepEqual(pick('#/ar/OPD_UC/setup'), ['นำเข้าตั้งหนี้ OPD UC', 'นำเข้าข้อมูลตั้งหนี้', 'ผู้ป่วยนอก UC']);
+  assert.deepEqual(pick('#/ar/OPD_OFC/settings'), ['ตั้งค่าลูกหนี้ OPD สิทธิอื่น', 'ตั้งค่าลูกหนี้', 'ผู้ป่วยนอก สิทธิอื่น']);
+  // a name under its section heading does not repeat the register
+  assert.ok(ar.every((i) => !/IPD|OPD|UC|สิทธิอื่น/.test(i.short)), ar.map((i) => i.short).join(', '));
+  // other modules have no sections
+  assert.ok(allItems(navFor(ADMIN)).filter((i) => !i.href.startsWith('#/ar')).every((i) => !('section' in i)));
+});
+test('menu markup: the AR submenu draws one labelled group per section; search stays flat', async () => {
+  globalThis.sessionStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
+  const { menuHtmlFor } = await import('../../web/js/shell.js');
+  const groups = navFor(ADMIN);
+  const s = menuHtmlFor(groups, '#/ar/OPD_UC/rep', '').toString();
+  const secs = [...s.matchAll(/<div class="sub-sec" role="group" aria-label="([^"]+)"><div class="sub-sec-h" aria-hidden="true">([^<]+)<\/div>/g)];
+  assert.deepEqual(secs.map((m) => [m[1], m[2]]), [['ผู้ป่วยใน (IPD)', 'ผู้ป่วยใน (IPD)'], ['ผู้ป่วยนอก UC', 'ผู้ป่วยนอก UC'], ['ผู้ป่วยนอก สิทธิอื่น', 'ผู้ป่วยนอก สิทธิอื่น']]);
+  // the current page is in the OPD UC block, shown by its short name with the full one as tooltip
+  const uc = s.slice(s.indexOf('aria-label="ผู้ป่วยนอก UC"'), s.indexOf('aria-label="ผู้ป่วยนอก สิทธิอื่น"'));
+  assert.match(uc, /<a class="tab active[^"]*"[^>]*href="#\/ar\/OPD_UC\/rep" title="นำเข้า REP OPD UC"[^>]*aria-current="page"[^>]*>.*?<span class="lbl">นำเข้า REP<\/span>/);
+  assert.equal((s.match(/aria-current="page"/g) || []).length, 1);
+  // submenus without sections are drawn as before
+  const chart = s.slice(s.indexOf('data-sub="ติดตามชาร์ต IP"'));
+  assert.doesNotMatch(chart.slice(0, chart.indexOf('</div></div>')), /sub-sec/);
+  // menu search: a flat list of full labels, no section headings
+  const found = menuHtmlFor(groups, '#/', 'OPD UC').toString();
+  assert.doesNotMatch(found, /sub-sec|sub-head/);
+  assert.match(found, /<span class="lbl">นำเข้า REP OPD UC<\/span>/);
 });
