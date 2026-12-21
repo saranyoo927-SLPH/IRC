@@ -11,6 +11,7 @@ globalThis.sessionStorage ??= { getItem: () => null, setItem() {}, removeItem() 
 globalThis.location ??= { hash: '#/bill', hostname: 'example.org' };
 
 const M = await import('../../web/js/bill/model.js');
+const { billFundSummary } = await import('../../web/js/bill/summary.js');
 const V = await import('../../web/js/views/bill-dashboard.js');
 const { MODULES, navFor } = await import('../../web/js/nav.js');
 
@@ -135,7 +136,7 @@ test('html: hostile fund names are escaped in tiles, cards and modal', () => {
   d.pivot.funds[0].name = XSS;
   d.smt.byFund[0].name = XSS;
   d.smt.byFund[0].code = XSS;
-  noRaw(V.billFundCardsHtml(M.billFundCards(d)).toString());
+  noRaw(V.billFundSummaryHtml(billFundSummary(d)).toString());
   assert.ok(!V.billTilesHtml(M.billHeroTiles(d)).toString().includes('<img')); // tiles carry no upstream text
   noRaw(V.billFundModalHtml({ code: 'OP', name: XSS, monthly: { labels: [XSS], values: [1] } }).toString());
 });
@@ -159,7 +160,7 @@ test('modal without data says so', () => {
 });
 
 test('fund cards: data-code, no inline handlers', () => {
-  const s = V.billFundCardsHtml(M.billFundCards(clone(billBody))).toString();
+  const s = V.billFundSummaryHtml(billFundSummary(clone(billBody))).toString();
   assert.match(s, /data-code="OP"/);
   assert.ok(!/onclick|onerror=|javascript:/i.test(s));
   const src = readFileSync(new URL('../../web/js/views/bill-dashboard.js', import.meta.url), 'utf8');

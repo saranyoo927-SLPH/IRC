@@ -11,8 +11,11 @@ globalThis.sessionStorage ??= { getItem: () => null, setItem() {}, removeItem() 
 globalThis.location ??= { hash: '#/bill', hostname: 'example.org' };
 
 const { billFundSummary, billFundTableId } = await import('../../web/js/bill/summary.js');
+const V = await import('../../web/js/views/bill-dashboard.js');
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
+const XSS = '<img src=x onerror=alert(1)>';
+const noRaw = (s) => { assert.ok(!s.includes('<img'), 'raw <img'); assert.ok(s.includes('&lt;img'), 'escaped'); };
 const S = billFundSummary(billBody);
 
 test('one card per fund: SMT wins its pair, other tables stay', () => {
@@ -77,4 +80,53 @@ test('billFundTableId: null when the pair table is absent; empty input', () => {
   assert.equal(billFundTableId(billBody, 'IP'), 'ip');
   assert.equal(billFundTableId(billBody, 'TTM'), null);
   assert.deepEqual(billFundSummary(null), []);
+});
+
+test('section: one heading replaces both old ones; buttons for SMT, links for tables', () => {
+  const s = V.billFundSummaryHtml(S).toString();
+  assert.match(s, /<h2>สรุปการชดเชยตามรายกองทุน<\/h2>/);
+  assert.ok(!/ยอด SMT คงเหลือ\)|ยอดชดเชยตามตารางรายกองทุน/.test(s));
+  assert.match(s, /<button type="button" class="card bill-fund g-uc" data-code="IP"/);
+  assert.match(s, /<a class="card bill-fund g-nhso" href="#\/bill\/detail\?t=kidney"/);
+  assert.equal((s.match(/href="#\/bill\/detail\?t=other"/g) || []).length, 6);
+  assert.ok(!s.includes('t=ip"') && !s.includes('t=opFixed"'));
+  assert.match(s, /ยอด SMT คงเหลือ/);
+  assert.match(s, /ตามตาราง · 3 เดือน/);
+  assert.match(s, /<ul class="bill-legend"[^>]*><li class="g-uc">กองทุนหลัก UC<\/li><li class="g-nhso">บริการเฉพาะ สปสช\.<\/li><li class="g-other">สิทธิอื่น<\/li><\/ul>/);
+  assert.match(s, /%<span class="sr-only"> ของยอดรวมทุกกองทุน<\/span>/);
+  assert.match(s, /<span class="sr-only">กลุ่ม สิทธิอื่น<\/span>/);
+  assert.ok(!/onclick|onerror=|javascript:/i.test(s));
+  assert.ok(!s.includes('· 0 เดือน'));
+});
+
+test('section: no cards says so', () => {
+  const s = V.billFundSummaryHtml([]).toString();
+  assert.match(s, /สรุปการชดเชยตามรายกองทุน/);
+  assert.match(s, /ยังไม่มีข้อมูล/);
+  assert.ok(!s.includes('bill-funds'));
+});
+
+test('section escapes SMT and table text, code and link id', () => {
+  const s = V.billFundSummaryHtml([
+    { key: 'smt:x', label: XSS, name: XSS, amount: 5, source: 'smt', code: XSS, tableId: null, months: null, group: 'nhso', pct: 50 },
+    { key: 'table:x', label: XSS, name: XSS, amount: 5, source: 'table', code: null, tableId: 'x"><b', months: null, group: 'other', pct: 50 },
+  ]).toString();
+  noRaw(s);
+  assert.ok(!s.includes('data-code="<'));
+  assert.match(s, /t=x%22%3E%3Cb"/);
+});
+
+test('css: group colours from the theme, reduced motion', () => {
+  const css = readFileSync(new URL('../../web/css/app.css', import.meta.url), 'utf8');
+  assert.match(css, /\.g-uc\s*\{[^}]*--fc:\s*var\(--brand\)/);
+  assert.match(css, /\.g-nhso\s*\{[^}]*--fc:\s*var\(--sky\)/);
+  assert.match(css, /\.g-other\s*\{[^}]*--fc:\s*var\(--amber\)/);
+  assert.match(css, /\.bill-fund \.bar i\s*\{[^}]*background:\s*var\(--fc/);
+  assert.match(css, /prefers-reduced-motion:reduce\)\s*\{[^@]*\.bill-fund:hover\s*\{[^}]*transform:\s*none/);
+});
+
+test('dashboard draws the summary, not the two old sections', () => {
+  const src = readFileSync(new URL('../../web/js/views/bill-dashboard.js', import.meta.url), 'utf8');
+  assert.match(src, /billFundSummaryHtml\(billFundSummary\(d\)\)/);
+  assert.ok(!src.includes('billTableSectionHtml') && !src.includes('billFundCardsHtml'));
 });
