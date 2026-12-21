@@ -65,13 +65,16 @@ export async function cancelEntries(api, entries, regs = null) {
 export function setInclude(entry, on) {
   entry.include = on;
   if (on && entry.state === 'empty') entry.state = 'pending';
-  else if (!on && entry.state === 'pending') entry.state = 'empty';
+  else if (!on && entry.empty && ['pending', 'failed', 'commit-failed'].includes(entry.state)) {
+    Object.assign(entry, { state: 'empty', error: '', importId: null, preview: null });
+  }
 }
 
 export function retryRegs(entries) {
   const out = [];
   for (const e of entries) {
     if (e.state !== 'failed' && e.state !== 'commit-failed') continue;
+    if (e.empty && !e.include) continue;
     Object.assign(e, { state: 'pending', importId: null, preview: null, error: '' });
     out.push(e.reg);
   }

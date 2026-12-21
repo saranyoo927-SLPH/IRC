@@ -128,3 +128,26 @@ test('commitPayload moved and still re-exported by the IPD setup view', async ()
   const b = await import('../../web/js/ar/import-run.js');
   assert.equal(a.commitPayload, b.commitPayload);
 });
+
+for (const [label, opts, first] of [
+  ['stage fails', { failBegin: { OPD_OFC: err('CONFLICT', 'busy') } }, 'failed'],
+  ['commit fails', { failCommit: { OPD_OFC: err('INVALID_INPUT', 'gone') } }, 'commit-failed'],
+]) {
+  test(`unticking an empty register after ${label} returns it to empty and it is never retried`, async () => {
+    const api = fakeApi(opts);
+    const e = planEntries(split, data, cases);
+    const ofc = e[1];
+    setInclude(ofc, true);
+    await stageEntries(api, e, { fileNames: [], regs: ['OPD_OFC'] });
+    if (first === 'commit-failed') await commitEntries(api, e);
+    assert.equal(ofc.state, first);
+    setInclude(ofc, false);
+    assert.equal(ofc.state, 'empty');
+    assert.equal(ofc.error, '');
+    assert.equal(ofc.importId, null);
+    assert.deepEqual(retryRegs(e), []);
+    const before = api.calls.length;
+    await stageEntries(api, e, { fileNames: [], regs: ['OPD_OFC'] });
+    assert.equal(api.calls.slice(before).some((c) => c[0] === 'ar.import.begin'), false);
+  });
+}
