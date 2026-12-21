@@ -8,7 +8,7 @@ import { openModal } from '../ui/modal.js';
 import { createIcons } from '../icons.js';
 import { tlmKpiTileHtml } from './tlm-dashboard.js';
 import { billHeroTiles, billFundCards, billFundMonthly, billFundStats, billSmtSeries, billDqNote, billFyNote } from '../bill/model.js';
-import { billFundSummary, BILL_GROUP_LABEL } from '../bill/summary.js';
+import { billFundSummary, billFundTableId, BILL_GROUP_LABEL } from '../bill/summary.js';
 
 const charts = chartRegistry();
 const modalCharts = chartRegistry();
@@ -59,6 +59,11 @@ export function billFundModalHtml({ code, monthly }) {
     </div>`;
 }
 
+// The chart window's buttons: "เปิดตาราง" (only when the fund has a table on the fund-table page) and "ปิด".
+export const billModalActionsHtml = (tableId) => html`<div class="modal-actions">${tableId
+  ? html`<a class="btn" data-table href="#/bill/detail?t=${encodeURIComponent(tableId)}">เปิดตาราง</a>`
+  : ''}<button type="button" class="btn btn-ghost" data-close>ปิด</button></div>`;
+
 function showFund(d, code) {
   const card = billFundCards(d).find((c) => c.code === code);
   if (!card) return;
@@ -67,9 +72,10 @@ function showFund(d, code) {
   openModal({
     title: card.name,
     focus: 'title',
-    bodyHtml: billFundModalHtml({ code, monthly }).toString() + '<div class="modal-actions"><button type="button" class="btn btn-ghost" data-close>ปิด</button></div>',
+    bodyHtml: billFundModalHtml({ code, monthly }).toString() + billModalActionsHtml(billFundTableId(d, code)).toString(),
     onMount: (box, close) => {
       box.querySelector('[data-close]').addEventListener('click', close);
+      box.querySelector('[data-table]')?.addEventListener('click', close); // the link changes the route; the window goes with it
       const canvas = box.querySelector('#bill-fund-canvas');
       if (!canvas || !monthly) return;
       const chart = modalCharts.track(barChart(canvas, { labels: monthly.labels, series: [{ label: card.name, data: monthly.values, color: CHART_COLORS[0] }] }));

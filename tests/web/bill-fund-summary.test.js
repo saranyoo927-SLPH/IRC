@@ -130,3 +130,12 @@ test('dashboard draws the summary, not the two old sections', () => {
   assert.match(src, /billFundSummaryHtml\(billFundSummary\(d\)\)/);
   assert.ok(!src.includes('billTableSectionHtml') && !src.includes('billFundCardsHtml'));
 });
+
+test('modal actions: table link only when the fund has a table', () => {
+  const a = V.billModalActionsHtml('ip').toString();
+  assert.match(a, /<a class="btn" data-table href="#\/bill\/detail\?t=ip">เปิดตาราง<\/a>/);
+  assert.match(a, /data-close>ปิด</);
+  assert.ok(!V.billModalActionsHtml(null).toString().includes('data-table'));
+  const src = readFileSync(new URL('../../web/js/views/bill-dashboard.js', import.meta.url), 'utf8');
+  assert.match(src, /querySelector\('\[data-table\]'\)\?\.addEventListener\('click', close\)/);
+});
