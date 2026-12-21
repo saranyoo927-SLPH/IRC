@@ -323,6 +323,14 @@ test('the setup file list lives in setup-files.js; the setup page re-exports it 
   assert.ok(src.includes('mountSetupFiles(') && src.includes('packSetupFiles('));
   assert.ok(!src.includes('function handleFiles') && !src.includes('function renderMap'));
 });
+test('the setup page message line stays under the drop box, above the file list', () => {
+  const src = readFileSync(new URL('../../web/js/views/ar-opd-setup.js', import.meta.url), 'utf8');
+  const at = src.indexOf("$('#s-drop').after(msgEl)");
+  assert.ok(at > src.indexOf('mountSetupFiles('), 'msgEl is placed after #s-drop once the file list is mounted');
+  // the move survives only while the file list draws its box once, at mount
+  const files = readFileSync(new URL('../../web/js/ar/setup-files.js', import.meta.url), 'utf8');
+  assert.equal(files.match(/box\.innerHTML\s*=/g).length, 1);
+});
 test('previewHtml: default ids and heading as before; a prefix and no heading for the all-registers page', async () => {
   const { previewHtml } = await import('../../web/js/views/ar-opd-setup.js');
   const pv = { total: 1, counts: { new: 1, same: 0, conflict: 1 }, byAccount: [], unmapped: [], conflicts: [{ i: 0, an: '2026-11-05 08:30', name: 'x', old: { setup: 1, cr: 0, right: 'A' }, new: { setup: 2, cr: 0, right: 'A' } }], conflictTotal: 1 };
