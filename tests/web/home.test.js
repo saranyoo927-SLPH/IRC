@@ -65,6 +65,8 @@ test('unlisted modules go to อื่น ๆ at the end', () => {
 test('home sections drop empty groups after filter and query', () => {
   assert.deepEqual(secs(build(summary, {}, [], { filter: 'has' })), [['การเรียกเก็บและเงินชดเชย', ['TLM']]]);
   assert.deepEqual(secs(build(summary, {}, [], { q: 'ลูกหนี้' })), [['ลูกหนี้และชาร์ตผู้ป่วยใน', ['AR']]]);
+  assert.deepEqual(secs(build(summary, {}, [], { q: 'ติดตาม' })),
+    [['การเรียกเก็บและเงินชดเชย', ['DMIS', 'TLM']], ['ลูกหนี้และชาร์ตผู้ป่วยใน', ['CHART']]]);
   assert.deepEqual(build(summary, {}, [], { q: 'tlm', filter: 'none' }).sections, []);
 });
 
