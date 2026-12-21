@@ -260,6 +260,8 @@ select:disabled, input:disabled { opacity:.7; }
 .home-chips { display:flex; flex-wrap:wrap; gap:6px; }
 .home-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(18rem, 1fr)); gap:16px; }
 .home-grid .card + .card { margin-top:0; }
+/* หน้าแรก: การ์ดแยกเป็นหมวด แต่ละหมวดมีหัวข้อ (.sec-head) และ grid ของตัวเอง */
+.home-sections { display:flex; flex-direction:column; gap:28px; }
 .home-card { display:flex; flex-direction:column; transition:box-shadow .2s, transform .2s; }
 .home-card:hover { box-shadow:0 10px 26px rgba(16,60,58,.08); }
 .home-card-head > svg { width:44px; height:44px; padding:9px; border-radius:14px; background:var(--brand-bg); color:var(--brand-ink); --icon-accent:var(--sun); stroke-width:1.5; flex-shrink:0; }

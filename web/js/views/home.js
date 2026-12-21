@@ -130,7 +130,7 @@ function bodyHtml(c) {
 function cardHtml(c, loggedIn) {
   return html`<article class="card home-card${c.state === 'ok' ? '' : ' is-empty'}" data-code="${c.code}">
     <header class="home-card-head"><i data-lucide="${c.icon}"></i>
-      <div class="fund-title"><h2 class="home-card-title">${c.title}</h2><p class="muted home-desc" title="${c.desc}">${c.desc}</p></div>
+      <div class="fund-title"><h3 class="home-card-title">${c.title}</h3><p class="muted home-desc" title="${c.desc}">${c.desc}</p></div>
       <span class="badge badge-muted">${c.code}</span></header>
     ${bodyHtml(c)}
     <footer class="home-actions">${c.actions.map((a) => actionHtml(a, loggedIn))}</footer>
@@ -139,8 +139,9 @@ function cardHtml(c, loggedIn) {
 
 export function renderHome(model, { loggedIn } = {}) {
   const li = loggedIn === undefined ? !!getSession() : loggedIn;
-  if (!model.cards.length) return html`<p class="muted">ไม่พบระบบที่ค้นหา</p>`;
-  return html`${model.cards.map((c) => cardHtml(c, li))}`;
+  if (!model.sections.length) return html`<p class="muted">ไม่พบระบบที่ค้นหา</p>`;
+  return html`${model.sections.map((s) => html`<section aria-labelledby="home-sec-${s.key}"><h2 class="sec-head" id="home-sec-${s.key}">${s.title}</h2><div class="home-grid">${
+    s.cards.map((c) => cardHtml(c, li))}</div></section>`)}`;
 }
 
 export function skeletonGrid() {
@@ -164,7 +165,7 @@ export async function mount(root, { query } = {}) {
       <input id="home-q" type="search" placeholder="ค้นหาระบบ…" aria-label="ค้นหาระบบ" value="${state.q}">
       <div id="home-chips" class="home-chips" role="group" aria-label="กรองระบบ"></div>
     </div>
-    <div id="home-grid" class="home-grid" aria-busy="true">${skeletonGrid()}</div>`.toString();
+    <div id="home-grid" class="home-sections" aria-busy="true"><div class="home-grid">${skeletonGrid()}</div></div>`.toString();
   const gridEl = root.querySelector('#home-grid');
   const chipsEl = root.querySelector('#home-chips');
   const qEl = root.querySelector('#home-q');

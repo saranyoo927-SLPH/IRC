@@ -101,11 +101,37 @@ test('card title shows the whole module name: its own class wraps, DMIS fund car
   const { readFileSync } = await import('node:fs');
   const out = renderHome(build()).toString();
   const bill = MODULES.find((m) => m.code === 'BILL').title;
-  assert.ok(out.includes(`<h2 class="home-card-title">${bill}</h2>`));
+  assert.ok(out.includes(`<h3 class="home-card-title">${bill}</h3>`));
   const css = readFileSync(new URL('../../web/css/app.css', import.meta.url), 'utf8');
   assert.match(css, /\.home-card :is\(h2, h3\)\s*\{[^}]*white-space:\s*nowrap/);
   assert.match(css, /\.home-card \.home-card-title\s*\{[^}]*white-space:\s*normal/);
   assert.doesNotMatch(css.match(/\.home-card \.home-card-title\s*\{[^}]*\}/)?.[0] ?? '', /ellipsis/);
+});
+
+test('render: one heading and grid per section, in order', () => {
+  const out = renderHome(build(summary, {}, [], {}, MODULES)).toString();
+  const titles = ['ภาพรวมและยุทธศาสตร์', 'การเรียกเก็บและเงินชดเชย', 'การเงินการคลัง', 'ลูกหนี้และชาร์ตผู้ป่วยใน', 'อุปกรณ์และอวัยวะเทียม'];
+  assert.equal(out.match(/<h2 class="sec-head"/g).length, 5);
+  assert.equal(out.match(/class="home-grid"/g).length, 5);
+  const at = titles.map((t) => out.indexOf(`>${t}</h2>`));
+  assert.ok(at.every((i, n) => i > 0 && (n === 0 || i > at[n - 1])), String(at));
+  assert.ok(out.includes('<section aria-labelledby="home-sec-inst"><h2 class="sec-head" id="home-sec-inst">'));
+  assert.ok(!out.includes('<h2 class="home-card-title">'));
+});
+
+test('render: filtered home shows only sections with cards', () => {
+  const has = renderHome(build(summary, {}, [], { filter: 'has' })).toString();
+  assert.ok(has.includes('การเรียกเก็บและเงินชดเชย'));
+  assert.ok(!has.includes('ภาพรวมและยุทธศาสตร์'));
+  const none = renderHome(build(summary, {}, [], { q: 'tlm', filter: 'none' })).toString();
+  assert.ok(none.includes('ไม่พบระบบที่ค้นหา'));
+  assert.ok(!none.includes('sec-head'));
+});
+
+test('CSS: home sections stack with a gap', async () => {
+  const { readFileSync } = await import('node:fs');
+  const css = readFileSync(new URL('../../web/css/app.css', import.meta.url), 'utf8');
+  assert.match(css, /\.home-sections\s*\{[^}]*flex-direction:\s*column[^}]*gap:/);
 });
 
 test('one failing source does not blank the page', () => {
