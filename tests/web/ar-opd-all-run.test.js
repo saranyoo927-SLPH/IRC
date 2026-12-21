@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { planEntries, stageEntries, commitEntries, cancelEntries, setInclude, retryRegs, missingEntries } from '../../web/js/ar/opd-all-run.js';
+import {
+  planEntries, stageEntries, commitEntries, cancelEntries, setInclude, retryRegs, missingEntries, countsAfterCommit,
+} from '../../web/js/ar/opd-all-run.js';
 
 const err = (code, msg) => Object.assign(new Error(msg), { code });
 const row = (i) => ({ an: '99' + String(i).padStart(5, '0'), ref: 'REP_1', comp: 1, cr: null });
@@ -151,3 +153,62 @@ for (const [label, opts, first] of [
     assert.equal(api.calls.slice(before).some((c) => c[0] === 'ar.import.begin'), false);
   });
 }
+
+test('countsAfterCommit: a register that received cases is no longer empty; nothing weaker counts', () => {
+  const counts = { OPD_UC: 10, OPD_OFC: 0, OPD_LGO: null, OPD_SSS: 0, OPD_OTH: 3 };
+  const frozen = JSON.stringify(counts);
+  const ent = (reg, state, result = null) => ({ reg, state, result, rows: [row(1)] });
+  const out = countsAfterCommit(counts, [
+    ent('OPD_UC', 'done', { created: 2 }), // non-empty: keeps the larger value
+    ent('OPD_OFC', 'done', { created: 5 }), // empty, imported: 5
+    ent('OPD_LGO', 'done', { created: 0 }), // done but no case created: stays null
+    ent('OPD_SSS', 'commit-failed', null), // failed: stays 0
+    ent('OPD_OTH', 'done', { created: '7' }), // a smaller count grows to what was created
+  ]);
+  assert.deepEqual(out, { OPD_UC: 10, OPD_OFC: 5, OPD_LGO: null, OPD_SSS: 0, OPD_OTH: 7 });
+  assert.equal(JSON.stringify(counts), frozen, 'the input is not changed');
+  assert.notEqual(out, counts);
+  // done with created 0 keeps 0; failed states and ready entries keep theirs; a missing or bad result counts as nothing
+  assert.deepEqual(countsAfterCommit({ OPD_OFC: 0 }, [ent('OPD_OFC', 'done', { created: 0 })]), { OPD_OFC: 0 });
+  for (const e of [ent('OPD_OFC', 'commit-failed', { created: 4 }), ent('OPD_OFC', 'failed'), ent('OPD_OFC', 'ready'),
+    ent('OPD_OFC', 'done'), ent('OPD_OFC', 'done', { created: 'x' }), ent('OPD_OFC', 'done', { created: -2 })]) {
+    assert.deepEqual(countsAfterCommit({ OPD_OFC: 0 }, [e]), { OPD_OFC: 0 }, `${e.state} ${JSON.stringify(e.result)}`);
+  }
+  assert.deepEqual(countsAfterCommit({ OPD_UC: null }, []), { OPD_UC: null });
+});
+
+test('after an empty register is imported, the next check plans it as pending, not empty', async () => {
+  const api = fakeApi();
+  const e = planEntries(split, data, cases);
+  assert.equal(e[1].state, 'empty');
+  setInclude(e[1], true);
+  await stageEntries(api, e, { fileNames: [] });
+  await commitEntries(api, e);
+  assert.equal(e[1].state, 'done');
+  const next = planEntries(split, data, countsAfterCommit(cases, e));
+  assert.equal(next[1].state, 'pending');
+  assert.equal(next[1].empty, false);
+  assert.equal(next[0].state, 'pending');
+  assert.equal(cases.OPD_OFC, null, 'the page counts object is not changed');
+});
+
+test('commitEntries tells each register before its commit, in order, and goes on after a failure', async () => {
+  const { api, e } = await staged({ OPD_OFC: err('INVALID_INPUT', 'gone') });
+  const seen = [];
+  const commitOf = (fn) => async (action, p) => { if (action === 'ar.import.commit') seen.push(['commit', p.reg]); return fn(action, p); };
+  await commitEntries(commitOf(api), e, { onProgress: (p) => seen.push(['progress', p.reg, p.n, p.of]) });
+  assert.deepEqual(seen, [
+    ['progress', 'OPD_UC', 1, 3], ['commit', 'OPD_UC'],
+    ['progress', 'OPD_OFC', 2, 3], ['commit', 'OPD_OFC'],
+    ['progress', 'OPD_SSS', 3, 3], ['commit', 'OPD_SSS'],
+  ]);
+  assert.deepEqual(e.map((x) => x.state), ['done', 'commit-failed', 'no-mapping', 'done', 'not-installed']);
+  // a progress callback that throws changes nothing that is committed
+  const s2 = await staged({});
+  await commitEntries(s2.api, s2.e, { onProgress: () => { throw new Error('display'); } });
+  assert.deepEqual(s2.e.map((x) => x.state), ['done', 'done', 'no-mapping', 'done', 'not-installed']);
+  // no ready entry: no call at all
+  const calls = [];
+  await commitEntries(api, planEntries({ byReg: {} }, data, cases), { onProgress: (p) => calls.push(p) });
+  assert.deepEqual(calls, []);
+});

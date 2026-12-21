@@ -39,8 +39,14 @@ export async function stageEntries(api, entries, { fileNames, regs = null, onPro
   return entries;
 }
 
-export async function commitEntries(api, entries) {
-  for (const e of entries.filter((x) => x.state === 'ready')) {
+// onProgress({ reg, n, of }) runs before each register's commit (of: the registers being committed); it only shows
+// progress, so a callback that throws changes nothing that is committed.
+export async function commitEntries(api, entries, { onProgress = () => {} } = {}) {
+  const todo = entries.filter((x) => x.state === 'ready');
+  let n = 0;
+  for (const e of todo) {
+    n++;
+    try { onProgress({ reg: e.reg, n, of: todo.length }); } catch { /* progress display only */ }
     try {
       e.result = await commitArImport(api, commitPayload(e.reg, e.importId, e.selected, e.all));
       e.state = 'done';
@@ -49,6 +55,18 @@ export async function commitEntries(api, entries) {
     }
   }
   return entries;
+}
+
+// The case counts of the page after a commit ({ [reg]: counts.cases | null }), as a new object: a register that this
+// commit created cases in is no longer empty, so the next check plans it as pending. Only `created > 0` counts: a
+// register marked non-empty on anything weaker would be imported without its tick (spec 6.5).
+export function countsAfterCommit(caseCounts, entries) {
+  const out = { ...(caseCounts || {}) };
+  for (const e of entries || []) {
+    const created = Number(e && e.state === 'done' && e.result ? e.result.created : 0);
+    if (created > 0) out[e.reg] = Math.max(Number(out[e.reg]) || 0, created);
+  }
+  return out;
 }
 
 export async function cancelEntries(api, entries, regs = null) {

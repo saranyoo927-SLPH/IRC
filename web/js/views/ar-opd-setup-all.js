@@ -12,7 +12,9 @@ import { AR_REGS, OPD_REGS, regTabsHtml } from '../ar/registers.js';
 import { NO_ROWS_MSG } from '../ar/view-util.js';
 import { skippedRightsHtml, opdSetupWarnings, crUnplacedHtml } from '../ar/opd-forms.js';
 import { rightOwnership, splitOpdSetup } from '../ar/opd-split.js';
-import { planEntries, stageEntries, commitEntries, cancelEntries, setInclude, retryRegs, missingEntries } from '../ar/opd-all-run.js';
+import {
+  planEntries, stageEntries, commitEntries, cancelEntries, setInclude, retryRegs, missingEntries, countsAfterCommit,
+} from '../ar/opd-all-run.js';
 import { mountSetupFiles, packSetupFiles } from '../ar/setup-files.js';
 import { previewHtml } from './ar-opd-setup.js';
 
@@ -158,7 +160,8 @@ export async function mount(root) {
     combineEl = $('#s-combine'), progEl = $('#s-prog'), barEl = $('#s-bar'), progT = $('#s-prog-t'), regsEl = $('#s-regs'), commitEl = $('#s-commit'),
     goBtn = $('#s-go'), cancelBtn = $('#s-cancel'), sumEl = $('#s-sum'), retryEl = $('#s-retry'), retryBtn = $('#s-again'), histEl = $('#s-hist');
   // data: the ar.mappings answer (null while it loads, false when it failed); installed: its OPD registers;
-  // caseCounts: counts.cases of each installed register (null until every ar.meta answered; a failed one is null: empty)
+  // caseCounts: counts.cases of each installed register (null until every ar.meta answered; a failed one is null: empty),
+  // raised after each commit for the registers it created cases in (countsAfterCommit)
   let data = null, installed = [], caseCounts = null;
   // The last check: one entry per OPD register (opd-all-run.js), whether it had CR files, and the file names it sent.
   let entries = [], hasCr = false, fileNames = [];
@@ -222,6 +225,13 @@ export async function mount(root) {
     barEl.value = total ? Math.round((sent / total) * 100) : 0;
     progT.textContent = `ทะเบียน ${short(reg)} (${n}/${of}) · ${fmtNum(sent)} / ${fmtNum(total)} แถว`;
   };
+  // The commits run one register after another: the same line names the register being imported, the bar the
+  // registers already done.
+  const onCommitProgress = ({ reg, n, of }) => {
+    barEl.value = of ? Math.round(((n - 1) / of) * 100) : 0;
+    progT.textContent = `กำลังนำเข้า ทะเบียน ${short(reg)} (${n}/${of})`;
+  };
+  const hideProgress = () => { progEl.hidden = true; barEl.value = 0; progT.textContent = ''; };
   // Stages the pending entries (or only those of `regs`) from the rows split at the last check.
   async function stage(regs = null) {
     staging = true; render();
@@ -289,7 +299,10 @@ export async function mount(root) {
     const sent = entries.filter(isReady);
     if (!sent.length) return;
     msgEl.textContent = '';
-    await commitEntries(api, entries);
+    barEl.value = 0; progT.textContent = ''; progEl.hidden = false;
+    try { await commitEntries(api, entries, { onProgress: onCommitProgress }); } finally { hideProgress(); }
+    // the registers imported now are no longer empty: a later check in this page plans them without a tick
+    caseCounts = countsAfterCommit(caseCounts, entries);
     sumEl.innerHTML = resultHtml(entries);
     if (missingEntries(entries).length) {
       if (sent.some((e) => e.state === 'done')) loadHistory(); // the files stay for the registers still to import
