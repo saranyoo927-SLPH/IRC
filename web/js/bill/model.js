@@ -63,14 +63,14 @@ const rows = (section, valueOf, skipTotal) => {
 // Monthly series for one fund code, from the same per-code source as the legacy chart; null when there is none (never estimated).
 // source: 'fund' = the fund's own section, 'smt' = smt.byMonth[].byFund (SMT transfers).
 // IP falls back to compBeforeCut per month (a real figure, as legacy). LGO reads `total` on purpose: the legacy chart read
-// fields LGO rows never carry. The hub sends no `amount` for HD/TTM/RH, so `comp` is the only field.
+// fields LGO rows never carry. The hub sends no `amount` for HD/RH, so `comp` is the only field. TTM (แพทย์แผนไทย) has no
+// table of its own (Telemedicine is a different fund), so it reads SMT.
 export function billFundMonthly(d, code) {
   if (!d) return null;
   let own = null;
   if (code === 'OP') own = rows(d.op, (m) => OP_FIELDS.reduce((a, k) => a + n0(m[k]), 0));
   else if (code === 'IP') own = rows(d.ip, (m) => n0(m.compAfterCut) || n0(m.compBeforeCut));
   else if (code === 'HD') own = rows(d.kidney, (m) => n0(m.comp));
-  else if (code === 'TTM') own = rows(d.telemed, (m) => n0(m.comp));
   else if (code === 'LGO') own = rows(d.lgo, (m) => n0(m.total), true);
   else if (code === 'RH') own = rows(d.rh, (m) => n0(m.comp));
   if (own) return { ...own, source: 'fund' };

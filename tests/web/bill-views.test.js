@@ -69,13 +69,15 @@ test('billFundMonthly: per-code sources', () => {
   const d = clone(billBody);
   assert.deepEqual(M.billFundMonthly(d, 'OP').values, [37, 37, 37]);
   assert.deepEqual(M.billFundMonthly(d, 'IP'), { labels: ['ต.ค. 69', 'พ.ย. 69', 'ธ.ค. 69'], values: [90, 90, 90], source: 'fund' });
-  assert.deepEqual(M.billFundMonthly(d, 'TTM'), { labels: ['ต.ค. 69'], values: [50], source: 'fund' });
+  assert.equal(M.billFundMonthly(d, 'TTM'), null); // TTM = แพทย์แผนไทย, never the Telemedicine table; fixture has no SMT TTM
   assert.deepEqual(M.billFundMonthly(d, 'RH'), { labels: ['ต.ค. 69'], values: [70], source: 'fund' });
   assert.deepEqual(M.billFundMonthly(d, 'LGO'), { labels: ['ต.ค. 69'], values: [6], source: 'fund' });
   assert.equal(M.billFundMonthly(d, 'HD'), null); // kidney.months empty, no byFund.HD
   assert.deepEqual(M.billFundMonthly(d, 'ZZ'), null);
   d.smt.byMonth.forEach((m) => { m.byFund.PP = 5; });
   assert.deepEqual(M.billFundMonthly(d, 'PP'), { labels: ['ต.ค. 69', 'พ.ย. 69'], values: [5, 5], source: 'smt' });
+  d.smt.byMonth[0].byFund.TTM = 12;
+  assert.deepEqual(M.billFundMonthly(d, 'TTM'), { labels: ['ต.ค. 69', 'พ.ย. 69'], values: [12, 0], source: 'smt' });
 });
 
 test('billFundMonthly: IP falls back to compBeforeCut; all-zero SMT series is null', () => {
