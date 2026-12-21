@@ -1,0 +1,190 @@
+import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
+
+globalThis.location = { hash: '#/', hostname: 'example.org' };
+
+const {
+  STATE_TEXT, regSummaryHtml, regDetailsHtml, commitLabel, resultHtml, multiOwnerHtml, multiRightVisitsHtml, crUnusedHtml, allHistoryHtml,
+} = await import('../../web/js/views/ar-opd-setup-all.js');
+const { skippedRightsHtml, crUnplacedHtml } = await import('../../web/js/ar/opd-forms.js');
+const { importHistoryHtml } = await import('../../web/js/ar/view-util.js');
+const { parseHash, matchRoute } = await import('../../web/js/router.js');
+
+// Synthetic visits only: HN starts with 99, no 13-digit numbers.
+const HN = '9900123';
+const rows = (n) => Array.from({ length: n }, (_, i) => ({
+  key: `${HN}|2026-11-05|08${i}0`, vn: '', hn: HN, name: 'ผู้ป่วยทดสอบ', service_date: '2026-11-05', right_name: 'UC ใน จังหวัด', gross: 10, cr: 0,
+}));
+const entry = (reg, state, extra = {}) => ({
+  reg, rows: rows(2), state, empty: false, include: false, importId: null, preview: null, result: null, error: '', selected: new Set(), all: false, ...extra,
+});
+const PV = { total: 3, counts: { new: 2, same: 1, conflict: 0 }, byAccount: [{ gross: 100 }, { gross: 50.5 }], conflictTotal: 0, conflicts: [] };
+// the backend's visit label, HN masked
+const CONFLICT = { i: 4, an: '99xxx23 2026-11-05 08:10', name: 'ผู้ป่วยทดสอบ', old: { setup: 100, cr: 0, right: 'UC' }, new: { setup: 120, cr: 0, right: 'UC' } };
+
+// Every HTML string drawn here: no 13-digit number and no HN of the fixtures.
+function safe(s) {
+  assert.equal(typeof s, 'string');
+  assert.ok(!/\d{13}/.test(s), 'a 13-digit number in the HTML');
+  assert.ok(!s.includes(HN), 'an HN in the HTML');
+  return s;
+}
+
+test('regSummaryHtml: one row per register with its state; an empty register offers the include box', () => {
+  const list = [
+    entry('OPD_UC', 'ready', { preview: PV, importId: 'I-UC' }),
+    entry('OPD_OFC', 'empty', { empty: true }),
+    entry('OPD_LGO', 'no-mapping', { rows: [] }),
+    entry('OPD_SSS', 'failed', { error: 'มีผู้อื่นกำลังนำเข้าทะเบียนนี้อยู่' }),
+    entry('OPD_OTH', 'not-installed', { rows: [] }),
+  ];
+  const out = safe(regSummaryHtml(list));
+  for (const s of ['OPD UC', '150.50', 'ยังไม่มีข้อมูล (ยังไม่ได้ย้ายทะเบียนเดิม)', 'class="ar-inc" data-reg="OPD_OFC"',
+    'หลังนำเข้า จะย้ายทะเบียนเดิมเข้าทะเบียนนี้ไม่ได้อีก', 'ยังไม่มี MAPPING', 'มีผู้อื่นกำลังนำเข้าทะเบียนนี้อยู่', 'ยังไม่ได้ติดตั้ง']) {
+    assert.ok(out.includes(s), s);
+  }
+  for (const h of ['ทะเบียน', 'ครั้ง', 'ใหม่', 'ซ้ำยอดเท่าเดิม (ข้าม)', 'ขัดแย้ง', 'ยอดตั้งหนี้ (รายการใหม่)', 'สถานะ']) assert.ok(out.includes(`${h}</th>`), h);
+  const trs = out.match(/<tr>[\s\S]*?<\/tr>/g).slice(1);
+  assert.equal(trs.length, 5);
+  assert.ok(trs[0].includes(STATE_TEXT.ready));
+  assert.equal((out.match(/class="ar-inc"/g) || []).length, 1, 'only the empty register with rows has the box');
+  assert.ok(!trs[1].includes('checked'));
+  // before a preview: the visits are the rows sent and the other figures are '-'
+  assert.ok(trs[1].includes('<td class="num">2</td>') && trs[1].includes('<td class="num">-</td>'));
+  assert.ok(safe(regSummaryHtml([entry('OPD_OFC', 'pending', { empty: true, include: true })])).includes('checked'));
+  // once imported, the box of a register that was empty can no longer be unticked
+  const done = safe(regSummaryHtml([entry('OPD_OFC', 'done', { empty: true, include: true, preview: PV, result: { created: 3 } })]));
+  assert.ok(/class="ar-inc" data-reg="OPD_OFC" checked disabled>/.test(done) && done.includes(STATE_TEXT.done));
+  assert.ok(safe(regSummaryHtml([entry('OPD_UC', 'commit-failed', { error: 'ไม่พบการนำเข้านี้' })])).includes('ไม่พบการนำเข้านี้'));
+});
+
+test('regDetailsHtml uses per-register ids and opens registers with conflicts', () => {
+  const pv = { ...PV, conflictTotal: 1, counts: { new: 2, same: 1, conflict: 1 }, conflicts: [CONFLICT] };
+  const out = safe(regDetailsHtml([
+    entry('OPD_UC', 'ready', { preview: pv, importId: 'I-UC', selected: new Set([4]) }),
+    entry('OPD_OFC', 'ready', { preview: PV, importId: 'I-OFC' }),
+    entry('OPD_SSS', 'failed', { error: 'x' }),
+  ]));
+  assert.ok(out.includes('id="s-OPD_UC-all"') && out.includes('id="s-OPD_UC-conf"'));
+  assert.ok(out.includes('<details open><summary>OPD UC</summary>'));
+  assert.ok(out.includes('<details><summary>OPD จ่ายตรง</summary>'));
+  assert.ok(!out.includes('OPD ประกันสังคม'), 'only ready registers have details');
+  assert.ok(!out.includes('<h2>'));
+  assert.ok(/class="cf-sel" data-i="4" checked/.test(out));
+  assert.equal(regDetailsHtml([]), '');
+});
+
+test('commitLabel names the registers that will be skipped', () => {
+  const ready = [entry('OPD_UC', 'ready', { preview: PV }), entry('OPD_OTH', 'ready', { preview: PV })];
+  assert.equal(commitLabel([
+    ...ready, entry('OPD_OFC', 'failed', { error: 'x' }), entry('OPD_LGO', 'empty', { empty: true }), entry('OPD_SSS', 'no-rows', { rows: [] }),
+  ]), 'นำเข้า 2 ทะเบียน (ข้าม OPD จ่ายตรง, OPD อปท.)');
+  assert.equal(commitLabel(ready), 'นำเข้า 2 ทะเบียน');
+  assert.equal(commitLabel([...ready, entry('OPD_OFC', 'done', { result: { created: 1 } })]), 'นำเข้า 2 ทะเบียน');
+});
+
+test('resultHtml warns when some registers were not imported', () => {
+  const uc = entry('OPD_UC', 'done', { result: { created: 5, crCreated: 1, same: 2, conflicts: 0, applied: 0, capacityWarn: true } });
+  const out = safe(resultHtml([uc, entry('OPD_OFC', 'commit-failed', { error: 'ไม่พบการนำเข้านี้ กรุณานำเข้าใหม่' }), entry('OPD_LGO', 'no-rows', { rows: [] })]));
+  assert.ok(out.includes('<h2>สรุปผลการนำเข้า</h2>'));
+  assert.ok(out.includes('<div class="imp-warn" role="alert">นำเข้าไม่ครบ: OPD จ่ายตรง</div>'));
+  assert.ok(out.includes('พื้นที่เก็บข้อมูลของทะเบียน OPD UC ใกล้เต็ม'));
+  assert.ok(out.includes('ไม่พบการนำเข้านี้ กรุณานำเข้าใหม่'));
+  for (const h of ['สร้างใหม่', 'แถว CR ใหม่', 'ซ้ำ (ข้าม)', 'ขัดแย้ง', 'ปรับตามไฟล์ใหม่']) assert.ok(out.includes(`${h}</th>`), h);
+  assert.ok(!out.includes('OPD อปท.'), 'only done and commit-failed registers are listed');
+  const all = safe(resultHtml([{ ...uc, result: { ...uc.result, capacityWarn: false } }, entry('OPD_OFC', 'done', { result: { created: 1 } })]));
+  assert.ok(!all.includes('นำเข้าไม่ครบ'));
+  assert.ok(!all.includes('ใกล้เต็ม'));
+  // an empty register left unticked is not imported either
+  assert.ok(safe(resultHtml([uc, entry('OPD_SSS', 'empty', { empty: true })])).includes('นำเข้าไม่ครบ: OPD ประกันสังคม'));
+});
+
+test('crUnusedHtml when OPD_UC is not imported this round', () => {
+  const others = [entry('OPD_OFC', 'ready', { preview: PV })];
+  for (const uc of [entry('OPD_UC', 'empty', { empty: true }), entry('OPD_UC', 'failed', { error: 'x' }), null]) {
+    const out = safe(crUnusedHtml(true, uc ? [uc, ...others] : others));
+    assert.ok(out.includes('ไม่ได้ใช้ไฟล์ CR'), String(uc && uc.state));
+    assert.ok(out.includes('imp-warn'));
+  }
+  assert.equal(crUnusedHtml(true, [entry('OPD_UC', 'ready', { preview: PV }), ...others]), '');
+  assert.equal(crUnusedHtml(true, [entry('OPD_UC', 'done', { result: {} }), ...others]), '');
+  assert.equal(crUnusedHtml(false, others), '');
+  assert.equal(crUnusedHtml(false, [entry('OPD_UC', 'failed', { error: 'x' })]), '');
+});
+
+test('multiOwnerHtml, multiRightVisitsHtml and allHistoryHtml', () => {
+  const mo = safe(multiOwnerHtml([{ right: '<b>กองทุน</b>', regs: ['OPD_UC', 'OPD_OFC'], n: 4 }]));
+  assert.ok(mo.includes('สิทธิอยู่หลายทะเบียน (ไม่นำเข้า)') && mo.includes('imp-warn'));
+  assert.ok(mo.includes('&lt;b&gt;กองทุน&lt;/b&gt; · 4 ครั้ง · อยู่ใน OPD UC, OPD จ่ายตรง') && !mo.includes('<b>กองทุน'));
+  assert.equal(multiOwnerHtml([]), '');
+  assert.equal(multiOwnerHtml(undefined), '');
+  assert.ok(safe(multiRightVisitsHtml(3)).includes('ครั้งบริการ 3 ครั้งมีหลายสิทธิในไฟล์ จึงถูกตั้งหนี้มากกว่าหนึ่งทะเบียน'));
+  assert.equal(multiRightVisitsHtml(0), '');
+  const list = [
+    { reg: 'OPD_OFC', started_at: '2026-12-01T03:00:00Z', username: 'u1', file_names: 'old.xlsx', row_count: 5, state: 'done' },
+    { reg: 'OPD_UC', started_at: '2026-12-20T03:00:00Z', username: 'u2', file_names: '<i>new.xlsx', row_count: 7, state: 'cancelled' },
+    { reg: 'OPD_SSS', started_at: '2026-12-10T03:00:00Z', username: 'u3', file_names: 'mid.xlsx', row_count: 1, state: 'staging' },
+  ];
+  const h = safe(allHistoryHtml(list));
+  for (const th of ['เมื่อ', 'ทะเบียน', 'ผู้นำเข้า', 'ไฟล์', 'แถว', 'ผล']) assert.ok(h.includes(`${th}</th>`), th);
+  const trs = h.match(/<tr>[\s\S]*?<\/tr>/g).slice(1);
+  assert.deepEqual(trs.map((t) => ['OPD UC', 'OPD ประกันสังคม', 'OPD จ่ายตรง'].find((s) => t.includes(s))), ['OPD UC', 'OPD ประกันสังคม', 'OPD จ่ายตรง']);
+  assert.ok(h.includes('&lt;i&gt;new.xlsx') && !h.includes('<i>new'));
+  // the result words are those of the per-register history
+  const words = (s) => s.match(/<tr>[\s\S]*?<\/tr>/g).slice(1).map((t) => t.match(/<td>([^<]*)<\/td>\s*<\/tr>$/)[1]);
+  const perReg = importHistoryHtml(list.map((r) => ({ ...r, kind: 'SETUP' })), 'SETUP');
+  assert.deepEqual(words(h).sort(), words(perReg).sort());
+  assert.ok(safe(allHistoryHtml([])).includes('ยังไม่มีข้อมูล'));
+  const many = Array.from({ length: 35 }, (_, i) => ({ reg: 'OPD_UC', started_at: `2026-11-${String(i % 28 + 1).padStart(2, '0')}T01:00:00Z`, row_count: i, state: 'done' }));
+  assert.equal(safe(allHistoryHtml(many)).match(/<tr>/g).length - 1, 30);
+});
+
+test('skippedRightsHtml and crUnplacedHtml take a title and a reason, defaults unchanged', () => {
+  const l = [{ right: 'สิทธิ ก', n: 9 }, { right: 'สิทธิ  ข', n: 3 }];
+  for (const owners of [null, new Map(), new Map([['สิทธิ ก', 'OPD_OFC']])]) {
+    const def = safe(skippedRightsHtml(l, owners));
+    assert.equal(def, skippedRightsHtml(l, owners, {}));
+    assert.equal(def, skippedRightsHtml(l, owners, { title: 'สิทธิไม่อยู่ในทะเบียนนี้ (ไม่นำเข้า)' }));
+    assert.ok(def.includes('<strong>สิทธิไม่อยู่ในทะเบียนนี้ (ไม่นำเข้า)</strong>'));
+  }
+  const titled = safe(skippedRightsHtml(l, new Map(), { title: 'สิทธิไม่อยู่ในทะเบียน OPD ใดเลย (ไม่นำเข้า)' }));
+  assert.ok(titled.includes('<strong>สิทธิไม่อยู่ในทะเบียน OPD ใดเลย (ไม่นำเข้า)</strong>'));
+  assert.ok(!titled.includes('สิทธิไม่อยู่ในทะเบียนนี้ (ไม่นำเข้า)'));
+  assert.ok(skippedRightsHtml(l, null, { title: '<b>x' }).includes('&lt;b&gt;x'));
+  assert.equal(skippedRightsHtml([], null, { title: 'x' }), '');
+
+  const nf = [{ name: 'b.xlsx', n: 2, rows: [3, 5] }];
+  const stats = { crAmbiguous: 0, crNotFound: 2 };
+  const old = 'แถว CR ที่ไม่พบครั้งบริการ 2 แถว (ไม่มีในไฟล์ตั้งหนี้ที่เลือก หรือครั้งบริการนั้นเป็นสิทธิที่ไม่อยู่ในทะเบียนนี้ ไม่นำมาใช้)';
+  const def = safe(crUnplacedHtml(stats, [], nf));
+  assert.ok(def.includes(old));
+  assert.equal(def, crUnplacedHtml(stats, [], nf, {}));
+  const why = safe(crUnplacedHtml(stats, [], nf, { notFoundWhy: 'ไม่มีในไฟล์ตั้งหนี้ที่เลือก หรือไม่ใช่ครั้งบริการของทะเบียน UC' }));
+  assert.ok(why.includes('แถว CR ที่ไม่พบครั้งบริการ 2 แถว (ไม่มีในไฟล์ตั้งหนี้ที่เลือก หรือไม่ใช่ครั้งบริการของทะเบียน UC ไม่นำมาใช้)'));
+  assert.ok(!why.includes('ไม่อยู่ในทะเบียนนี้'));
+  assert.equal(crUnplacedHtml({ crAmbiguous: 0, crNotFound: 0 }, [], [], { notFoundWhy: 'x' }), '');
+});
+
+test('the all-registers page is routed before ar/:reg/setup and wires the shared pieces', () => {
+  const app = readFileSync(new URL('../../web/js/app.js', import.meta.url), 'utf8');
+  const at = app.indexOf("pattern: 'ar/OPD/setup'");
+  assert.ok(at >= 0 && at < app.indexOf("pattern: 'ar/:reg/setup'"));
+  assert.ok(app.slice(at, app.indexOf('\n', at)).includes("import('./views/ar-opd-setup-all.js')"));
+  // the router takes the first route that matches: the all-registers page, and still the per-register page for a register
+  const routes = [...app.matchAll(/pattern: '([^']*)', view: \(\) => import\('([^']+)'\)/g)].map((m) => ({ pattern: m[1], view: m[2] }));
+  assert.equal(matchRoute(routes, parseHash('#/ar/OPD/setup').path).route.view, './views/ar-opd-setup-all.js');
+  for (const reg of ['OPD_UC', 'OPD_OFC', 'IPD']) assert.equal(matchRoute(routes, parseHash(`#/ar/${reg}/setup`).path).route.view, './views/ar-setup.js');
+  const src = readFileSync(new URL('../../web/js/views/ar-opd-setup-all.js', import.meta.url), 'utf8');
+  for (const s of ["regTabsHtml('OPD', 'setup')", 'mountSetupFiles(', "reg: 'OPD_UC'", 'splitOpdSetup(', 'planEntries(', 'stageEntries(',
+    'commitEntries(', 'cancelEntries(', "'ar.mappings'", "'ar.meta'"]) {
+    assert.ok(src.includes(s), s);
+  }
+});
+
+test('STATE_TEXT words', () => {
+  assert.deepEqual(STATE_TEXT, {
+    'not-installed': 'ยังไม่ได้ติดตั้ง', 'no-mapping': 'ยังไม่มี MAPPING', 'no-rows': 'ไม่มีแถว', empty: 'ยังไม่มีข้อมูล (ยังไม่ได้ย้ายทะเบียนเดิม)',
+    pending: 'รอตรวจ', ready: 'พร้อมนำเข้า', done: 'นำเข้าแล้ว',
+  });
+});
