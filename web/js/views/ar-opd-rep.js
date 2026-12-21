@@ -8,7 +8,7 @@ import { toast } from '../ui/toast.js';
 import { exportXlsx } from '../ui/export.js';
 import { loginBox, noteBox as note } from '../dmis/view-util.js';
 import { pageHead } from '../ui/page.js';
-import { AR_REGS, arRegOf } from '../ar/registers.js';
+import { AR_REGS, arRegOf, regTabsHtml } from '../ar/registers.js';
 import { round2 } from '../ar/util.js';
 import { columnIndex } from '../ar/rep-map.js';
 import { applyOpdRepTemplate, specColumnsOf } from '../ar/opd-map.js';
@@ -18,6 +18,7 @@ import {
   TEMPLATE_NAME_MAX, typedTemplateFormHtml, typedTemplateFromForm, confirmedSpec, readTypedForm, bindTypedForm, ambiguousHtml, rowErrorsHtml,
   guessHeaderRow, headersAt, headerRowFrom, fileCandidates, sourceBarHtml, visitLabelBE, sheetRowsOf,
 } from '../ar/opd-forms.js';
+import { loadBorrowed, adoptFresh, borrowLabel } from '../ar/borrow.js';
 import { repPreviewHtml, templateChoiceHtml, MANY_TEMPLATES_MSG } from './ar-rep.js';
 
 const msgOf = (e, fallback) => (e && e.message) || fallback;
@@ -68,7 +69,7 @@ export async function mount(root, { params = {} } = {}) {
   if (!reg) { root.innerHTML = note('ไม่พบทะเบียนนี้'); return; }
   if (!getSession()) { root.innerHTML = loginBox(`#/ar/${reg}/rep`); return; }
   if (!hasCap('ar.import')) { root.innerHTML = note('บัญชีนี้ไม่มีสิทธิ์เข้าหน้านี้'); return; }
-  root.innerHTML = html`${pageHead({ eyebrow: 'ลูกหนี้ค่ารักษาพยาบาล', title: `นำเข้า REP ${AR_REGS[reg].short}` })}
+  root.innerHTML = html`${pageHead({ eyebrow: 'ลูกหนี้ค่ารักษาพยาบาล', title: `นำเข้า REP ${AR_REGS[reg].short}` })}${regTabsHtml(reg, 'rep')}
     <div id="ar-unmapped"></div>
     <div class="card">
       <div id="r-drop" class="imp-drop" tabindex="0" role="button" aria-label="ลากไฟล์ REP/Statement มาวางที่นี่ หรือกดเพื่อเลือกไฟล์">
@@ -93,7 +94,7 @@ export async function mount(root, { params = {} } = {}) {
   const msgEl = $('#r-msg'), tplEl = $('#r-tplbox'), srcEl = $('#r-src'), mapEl = $('#r-mapbox'), rowsEl = $('#r-rows'), actEl = $('#r-act'), checkBtn = $('#r-check'),
     progEl = $('#r-prog'), barEl = $('#r-bar'), progT = $('#r-prog-t'), previewEl = $('#r-preview'), commitEl = $('#r-commit'), goBtn = $('#r-go'),
     cancelBtn = $('#r-cancel'), sumEl = $('#r-sum'), histEl = $('#r-hist'), fileEl = $('#r-file'), dropEl = $('#r-drop');
-  const st = { busy: false, fileName: '', model: null, sheet: '', headerRow: 0, templates: [], payers: [], read: null, tplName: '', payer: '', importId: null, preview: null, sent: null };
+  const st = { busy: false, fileName: '', model: null, sheet: '', headerRow: 0, templates: [], borrowedP: null, ownFailed: false, payers: [], read: null, tplName: '', payer: '', importId: null, preview: null, sent: null };
   // sent: the snapshot { rows, rowNos } of the rows the pending import was built from; the preview's positions refer to it
   const rowsOf = () => st.model?.sheets[st.sheet]?.rows || [];
 
@@ -179,6 +180,33 @@ export async function mount(root, { params = {} } = {}) {
     msgEl.textContent = `ใช้แม่แบบ "${c.name}" ตรวจสอบคอลัมน์แล้วกด "อ่านข้อมูล"`;
   }
 
+  // No template of this register fits: the other OPD registers' templates that fit are offered (never picked by themselves,
+  // shown whenever at least one fits); the mapping form below stays available. Picking one copies it into this register first.
+  async function offerBorrowed(model) {
+    if (st.ownFailed) return;
+    let b = [];
+    try {
+      if (!st.borrowedP) st.borrowedP = loadBorrowed(api, reg);
+      b = fileCandidates(model, await st.borrowedP, ['REP']);
+    } catch { return; }
+    if (!b.length || st.model !== model) return;
+    tplEl.innerHTML = templateChoiceHtml(b.map((c) => ({ ...c, name: borrowLabel(c) }))).replace(MANY_TEMPLATES_MSG, 'เลือกแม่แบบจากทะเบียน OPD อื่น หรือจับคอลัมน์ด้านล่าง');
+    $('#r-tpl').addEventListener('change', async (e) => {
+      const c = e.target.value === '' ? null : b[Number(e.target.value)];
+      clearRead();
+      if (!c) { st.sheet = model.sheetNames.find((n) => model.sheets[n].rows.length) || model.sheetNames[0]; st.headerRow = guessHeaderRow(rowsOf()); renderSource(); renderMapping(null, '', ''); return; }
+      if (st.busy) return;
+      st.busy = true; refresh();
+      try {
+        const r = await adoptFresh(api, reg, c);
+        st.templates = r.templates;
+        tplEl.innerHTML = ''; // the borrowed choice is done: picking it again would save a second copy
+        useTemplate({ ...c, name: r.template.name });
+      } catch (err) { toast(msgOf(err, 'บันทึกแม่แบบไม่สำเร็จ'), 'error'); }
+      st.busy = false; refresh();
+    });
+  }
+
   async function handleFile(list) {
     if (st.busy) return;
     const f = [...list][0];
@@ -191,7 +219,8 @@ export async function mount(root, { params = {} } = {}) {
       const model = await readWorkbookModel(f);
       if (!model.sheetNames.length) { msgEl.textContent = 'ไม่พบชีตในไฟล์นี้'; return; }
       st.fileName = f.name; st.model = model;
-      try { st.templates = (await api('ar.templates.list', { reg })).templates || []; } catch { st.templates = []; }
+      st.ownFailed = false;
+      try { st.templates = (await api('ar.templates.list', { reg })).templates || []; } catch { st.templates = []; st.ownFailed = true; }
       const cands = fileCandidates(model, st.templates, ['REP']);
       if (cands.length > 1) {
         // several templates fit (e.g. two payers on the same columns): the user picks before anything is read
@@ -207,6 +236,7 @@ export async function mount(root, { params = {} } = {}) {
         st.sheet = model.sheetNames.find((n) => model.sheets[n].rows.length) || model.sheetNames[0];
         st.headerRow = guessHeaderRow(rowsOf());
         renderSource(); renderMapping(null, '', '');
+        await offerBorrowed(model);
         msgEl.textContent = 'ยังไม่มีแม่แบบที่ตรงกับไฟล์นี้ ตรวจแถวหัวคอลัมน์ จับคอลัมน์ แล้วกด "อ่านข้อมูล" (บันทึกแม่แบบไว้ใช้ครั้งต่อไปได้)';
       }
     } catch (e) {

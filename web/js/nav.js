@@ -37,7 +37,7 @@ export const MODULES = [
       { label: 'คู่มือ DMIS', href: '#/dmis/guide', cap: 'view.summary', icon: 'book-open', tail: true },
       { label: 'ตั้งค่า DMIS', href: '#/dmis/settings', cap: 'admin', icon: 'settings', tail: true },
     ] },
-  { code: 'AR', title: 'ลูกหนี้ค่ารักษาพยาบาล', desc: 'ทะเบียนลูกหนี้ผู้ป่วยในและผู้ป่วยนอก UC การตั้งหนี้ REP และการรับเงิน', icon: 'landmark', group: 'เรียกเก็บ/ลูกหนี้', live: true, routes: { dashboard: '#/ar' },
+  { code: 'AR', title: 'ลูกหนี้ค่ารักษาพยาบาล', desc: 'ทะเบียนลูกหนี้ผู้ป่วยในและผู้ป่วยนอกทุกสิทธิ การตั้งหนี้ REP และการรับเงิน', icon: 'landmark', group: 'เรียกเก็บ/ลูกหนี้', live: true, routes: { dashboard: '#/ar' },
     sub: { label: 'ลูกหนี้ค่ารักษาพยาบาล', icon: 'landmark' }, short: { dashboard: 'IPD' },
     extra: [
       { label: 'ทะเบียน IPD', href: '#/ar/IPD/cases', cap: 'view.individual', icon: 'list-checks' },
@@ -52,8 +52,13 @@ export const MODULES = [
       { label: 'รับเงิน OPD UC', href: '#/ar/OPD_UC/receipts', cap: 'view.reports', icon: 'receipt' },
       { label: 'รายงาน OPD UC', href: '#/ar/OPD_UC/reports', cap: 'view.reports', icon: 'line-chart' },
       { label: 'ตั้งค่าลูกหนี้ OPD UC', href: '#/ar/OPD_UC/settings', cap: 'admin', icon: 'settings', tail: true },
-    ],
-    planned: [{ label: 'ลูกหนี้ OPD สิทธิอื่น', short: 'OPD อื่น' }] },
+      { label: 'ทะเบียน OPD สิทธิอื่น', href: '#/ar/OPD_OFC/cases', cap: 'view.individual', icon: 'list-checks' },
+      { label: 'นำเข้าตั้งหนี้ OPD สิทธิอื่น', href: '#/ar/OPD_OFC/setup', cap: 'ar.import', icon: 'upload' },
+      { label: 'นำเข้า REP OPD สิทธิอื่น', href: '#/ar/OPD_OFC/rep', cap: 'ar.import', icon: 'file-check' },
+      { label: 'รับเงิน OPD สิทธิอื่น', href: '#/ar/OPD_OFC/receipts', cap: 'view.reports', icon: 'receipt' },
+      { label: 'รายงาน OPD สิทธิอื่น', href: '#/ar/OPD_OFC/reports', cap: 'view.reports', icon: 'line-chart' },
+      { label: 'ตั้งค่าลูกหนี้ OPD สิทธิอื่น', href: '#/ar/OPD_OFC/settings', cap: 'admin', icon: 'settings', tail: true },
+    ] },
   { code: 'CHART', title: 'ติดตามชาร์ต IP', desc: 'ติดตามการส่งชาร์ตผู้ป่วยในให้ทันเวลา', icon: 'clipboard-list', group: 'เรียกเก็บ/ลูกหนี้', live: true,
     routes: { dashboard: '#/chart', individual: '#/chart/patients' }, sub: { label: 'ติดตามชาร์ต IP', icon: 'clipboard-list' },
     extra: [{ label: 'รายงานส่งกลุ่ม LINE', href: '#/chart/report', cap: 'view.individual', icon: 'message-square' }] },
@@ -165,6 +170,9 @@ const PATTERN_TITLES = [
   [/^#\/dmis\/(OVERVIEW|[A-Z]{2,8})\/(dashboard|summary|items)$/, 'Seamless DMIS',
     (m) => `${DMIS_FUND_PAGES[m[2]]} · ${m[1] === 'OVERVIEW' ? 'ภาพรวม' : m[1]}`],
 ];
+
+// The four OPD other registers share one menu block, so their pages are matched as the OPD_OFC pages.
+export const menuHashFor = (hash) => (typeof hash === 'string' ? hash.replace(/^#\/ar\/OPD_(?:LGO|SSS|OTH)\//, '#/ar/OPD_OFC/') : '');
 
 // Group and label of the menu item for a location hash; empty strings when the page is not in the menu.
 export function pageTitleFor(hash, groups) {

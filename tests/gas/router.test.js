@@ -70,7 +70,7 @@ test('actionTable_ returns a fresh object each call', () => {
   assert.equal(G.actionTable_().x, undefined);
   assert.deepEqual(Object.keys(plain(a)).filter((k) => k !== 'x').sort(),
     ['admin.audit.list', 'admin.users.list', 'admin.users.resetPin', 'admin.users.save', 'ar.cases.adjust', 'ar.cases.get', 'ar.cases.list', 'ar.data', 'ar.import.begin', 'ar.import.cancel', 'ar.import.chunk',
-      'ar.import.commit', 'ar.import.preview', 'ar.imports.list', 'ar.mapping.save', 'ar.meta', 'ar.refs.list', 'ar.refs.receive', 'ar.refs.unreceive', 'ar.refs.void', 'ar.report', 'ar.settings.save', 'ar.templates.delete', 'ar.templates.list', 'ar.templates.save', 'audit.export',
+      'ar.import.commit', 'ar.import.preview', 'ar.imports.list', 'ar.mapping.save', 'ar.mappings', 'ar.meta', 'ar.refs.list', 'ar.refs.receive', 'ar.refs.unreceive', 'ar.refs.void', 'ar.report', 'ar.settings.save', 'ar.templates.delete', 'ar.templates.list', 'ar.templates.save', 'audit.export',
       'auth.changePin', 'auth.login', 'auth.logout', 'auth.me', 'auth.unmask', 'chart.overdue', 'chart.patients', 'chart.summary', 'dmis.assignees', 'dmis.cases.bulkUpdate',
       'dmis.cases.history', 'dmis.cases.list', 'dmis.cases.update', 'dmis.codes', 'dmis.compare', 'dmis.dashboard',
       'dmis.deleteRep', 'dmis.funds', 'dmis.importBegin', 'dmis.importChunk',

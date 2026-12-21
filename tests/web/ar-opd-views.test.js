@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 
 globalThis.location = { hash: '#/', hostname: 'example.org' };
@@ -7,7 +8,7 @@ const {
   typedTemplateFormHtml, typedTemplateFromForm, confirmedSpec, vnSampleHtml, vnSamplesOf, skippedRightsHtml, ambiguousHtml,
   opdSetupWarnings, rowErrorsHtml, guessHeaderRow, fileCandidates, visitLabelBE, sheetRowsOf, VN_CONFIRM, crUnplacedHtml,
 } = await import('../../web/js/ar/opd-forms.js');
-const { opdConflictTableHtml, setupFilesHtml, crTemplateOf } = await import('../../web/js/views/ar-opd-setup.js');
+const { opdConflictTableHtml, setupFilesHtml, crTemplateOf, refreshAdopted } = await import('../../web/js/views/ar-opd-setup.js');
 const { opdRepRowsHtml, opdNotFoundRows } = await import('../../web/js/views/ar-opd-rep.js');
 
 const KEY = { keyMode: 'hnDateTime', hn: 'HN', date: 'วันที่', time: 'เวลา' };
@@ -265,4 +266,52 @@ test('opdNotFoundRows exports the sheet row and the backend label, never the bro
   assert.deepEqual(opdNotFoundRows(sent, [{ i: 1, an: '99xx02 2026-11-06' }]), [[8, '99xx02 06/11/2569', 'R', 5]]);
   assert.deepEqual(opdNotFoundRows(sent, [{ i: 9, an: 'x' }]), []);
   assert.deepEqual(opdNotFoundRows(null, [{ i: 0, an: 'x' }]), []);
+});
+
+test('skippedRightsHtml without owners is unchanged', () => {
+  const l = [{ right: 'สิทธิ ก', n: 9 }, { right: 'สิทธิ ข', n: 3 }];
+  assert.equal(skippedRightsHtml(l, null), skippedRightsHtml(l));
+  assert.ok(!skippedRightsHtml(l, null).includes('ไม่อยู่ในทะเบียน OPD ใดเลย'));
+});
+
+test('skippedRightsHtml names the owner or warns that no OPD register has the right', () => {
+  const l = [{ right: 'สิทธิ ก', n: 9 }, { right: 'สิทธิ  ข', n: 3 }];
+  const out = skippedRightsHtml(l, new Map([['สิทธิ ก', 'OPD_OFC']]));
+  const lis = out.match(/<li>.*?<\/li>/g);
+  assert.ok(lis[0].includes('สิทธิ  ข') && lis[0].includes('ไม่อยู่ในทะเบียน OPD ใดเลย'));
+  assert.ok(lis[1].includes('อยู่ในทะเบียน OPD จ่ายตรง'));
+  assert.ok(out.includes('มี 1 สิทธิที่ไม่อยู่ในทะเบียน OPD ใดเลย'));
+});
+
+test('the rights no register has come first within the five shown', () => {
+  const l = [{ right: 'owned', n: 50 }];
+  for (let i = 1; i <= 6; i++) l.push({ right: `ไม่มี${i}`, n: i });
+  const out = skippedRightsHtml(l, new Map([['owned', 'OPD_UC']]));
+  const lis = out.match(/<li>.*?<\/li>/g);
+  assert.equal(lis.length, 5);
+  assert.ok(lis.every((x) => x.includes('ไม่อยู่ในทะเบียน OPD ใดเลย')));
+  assert.ok(out.includes('และอีก 2 สิทธิ'));
+});
+
+test('the OPD setup page asks ar.mappings and passes the owners', () => {
+  const src = readFileSync(new URL('../../web/js/views/ar-opd-setup.js', import.meta.url), 'utf8');
+  assert.ok(src.includes("'ar.mappings'"));
+  assert.ok(src.includes('skippedRightsHtml(combined.skippedRights, '));
+});
+
+test('F1 a file that adopted a borrowed template offers no borrowed option and shows the copy as its own', () => {
+  const model = { sheetNames: ['ข้อมูล'], sheets: { ข้อมูล: { rows: [['HN', 'วันที่', 'เวลา', 'สิทธิ', 'ภาระหนี้']] } } };
+  const spec = { type: 'SETUP', key: { hn: 'HN', date: 'วันที่', time: 'เวลา' }, right: 'สิทธิ', amount: { col: 'ภาระหนี้' } };
+  const from = (reg) => ({ name: 'OPD', type: 'SETUP', sheet: 'ข้อมูล', headerRow: 0, spec, from: reg });
+  const f = { name: 'a.xlsx', model, candidates: [], borrowed: [from('OPD_UC'), from('OPD_OFC')] };
+  // before the fix the file kept its borrowed list after the adopt: both offers drew a select
+  const stale = setupFilesHtml([{ ...f, use: { type: 'SETUP', name: 'OPD (OPD UC)', sheet: 'ข้อมูล' }, read: { rows: [], skipped: 0, errors: [] } }]);
+  assert.equal((stale.match(/<option value="\d/g) || []).length, 2);
+  refreshAdopted(f, [{ name: 'OPD (OPD UC)', payer: '', spec }], ['SETUP', 'CR']);
+  assert.deepEqual(f.borrowed, []);
+  assert.deepEqual(f.candidates.map((c) => c.name), ['OPD (OPD UC)']);
+  f.use = { type: 'SETUP', name: 'OPD (OPD UC)', sheet: 'ข้อมูล' }; f.read = { rows: [], skipped: 0, errors: [] };
+  const out = setupFilesHtml([f]);
+  assert.ok(!out.includes('จากทะเบียน') && !out.includes('<option value="1"'));
+  assert.ok(out.includes('OPD (OPD UC)'));
 });

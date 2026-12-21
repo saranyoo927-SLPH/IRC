@@ -116,3 +116,103 @@ test('home AR card from the register; a register write invalidates the home cach
   api(f, t, 'ar.settings.save', { cr_right: 'ใหม่2' });
   assert.equal(home().state, 'nodata');
 });
+
+// ---- one OPD register per right ----
+const opdFake = (props = {}) => makeFakeSvc({ props: { PIN_PEPPER: 'pep', AR_OPD_UC_SPREADSHEET_ID: 'u', AR_OPD_OFC_SPREADSHEET_ID: 'o', ...props } });
+const opdApi = (f, tok, reg, action, p = {}) => call(f, G, tok, action, { reg, ...p });
+const m = (right_name) => ({ right_name, group: 'G', ar_account: '', rev_account: '' });
+
+test('OPD mapping.save refuses a right another installed OPD register has, names it, and writes nothing', () => {
+  const f = opdFake();
+  seedAr(f, { mapping: [m('UC ใน จังหวัด')] }, 'OPD_UC');
+  const t = loginAs(f, G, 'ADMIN');
+  const auditBefore = f.sheets.core.AUDIT.length;
+  const r = opdApi(f, t, 'OPD_OFC', 'ar.mapping.save', { rows: [m('ข้าราชการ'), m('UC  ใน   จังหวัด')] });
+  assert.equal(r.ok, false);
+  assert.equal(r.error.code, 'CONFLICT');
+  assert.ok(r.error.message.includes('UC ใน จังหวัด (ผู้ป่วยนอก UC)'), r.error.message);
+  assert.equal(f.sheets['ar:OPD_OFC'].MAPPING.length, 0);
+  assert.equal(f.sheets.core.AUDIT.length, auditBefore);
+});
+
+test('the cr_right of either register is not a clash', () => {
+  const f = opdFake();
+  seedAr(f, { mapping: [m('กองทุนย่อยCENTRAL REIMBURSE')] }, 'OPD_UC');
+  const t = loginAs(f, G, 'ADMIN');
+  const r = opdApi(f, t, 'OPD_OFC', 'ar.mapping.save', { rows: [m('กองทุนย่อยCENTRAL REIMBURSE'), m('ข้าราชการ')] });
+  assert.equal(r.ok, true, JSON.stringify(r.error));
+});
+
+test('a register without its Script Property is skipped', () => {
+  const f = opdFake({ AR_OPD_UC_SPREADSHEET_ID: '' });
+  seedAr(f, { mapping: [m('UC ใน จังหวัด')] }, 'OPD_UC');
+  const t = loginAs(f, G, 'ADMIN');
+  const r = opdApi(f, t, 'OPD_OFC', 'ar.mapping.save', { rows: [m('UC ใน จังหวัด')] });
+  assert.equal(r.ok, true, JSON.stringify(r.error));
+});
+
+test('IPD is outside the rule both ways', () => {
+  const f = opdFake();
+  seedAr(f, { mapping: [m('UC ใน จังหวัด')] }, 'OPD_UC');
+  const t = loginAs(f, G, 'ADMIN');
+  assert.equal(opdApi(f, t, 'IPD', 'ar.mapping.save', { rows: [m('UC ใน จังหวัด')] }).ok, true);
+  assert.equal(opdApi(f, t, 'OPD_UC', 'ar.mapping.save', { rows: [m('UC ใน จังหวัด')] }).ok, true);
+});
+
+test('more than ten clashes list ten and a count', () => {
+  const f = opdFake();
+  const names = Array.from({ length: 12 }, (_, i) => 'ส' + i);
+  seedAr(f, { mapping: names.map(m) }, 'OPD_UC');
+  const t = loginAs(f, G, 'ADMIN');
+  const r = opdApi(f, t, 'OPD_OFC', 'ar.mapping.save', { rows: names.map(m) });
+  assert.equal(r.error.code, 'CONFLICT');
+  assert.ok(r.error.message.includes(' และอีก 2 สิทธิ'), r.error.message);
+  assert.equal(r.error.message.split('(ผู้ป่วยนอก UC)').length - 1, 10);
+});
+
+test('ar.mappings: installed OPD registers only, right names only, needs ar.import', () => {
+  const f = opdFake();
+  seedAr(f, { mapping: [m('ก'), m('ข')] }, 'OPD_UC');
+  seedAr(f, { mapping: [m('ค')] }, 'OPD_OFC');
+  seedAr(f, { mapping: [m('ง')] }, 'IPD');
+  seedAr(f, { mapping: [m('จ')] }, 'OPD_LGO');
+  const t = loginAs(f, G, 'ADMIN');
+  const r = opdApi(f, t, 'OPD_UC', 'ar.mappings');
+  assert.equal(r.ok, true, JSON.stringify(r.error));
+  assert.deepEqual(JSON.parse(JSON.stringify(r.data)), { regs: { OPD_UC: ['ก', 'ข'], OPD_OFC: ['ค'] } });
+  const v = loginAs(f, G, 'VIEWER');
+  assert.equal(opdApi(f, v, 'OPD_UC', 'ar.mappings').error.code, 'FORBIDDEN');
+});
+
+test('a custom cr_right is exempt on both sides: the saving register\'s own and the owner\'s; other shared rights still clash', () => {
+  const CR = 'สิทธิ CR ทดสอบ';
+  const f = opdFake();
+  seedAr(f, { mapping: [m(CR), m('ร่วม')] }, 'OPD_UC');
+  const t = loginAs(f, G, 'ADMIN');
+  // own side: OFC's custom cr_right may sit in its MAPPING although UC lists it too
+  assert.equal(opdApi(f, t, 'OPD_OFC', 'ar.settings.save', { cr_right: CR }).ok, true);
+  let r = opdApi(f, t, 'OPD_OFC', 'ar.mapping.save', { rows: [m(CR), m('ข้าราชการ')] });
+  assert.equal(r.ok, true, JSON.stringify(r.error));
+  // a different shared right still clashes
+  r = opdApi(f, t, 'OPD_OFC', 'ar.mapping.save', { rows: [m(CR), m('ร่วม')] });
+  assert.equal(r.error.code, 'CONFLICT');
+  assert.ok(r.error.message.includes('ร่วม') && !r.error.message.includes(CR), r.error.message);
+  // owner side: UC's custom cr_right is not an owner of that right for a third register
+  const g = opdFake({ AR_OPD_LGO_SPREADSHEET_ID: 'l' });
+  seedAr(g, { mapping: [m(CR)] }, 'OPD_UC');
+  const u = loginAs(g, G, 'ADMIN');
+  assert.equal(opdApi(g, u, 'OPD_UC', 'ar.settings.save', { cr_right: CR }).ok, true);
+  r = opdApi(g, u, 'OPD_LGO', 'ar.mapping.save', { rows: [m(CR)] });
+  assert.equal(r.ok, true, JSON.stringify(r.error));
+});
+
+test('IPD is not an OPD owner: its MAPPING never clashes and ar.mappings does not list it', () => {
+  const f = opdFake({ AR_IPD_SPREADSHEET_ID: 'i' });
+  seedAr(f, { mapping: [m('R')] }, 'IPD');
+  const t = loginAs(f, G, 'ADMIN');
+  const r = opdApi(f, t, 'OPD_OFC', 'ar.mapping.save', { rows: [m('R')] });
+  assert.equal(r.ok, true, JSON.stringify(r.error));
+  const l = opdApi(f, t, 'OPD_OFC', 'ar.mappings');
+  assert.equal(l.ok, true, JSON.stringify(l.error));
+  assert.ok(!('IPD' in l.data.regs), JSON.stringify(l.data));
+});

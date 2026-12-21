@@ -8,7 +8,7 @@ import { skeletonRows } from '../auth-ui.js';
 import { loginBox, noteBox as note } from '../dmis/view-util.js';
 import { pageHead } from '../ui/page.js';
 import { arRegOf } from '../ar/view-util.js';
-import { AR_REGS } from '../ar/registers.js';
+import { AR_REGS, regTabsHtml } from '../ar/registers.js';
 
 const msgOf = (e, fallback) => (e && e.message) || fallback;
 const dash = (v) => (v === null || v === undefined || v === '' ? '-' : v);
@@ -52,7 +52,7 @@ export async function mount(root, { params = {} } = {}) {
   if (!getSession()) { root.innerHTML = loginBox(`#/ar/${reg}/receipts`); return; }
   if (!hasCap('view.reports')) { root.innerHTML = note('บัญชีนี้ไม่มีสิทธิ์เข้าหน้านี้'); return; }
   const canEdit = hasCap('ar.edit'), isAdmin = hasCap('admin'), rule = AR_REGS[reg].rule;
-  root.innerHTML = html`${pageHead({ eyebrow: 'ลูกหนี้ค่ารักษาพยาบาล', title: 'ลงรับเงินต่องวด' + (rule === 'OPD' ? ' ' + AR_REGS[reg].short : '') })}
+  root.innerHTML = html`${pageHead({ eyebrow: 'ลูกหนี้ค่ารักษาพยาบาล', title: 'ลงรับเงินต่องวด' + (rule === 'OPD' ? ' ' + AR_REGS[reg].short : '') })}${regTabsHtml(reg, 'receipts')}
     <div class="card"><div class="filters"><label class="ar-check"><input type="checkbox" id="f-open" checked> เฉพาะงวดที่ยังไม่ลงรับเงิน</label></div>
       <div id="f-list" aria-live="polite">${skeletonRows(5)}</div></div>`.toString();
   const listEl = root.querySelector('#f-list'), openEl = root.querySelector('#f-open');
