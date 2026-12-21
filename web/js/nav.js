@@ -3,16 +3,20 @@ import { LEGACY_URLS } from './config.js';
 export const NAV_GROUPS = ['หน้าหลัก', 'ภาพรวม', 'รายได้-การเงิน', 'ทะเบียนลูกหนี้ค่ารักษาพยาบาล', 'ระบบติดตาม Chart IP',
   'ระบบงานอุปกรณ์และอวัยวะเทียม', 'Seamless DMIS', 'ยุทธศาสตร์', 'ตัวชี้วัดการเงิน', 'ผู้ดูแลระบบ'];
 
-// The three parent rows of the AR group.
-const AR_IPD = { label: 'ลูกหนี้ IPD', icon: 'bed' };
-const AR_OPD = { label: 'ลูกหนี้ OPD', icon: 'stethoscope' };
-const AR_SET = { label: 'การตั้งค่าลูกหนี้', icon: 'settings' };
+// The AR group: three parent rows, and inside the OPD row one section per OPD register block.
+const AR_SUB_IPD = { label: 'ลูกหนี้ IPD', icon: 'bed' };
+const AR_SUB_OPD = { label: 'ลูกหนี้ OPD', icon: 'stethoscope' };
+const AR_SUB_SET = { label: 'การตั้งค่าลูกหนี้', icon: 'settings' };
+const AR_OPD_UC = 'ผู้ป่วยนอก UC';
+const AR_OPD_OFC = 'ผู้ป่วยนอก สิทธิอื่น';
 
 // Words reserved for search: 'ลูกหนี้' only in AR, 'tlm' only in TLM (code, title, desc).
 // sub: the module's menu items sit under one collapsible parent row (modules with the same sub.label share it).
 // An extra with its own sub sits under that parent row instead (AR: IPD, OPD and settings rows in one group);
 // a parent row gathers consecutive items, so keep each row's extras together.
 // short: child labels inside that submenu, by route kind. planned: children not built yet (shown as "ยังไม่เปิด").
+// section: a heading inside the submenu above the children that share it (by route kind; an extra has its own
+// short and section), so a long submenu reads as blocks, e.g. the OPD registers in the AR OPD row.
 // An extra with tail: true goes to the bottom of its group, below every other module there and outside any
 // submenu (help and settings pages).
 // cardOn: the module has no sidebar entry; its pages open from cards on that page. They stay in navFor as hidden
@@ -46,26 +50,27 @@ export const MODULES = [
       { label: 'ตั้งค่า DMIS', href: '#/dmis/settings', cap: 'admin', icon: 'settings', tail: true },
     ] },
   { code: 'AR', title: 'ลูกหนี้ค่ารักษาพยาบาล', desc: 'ทะเบียนลูกหนี้ผู้ป่วยในและผู้ป่วยนอกทุกสิทธิ การตั้งหนี้ REP และการรับเงิน', icon: 'landmark', group: 'ทะเบียนลูกหนี้ค่ารักษาพยาบาล', live: true, routes: { dashboard: '#/ar' },
-    sub: AR_IPD,
+    sub: AR_SUB_IPD,
+    // label: the crumb and search name; short: the name in the menu, under its parent row (and section heading).
     extra: [
-      { label: 'ทะเบียน IPD', href: '#/ar/IPD/cases', cap: 'view.individual', icon: 'list-checks' },
+      { label: 'ทะเบียน IPD', short: 'ทะเบียนลูกหนี้', href: '#/ar/IPD/cases', cap: 'view.individual', icon: 'list-checks' },
       { label: 'นำเข้าข้อมูลตั้งหนี้', href: '#/ar/IPD/setup', cap: 'ar.import', icon: 'upload' },
       { label: 'นำเข้า REP/Statement', href: '#/ar/IPD/rep', cap: 'ar.import', icon: 'file-check' },
       { label: 'รับเงิน/ตัดลูกหนี้', href: '#/ar/IPD/receipts', cap: 'view.reports', icon: 'receipt' },
       { label: 'รายงานลูกหนี้', href: '#/ar/IPD/reports', cap: 'view.reports', icon: 'line-chart' },
-      { label: 'ทะเบียน OPD UC', href: '#/ar/OPD_UC/cases', cap: 'view.individual', icon: 'list-checks', sub: AR_OPD },
-      { label: 'นำเข้าตั้งหนี้ OPD UC', href: '#/ar/OPD_UC/setup', cap: 'ar.import', icon: 'upload', sub: AR_OPD },
-      { label: 'นำเข้า REP OPD UC', href: '#/ar/OPD_UC/rep', cap: 'ar.import', icon: 'file-check', sub: AR_OPD },
-      { label: 'รับเงิน OPD UC', href: '#/ar/OPD_UC/receipts', cap: 'view.reports', icon: 'receipt', sub: AR_OPD },
-      { label: 'รายงาน OPD UC', href: '#/ar/OPD_UC/reports', cap: 'view.reports', icon: 'line-chart', sub: AR_OPD },
-      { label: 'ทะเบียน OPD สิทธิอื่น', href: '#/ar/OPD_OFC/cases', cap: 'view.individual', icon: 'list-checks', sub: AR_OPD },
-      { label: 'นำเข้าตั้งหนี้ OPD สิทธิอื่น', href: '#/ar/OPD_OFC/setup', cap: 'ar.import', icon: 'upload', sub: AR_OPD },
-      { label: 'นำเข้า REP OPD สิทธิอื่น', href: '#/ar/OPD_OFC/rep', cap: 'ar.import', icon: 'file-check', sub: AR_OPD },
-      { label: 'รับเงิน OPD สิทธิอื่น', href: '#/ar/OPD_OFC/receipts', cap: 'view.reports', icon: 'receipt', sub: AR_OPD },
-      { label: 'รายงาน OPD สิทธิอื่น', href: '#/ar/OPD_OFC/reports', cap: 'view.reports', icon: 'line-chart', sub: AR_OPD },
-      { label: 'ตั้งค่าลูกหนี้ IPD', href: '#/ar/IPD/settings', cap: 'admin', icon: 'settings', sub: AR_SET },
-      { label: 'ตั้งค่าลูกหนี้ OPD UC', href: '#/ar/OPD_UC/settings', cap: 'admin', icon: 'settings', sub: AR_SET },
-      { label: 'ตั้งค่าลูกหนี้ OPD สิทธิอื่น', href: '#/ar/OPD_OFC/settings', cap: 'admin', icon: 'settings', sub: AR_SET },
+      { label: 'ทะเบียน OPD UC', short: 'ทะเบียนลูกหนี้', sub: AR_SUB_OPD, section: AR_OPD_UC, href: '#/ar/OPD_UC/cases', cap: 'view.individual', icon: 'list-checks' },
+      { label: 'นำเข้าตั้งหนี้ OPD UC', short: 'นำเข้าข้อมูลตั้งหนี้', sub: AR_SUB_OPD, section: AR_OPD_UC, href: '#/ar/OPD_UC/setup', cap: 'ar.import', icon: 'upload' },
+      { label: 'นำเข้า REP OPD UC', short: 'นำเข้า REP', sub: AR_SUB_OPD, section: AR_OPD_UC, href: '#/ar/OPD_UC/rep', cap: 'ar.import', icon: 'file-check' },
+      { label: 'รับเงิน OPD UC', short: 'รับเงิน', sub: AR_SUB_OPD, section: AR_OPD_UC, href: '#/ar/OPD_UC/receipts', cap: 'view.reports', icon: 'receipt' },
+      { label: 'รายงาน OPD UC', short: 'รายงานลูกหนี้', sub: AR_SUB_OPD, section: AR_OPD_UC, href: '#/ar/OPD_UC/reports', cap: 'view.reports', icon: 'line-chart' },
+      { label: 'ทะเบียน OPD สิทธิอื่น', short: 'ทะเบียนลูกหนี้', sub: AR_SUB_OPD, section: AR_OPD_OFC, href: '#/ar/OPD_OFC/cases', cap: 'view.individual', icon: 'list-checks' },
+      { label: 'นำเข้าตั้งหนี้ OPD สิทธิอื่น', short: 'นำเข้าข้อมูลตั้งหนี้', sub: AR_SUB_OPD, section: AR_OPD_OFC, href: '#/ar/OPD_OFC/setup', cap: 'ar.import', icon: 'upload' },
+      { label: 'นำเข้า REP OPD สิทธิอื่น', short: 'นำเข้า REP', sub: AR_SUB_OPD, section: AR_OPD_OFC, href: '#/ar/OPD_OFC/rep', cap: 'ar.import', icon: 'file-check' },
+      { label: 'รับเงิน OPD สิทธิอื่น', short: 'รับเงิน', sub: AR_SUB_OPD, section: AR_OPD_OFC, href: '#/ar/OPD_OFC/receipts', cap: 'view.reports', icon: 'receipt' },
+      { label: 'รายงาน OPD สิทธิอื่น', short: 'รายงานลูกหนี้', sub: AR_SUB_OPD, section: AR_OPD_OFC, href: '#/ar/OPD_OFC/reports', cap: 'view.reports', icon: 'line-chart' },
+      { label: 'ตั้งค่าลูกหนี้ IPD', short: 'ผู้ป่วยใน (IPD)', sub: AR_SUB_SET, href: '#/ar/IPD/settings', cap: 'admin', icon: 'settings' },
+      { label: 'ตั้งค่าลูกหนี้ OPD UC', short: AR_OPD_UC, sub: AR_SUB_SET, href: '#/ar/OPD_UC/settings', cap: 'admin', icon: 'settings' },
+      { label: 'ตั้งค่าลูกหนี้ OPD สิทธิอื่น', short: AR_OPD_OFC, sub: AR_SUB_SET, href: '#/ar/OPD_OFC/settings', cap: 'admin', icon: 'settings' },
     ] },
   { code: 'CHART', title: 'ติดตามชาร์ต IP', desc: 'ติดตามการส่งชาร์ตผู้ป่วยในให้ทันเวลา', icon: 'clipboard-list', group: 'ระบบติดตาม Chart IP', live: true,
     routes: { dashboard: '#/chart', individual: '#/chart/patients' }, sub: { label: 'ติดตามชาร์ต IP', icon: 'clipboard-list' },
@@ -108,17 +113,18 @@ export function navFor(caps, legacyUrls = LEGACY_URLS, modules = MODULES) {
   byGroup.get('หน้าหลัก').push({ label: 'หน้าแรก', href: '#/', locked: false, icon: 'home' });
   for (const m of modules) {
     const list = byGroup.get(m.group);
-    // Items keep their full label (crumb, search); inside a submenu the menu shows `short` under `parent`.
-    const child = (item, short, sub = m.sub) => (m.cardOn ? { ...item, hidden: true, cardOn: m.cardOn }
-      : sub ? { ...item, parent: sub.label, parentIcon: sub.icon, short } : item);
+    // Items keep their full label (crumb, search); inside a submenu the menu shows `short` under `parent`,
+    // below the heading of its `section` when it has one.
+    const child = (item, short, section, sub = m.sub) => (m.cardOn ? { ...item, hidden: true, cardOn: m.cardOn }
+      : sub ? { ...item, parent: sub.label, parentIcon: sub.icon, short, ...(section ? { section } : {}) } : item);
     if (m.live) {
       for (const [key, cap, suffix, short] of ROUTE_KINDS) {
-        if (m.routes[key]) list.push(child({ label: m.title + suffix, href: m.routes[key], locked: !has(caps, cap), icon: m.icon }, (m.short && m.short[key]) || short));
+        if (m.routes[key]) list.push(child({ label: m.title + suffix, href: m.routes[key], locked: !has(caps, cap), icon: m.icon }, (m.short && m.short[key]) || short, m.section && m.section[key]));
       }
       for (const x of m.extra || []) {
         const item = { label: x.label, href: x.href, locked: !has(caps, x.cap), icon: x.icon };
         if (x.tail) tails.get(m.group).push(item);
-        else list.push(child(item, x.label, x.sub || m.sub));
+        else list.push(child(item, x.short || x.label, x.section, x.sub || m.sub));
       }
     } else {
       const url = legacyOf(m, legacyUrls);
