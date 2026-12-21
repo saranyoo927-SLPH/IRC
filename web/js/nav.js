@@ -8,7 +8,8 @@ export const NAV_GROUPS = ['หน้าหลัก', 'ภาพรวม', '�
 // section: a heading inside the submenu above the children that share it (by route kind; an extra has its own
 // short and section), so a long submenu reads as blocks, e.g. the AR registers.
 // An extra with tail: true goes to the bottom of its group, below every other module there and outside any
-// submenu (help and settings pages).
+// submenu (help and settings pages). An extra with its own group is a plain row in that group, outside the
+// module's submenu.
 // cardOn: the module has no sidebar entry; its pages open from cards on that page. They stay in navFor as hidden
 // items, so the crumb still names them and the sidebar opens the submenu holding that page while on them.
 // The AR submenu sections, one per register block of the menu.
@@ -27,10 +28,11 @@ export const MODULES = [
   { code: 'FIN', title: 'การเงินการคลัง', desc: 'รายรับ รายจ่าย และแผนการเงินการคลังประจำปี', icon: 'wallet', group: 'รายได้-การเงิน', live: true, routes: { dashboard: '#/fin' },
     sub: { label: 'การเงินการคลัง', icon: 'wallet' }, short: { dashboard: 'แผนเงินบำรุง' },
     extra: [{ label: 'PlanFin', href: '#/fin/planfin', cap: 'view.summary', icon: 'line-chart' }] },
-  { code: 'FKPI', title: 'ตัวชี้วัดการเงิน', desc: 'คะแนน TPS, Risk Score และต้นทุนต่อหน่วย', icon: 'gauge', group: 'ตัวชี้วัดการเงิน', live: true, routes: { dashboard: '#/fkpi' },
-    sub: { label: 'ตัวชี้วัดการเงิน', icon: 'gauge' }, short: { dashboard: 'TPS' },
+  // TPS and Risk Score share the FIN submenu; Unit Cost keeps the ตัวชี้วัดการเงิน group to itself.
+  { code: 'FKPI', title: 'ตัวชี้วัดการเงิน', desc: 'คะแนน TPS, Risk Score และต้นทุนต่อหน่วย', icon: 'gauge', group: 'รายได้-การเงิน', live: true, routes: { dashboard: '#/fkpi' },
+    sub: { label: 'การเงินการคลัง', icon: 'wallet' }, short: { dashboard: 'TPS' },
     extra: [{ label: 'Risk Score', href: '#/fkpi/risk', cap: 'view.summary', icon: 'shield-check' },
-      { label: 'Unit Cost', href: '#/fkpi/unitcost', cap: 'view.summary', icon: 'calculator' }] },
+      { label: 'Unit Cost', href: '#/fkpi/unitcost', cap: 'view.summary', icon: 'calculator', group: 'ตัวชี้วัดการเงิน' }] },
   { code: 'STRAT', title: 'แผนยุทธศาสตร์', desc: 'ตัวชี้วัด KPI และการใช้งบตามแผนยุทธศาสตร์', icon: 'target', group: 'ยุทธศาสตร์', live: true, routes: { dashboard: '#/strat' },
     sub: { label: 'KPI ยุทธศาสตร์', icon: 'target' }, short: { dashboard: 'KPI' },
     extra: [{ label: 'แผนงบ/โครงการ', href: '#/strat/budget', cap: 'view.summary', icon: 'folder' }] },
@@ -118,7 +120,8 @@ export function navFor(caps, legacyUrls = LEGACY_URLS, modules = MODULES) {
       }
       for (const x of m.extra || []) {
         const item = { label: x.label, href: x.href, locked: !has(caps, x.cap), icon: x.icon };
-        if (x.tail) tails.get(m.group).push(item);
+        if (x.group) byGroup.get(x.group).push(item);
+        else if (x.tail) tails.get(m.group).push(item);
         else list.push(child(item, x.short || x.label, x.section));
       }
     } else {
@@ -142,8 +145,10 @@ export function navFor(caps, legacyUrls = LEGACY_URLS, modules = MODULES) {
 export function searchIndex(caps, legacyUrls = LEGACY_URLS, modules = MODULES) {
   const out = [];
   for (const m of modules) {
-    // The submenu name is what the sidebar shows (e.g. Claim Center), so search finds the module by it too.
-    const keywords = m.sub ? [m.code, m.title, m.desc, m.sub.label] : [m.code, m.title, m.desc];
+    // The submenu name is what the sidebar shows (e.g. Claim Center), so search finds the module by it too;
+    // an extra in a group of its own sits outside that submenu and is not found by its name.
+    const own = [m.code, m.title, m.desc];
+    const keywords = m.sub ? [...own, m.sub.label] : own;
     if (m.live) {
       for (const [key, cap, suffix] of ROUTE_KINDS) {
         if (!m.routes[key]) continue;
@@ -154,7 +159,7 @@ export function searchIndex(caps, legacyUrls = LEGACY_URLS, modules = MODULES) {
           locked: !has(caps, cap),
         });
       }
-      for (const x of m.extra || []) out.push({ label: x.label, href: x.href, keywords, locked: !has(caps, x.cap) });
+      for (const x of m.extra || []) out.push({ label: x.label, href: x.href, keywords: x.group ? own : keywords, locked: !has(caps, x.cap) });
     } else {
       const url = legacyOf(m, legacyUrls);
       out.push(url

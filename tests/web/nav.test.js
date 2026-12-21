@@ -113,7 +113,7 @@ test('MODULES exact code/title/group/icon/live', () => {
     ['EXEC', 'ภาพรวมผู้บริหาร', 'ภาพรวม', 'layout-dashboard', true],
     ['BILL', 'รายงานการเรียกเก็บชดเชยค่าบริการทางการแพทย์', 'รายได้-การเงิน', 'receipt', true],
     ['FIN', 'การเงินการคลัง', 'รายได้-การเงิน', 'wallet', true],
-    ['FKPI', 'ตัวชี้วัดการเงิน', 'ตัวชี้วัดการเงิน', 'gauge', true],
+    ['FKPI', 'ตัวชี้วัดการเงิน', 'รายได้-การเงิน', 'gauge', true],
     ['STRAT', 'แผนยุทธศาสตร์', 'ยุทธศาสตร์', 'target', true],
     ['DMIS', 'Seamless For DMIS', 'Seamless DMIS', 'file-check', true],
     ['AR', 'ลูกหนี้ค่ารักษาพยาบาล', 'เรียกเก็บ/ลูกหนี้', 'landmark', true],
@@ -148,6 +148,20 @@ test('navFor: tail extras go to the bottom of their group, below later modules a
   assert.deepEqual(g.find((x) => x.group === 'ยุทธศาสตร์').items.map((i) => i.href), ['#/cc']);
   assert.equal(find(g, '#/aa/settings').locked, true);
   assert.ok(searchIndex(['view.summary'], {}, mods).some((i) => i.href === '#/aa/settings'));
+});
+
+test('navFor: an extra with its own group is a plain row there, outside the module submenu', () => {
+  const mods = [
+    { code: 'AA', title: 'เอ', desc: 'd', icon: 'a', group: 'ภาพรวม', live: true, routes: { dashboard: '#/aa' }, sub: { label: 'กลุ่มเอ', icon: 'a' },
+      extra: [{ label: 'งานเอ', href: '#/aa/work', cap: 'view.summary', icon: 'w' }, { label: 'ย้ายเอ', href: '#/aa/away', cap: 'view.reports', icon: 'm', group: 'ยุทธศาสตร์' }] },
+  ];
+  const g = navFor(['view.summary'], {}, mods);
+  assert.deepEqual(g.find((x) => x.group === 'ภาพรวม').items.map((i) => [i.href, i.parent]), [['#/aa', 'กลุ่มเอ'], ['#/aa/work', 'กลุ่มเอ']]);
+  assert.deepEqual(g.find((x) => x.group === 'ยุทธศาสตร์').items, [{ label: 'ย้ายเอ', href: '#/aa/away', locked: true, icon: 'm' }]);
+  // search does not find it by the submenu it is not in
+  const idx = searchIndex(['view.summary'], {}, mods);
+  assert.ok(idx.find((i) => i.href === '#/aa/work').keywords.includes('กลุ่มเอ'));
+  assert.ok(!idx.find((i) => i.href === '#/aa/away').keywords.includes('กลุ่มเอ'));
 });
 
 test('M5 non-http(s) legacy URLs become soon in nav and search, never external', async () => {
@@ -278,7 +292,7 @@ test('menu markup: submenus open around the current page, follow the user choice
   assert.deepEqual(headOf(s, 'อุปกรณ์/อวัยวะเทียม').slice(1), [undefined, undefined, 'false']);
   assert.deepEqual(headOf(s, 'Seamless For DMIS').slice(1), [undefined, undefined, 'false']);
   assert.deepEqual(headOf(s, 'Claim Center').slice(1), [undefined, undefined, 'false']);
-  assert.equal((s.match(/class="tab sub-head/g) || []).length, 8);
+  assert.equal((s.match(/class="tab sub-head/g) || []).length, 7);
   // children show the short label, keep the full one as tooltip; one page is current
   assert.match(s, /<a class="tab active "[^>]*href="#\/chart\/patients" title="ติดตามชาร์ต IP · รายชื่อผู้ป่วย"[^>]*aria-current="page"[^>]*>.*?<span class="lbl">รายชื่อผู้ป่วย<\/span>/);
   assert.equal((s.match(/aria-current="page"/g) || []).length, 1);
@@ -352,6 +366,40 @@ test('menu markup: thalassemia pages never show in the sidebar; on them the DMIS
 test('STRAT menu entries: KPI and budget, open to a view.summary viewer', () => {
   const items = allItems(navFor(PUBLIC)).filter((i) => i.parent === 'KPI ยุทธศาสตร์');
   assert.deepEqual(items.map((i) => [i.short, i.href, i.icon, i.locked]), [['KPI', '#/strat', 'target', false], ['แผนงบ/โครงการ', '#/strat/budget', 'folder', false]]);
+});
+
+test('TPS and Risk Score sit in the การเงินการคลัง submenu after PlanFin; Unit Cost stays under ตัวชี้วัดการเงิน', () => {
+  const g = navFor(PUBLIC);
+  const fin = allItems(g).filter((i) => i.parent === 'การเงินการคลัง');
+  assert.deepEqual(fin.map((i) => [i.short, i.href, i.parentIcon]), [
+    ['แผนเงินบำรุง', '#/fin', 'wallet'], ['PlanFin', '#/fin/planfin', 'wallet'], ['TPS', '#/fkpi', 'wallet'], ['Risk Score', '#/fkpi/risk', 'wallet']]);
+  assert.ok(!allItems(g).some((i) => i.parent === 'ตัวชี้วัดการเงิน'));
+  assert.deepEqual(g.find((x) => x.group === 'ตัวชี้วัดการเงิน').items, [{ label: 'Unit Cost', href: '#/fkpi/unitcost', locked: false, icon: 'calculator' }]);
+  // the crumb names the group each page now sits in
+  assert.deepEqual(pageTitleFor('#/fkpi?tab=fin', g), { group: 'รายได้-การเงิน', title: 'ตัวชี้วัดการเงิน' });
+  assert.deepEqual(pageTitleFor('#/fkpi/risk', g), { group: 'รายได้-การเงิน', title: 'Risk Score' });
+  assert.deepEqual(pageTitleFor('#/fkpi/unitcost', g), { group: 'ตัวชี้วัดการเงิน', title: 'Unit Cost' });
+  // search finds TPS and Risk Score by their submenu name, not Unit Cost
+  const hits = searchItems(searchIndex(PUBLIC), 'การเงินการคลัง').map((i) => i.href);
+  assert.ok(['#/fin', '#/fin/planfin', '#/fkpi', '#/fkpi/risk'].every((h) => hits.includes(h)), hits.join(', '));
+  assert.ok(!hits.includes('#/fkpi/unitcost'));
+});
+test('menu markup: one การเงินการคลัง submenu holds TPS and Risk Score and opens on them', async () => {
+  globalThis.sessionStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
+  const { menuHtmlFor } = await import('../../web/js/shell.js');
+  const groups = navFor(PUBLIC);
+  for (const h of ['#/fkpi', '#/fkpi/risk?tab=annual']) {
+    const s = menuHtmlFor(groups, h, '').toString();
+    assert.equal((s.match(/data-sub="การเงินการคลัง"/g) || []).length, 1, h);
+    assert.doesNotMatch(s, /data-sub="ตัวชี้วัดการเงิน"/, h);
+    const fin = s.slice(s.indexOf('data-sub="การเงินการคลัง"'));
+    const kids = fin.slice(0, fin.indexOf('</div></div>'));
+    assert.match(fin, /^data-sub="การเงินการคลัง" aria-expanded="true"/, h);
+    assert.deepEqual([...kids.matchAll(/href="([^"]+)"/g)].map((m) => m[1]), ['#/fin', '#/fin/planfin', '#/fkpi', '#/fkpi/risk'], h);
+  }
+  // Unit Cost is a plain link under its group heading
+  const uc = menuHtmlFor(groups, '#/fkpi/unitcost', '').toString();
+  assert.match(uc, /<div class="grp">ตัวชี้วัดการเงิน<\/div><a class="tab active "[^>]*href="#\/fkpi\/unitcost"[^>]*aria-current="page"/);
 });
 
 test('AR module: IPD, OPD UC and OPD other items with caps', () => {
