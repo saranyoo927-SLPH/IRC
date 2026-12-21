@@ -93,15 +93,15 @@ test('view-util', () => {
 
 test('nav: AR extras', () => {
   const ar = MODULES.find((m) => m.code === 'AR');
-  assert.equal(ar.extra.filter((x) => !x.tail).length, 15);
-  assert.equal(ar.extra.filter((x) => x.tail).length, 3);
+  assert.equal(ar.extra.length, 18);
+  assert.equal(ar.extra.filter((x) => x.tail).length, 0); // settings stay inside the AR submenu, not below CHART and INST
   assert.deepEqual(ar.extra.slice(0, 6).map((x) => x.href), ['#/ar/IPD/cases', '#/ar/IPD/setup', '#/ar/IPD/rep', '#/ar/IPD/receipts', '#/ar/IPD/reports', '#/ar/IPD/settings']);
   const g = navFor(['view.summary']);
   const items = g.flatMap((x) => x.items);
   assert.equal(items.find((i) => i.href === '#/ar/IPD/cases').locked, true);
   assert.equal(items.find((i) => i.href === '#/ar/IPD/reports').locked, true);
   assert.equal(items.find((i) => i.href === '#/ar/IPD/settings').locked, true);
-  assert.equal(items.find((i) => i.href === '#/ar/IPD/settings').parent, undefined);
+  for (const h of ['#/ar/IPD/settings', '#/ar/OPD_UC/settings', '#/ar/OPD_OFC/settings']) assert.equal(items.find((i) => i.href === h).parent, 'ลูกหนี้ค่ารักษาพยาบาล');
   assert.equal(items.find((i) => i.href === '#/ar/IPD/cases').parent, 'ลูกหนี้ค่ารักษาพยาบาล');
 });
 

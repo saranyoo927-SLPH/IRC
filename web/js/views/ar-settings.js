@@ -10,7 +10,8 @@ import { normText } from '../ar/util.js';
 import { parseMapping, parseRegister } from '../ar/migrate-parse.js';
 import { runArImport, commitArImport } from '../ar/import-run.js';
 import { workbookToModel } from '../dmis/xlsx-model.js';
-import { AR_REGS, regTabsHtml } from '../ar/registers.js';
+import { AR_REGS, regTabsHtml, rightOwners } from '../ar/registers.js';
+import { mappingGroups, pickMappingRows, mappingGroupsHtml } from '../ar/mapping-groups.js';
 import { arRegOf, NO_ROWS_MSG, unmappedBannerHtml } from '../ar/view-util.js';
 import { mountOpdMigrate } from './ar-opd-migrate.js';
 
@@ -89,6 +90,7 @@ export async function mount(root, { params = {} } = {}) {
     <div class="filters"><label class="btn" for="mp-file">นำเข้าจากไฟล์ทะเบียนเดิม</label><input id="mp-file" type="file" accept=".xlsx,.xls" class="sr-only">
       <button type="button" class="btn" id="mp-add">เพิ่มแถว</button><button type="button" class="btn btn-primary" id="mp-save">บันทึกการจับคู่</button></div>
     <p id="mp-msg" class="muted" aria-live="polite"></p>
+    <div id="mp-groups" hidden></div>
     <div class="table-wrap"><table><thead><tr><th>ชื่อสิทธิ HOSxP</th><th>กลุ่ม</th><th>บัญชีลูกหนี้</th><th>บัญชีรายได้</th><th><span class="sr-only">ลบ</span></th></tr></thead><tbody id="mp-body"></tbody></table></div>
     <h2>2. ย้ายทะเบียนเดิม (ครั้งเดียว)</h2>
     ${opd ? html`<div id="om-root"></div>` : html`<p class="muted">ทำได้เมื่อทะเบียนยังไม่มีรายการ เลือกไฟล์ทะเบียนเดิม (ไม่เกิน 60 MB) ระบบอ่านเฉพาะแผ่น "ทะเบียนคุมลูกหนี้"</p>
@@ -122,17 +124,45 @@ export async function mount(root, { params = {} } = {}) {
       api('ar.meta', { reg }).then((m) => { bannerEl.innerHTML = unmappedBannerHtml(m); }).catch(() => { /* the banner keeps its last count */ });
     } catch (e) { mpMsg.textContent = msgOf(e, 'บันทึกไม่สำเร็จ'); }
   });
+  // An OPD register keeps only its own groups of the legacy file (the sheet lists every right of the hospital).
+  const grpEl = $('#mp-groups');
+  let pending = null; // { rows, owners } while the group chooser is open
+  const closeGroups = () => { pending = null; grpEl.hidden = true; grpEl.innerHTML = ''; };
+  const showRows = (rows, msg) => { setRows(rows); mpMsg.textContent = msg; };
+  const dupNote = (res) => (res.duplicates || res.conflicts ? ` — พบชื่อสิทธิซ้ำ ${fmtNum(res.duplicates)} แถว (ค่าไม่ตรงกัน ${fmtNum(res.conflicts)} แถว) — ใช้แถวแรกตามที่ชีตเดิมใช้` : '');
+  const droppedNote = (dropped) => {
+    if (!dropped.length) return '';
+    const names = dropped.slice(0, 5).map((d) => `${d.right_name} (${AR_REGS[d.reg] ? AR_REGS[d.reg].short : d.reg})`).join(', ');
+    return ` — ตัดออก ${fmtNum(dropped.length)} สิทธิที่อยู่ในทะเบียนอื่นแล้ว: ${names}${dropped.length > 5 ? ` และอีก ${fmtNum(dropped.length - 5)} สิทธิ` : ''}`;
+  };
   $('#mp-file').addEventListener('change', async (e) => {
     const f = e.target.files[0]; e.target.value = '';
     if (!f) return;
+    closeGroups();
     mpMsg.textContent = 'กำลังอ่านไฟล์...';
     try {
       const res = parseMapping(await readSheets(f, ['mapping']), { rule });
       if (res.error) { mpMsg.textContent = res.error; return; }
       if (!res.rows.length) { mpMsg.textContent = NO_ROWS_MSG; return; }
-      setRows(res.rows); mpMsg.textContent = `อ่านได้ ${fmtNum(res.rows.length)} แถว ตรวจแล้วกด "บันทึกการจับคู่"`;
-      if (res.duplicates || res.conflicts) mpMsg.textContent += ` — พบชื่อสิทธิซ้ำ ${fmtNum(res.duplicates)} แถว (ค่าไม่ตรงกัน ${fmtNum(res.conflicts)} แถว) — ใช้แถวแรกตามที่ชีตเดิมใช้`;
+      if (!opd) { showRows(res.rows, `อ่านได้ ${fmtNum(res.rows.length)} แถว ตรวจแล้วกด "บันทึกการจับคู่"${dupNote(res)}`); return; }
+      let owners = null;
+      try { owners = rightOwners(await api('ar.mappings'), reg); } catch { owners = null; }
+      const groups = mappingGroups(res.rows, owners, s.cr_right);
+      pending = { rows: res.rows, owners };
+      grpEl.innerHTML = mappingGroupsHtml(groups).toString(); grpEl.hidden = false;
+      mpMsg.textContent = `อ่านได้ ${fmtNum(res.rows.length)} สิทธิ ใน ${fmtNum(groups.length)} กลุ่ม — ติ๊กกลุ่มของทะเบียนนี้ แล้วกด "ใช้กลุ่มที่เลือก"`
+        + (owners ? '' : ' (อ่านรายชื่อสิทธิของทะเบียนอื่นไม่ได้ ระบบจะตรวจซ้ำตอนบันทึก)') + dupNote(res);
     } catch (err) { mpMsg.textContent = msgOf(err, 'อ่านไฟล์ไม่ได้'); }
+  });
+  grpEl.addEventListener('click', (e) => {
+    if (!pending) return;
+    if (e.target.closest('#mp-gcancel')) { closeGroups(); mpMsg.textContent = 'ยกเลิกแล้ว ตารางยังเป็นการจับคู่ที่บันทึกไว้'; return; }
+    if (!e.target.closest('#mp-apply')) return;
+    const picked = new Set([...grpEl.querySelectorAll('input[name="mp-g"]:checked')].map((x) => x.value));
+    if (!picked.size) { mpMsg.textContent = 'ยังไม่ได้ติ๊กกลุ่ม'; return; }
+    const out = pickMappingRows(pending.rows, picked, pending.owners, s.cr_right);
+    closeGroups();
+    showRows(out.rows, `ใช้ ${fmtNum(out.rows.length)} สิทธิ จาก ${fmtNum(picked.size)} กลุ่ม ตรวจแล้วกด "บันทึกการจับคู่"${droppedNote(out.dropped)}`);
   });
 
   // ---- 2. migrate ----
