@@ -19,6 +19,7 @@ export function chartRegistry() {
 const tooltip = { callbacks: { label: (c) => `${c.dataset.label}: ${fmtBaht(c.parsed.y)}` } };
 const colorOf = (s, i) => s.color ?? CHART_COLORS[i % CHART_COLORS.length];
 
+// s.colors (bar only) = one colour per bar, replacing s.color.
 // Shared look: theme font and ink, light grid on y only. `stacked` stacks both axes.
 function baseOptions(stacked = false) {
   const axis = (extra) => ({ ...extra, ticks: { color: INK, font: { family: FONT } }, ...(stacked ? { stacked: true } : {}) });
@@ -43,13 +44,16 @@ export function barChart(canvas, { labels, series, stacked = false, horizontal =
   const v = horizontal ? 'x' : 'y';
   if (horizontal) options.indexAxis = 'y';
   if (typeof yMax === 'number') options.scales[v].max = yMax;
+  const val = (c) => (horizontal ? c.parsed.x : c.parsed.y);
   if (yUnit !== undefined) {
     options.scales[v].ticks.callback = (value) => value + yUnit;
-    options.plugins.tooltip = { callbacks: { label: (c) => `${c.dataset.label}: ${horizontal ? c.parsed.x : c.parsed.y}${yUnit}` } };
+    options.plugins.tooltip = { callbacks: { label: (c) => `${c.dataset.label}: ${val(c)}${yUnit}` } };
+  } else if (horizontal) {
+    options.plugins.tooltip = { callbacks: { label: (c) => `${c.dataset.label}: ${fmtBaht(val(c))}` } };
   }
   return new C(canvas, {
     type: 'bar',
-    data: { labels, datasets: series.map((s, i) => ({ label: s.label, data: s.data, backgroundColor: colorOf(s, i), borderRadius: 6 })) },
+    data: { labels, datasets: series.map((s, i) => ({ label: s.label, data: s.data, backgroundColor: s.colors ?? colorOf(s, i), borderRadius: 6 })) },
     options,
   });
 }
@@ -72,18 +76,24 @@ export function doughnutChart(canvas, { labels, values, colors }) {
   });
 }
 
-// null in data = no point drawn there (the line breaks instead of dropping to 0).
-export function lineChart(canvas, { labels, series }) {
+// null in data = no point drawn there (the line breaks instead of dropping to 0). s.dash = borderDash; s.pointRadius = marker size (0 = none);
+// yUnit suffixes ticks and tooltips (and replaces the baht tooltip).
+export function lineChart(canvas, { labels, series, yUnit }) {
   const C = globalThis.Chart;
   if (!C) return null;
   C.getChart(canvas)?.destroy();
+  const options = baseOptions();
+  if (yUnit !== undefined) {
+    options.scales.y.ticks.callback = (value) => value + yUnit;
+    options.plugins.tooltip = { callbacks: { label: (c) => `${c.dataset.label}: ${c.parsed.y}${yUnit}` } };
+  }
   return new C(canvas, {
     type: 'line',
     data: {
       labels,
-      datasets: series.map((s, i) => ({ label: s.label, data: s.data, borderColor: colorOf(s, i), backgroundColor: colorOf(s, i), spanGaps: false, tension: 0.2 })),
+      datasets: series.map((s, i) => ({ label: s.label, data: s.data, borderColor: colorOf(s, i), backgroundColor: colorOf(s, i), spanGaps: false, tension: 0.2, ...(s.dash ? { borderDash: s.dash } : {}), ...(typeof s.pointRadius === 'number' ? { pointRadius: s.pointRadius } : {}) })),
     },
-    options: baseOptions(),
+    options,
   });
 }
 

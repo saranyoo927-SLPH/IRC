@@ -492,7 +492,25 @@ export function makeBillUpstream({ seed = 1 } = {}) {
 // Dev-only Gemini: a fixed multi-line answer, whatever the prompt is.
 export function makeGeminiFake() {
   const text = '[ตัวอย่างจากระบบทดลอง]\nสรุปผู้บริหาร (ข้อมูลสมมติ)\n- ยอดชดเชยรวมเป็นข้อมูลทดลอง ไม่ใช่ตัวเลขจริง\n- กองทุนที่มียอดสูงสุดคือตัวอย่างจากข้อมูลทดลอง\n- ข้อเสนอแนะ: ตรวจเทียบกับข้อมูลจริงก่อนนำไปใช้';
-  return () => ({ status: 200, text: JSON.stringify({ candidates: [{ content: { parts: [{ text }] }, finishReason: 'STOP' }] }) });
+  // JSON mode (execAnalysis) gets a synthetic structured answer; every other request keeps the plain text.
+  const json = {
+    executiveSummary: '[ตัวอย่างจากระบบทดลอง] สรุปภาพรวมผู้บริหารจากข้อมูลสมมติ ไม่ใช่ตัวเลขจริง',
+    overallStatus: 'yellow',
+    overallStatusText: 'ควรติดตาม (ข้อมูลทดลอง)',
+    scorePercent: 68,
+    anomalies: [
+      { level: 'medium', title: 'ตัวอย่างข้อสังเกตที่ 1', description: 'ข้อความสังเคราะห์สำหรับทดสอบหน้าจอ', recommendation: 'ตรวจเทียบกับข้อมูลจริงก่อนนำไปใช้' },
+      { level: 'info', title: 'ตัวอย่างข้อสังเกตที่ 2', description: 'ข้อความสังเคราะห์สำหรับทดสอบหน้าจอ', recommendation: 'ไม่ต้องดำเนินการ' },
+    ],
+    strengths: ['จุดแข็งตัวอย่างข้อ 1', 'จุดแข็งตัวอย่างข้อ 2'],
+    risks: ['ความเสี่ยงตัวอย่างข้อ 1', 'ความเสี่ยงตัวอย่างข้อ 2', 'ความเสี่ยงตัวอย่างข้อ 3'],
+    recommendations: ['ข้อเสนอแนะตัวอย่างข้อ 1', 'ข้อเสนอแนะตัวอย่างข้อ 2'],
+  };
+  return (url, body) => {
+    const isJson = !!(body && body.generationConfig && body.generationConfig.responseMimeType === 'application/json');
+    const t = isJson ? JSON.stringify(json) : text;
+    return { status: 200, text: JSON.stringify({ candidates: [{ content: { parts: [{ text: t }] }, finishReason: 'STOP' }] }) };
+  };
 }
 
 function billFakeGet(url, seed) {
@@ -504,8 +522,264 @@ function billFakeGet(url, seed) {
   return { success: true, fiscalYear: fy, smt: { summary: { ...BILL_EMPTY_SUM }, byFund: [], byMonth: [] } };
 }
 
+// ---- Synthetic DATA70 (FIN): FY 2570, Oct 69 - Mar 70 filled, later months not yet reported ----
+const D70_LABELS = ['ต.ค.69', 'พ.ย.69', 'ธ.ค.69', 'ม.ค.70', 'ก.พ.70', 'มี.ค.70', 'เม.ย.70', 'พ.ค.70', 'มิ.ย.70', 'ก.ค.70', 'ส.ค.70', 'ก.ย.70'];
+const D70_FILLED = 6;
+// [name, planMonthly baht]; group order matters: income items, then expense items.
+const D70_INCOME = [
+  ['รายรับค่ารักษาพยาบาล UC สำหรับโครงการสุขภาพถ้วนหน้า', 10e6],
+  ['รายรับค่ารักษาเบิกจ่ายตรงกรมบัญชีกลาง', 3e6],
+  ['รายรับประกันสังคม', 1e6],
+  ['รายรับค่ารักษาแรงงานต่างด้าว', 0.4e6],
+  ['รายรับเงินบริจาค', 0.1e6],
+  ['ดอกเบี้ยเงินฝาก', 0.05e6],
+  ['รายรับเงินอุดหนุน', 0.2e6],
+];
+const D70_EXPENSE = [
+  ['ค่าจ้างลูกจ้างชั่วคราว', 2e6],
+  ['ค่าตอบแทนเวรผลัด', 1.5e6],
+  ['ค่าล่วงเวลา', 0.6e6],
+  ['ค่ายา', 4e6],
+  ['ค่าวัสดุการแพทย์', 1e6],
+  ['ค่าสาธารณูปโภค', 0.5e6],
+  ['ค่าครุภัณฑ์', 0.5e6],
+  ['ค่าสิ่งก่อสร้าง', 0.3e6],
+  ['ค่าเสื่อมราคา', 0.2e6],
+  ['ค่าใช้จ่ายอื่น', 0.2e6],
+  ['ค่าธรรมเนียมธนาคาร', 0.05e6],
+  ['ค่าประกันภัย', 0.1e6],
+];
+
+// [code, name, unit, criteria, maxScore, make(rnd) -> actual]. Headers (1.1, 1.3.1, 1.3.3, ...) carry no score.
+const TPS_DEV_ROWS = [
+  ['1.1', 'การบริหารแผน Planfin'],
+  ['1.1.1', 'มิติรายได้', '%', '±5%', 1, (n) => n(-6, 6)],
+  ['1.1.2', 'มิติค่าใช้จ่าย', '%', '±5%', 1, (n) => n(-6, 6)],
+  ['1.2.1', 'ระยะเวลาชำระเจ้าหนี้การค้า', 'วัน', '≤ 90 วัน', 1, (n) => n(60, 130)],
+  ['1.2.2', 'ระยะเรียกเก็บหนี้สิทธิ UC', 'วัน', '≤ 60 วัน', 0.5, (n) => n(30, 80)],
+  ['1.2.3', 'ระยะเรียกเก็บหนี้สิทธิ OFC', 'วัน', '≤ 60 วัน', 0.5, (n) => n(30, 80)],
+  ['1.2.4', 'การบริหารสินค้าคงคลัง', 'วัน', '≤ 60 วัน', 1, (n) => n(30, 80)],
+  ['1.3.1', 'การบริหารต้นทุนและค่าใช้จ่าย'],
+  ['1.3.1.1', 'OPD Unit Cost', 'บาท/ครั้ง', 'ค่ากลาง 1,010', 1, (n) => n(950, 1100)],
+  ['1.3.1.2', 'IPD Unit Cost', 'บาท/AdjRW', 'ค่ากลาง 16,120', 1, (n) => n(14000, 17500)],
+  ['1.3.1.3', 'LC ค่าแรงบุคลากร', '%', 'ค่ากลาง 49.09', 0, (n) => n(40, 55)],
+  ['1.3.2', 'งบทดลองผ่านการตรวจ', 'คะแนน', 'ผ่าน', 1, (n) => n(250, 320)],
+  ['1.3.3', 'ผลผลิต (PRODUCTIVITY)'],
+  ['1.3.3.1', 'อัตราครองเตียง', '%', '≥ 80%', 1, (n) => n(70, 100)],
+  ['1.3.3.2', 'SumAdjRW', '', 'ผ่านเกณฑ์', 1, (n) => n(3000, 4200)],
+  ['2.1.1', 'Operating Margin', '%', '≥ ค่ากลาง 17.83', 1, (n) => n(8, 22)],
+  ['2.1.2', 'ROA', '%', '≥ ค่ากลาง 3.02', 1, (n) => n(1, 6)],
+  ['2.1.3', 'EBITDA', 'ล้านบาท', '≥ 0', 1, (n) => n(-3, 16)],
+  ['2.2.1', 'NWC', 'ล้านบาท', '≥ 0', 1, (n) => n(-3, 12)],
+  ['2.2.2', 'Cash Ratio', 'เท่า', '≥ 0.8', 1, (n) => n(0.2, 1.1)],
+  ['2.2.3', 'ทุนสำรองสุทธิ', 'ล้านบาท', '≥ 0', 0, (n) => n(-4, 6)],
+];
+
+function makeTpsDev_(rnd) {
+  const num = (lo, hi) => Math.round((lo + rnd() * (hi - lo)) * 100) / 100;
+  const indicators = TPS_DEV_ROWS.map(([code, name, unit, criteria, maxScore, make]) => {
+    if (!make) return { code, name: code + ' ' + name, unit: '', criteria: '', actual: null, score: null, maxScore: null, result: '' };
+    const pick = rnd();
+    const score = maxScore === 0 ? 0 : pick < 0.6 ? maxScore : maxScore === 1 && pick < 0.8 ? 0.5 : 0;
+    return { code, name, unit, criteria, actual: make(num), score, maxScore, result: maxScore === 0 ? '' : score >= maxScore ? 'ผ่าน' : 'ไม่ผ่าน' };
+  });
+  const scored = () => indicators.filter((i) => i.maxScore === 1);
+  const total = () => Math.round(indicators.reduce((a, i) => a + (i.score || 0), 0) * 100) / 100;
+  // The grade table covers exactly 7.5 in no row, so never produce it.
+  if (total() === 7.5) { const t = scored()[0]; t.score = t.score === 1 ? 0 : 1; }
+  const totalScore = total();
+  const grade = totalScore > 12 ? 'A' : totalScore > 10.5 ? 'B' : totalScore > 9 ? 'C' : totalScore > 7.5 ? 'D' : 'F';
+  return {
+    fy: 2570, period: 'Q2/2570 (ม.ค.–มี.ค. 70)', quarter: 2, monthsFilled: D70_FILLED, warnings: [],
+    summary: { totalScore, totalMax: 15, grade }, indicators,
+  };
+}
+
+function makeRiskDev_(rnd) {
+  const r2 = (x) => Math.round(x * 100) / 100;
+  const monthly = D70_LABELS.map((month, i) => {
+    if (i >= D70_FILLED) return { month, currentRatio: 0, quickRatio: 0, cashRatio: 0, nwc: 0, niDep: 0, ebitda: 0, netCash: 0, riskScore: 0 };
+    const cr = r2(0.9 + rnd() * 0.7);
+    return {
+      month, currentRatio: cr, quickRatio: r2(cr * 0.75), cashRatio: r2(cr * 0.3), nwc: r2(-5 + rnd() * 25),
+      niDep: r2(5 + rnd() * 20), ebitda: r2(8 + rnd() * 15), netCash: r2(-70 + rnd() * 30), riskScore: 2 + Math.floor(rnd() * 4),
+    };
+  });
+  const annual = [2562, 2563, 2564, 2565, 2566, 2567, 2568, 2569].map((year) => {
+    const cr = r2(0.8 + rnd() * 0.9);
+    return { year, currentRatio: cr, quickRatio: r2(cr * 0.75), cashRatio: r2(cr * 0.3), riskScore: 1 + Math.floor(rnd() * 6) };
+  });
+  return { fy: 2570, period: 'ต.ค. 69 – มี.ค. 70', warnings: [], monthly, annual };
+}
+
+function makeUcDev_(rnd) {
+  const row = (A, B, C, opdCost, opdMean, ipdCost, ipdMean) => {
+    const visits = 500 + Math.floor(rnd() * 60000), adj = Math.round((50 + rnd() * 4000) * 100) / 100;
+    return { A, B, C, D: Math.round(opdCost * visits), E: visits, F: opdCost, G: opdMean, H: Math.round(ipdCost * adj), I: adj, J: ipdCost, K: ipdMean };
+  };
+  const jit = (base, spread) => Math.round(base + (rnd() - 0.5) * spread);
+  // Own row: OPD above its mean (fails), IPD below its mean (passes), so the page shows both verdicts.
+  const rows = [row('ร้อยเอ็ด', '11069', 'รพ.เสลภูมิ', jit(1060, 20), 1010, jit(10800, 400), 16120)];
+  for (let n = 1; n <= 14; n++) {
+    const hasMean = n <= 5; // a few hospitals leave Mean+1SD empty
+    rows.push(row(n <= 8 ? 'ร้อยเอ็ด' : 'ขอนแก่น', String(90000 + n), 'รพ.ทดสอบ ' + n, jit(1020, 300), hasMean ? 1010 : '', jit(14500, 5000), hasMean ? 16120 : ''));
+  }
+  return { status: 'ok', ok: true, fy: 2570, period: 'Q2/2570', quarter: 2, data: rows };
+}
+
+export function makeD70Upstream({ seed = 1 } = {}) {
+  const rnd = mulberry32(seed * 104729 + 17);
+  const r1k = (x) => Math.round(x / 1000) * 1000;
+  const series = (plan) => Array.from({ length: D70_FILLED }, () => r1k(plan * (0.8 + rnd() * 0.4)));
+  const inc = D70_INCOME.map(([name, plan]) => ({ name, plan, res: series(plan) }));
+  const exp = D70_EXPENSE.map(([name, plan]) => ({ name, plan, res: series(plan) }));
+  const tot = (items, i) => items.reduce((a, it) => a + it.res[i], 0);
+  // Force one deficit month (month 3): a one-off equipment purchase larger than that month's income.
+  const eq = exp.find((it) => it.name === 'ค่าครุภัณฑ์');
+  eq.res[2] = tot(inc, 2);
+  const incT = Array.from({ length: D70_FILLED }, (_, i) => tot(inc, i));
+  const expT = Array.from({ length: D70_FILLED }, (_, i) => tot(exp, i));
+  const diff = incT.map((v, i) => v - expT[i]);
+  const savings = [], treasury = [], cash = [];
+  let sv = 20e6;
+  diff.forEach((d, i) => {
+    sv += d;
+    savings.push(sv);
+    treasury.push(5e6);
+    cash.push(sv + 5e6);
+  });
+  const planOf = (items) => items.reduce((a, it) => a + it.plan, 0);
+
+  const mk = (name, planYear, planM, res) => {
+    const c = Array.from({ length: 50 }, () => ({ v: null }));
+    c[2] = { v: name };
+    if (planYear !== null) c[3] = { v: planYear };
+    for (let m = 0; m < 12; m++) {
+      if (planM !== null) c[4 + 4 * m] = { v: planM };
+      if (res && m < res.length) c[5 + 4 * m] = { v: res[m] };
+    }
+    return { c };
+  };
+  const rows = [
+    mk('แผนเงินบำรุง', null, null, null),
+    mk('รายรับ', null, null, null),
+    ...inc.map((it) => mk(it.name, it.plan * 12, it.plan, it.res)),
+    mk('รวมรายรับ', planOf(inc) * 12, planOf(inc), incT),
+    mk('รายจ่าย', null, null, null),
+    ...exp.map((it) => mk(it.name, it.plan * 12, it.plan, it.res)),
+    mk('รวมรายจ่าย', planOf(exp) * 12, planOf(exp), expT),
+    mk('รายรับสูง(ต่ำ)กว่ารายจ่าย', null, null, diff),
+    mk('เงินฝากธนาคารประเภทออมทรัพย์', null, null, savings),
+    mk('เงินฝากคลัง', null, null, treasury),
+    mk('รวมเงินคงเหลือทั้งสิ้น', null, null, cash),
+    mk('หักภาระผูกพัน', 30e6, null, null),
+  ];
+  const period = 'ต.ค. 69 – มี.ค. 70';
+  const labels = D70_LABELS.slice(0, D70_FILLED);
+
+  // PlanFin block, built from the same numbers (million baht, cumulative trends).
+  const cum = (a) => { let s = 0; return a.map((v) => Math.round((s += v) / 1e4) / 100); };
+  const pf2 = (x) => Math.round(x * 100) / 100;
+  const revPlanC = cum(Array(D70_FILLED).fill(planOf(inc)));
+  const expPlanC = cum(Array(D70_FILLED).fill(planOf(exp)));
+  const revActC = cum(incT), expActC = cum(expT);
+  const niC = revActC.map((v, i) => pf2(v - expActC[i]));
+  const last = D70_FILLED - 1;
+  const sumRes = (it) => it.res.reduce((a, b) => a + b, 0);
+  const pfItem = (it) => ({ name: it.name, planYear: it.plan * 12, planMonth: it.plan * D70_FILLED, actual: sumRes(it) });
+  const planfin = {
+    status: 'ok', fy: 2570, period, monthCount: D70_FILLED, monthLabels: labels, lastMonthLabel: labels[last],
+    revenue: { planYear: planOf(inc) * 12, planMonth: planOf(inc) * D70_FILLED, actual: incT.reduce((a, b) => a + b, 0), actualM: revActC[last] },
+    expense: { planYear: planOf(exp) * 12, planMonth: planOf(exp) * D70_FILLED, actual: expT.reduce((a, b) => a + b, 0), actualM: expActC[last] },
+    netIncome: { actualM: niC[last] },
+    ebitda: { actualM: pf2(niC[last] + 3.2) },
+    niMargin: pf2(niC[last] / revActC[last] * 100),
+    assessment: { label: 'ผ่าน 4/6' },
+    revItems: inc.map(pfItem),
+    expItems: exp.map(pfItem),
+    trend: { revPlan: revPlanC, revAct: revActC, expPlan: expPlanC, expAct: expActC, ni: niC },
+    pctDiff: {
+      rev: revActC.map((v, i) => pf2((v - revPlanC[i]) / revPlanC[i] * 100)),
+      exp: expActC.map((v, i) => pf2((v - expPlanC[i]) / expPlanC[i] * 100)),
+    },
+  };
+  return {
+    success: true, fiscalYear: 2570, sources: { fin: 'dev', planfin: 'dev' },
+    fin: { table: { rows }, monthLabels: D70_LABELS.slice(), monthsFilled: D70_FILLED, fy: 2570, period },
+    planfin,
+    tps: makeTpsDev_(rnd), risk: makeRiskDev_(rnd), uc: makeUcDev_(rnd),
+  };
+}
+
+function d70FakeGet(url, seed) {
+  const q = url.indexOf('?') === -1 ? '' : url.slice(url.indexOf('?') + 1);
+  if (new URLSearchParams(q).get('action') !== 'all') return { success: false, error: 'bad action' };
+  return makeD70Upstream({ seed });
+}
+
+const KPI_STRATEGIES = ['PP&P Excellence', 'Service Excellence', 'People Excellence', 'Governance Excellence', 'Health Economic'];
+const KPI_MONTHS = ['ต.ค.69', 'พ.ย.69', 'ธ.ค.69', 'ม.ค.70', 'ก.พ.70', 'มี.ค.70', 'เม.ย.70', 'พ.ค.70', 'มิ.ย.70', 'ก.ค.70', 'ส.ค.70', 'ก.ย.70'];
+const KPI_OPS = ['>', '<', '>=', '<=', ''];
+const KPI_NO_TARGET = [9, 29, 49, 69];
+const PROJECT_STATUSES = ['ดำเนินโครงการ', 'เสร็จสิ้น', 'ปิดโครงการ', 'รอดำเนินการ', 'จัดทำโครงการ'];
+
+// Synthetic KPI70 `action=kpi` answer: 82 KPIs over 5 strategies and 30 budget projects, six months filled.
+export function makeKpiUpstream({ seed = 1 } = {}) {
+  const rnd = mulberry32(seed * 7919 + 31);
+  const r2 = (x) => Math.round(x * 100) / 100;
+  const items = [];
+  const kpiMonthly = {};
+  const warnings = [];
+  for (let i = 0; i < 82; i++) {
+    const n = i + 1;
+    const id = 'K' + String(n).padStart(2, '0');
+    const op = KPI_OPS[i % 5];
+    const noTarget = KPI_NO_TARGET.includes(i);
+    const target = noTarget ? null : 10 * (1 + (i % 9));
+    const lowerIsBetter = op === '' && i % 2 === 0;
+    const sym = op === '' ? (lowerIsBetter ? '<=' : '>=') : op;
+    items.push({
+      id, strategy: (i % 5) + 1, name: 'ตัวชี้วัดทดสอบ ' + n, target, targetOp: op,
+      targetText: noTarget ? '' : (sym === '>=' ? '≥ ' : sym === '<=' ? '≤ ' : sym + ' ') + target,
+      unit: i % 3 === 0 ? 'ร้อยละ' : 'ครั้ง', lastYear: r2(target === null ? 5 + rnd() * 20 : target * (0.8 + rnd() * 0.4)),
+      owner: 'กลุ่มงานทดสอบ ' + ((i % 7) + 1), lowerIsBetter,
+    });
+    if (noTarget) warnings.push('ตัวชี้วัด ' + id + ' ยังไม่มีเป้าหมาย');
+    // Every 11th KPI with a target is still waiting for data; the rest fill the first six months (the last one stays blank for a few).
+    if (i % 11 === 3 && !noTarget) continue;
+    const base = target === null ? 20 : target;
+    kpiMonthly[id] = Array.from({ length: 6 }, (_, m) => (i % 13 === 5 && m === 5 ? null : r2(base * (0.7 + rnd() * 0.6))));
+  }
+  const projects = Array.from({ length: 30 }, (_, i) => {
+    const n = i + 1;
+    const d = (i % 5) + 1;
+    const budget = 50000 * (1 + (i % 12)) + (i % 4 === 0 ? 1234.5 : 0);
+    const monthly = Array.from({ length: 6 }, () => r2(budget * rnd() * 0.12));
+    const spent = r2(monthly.reduce((a, b) => a + b, 0));
+    const p = {
+      name: 'โครงการทดสอบ ' + n, strategy: d + ' ' + KPI_STRATEGIES[d - 1], responsible: 'ผู้รับผิดชอบ ทดสอบ ' + ((i % 9) + 1),
+      budget, approved: budget, spent, monthly, projectType: i % 3 === 0 ? 'นอกแผน' : 'ในแผน',
+      planType: i % 2 === 0 ? 'เงินบำรุง' : 'งบ สปสช.', status: PROJECT_STATUSES[i % 5],
+    };
+    if (i % 4 !== 3) p.remain = r2(budget - spent);
+    return p;
+  });
+  return {
+    success: true, fiscalYear: 2570,
+    kpi: { months: KPI_MONTHS.slice(), lastYearLabel: '2569', warnings, items, kpiMonthly },
+    budget: { fiscalYear: 2570, warnings: [], projects },
+  };
+}
+
+function kpiFakeGet(url, seed) {
+  const q = url.indexOf('?') === -1 ? '' : url.slice(url.indexOf('?') + 1);
+  const p = new URLSearchParams(q);
+  if (p.get('action') !== 'kpi' || !p.get('fy')) return { success: false, error: 'bad action' };
+  return makeKpiUpstream({ seed });
+}
+
 // Legacy-endpoint fake shared by the dev hub and the tests: GET stats / register, POST login + patients.
-export function makeLegacyFetch({ tlmUrl, chartUrl, arUrl, instUrl, billUrl, seed = 1 }) {
+export function makeLegacyFetch({ tlmUrl, chartUrl, arUrl, instUrl, billUrl, d70Url, kpiUrl, seed = 1 }) {
   const instPost = instUrl ? makeInstPost(seed) : null;
   const chart = makeChartUpstream({ seed });
   const json = (o) => ({ status: 200, text: JSON.stringify(o) });
@@ -527,6 +801,8 @@ export function makeLegacyFetch({ tlmUrl, chartUrl, arUrl, instUrl, billUrl, see
       return json({ status: 'error' });
     }
     if (billUrl && (url === billUrl || url.startsWith(billUrl + '?'))) return json(billFakeGet(url, seed));
+    if (d70Url && (url === d70Url || url.startsWith(d70Url + '?'))) return json(d70FakeGet(url, seed));
+    if (kpiUrl && (url === kpiUrl || url.startsWith(kpiUrl + '?'))) return json(kpiFakeGet(url, seed));
     if (url === tlmUrl) return json(makeTlmUpstream({ seed }));
     if (url === chartUrl) return json(chart.summary);
     if (url === arUrl) return json(makeArUpstream({ seed }));

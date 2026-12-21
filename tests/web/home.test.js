@@ -8,18 +8,20 @@ const { MODULES } = await import('../../web/js/nav.js');
 
 const summary = { fy: 2570, cards: { TLM: { state: 'ok', badge: { label: 'ได้ชดเชย', value: 45.16, unit: '%' },
   metrics: [{ label: 'ติด C', value: 1, unit: 'รายการ' }, { label: 'รอรับชดเชย', value: 300, unit: 'บาท' }] } } };
+const ZZZ = { code: 'ZZZ', title: 'ทดสอบ', desc: 'x', icon: 'layout-dashboard', group: 'ภาพรวม', live: false, routes: {} };
 const codes = (m) => m.cards.map((c) => c.code);
 const card = (m, code) => m.cards.find((c) => c.code === code);
-const build = (s = summary, urls = { FIN: 'https://old/fin' }, caps = ['view.summary'], opts = {}, mods = MODULES) =>
+const build = (s = summary, urls = { ZZZ: 'https://old/fin' }, caps = ['view.summary'], opts = {}, mods = [...MODULES, ZZZ]) =>
   buildHomeModel(mods, s, urls, caps, opts);
 
 test('counts and legacy/soon states', () => {
   const m = build();
-  assert.deepEqual(m.counts, { all: 10, has: 1, none: 0 });
-  assert.equal(card(m, 'FIN').state, 'legacy');
-  assert.equal(card(m, 'EXEC').state, 'soon');
-  assert.deepEqual(card(m, 'FIN').actions, [{ label: 'ระบบเดิม ↗', href: 'https://old/fin', external: true, locked: false }]);
-  assert.deepEqual(card(m, 'EXEC').actions, []);
+  assert.deepEqual(m.counts, { all: 11, has: 1, none: 0 });
+  assert.equal(card(m, 'ZZZ').state, 'legacy');
+  assert.deepEqual(card(m, 'ZZZ').actions, [{ label: 'ระบบเดิม ↗', href: 'https://old/fin', external: true, locked: false }]);
+  const none = build(summary, {});
+  assert.equal(card(none, 'ZZZ').state, 'soon');
+  assert.deepEqual(card(none, 'ZZZ').actions, []);
 });
 
 test('filter and query', () => {
@@ -57,7 +59,7 @@ test('render texts and escaping', () => {
   assert.ok(out.includes('45.2%'));
   assert.ok(out.includes('&lt;b&gt;'));
   assert.ok(!out.includes('<b>'));
-  assert.ok(out.includes('เร็ว ๆ นี้'));
+  assert.ok(renderHome(build(s, {})).toString().includes('เร็ว ๆ นี้'));
   assert.ok(out.includes('ระบบเดิม'));
 });
 
@@ -76,22 +78,22 @@ test('one failing source does not blank the page', () => {
   const s = { cards: { TLM: { state: 'error', message: 'x' } } };
   const m = build(s);
   assert.equal(card(m, 'TLM').state, 'error');
-  assert.equal(card(m, 'FIN').state, 'legacy');
-  assert.equal(card(m, 'EXEC').state, 'soon');
+  assert.equal(card(m, 'ZZZ').state, 'legacy');
+  assert.equal(card(build(s, {}), 'ZZZ').state, 'soon');
   const out = renderHome(m).toString();
   assert.ok(out.includes('โหลดไม่สำเร็จ'));
-  assert.ok(out.includes('เร็ว ๆ นี้'));
+  assert.ok(renderHome(build(s, {})).toString().includes('เร็ว ๆ นี้'));
 });
 
 test('null summary or missing card gives TLM error', () => {
   assert.equal(card(build(null), 'TLM').state, 'error');
   assert.equal(card(build({ cards: {} }), 'TLM').state, 'error');
-  assert.equal(card(build(null), 'EXEC').state, 'soon');
+  assert.equal(card(build(null, {}), 'ZZZ').state, 'soon');
 });
 
 test('non-http legacy url is soon and never rendered', () => {
-  const m = build(summary, { FIN: 'javascript:alert(1)' });
-  assert.equal(card(m, 'FIN').state, 'soon');
+  const m = build(summary, { ZZZ: 'javascript:alert(1)' });
+  assert.equal(card(m, 'ZZZ').state, 'soon');
   assert.ok(!renderHome(m).toString().includes('javascript:'));
 });
 
@@ -115,4 +117,24 @@ test('currentFyBE uses Bangkok time', () => {
   assert.equal(currentFyBE(Date.parse('2026-12-15T05:00:00Z')), 2570);
   assert.equal(currentFyBE(Date.parse('2026-09-30T05:00:00Z')), 2569);
   assert.equal(currentFyBE(Date.parse('2026-09-30T17:30:00Z')), 2570);
+});
+
+test('badge with a string value shows the text then the unit; dp:2 forces two decimals', () => {
+  const m = (metrics, badge) => renderHome(build({ cards: { TLM: { state: 'ok', badge, metrics } } })).toString();
+  const a = m([{ label: 'คะแนน TPS', value: 9.5, unit: '/ 15' }, { label: 'x', value: 1, unit: 'รายการ' }], { label: 'เกรด TPS', value: 'C', unit: 'พอใช้' });
+  assert.ok(a.includes('C พอใช้'));
+  const b = m([{ label: 'ก', value: 120, unit: 'ล้านบาท', dp: 2 }, { label: 'ข', value: 1234.5, unit: 'ล้านบาท', dp: 2 }], null);
+  assert.ok(b.includes('120.00 ล้านบาท'));
+  assert.ok(b.includes('1,234.50 ล้านบาท'));
+  const c = m([{ label: 'ก', value: 120, unit: 'ล้านบาท' }, { label: 'ข', value: 1, unit: 'รายการ' }], null);
+  assert.ok(c.includes('120 ล้านบาท') && !c.includes('120.00'));
+});
+
+test('signed metrics print a plus for positive percentages; unsigned ones do not', () => {
+  const m = (v, signed) => renderHome(build({ cards: { TLM: { state: 'ok', badge: null, metrics: [{ label: 'x', value: 1, unit: 'รายการ' }, { label: 'เทียบ', value: v, unit: '%', signed }] } } })).toString();
+  assert.ok(m(4, true).includes('+4.0%'));
+  const zero = m(0, true); assert.ok(zero.includes('0.0%') && !zero.includes('+0.0%'));
+  assert.ok(m(-2.5, true).includes('-2.5%') && !m(-2.5, true).includes('+-'));
+  assert.ok(m(null, true).includes('—'));
+  const plain = m(4, undefined); assert.ok(plain.includes('4.0%') && !plain.includes('+4.0%'));
 });

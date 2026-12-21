@@ -274,6 +274,17 @@ select:disabled, input:disabled { opacity:.7; }
 .fund-fig strong { font-family:var(--num); font-size:clamp(12px, calc(100cqi / (var(--fit-len, 1) * .6)), 19px); font-weight:800; letter-spacing:-.4px; line-height:1.3; font-variant-numeric:tabular-nums; white-space:nowrap; }
 .fund-bar { height:6px; border-radius:999px; background:#dfeceb; overflow:hidden; }
 .fund-bar i { display:block; height:100%; border-radius:inherit; background:var(--brand); }
+.fkpi-cat-row { display:grid; grid-template-columns:minmax(0,2fr) minmax(0,3fr) auto; gap:12px; align-items:center; padding:6px 0; }
+.fkpi-cat-row strong { font-family:var(--num); font-variant-numeric:tabular-nums; white-space:nowrap; }
+.exec-card .exec-row { display:flex; flex-wrap:wrap; gap:4px 10px; align-items:baseline; padding:6px 0; }
+.exec-card .exec-l { flex:1 1 40%; }
+.exec-card .exec-v { font-family:var(--num); font-variant-numeric:tabular-nums; }
+.exec-card .exec-plan { font-size:.85em; }
+.exec-card .exec-bars { margin-top:6px; }
+.exec-card .exec-foot { display:flex; flex-wrap:wrap; gap:6px 18px; margin-top:8px; padding-top:8px; border-top:1px solid var(--line); }
+.exec-card .exec-foot-item { display:flex; flex-direction:column; }
+.exec-card .exec-foot-item[data-st="ok"] strong { color:var(--mint-ink); }
+.exec-card .exec-foot-item[data-st="bad"] strong { color:var(--coral-ink); }
 .fund-pct { display:flex; justify-content:space-between; align-items:baseline; margin:0; }
 .fund-pct strong { font-family:var(--num); font-size:13.5px; font-weight:800; color:var(--brand-ink); font-variant-numeric:tabular-nums; }
 /* การ์ดภาพรวม: บอกยอดรักษาธาลัสซีเมียที่รวมอยู่ในตัวเลข หรือเตือนเมื่อยังไม่ได้รวม */
@@ -392,6 +403,8 @@ tr.cmp-bad > th, tr.cmp-bad > td { background:var(--coral-bg); }
   .topbar .btn { padding:8px 10px; }
   .phead { margin:20px 0 16px; }
   .phead h1 { font-size:23px; }
+  .exec-rank-row { grid-template-columns:minmax(0,1fr) auto; row-gap:4px; }
+  .exec-rank-row > span { grid-column:1 / -1; }
   .card { padding:16px; }
   .modal { padding:20px; }
   #toasts { right:12px; left:12px; bottom:12px; }
@@ -467,6 +480,20 @@ tfoot td { font-weight:700; background:var(--surface-2); border-bottom:0; }
 
 /* INST Excel pages */
 tr.row-warn td { background:var(--amber-bg); }
+.exec-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:16px; margin-bottom:16px; }
+.exec-grid > .card { margin:0; }
+.exec-label { margin:18px 0 8px; font-size:.95em; font-weight:600; color:var(--muted); }
+.ai-result h3 { margin:16px 0 6px; font-size:1em; }
+.ai-result .badge[data-st] { background:var(--st-bg); color:var(--st-ink); }
+.ai-status { padding:8px 12px; border-radius:10px; background:var(--st-bg); color:var(--st-ink); }
+.ai-score { display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; margin:10px 0; }
+.ai-score .fund-bar { flex:1 1 100%; }
+.ai-anomaly { padding:8px 0; border-top:1px solid var(--line); }
+.ai-anomaly p { margin:4px 0; }
+.ai-cols { display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:0 24px; }
+.ai-meta { margin:0 0 6px; font-size:.85em; }
+.ai-rec { color:var(--ink); }
+.ai-disclaimer { margin-top:14px; }
 .ai-box { white-space:pre-wrap; margin-top:12px; padding:14px 16px; border:1px solid var(--line); border-radius:14px; background:var(--surface-2); line-height:1.6; }
 
 /* ลูกหนี้ IPD: หน้านำเข้าและทะเบียน */

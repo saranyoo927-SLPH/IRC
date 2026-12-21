@@ -1,3 +1,6 @@
+// Shown whenever the legacy system answers with an HTML page or a forbidden/bare error.
+const UPSTREAM_DENIED = 'ระบบต้นทางปฏิเสธการเข้าถึง';
+
 function upstreamUrl_(svc, key) {
   const def = UPSTREAMS[key];
   const override = svc.props.get('UPSTREAM_URL_' + key);
@@ -40,6 +43,17 @@ function cacheGetJson_(svc, key) {
   try { return JSON.parse(text); } catch (e) { return null; }
 }
 
+// Shared response checks: HTTP 200, not an HTML page, JSON object (an array only when allowArray).
+function upstreamParse_(res, allowArray) {
+  if (!res || res.status !== 200) throw apiError_('UPSTREAM_FAILED');
+  const text = String(res.text || '');
+  if (text.replace(/^\s+/, '').charAt(0) === '<') throw apiError_('UPSTREAM_FAILED', UPSTREAM_DENIED);
+  let body;
+  try { body = JSON.parse(text); } catch (e) { throw apiError_('UPSTREAM_FAILED'); }
+  if (!body || typeof body !== 'object' || (!allowArray && Array.isArray(body))) throw apiError_('UPSTREAM_FAILED');
+  return body;
+}
+
 function fetchUpstream_(svc, key) {
   const cacheKey = 'up:' + key;
   const hit = cacheGetJson_(svc, cacheKey);
@@ -50,13 +64,8 @@ function fetchUpstream_(svc, key) {
   } catch (e) {
     throw apiError_('UPSTREAM_FAILED');
   }
-  if (!res || res.status !== 200) throw apiError_('UPSTREAM_FAILED');
-  const text = String(res.text || '');
-  if (text.replace(/^\s+/, '').charAt(0) === '<') throw apiError_('UPSTREAM_FAILED', 'ระบบต้นทางปฏิเสธการเข้าถึง');
-  let body;
-  try { body = JSON.parse(text); } catch (e) { throw apiError_('UPSTREAM_FAILED'); }
-  if (!body || typeof body !== 'object') throw apiError_('UPSTREAM_FAILED');
-  if (body.error && !body.data) throw apiError_('UPSTREAM_FAILED', 'ระบบต้นทางปฏิเสธการเข้าถึง');
+  const body = upstreamParse_(res, true);
+  if (body.error && !body.data) throw apiError_('UPSTREAM_FAILED', UPSTREAM_DENIED);
   const out = { body: body, fetchedAt: svc.clock.nowIso() };
   try { cachePutJson_(svc, cacheKey, out, CONFIG.UPSTREAM_TTL_SEC); } catch (e) { /* caching is best effort */ }
   return out;
@@ -76,13 +85,23 @@ function fetchUpstreamQuery_(svc, key, query) {
   } catch (e) {
     throw apiError_('UPSTREAM_FAILED');
   }
-  if (!res || res.status !== 200) throw apiError_('UPSTREAM_FAILED');
-  const text = String(res.text || '');
-  if (text.replace(/^\s+/, '').charAt(0) === '<') throw apiError_('UPSTREAM_FAILED', 'ระบบต้นทางปฏิเสธการเข้าถึง');
+  const body = upstreamParse_(res, false);
+  if (body.error && !body.data && body.success !== false) throw apiError_('UPSTREAM_FAILED', UPSTREAM_DENIED);
+  return body;
+}
+
+// fetchUpstreamQuery_ with a module-specific failure text: a denied error passes through, any other
+// failure and a body that is not { success: true } become failedMsg. The legacy error text is never relayed.
+function upstreamQueryOk_(svc, key, query, failedMsg) {
   let body;
-  try { body = JSON.parse(text); } catch (e) { throw apiError_('UPSTREAM_FAILED'); }
-  if (!body || typeof body !== 'object' || Array.isArray(body)) throw apiError_('UPSTREAM_FAILED');
-  if (body.error && !body.data && body.success !== false) throw apiError_('UPSTREAM_FAILED', 'ระบบต้นทางปฏิเสธการเข้าถึง');
+  try {
+    body = fetchUpstreamQuery_(svc, key, query);
+  } catch (e) {
+    if (isApiError_(e) && e.apiMessage === UPSTREAM_DENIED) throw e;
+    throw apiError_('UPSTREAM_FAILED', failedMsg);
+  }
+  if (body.error === 'forbidden') throw apiError_('UPSTREAM_FAILED', UPSTREAM_DENIED);
+  if (body.success !== true) throw apiError_('UPSTREAM_FAILED', failedMsg);
   return body;
 }
 
@@ -94,13 +113,7 @@ function postUpstream_(svc, key, body) {
   } catch (e) {
     throw apiError_('UPSTREAM_FAILED');
   }
-  if (!res || res.status !== 200) throw apiError_('UPSTREAM_FAILED');
-  const text = String(res.text || '');
-  if (text.replace(/^\s+/, '').charAt(0) === '<') throw apiError_('UPSTREAM_FAILED', 'ระบบต้นทางปฏิเสธการเข้าถึง');
-  let parsed;
-  try { parsed = JSON.parse(text); } catch (e) { throw apiError_('UPSTREAM_FAILED'); }
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw apiError_('UPSTREAM_FAILED');
-  return parsed;
+  return upstreamParse_(res, false);
 }
 
 function clearUpstreamCache_(svc, key) {

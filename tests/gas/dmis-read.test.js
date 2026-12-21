@@ -4,6 +4,7 @@ import vm from 'node:vm';
 import { loadGas } from '../helpers/gas.js';
 import { makeFakeSvc } from '../helpers/fakes.js';
 import { billBody } from '../fixtures/bill.js';
+import { kpiBody } from '../fixtures/strat.js';
 import { loginAs, call, importRep, seedDmis } from '../helpers/dmis.js';
 import { PEOPLE, REPS } from '../fixtures/dmis/reps.js';
 import tlmFx from '../fixtures/tlm-upstream.js';
@@ -276,7 +277,7 @@ test('cache: second call cached, version bump invalidates', () => {
 });
 
 test('home.summary includes DMIS card and refreshes after import', () => {
-  const { f, claim } = setup({ fetch: (url) => ({ status: 200, text: JSON.stringify(String(url).includes('action=all') ? billBody : tlmFx) }) });
+  const { f, claim } = setup({ fetch: (url) => ({ status: 200, text: JSON.stringify(String(url).includes('action=kpi') ? kpiBody() : String(url).includes('action=all') ? billBody : tlmFx) }) });
   const r = call(f, G, undefined, 'home.summary', { fy: 2570 });
   const c = okData(r).cards.DMIS;
   assert.equal(c.state, 'ok');

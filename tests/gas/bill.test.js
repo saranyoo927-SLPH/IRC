@@ -2,6 +2,7 @@ import { test, beforeEach } from 'node:test'; import assert from 'node:assert/st
 import { loadGas, plain } from '../helpers/gas.js';
 import { makeFakeSvc } from '../helpers/fakes.js';
 import { billBody } from '../fixtures/bill.js';
+import { kpiBody } from '../fixtures/strat.js';
 const { ctx: G } = loadGas();
 
 const DENIED = 'ระบบต้นทางปฏิเสธการเข้าถึง';
@@ -168,7 +169,7 @@ test('home card: fy all or empty byMonth -> nodata (all makes no upstream call)'
 });
 
 test('home.summary: upstream failure makes only the BILL card an error', () => {
-  reply = (url) => (url.includes('action=all') ? json({ success: false }) : json({}));
+  reply = (url) => (url.includes('action=kpi') ? json(kpiBody()) : url.includes('action=all') && url.includes('fy=') ? json({ success: false }) : url.includes('action=all') ? json({ success: true, fiscalYear: 2570 }) : json({}));
   const r = G.handle_({ action: 'home.summary', fy: 2570 }, svc);
   assert.equal(r.ok, true);
   assert.equal(r.data.cards.BILL.state, 'error'); assert.equal(r.data.cards.BILL.message, FAILED);
@@ -213,4 +214,13 @@ test('erp.billing and home card: fy outside [FIRST_FY, current FY] -> INVALID_IN
 test('whitelist: control characters are stripped from strings, tab/LF/CR and Thai text stay', () => {
   reply = () => json({ ...billBody, ktpClaim: { summary: {}, items: [{ code: 'K1', name: 'a\u0000b\u000Bc\u000Cd\u001Fe\u007Ff\u0008g\tห\nี\r', count: 1, comp: 2 }] } });
   assert.equal(call({ fy: 2570 }).data.data.ktpClaim.items[0].name, 'abcdefg\tห\nี\r');
+});
+
+test('erp.billing: { error:"other" } without success -> denied text; HTTP 500 -> exact fixed text', () => {
+  reply = () => json({ error: 'other' });
+  let r = call({ fy: 2570 });
+  assert.equal(r.error.code, 'UPSTREAM_FAILED'); assert.equal(r.error.message, DENIED);
+  reply = () => ({ status: 500, text: '' });
+  r = call({ fy: 2570 });
+  assert.equal(r.error.code, 'UPSTREAM_FAILED'); assert.equal(r.error.message, FAILED);
 });

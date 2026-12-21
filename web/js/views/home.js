@@ -3,7 +3,7 @@ import { createIcons } from '../icons.js';
 import { api } from '../api.js';
 import { MODULES, isHttpUrl } from '../nav.js';
 import { LEGACY_URLS } from '../config.js';
-import { fmtPct, fmtBaht, fmtNum, currentFyBE } from '../format.js';
+import { fmtPct, fmtBaht, fmtNum, fmtNum2, currentFyBE } from '../format.js';
 import { getSession, hasCap, getFy } from '../session.js';
 import { pageHead } from '../ui/page.js';
 import { fitStyle } from '../ui/fit.js';
@@ -51,14 +51,15 @@ export function buildHomeModel(modules, summary, legacyUrls, caps, { filter = 'a
   return { counts, cards };
 }
 
-function oneMetric(value, unit) {
+function oneMetric(value, unit, dp, signed) {
   if (unit === 'บาท') return fmtBaht(value);
-  if (unit === '%') return fmtPct(value);
-  return fmtNum(value) + (unit ? ' ' + unit : '');
+  if (unit === '%') return signed === true && Number.isFinite(value) && value > 0 ? '+' + fmtPct(value) : fmtPct(value);
+  return (dp === 2 ? fmtNum2(value) : fmtNum(value)) + (unit ? ' ' + unit : '');
 }
 
 function badgeText(b) {
   if (!b) return '';
+  if (typeof b.value === 'string') return b.value + (b.unit ? ' ' + b.unit : '');
   return b.unit === '%' ? fmtPct(b.value) : fmtNum(b.value) + (b.unit ? ' ' + b.unit : '');
 }
 
@@ -81,8 +82,8 @@ const EMPTY = {
 };
 
 function figHtml(x) {
-  const sub = x.value2 === undefined || x.value2 === null ? '' : html`<small>${oneMetric(x.value2, x.unit2)}</small>`;
-  const fig = oneMetric(x.value, x.unit);
+  const sub = x.value2 === undefined || x.value2 === null ? '' : html`<small>${oneMetric(x.value2, x.unit2, x.dp)}</small>`;
+  const fig = oneMetric(x.value, x.unit, x.dp, x.signed);
   return html`<div class="fund-fig"><span>${x.label}</span><strong style="${fitStyle(fig)}">${fig}</strong>${sub}</div>`;
 }
 

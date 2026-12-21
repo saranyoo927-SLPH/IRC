@@ -20,7 +20,11 @@
 5. [05 เปิดใช้ CHART และ AR](docs/setup/05-CHART-AR.md)
 6. [06 เปิดใช้ INST (Smart Instruments)](docs/setup/06-INST.md)
 7. [07 เปิดใช้ BILL (Claim Center และรายงาน AI)](docs/setup/07-BILL.md)
-8. [12 ทะเบียนลูกหนี้ค่ารักษาพยาบาลใน IRC (IPD และ OPD ทุกสิทธิ)](docs/setup/12-AR-ทะเบียนลูกหนี้.md)
+8. [08 เปิดใช้ FIN (แผนเงินบำรุงและ PlanFin)](docs/setup/08-FIN.md)
+9. [09 เปิดใช้ FKPI (ตัวชี้วัดการเงิน TPS, Risk Score, Unit Cost)](docs/setup/09-FKPI.md)
+10. [10 เปิดใช้ STRAT (KPI ยุทธศาสตร์ และแผนงบ/โครงการ)](docs/setup/10-STRAT.md)
+11. [11 เปิดใช้ EXEC (ภาพรวมผู้บริหาร และ AI วิเคราะห์)](docs/setup/11-EXEC.md)
+12. [12 ทะเบียนลูกหนี้ค่ารักษาพยาบาลใน IRC (IPD และ OPD ทุกสิทธิ)](docs/setup/12-AR-ทะเบียนลูกหนี้.md)
 
 ## พัฒนาในเครื่อง
 

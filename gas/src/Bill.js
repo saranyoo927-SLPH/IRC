@@ -1,7 +1,6 @@
 // BILL (NHSO billing) proxy: legacy GET ?action=all&fy=<FY>. The reply is cut down to a field whitelist before it is cached
 // or returned, so unknown keys and patient-level rows never leave the hub.
 
-const BILL_DENIED = 'ระบบต้นทางปฏิเสธการเข้าถึง';
 const BILL_FAILED = 'ดึงข้อมูลการเรียกเก็บไม่สำเร็จ';
 const BILL_STR_MAX = 200;
 const BILL_MONTHS_MAX = 24;
@@ -170,15 +169,7 @@ function billLoad_(svc, fy) {
   const cacheKey = 'up:BILL:' + fy;
   const hit = cacheGetJson_(svc, cacheKey);
   if (hit && hit.data && hit.fetchedAt) return hit;
-  let body;
-  try {
-    body = fetchUpstreamQuery_(svc, 'BILL', { action: 'all', fy: fy });
-  } catch (e) {
-    if (isApiError_(e) && e.apiMessage === BILL_DENIED) throw e;
-    throw apiError_('UPSTREAM_FAILED', BILL_FAILED);
-  }
-  if (body.error === 'forbidden') throw apiError_('UPSTREAM_FAILED', BILL_DENIED);
-  if (body.success !== true) throw apiError_('UPSTREAM_FAILED', BILL_FAILED);
+  const body = upstreamQueryOk_(svc, 'BILL', { action: 'all', fy: fy }, BILL_FAILED);
   const fyRaw = body.fiscalYear;
   let fyRet = null;
   if (typeof fyRaw === 'number' && Number.isFinite(fyRaw)) fyRet = fyRaw;
