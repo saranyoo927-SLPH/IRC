@@ -162,7 +162,7 @@ let loadSeq = 0;
 export async function mount(root) {
   const seq = ++loadSeq;
   charts.destroyAll();
-  root.innerHTML = html`${pageHead({ eyebrow: 'เรียกเก็บ/ลูกหนี้', title: 'ลูกหนี้ค่ารักษาพยาบาลผู้ป่วยใน (IPD)', desc: 'ภาพรวมการเรียกเก็บและการรับชำระ แยกตามกลุ่มสิทธิ' })}
+  root.innerHTML = html`${pageHead({ eyebrow: 'ทะเบียนลูกหนี้ค่ารักษาพยาบาล', title: 'ลูกหนี้ค่ารักษาพยาบาลผู้ป่วยใน (IPD)', desc: 'ภาพรวมการเรียกเก็บและการรับชำระ แยกตามกลุ่มสิทธิ' })}
     <div class="card"><div class="filters filters-bar" id="ar-filters">${FILTERS.map(([, label, id]) => html`<div class="field"><label for="${id}">${label}</label><select id="${id}" disabled><option value="">ทั้งหมด</option></select></div>`)}
       <button class="btn" type="button" id="ar-clear" disabled>ล้างตัวกรอง</button></div>
       <div class="ar-meta muted"><span id="ar-asof"></span><span id="ar-count" aria-live="polite"></span></div></div>

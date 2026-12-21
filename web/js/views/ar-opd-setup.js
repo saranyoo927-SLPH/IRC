@@ -92,7 +92,7 @@ export async function mount(root, { params = {} } = {}) {
   if (!reg) { root.innerHTML = note('ไม่พบทะเบียนนี้'); return; }
   if (!getSession()) { root.innerHTML = loginBox(`#/ar/${reg}/setup`); return; }
   if (!hasCap('ar.import')) { root.innerHTML = note('บัญชีนี้ไม่มีสิทธิ์เข้าหน้านี้'); return; }
-  root.innerHTML = html`${pageHead({ eyebrow: 'ลูกหนี้ค่ารักษาพยาบาล', title: `นำเข้าข้อมูลตั้งหนี้ ${AR_REGS[reg].short}` })}${regTabsHtml(reg, 'setup')}
+  root.innerHTML = html`${pageHead({ eyebrow: 'ทะเบียนลูกหนี้ค่ารักษาพยาบาล', title: `นำเข้าข้อมูลตั้งหนี้ ${AR_REGS[reg].short}` })}${regTabsHtml(reg, 'setup')}
     <div id="ar-unmapped"></div>
     <div class="card">
       <div id="s-drop" class="imp-drop" tabindex="0" role="button" aria-label="ลากไฟล์ตั้งหนี้และไฟล์แถว CR มาวางที่นี่ หรือกดเพื่อเลือกไฟล์">

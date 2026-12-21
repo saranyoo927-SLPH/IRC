@@ -31,7 +31,7 @@ export function instVerifyTableHtml(rows, summary) {
 export async function mount(root) {
   if (!getSession()) { root.innerHTML = loginBox('#/inst/verify'); return; }
   if (!hasCap('view.individual')) { root.innerHTML = noteBox('บัญชีนี้ไม่มีสิทธิ์เข้าหน้านี้'); return; }
-  root.innerHTML = html`${pageHead({ eyebrow: 'เรียกเก็บ/ลูกหนี้', title: 'วิเคราะห์ Excel รายคน', desc: 'เลือกไฟล์รายงานของผู้ป่วยหนึ่งราย ระบบอ่านไฟล์ในเบราว์เซอร์และส่งเฉพาะรายการอุปกรณ์หมวด 02 ไปเทียบราคา' })}
+  root.innerHTML = html`${pageHead({ eyebrow: 'ระบบงานอุปกรณ์และอวัยวะเทียม', title: 'วิเคราะห์ Excel รายคน', desc: 'เลือกไฟล์รายงานของผู้ป่วยหนึ่งราย ระบบอ่านไฟล์ในเบราว์เซอร์และส่งเฉพาะรายการอุปกรณ์หมวด 02 ไปเทียบราคา' })}
     <div class="card"><div class="filters">
       <div class="field"><label for="v-file">ไฟล์ Excel (ระบบดูสิทธิจากชื่อไฟล์ เช่น OFC, LGO)</label><input id="v-file" type="file" accept=".xlsx,.xls"></div>
       <button class="btn btn-primary" type="button" id="v-go">วิเคราะห์</button></div>

@@ -54,7 +54,7 @@ export async function mount(root) {
   if (!getSession()) { root.innerHTML = loginBox('#/chart/report'); return; }
   if (!hasCap('view.individual')) { root.innerHTML = noteBox('บัญชีนี้ไม่มีสิทธิ์เข้าหน้านี้'); return; }
   const fy = getFy() ?? currentFyBE();
-  root.innerHTML = html`${pageHead({ eyebrow: 'เรียกเก็บ/ลูกหนี้', title: `รายงานส่งกลุ่ม LINE · ปีงบ ${fy}`, desc: 'ชาร์ตค้างส่งเรียงตามจำนวนวันที่เกินกำหนด · ชื่อและเลขบัตรถูกปิดเสมอ แสดงเต็มเฉพาะ HN/AN' })}
+  root.innerHTML = html`${pageHead({ eyebrow: 'ระบบติดตาม Chart IP', title: `รายงานส่งกลุ่ม LINE · ปีงบ ${fy}`, desc: 'ชาร์ตค้างส่งเรียงตามจำนวนวันที่เกินกำหนด · ชื่อและเลขบัตรถูกปิดเสมอ แสดงเต็มเฉพาะ HN/AN' })}
     <div class="card">
       <div class="filters">
         <div class="field"><label for="r-month">เดือน</label><select id="r-month"><option value="all">ทุกเดือน</option></select></div>
