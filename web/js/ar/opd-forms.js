@@ -286,8 +286,10 @@ export function vnSampleHtml(samples) {
 
 // combineOpdSetup's skippedRights [{ right, n }] -> the rights left out of this register, five then a count.
 // With owners (Map normRight(right) -> register) each right says which OPD register has it, or that none does; the rights
-// no register has are listed first. `title` heads the box (the all-registers page names its own).
-export function skippedRightsHtml(list, owners = null, { title = 'สิทธิไม่อยู่ในทะเบียนนี้ (ไม่นำเข้า)' } = {}) {
+// no register has are listed first. `title` heads the box and `hint` ends it (the all-registers page names no register).
+export function skippedRightsHtml(list, owners = null, {
+  title = 'สิทธิไม่อยู่ในทะเบียนนี้ (ไม่นำเข้า)', hint = 'ถ้าเป็นสิทธิของทะเบียนนี้ที่ตกหล่น ให้เพิ่มเข้า MAPPING ที่หน้าตั้งค่าลูกหนี้ แล้วตรวจไฟล์ใหม่',
+} = {}) {
   const l = list || [];
   if (!l.length) return '';
   const ownerOf = (x) => (owners ? owners.get(normRight(x.right)) : undefined);
@@ -302,7 +304,7 @@ export function skippedRightsHtml(list, owners = null, { title = 'สิทธ�
     ${lost ? html`<div>มี ${fmtNum(lost)} สิทธิที่ไม่อยู่ในทะเบียน OPD ใดเลย ครั้งบริการของสิทธิเหล่านี้จะไม่ถูกตั้งหนี้ในทะเบียนใด ให้เพิ่มเข้า MAPPING ของทะเบียนที่ถูกต้อง</div>` : ''}
     <ul>${shown.slice(0, LIST_MAX).map((x) => html`<li>${x.right || '(ไม่ระบุสิทธิ)'} · ${fmtNum(x.n)} ครั้ง${tail(x)}</li>`)}</ul>
     ${l.length > LIST_MAX ? html`<div>และอีก ${fmtNum(l.length - LIST_MAX)} สิทธิ</div>` : ''}
-    <div>ถ้าเป็นสิทธิของทะเบียนนี้ที่ตกหล่น ให้เพิ่มเข้า MAPPING ที่หน้าตั้งค่าลูกหนี้ แล้วตรวจไฟล์ใหม่</div></div>`.toString();
+    <div>${hint}</div></div>`.toString();
 }
 
 // Backend positions (1-based into the rows sent) -> the sheet rows they came from (rowNos of applyOpdRepTemplate, from the

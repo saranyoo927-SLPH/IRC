@@ -8,7 +8,7 @@ import { getSession, hasCap } from '../session.js';
 import { toast } from '../ui/toast.js';
 import { loginBox, noteBox as note } from '../dmis/view-util.js';
 import { pageHead } from '../ui/page.js';
-import { AR_REGS, regTabsHtml } from '../ar/registers.js';
+import { AR_REGS, OPD_REGS, regTabsHtml } from '../ar/registers.js';
 import { NO_ROWS_MSG } from '../ar/view-util.js';
 import { skippedRightsHtml, opdSetupWarnings, crUnplacedHtml } from '../ar/opd-forms.js';
 import { rightOwnership, splitOpdSetup } from '../ar/opd-split.js';
@@ -84,6 +84,23 @@ export function resultHtml(entries) {
     <th class="num">ขัดแย้ง</th><th class="num">ปรับตามไฟล์ใหม่</th></tr></thead><tbody>${rows}</tbody></table></div>${full}`.toString();
 }
 
+// splitOpdSetup's noOwner [{ right, n }]: rights no OPD register has. No owners: the box names no single register.
+export function noOwnerHtml(list) {
+  return skippedRightsHtml(list, null, {
+    title: 'สิทธิไม่อยู่ในทะเบียน OPD ใดเลย (ไม่นำเข้า)',
+    hint: 'ครั้งบริการของสิทธิเหล่านี้จะไม่ถูกตั้งหนี้ในทะเบียนใด ถ้าเป็นสิทธิที่ต้องตั้งหนี้ ให้เพิ่มเข้า MAPPING ของทะเบียนที่ถูกต้องที่หน้าตั้งค่าลูกหนี้ แล้วตรวจไฟล์ใหม่',
+  });
+}
+
+// R1 spec 6.2 on this page: { [reg]: ar.meta answer | null (failed) } -> one warning naming each register whose cases
+// have a right missing from its MAPPING (counts only), in OPD_REGS order; '' when there is none.
+export function unmappedRegsHtml(metas) {
+  const m = metas || {};
+  const regs = OPD_REGS.filter((reg) => Object.hasOwn(m, reg) && Number(m[reg]?.counts?.unmapped) > 0);
+  if (!regs.length) return '';
+  return html`<div class="imp-warn" role="status">${regs.map((reg) => html`<div>ทะเบียน ${short(reg)}: มี ${fmtNum(Number(m[reg].counts.unmapped))} รายที่สิทธิยังไม่จับคู่ ยอดอยู่ในกลุ่ม "ยังไม่จับคู่สิทธิ"</div>`)}<div>ผู้ดูแลระบบจับคู่สิทธิได้ที่หน้าตั้งค่าลูกหนี้</div></div>`.toString();
+}
+
 // splitOpdSetup's multiOwner [{ right, regs, n }]: rights in the MAPPING of several registers, imported into none.
 export function multiOwnerHtml(list) {
   const l = list || [];
@@ -123,6 +140,7 @@ export async function mount(root) {
   if (!hasCap('ar.import')) { root.innerHTML = note('บัญชีนี้ไม่มีสิทธิ์เข้าหน้านี้'); return; }
   root.innerHTML = html`${pageHead({ eyebrow: 'ลูกหนี้ค่ารักษาพยาบาล', title: 'นำเข้าข้อมูลตั้งหนี้ OPD ทุกกลุ่ม' })}${regTabsHtml('OPD', 'setup')}
     <div id="s-load"></div>
+    <div id="ar-unmapped"></div>
     <div class="card">
       <div id="s-box"></div>
       <p id="s-msg" class="muted" aria-live="polite"></p>
@@ -136,8 +154,8 @@ export async function mount(root) {
     </div>
     <div class="card" id="s-hist" aria-busy="true"><p class="muted">กำลังโหลด...</p></div>`.toString();
   const $ = (s) => root.querySelector(s);
-  const loadEl = $('#s-load'), msgEl = $('#s-msg'), actEl = $('#s-act'), checkBtn = $('#s-check'), combineEl = $('#s-combine'),
-    progEl = $('#s-prog'), barEl = $('#s-bar'), progT = $('#s-prog-t'), regsEl = $('#s-regs'), commitEl = $('#s-commit'),
+  const loadEl = $('#s-load'), unmappedEl = $('#ar-unmapped'), msgEl = $('#s-msg'), actEl = $('#s-act'), checkBtn = $('#s-check'),
+    combineEl = $('#s-combine'), progEl = $('#s-prog'), barEl = $('#s-bar'), progT = $('#s-prog-t'), regsEl = $('#s-regs'), commitEl = $('#s-commit'),
     goBtn = $('#s-go'), cancelBtn = $('#s-cancel'), sumEl = $('#s-sum'), retryEl = $('#s-retry'), retryBtn = $('#s-again'), histEl = $('#s-hist');
   // data: the ar.mappings answer (null while it loads, false when it failed); installed: its OPD registers;
   // caseCounts: counts.cases of each installed register (null until every ar.meta answered; a failed one is null: empty)
@@ -238,8 +256,10 @@ export async function mount(root) {
     }
     installed = rightOwnership(data).regs;
     loadHistory();
-    const counts = await Promise.all(installed.map((reg) => api('ar.meta', { reg }).then((m) => m?.counts?.cases ?? null, () => null)));
-    caseCounts = Object.fromEntries(installed.map((reg, i) => [reg, counts[i]]));
+    const answers = await Promise.all(installed.map((reg) => api('ar.meta', { reg }).then((m) => m || null, () => null)));
+    const metas = Object.fromEntries(installed.map((reg, i) => [reg, answers[i]]));
+    caseCounts = Object.fromEntries(installed.map((reg) => [reg, metas[reg]?.counts?.cases ?? null]));
+    unmappedEl.innerHTML = unmappedRegsHtml(metas);
   }
 
   async function check() {
@@ -250,7 +270,7 @@ export async function mount(root) {
     const packs = packSetupFiles(used);
     const split = splitOpdSetup(packs, data);
     const idle = files.idle();
-    combineEl.innerHTML = skippedRightsHtml(split.noOwner, new Map(), { title: 'สิทธิไม่อยู่ในทะเบียน OPD ใดเลย (ไม่นำเข้า)' })
+    combineEl.innerHTML = noOwnerHtml(split.noOwner)
       + multiOwnerHtml(split.multiOwner)
       + html`${idle ? html`<div class="imp-warn">ไม่ได้ใช้ ${fmtNum(idle)} ไฟล์ (ยังไม่ได้เลือกแม่แบบหรือจับคอลัมน์)</div>` : ''}
         ${opdSetupWarnings(split.stats, split.winners).map((w) => html`<div class="imp-warn">${w}</div>`)}`

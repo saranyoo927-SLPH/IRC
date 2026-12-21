@@ -6,6 +6,7 @@ globalThis.location = { hash: '#/', hostname: 'example.org' };
 
 const {
   STATE_TEXT, regSummaryHtml, regDetailsHtml, commitLabel, resultHtml, multiOwnerHtml, multiRightVisitsHtml, crUnusedHtml, allHistoryHtml,
+  noOwnerHtml, unmappedRegsHtml,
 } = await import('../../web/js/views/ar-opd-setup-all.js');
 const { skippedRightsHtml, crUnplacedHtml } = await import('../../web/js/ar/opd-forms.js');
 const { importHistoryHtml } = await import('../../web/js/ar/view-util.js');
@@ -142,12 +143,19 @@ test('multiOwnerHtml, multiRightVisitsHtml and allHistoryHtml', () => {
 
 test('skippedRightsHtml and crUnplacedHtml take a title and a reason, defaults unchanged', () => {
   const l = [{ right: 'สิทธิ ก', n: 9 }, { right: 'สิทธิ  ข', n: 3 }];
+  const HINT = 'ถ้าเป็นสิทธิของทะเบียนนี้ที่ตกหล่น ให้เพิ่มเข้า MAPPING ที่หน้าตั้งค่าลูกหนี้ แล้วตรวจไฟล์ใหม่';
   for (const owners of [null, new Map(), new Map([['สิทธิ ก', 'OPD_OFC']])]) {
     const def = safe(skippedRightsHtml(l, owners));
     assert.equal(def, skippedRightsHtml(l, owners, {}));
     assert.equal(def, skippedRightsHtml(l, owners, { title: 'สิทธิไม่อยู่ในทะเบียนนี้ (ไม่นำเข้า)' }));
+    assert.equal(def, skippedRightsHtml(l, owners, { hint: HINT }));
     assert.ok(def.includes('<strong>สิทธิไม่อยู่ในทะเบียนนี้ (ไม่นำเข้า)</strong>'));
+    assert.ok(def.endsWith(`<div>${HINT}</div></div>`));
   }
+  // the hint replaces the last line, escaped
+  const hinted = safe(skippedRightsHtml(l, null, { hint: '<b>เพิ่มเข้า MAPPING' }));
+  assert.ok(hinted.endsWith('<div>&lt;b&gt;เพิ่มเข้า MAPPING</div></div>'));
+  assert.ok(!hinted.includes(HINT));
   const titled = safe(skippedRightsHtml(l, new Map(), { title: 'สิทธิไม่อยู่ในทะเบียน OPD ใดเลย (ไม่นำเข้า)' }));
   assert.ok(titled.includes('<strong>สิทธิไม่อยู่ในทะเบียน OPD ใดเลย (ไม่นำเข้า)</strong>'));
   assert.ok(!titled.includes('สิทธิไม่อยู่ในทะเบียนนี้ (ไม่นำเข้า)'));
@@ -166,6 +174,31 @@ test('skippedRightsHtml and crUnplacedHtml take a title and a reason, defaults u
   assert.equal(crUnplacedHtml({ crAmbiguous: 0, crNotFound: 0 }, [], [], { notFoundWhy: 'x' }), '');
 });
 
+test('the no-owner box of the all-registers page names no single register', () => {
+  const l = [{ right: 'สิทธิ ก', n: 9 }, { right: 'สิทธิ  ข', n: 3 }];
+  const out = safe(noOwnerHtml(l));
+  assert.ok(out.includes('<strong>สิทธิไม่อยู่ในทะเบียน OPD ใดเลย (ไม่นำเข้า)</strong>'));
+  assert.equal(out.split('ไม่อยู่ในทะเบียน OPD ใดเลย').length - 1, 1, 'said once, in the title');
+  assert.ok(!out.includes('ทะเบียนนี้'));
+  assert.ok(out.includes('<li>สิทธิ ก · 9 ครั้ง</li>') && out.includes('<li>สิทธิ  ข · 3 ครั้ง</li>'), 'no per-item tail');
+  assert.ok(out.includes('<div>ครั้งบริการของสิทธิเหล่านี้จะไม่ถูกตั้งหนี้ในทะเบียนใด ถ้าเป็นสิทธิที่ต้องตั้งหนี้ ให้เพิ่มเข้า MAPPING ของทะเบียนที่ถูกต้องที่หน้าตั้งค่าลูกหนี้ แล้วตรวจไฟล์ใหม่</div>'));
+  assert.equal(noOwnerHtml([]), '');
+});
+
+test('unmappedRegsHtml names each register with unmapped rights, in register order', () => {
+  const metas = { OPD_SSS: { counts: { cases: 4, unmapped: 1 } }, OPD_OFC: { counts: { cases: 9, unmapped: 0 } }, OPD_LGO: null, OPD_UC: { counts: { cases: 10, unmapped: 3 } } };
+  const out = safe(unmappedRegsHtml(metas));
+  assert.ok(out.startsWith('<div class="imp-warn" role="status">'));
+  const uc = out.indexOf('<div>ทะเบียน OPD UC: มี 3 รายที่สิทธิยังไม่จับคู่ ยอดอยู่ในกลุ่ม "ยังไม่จับคู่สิทธิ"</div>');
+  const sss = out.indexOf('<div>ทะเบียน OPD ประกันสังคม: มี 1 รายที่สิทธิยังไม่จับคู่ ยอดอยู่ในกลุ่ม "ยังไม่จับคู่สิทธิ"</div>');
+  const admin = out.indexOf('<div>ผู้ดูแลระบบจับคู่สิทธิได้ที่หน้าตั้งค่าลูกหนี้</div>');
+  assert.ok(uc > 0 && uc < sss && sss < admin, 'OPD_REGS order, then the admin line');
+  assert.ok(!out.includes('OPD จ่ายตรง') && !out.includes('OPD อปท.'));
+  assert.equal(unmappedRegsHtml({ OPD_UC: { counts: { unmapped: 0 } }, OPD_OFC: null }), '');
+  assert.equal(unmappedRegsHtml({}), '');
+  assert.equal(unmappedRegsHtml(null), '');
+});
+
 test('the all-registers page is routed before ar/:reg/setup and wires the shared pieces', () => {
   const app = readFileSync(new URL('../../web/js/app.js', import.meta.url), 'utf8');
   const at = app.indexOf("pattern: 'ar/OPD/setup'");
@@ -177,9 +210,14 @@ test('the all-registers page is routed before ar/:reg/setup and wires the shared
   for (const reg of ['OPD_UC', 'OPD_OFC', 'IPD']) assert.equal(matchRoute(routes, parseHash(`#/ar/${reg}/setup`).path).route.view, './views/ar-setup.js');
   const src = readFileSync(new URL('../../web/js/views/ar-opd-setup-all.js', import.meta.url), 'utf8');
   for (const s of ["regTabsHtml('OPD', 'setup')", 'mountSetupFiles(', "reg: 'OPD_UC'", 'splitOpdSetup(', 'planEntries(', 'stageEntries(',
-    'commitEntries(', 'cancelEntries(', "'ar.mappings'", "'ar.meta'"]) {
+    'commitEntries(', 'cancelEntries(', "'ar.mappings'", "'ar.meta'", 'combineEl.innerHTML = noOwnerHtml(split.noOwner)',
+    'skippedRightsHtml(list, null, {', 'unmappedRegsHtml(']) {
     assert.ok(src.includes(s), s);
   }
+  assert.ok(!src.includes('new Map()'), 'the no-owner box gets no owners');
+  // the unmapped warning sits under the tabs, above the card, beside the MAPPING-failure banner
+  const tabs = src.indexOf("regTabsHtml('OPD', 'setup')"), card = src.indexOf('<div class="card">');
+  for (const id of ['<div id="s-load"></div>', '<div id="ar-unmapped"></div>']) assert.ok(src.indexOf(id) > tabs && src.indexOf(id) < card, id);
 });
 
 test('STATE_TEXT words', () => {
