@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 globalThis.location = { hash: '#/', hostname: 'example.org' };
 
-const { buildHomeModel, renderHome, currentFyBE } = await import('../../web/js/views/home.js');
+const { buildHomeModel, renderHome, currentFyBE, HOME_SECTIONS } = await import('../../web/js/views/home.js');
 const { MODULES } = await import('../../web/js/nav.js');
 
 const summary = { fy: 2570, cards: { TLM: { state: 'ok', badge: { label: 'ได้ชดเชย', value: 45.16, unit: '%' },
@@ -32,6 +32,40 @@ test('filter and query', () => {
   const q = build(summary, {}, [], { q: 'tlm', filter: 'none' });
   assert.deepEqual(q.counts, { all: 1, has: 1, none: 0 });
   assert.deepEqual(q.cards, []);
+});
+
+const secs = (m) => m.sections.map((s) => [s.title, s.cards.map((c) => c.code)]);
+
+test('home sections: groups in order, INST last', () => {
+  const m = build(summary, {}, [], {}, MODULES);
+  assert.deepEqual(secs(m), [
+    ['ภาพรวมและยุทธศาสตร์', ['EXEC', 'STRAT']],
+    ['การเรียกเก็บและเงินชดเชย', ['BILL', 'DMIS', 'TLM']],
+    ['การเงินการคลัง', ['FIN', 'FKPI']],
+    ['ลูกหนี้และชาร์ตผู้ป่วยใน', ['AR', 'CHART']],
+    ['อุปกรณ์และอวัยวะเทียม', ['INST']],
+  ]);
+  assert.deepEqual(codes(m), ['EXEC', 'STRAT', 'BILL', 'DMIS', 'TLM', 'FIN', 'FKPI', 'AR', 'CHART', 'INST']);
+});
+
+test('every module sits in exactly one home section', () => {
+  const listed = HOME_SECTIONS.flatMap((s) => s.codes);
+  assert.equal(new Set(listed).size, listed.length);
+  assert.deepEqual([...listed].sort(), MODULES.map((m) => m.code).sort());
+});
+
+test('unlisted modules go to อื่น ๆ at the end', () => {
+  const m = build();
+  assert.deepEqual(secs(m).at(-1), ['อื่น ๆ', ['ZZZ']]);
+  assert.equal(m.counts.all, 11);
+  const only = buildHomeModel([ZZZ], null, {}, [], {});
+  assert.deepEqual(secs(only), [['อื่น ๆ', ['ZZZ']]]);
+});
+
+test('home sections drop empty groups after filter and query', () => {
+  assert.deepEqual(secs(build(summary, {}, [], { filter: 'has' })), [['การเรียกเก็บและเงินชดเชย', ['TLM']]]);
+  assert.deepEqual(secs(build(summary, {}, [], { q: 'ลูกหนี้' })), [['ลูกหนี้และชาร์ตผู้ป่วยใน', ['AR']]]);
+  assert.deepEqual(build(summary, {}, [], { q: 'tlm', filter: 'none' }).sections, []);
 });
 
 test('individual button locked for public', () => {

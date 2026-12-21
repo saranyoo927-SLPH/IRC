@@ -37,6 +37,25 @@ function cardOf(m, summary, legacyUrls, caps, loadError) {
   return card;
 }
 
+// Home page sections, in page order; cards inside a section follow `codes`. This order is the home page's own:
+// the sidebar groups modules by NAV_GROUPS and MODULES order instead. A module listed nowhere goes to "อื่น ๆ" last.
+export const HOME_SECTIONS = [
+  { key: 'overview', title: 'ภาพรวมและยุทธศาสตร์', codes: ['EXEC', 'STRAT'] },
+  { key: 'claim', title: 'การเรียกเก็บและเงินชดเชย', codes: ['BILL', 'DMIS', 'TLM'] },
+  { key: 'finance', title: 'การเงินการคลัง', codes: ['FIN', 'FKPI'] },
+  { key: 'ar', title: 'ลูกหนี้และชาร์ตผู้ป่วยใน', codes: ['AR', 'CHART'] },
+  { key: 'inst', title: 'อุปกรณ์และอวัยวะเทียม', codes: ['INST'] },
+];
+const OTHER_SECTION = { key: 'other', title: 'อื่น ๆ' };
+
+function sectionsOf(cards) {
+  const listed = new Set(HOME_SECTIONS.flatMap((s) => s.codes));
+  const byCode = new Map(cards.map((c) => [c.code, c]));
+  const out = HOME_SECTIONS.map((s) => ({ key: s.key, title: s.title, cards: s.codes.map((code) => byCode.get(code)).filter(Boolean) }));
+  out.push({ ...OTHER_SECTION, cards: cards.filter((c) => !listed.has(c.code)) });
+  return out.filter((s) => s.cards.length);
+}
+
 export function buildHomeModel(modules, summary, legacyUrls, caps, { filter = 'all', q = '' } = {}, loadError = '') {
   const needle = String(q || '').trim().toLowerCase();
   let cards = modules.map((m) => cardOf(m, summary, legacyUrls, caps, loadError));
@@ -48,7 +67,8 @@ export function buildHomeModel(modules, summary, legacyUrls, caps, { filter = 'a
   };
   if (filter === 'has') cards = cards.filter((c) => c.state === 'ok');
   else if (filter === 'none') cards = cards.filter((c) => c.state === 'nodata');
-  return { counts, cards };
+  const sections = sectionsOf(cards);
+  return { counts, cards: sections.flatMap((s) => s.cards), sections };
 }
 
 function oneMetric(value, unit, dp, signed) {
