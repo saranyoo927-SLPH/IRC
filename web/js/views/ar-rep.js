@@ -126,7 +126,7 @@ export async function mount(root, { params = {} } = {}) {
   if (AR_REGS[reg].rule === 'OPD') return (await import('./ar-opd-rep.js')).mount(root, { params }); // OPD files use typed templates
   if (!getSession()) { root.innerHTML = loginBox(`#/ar/${reg}/rep`); return; }
   if (!hasCap('ar.import')) { root.innerHTML = note('บัญชีนี้ไม่มีสิทธิ์เข้าหน้านี้'); return; }
-  root.innerHTML = html`${pageHead({ eyebrow: 'ลูกหนี้ค่ารักษาพยาบาล', title: 'นำเข้า REP/Statement' })}
+  root.innerHTML = html`${pageHead({ eyebrow: 'ทะเบียนลูกหนี้ค่ารักษาพยาบาล', title: 'นำเข้า REP/Statement' })}
     <div id="ar-unmapped"></div>
     <div class="card">
       <div id="r-drop" class="imp-drop" tabindex="0" role="button" aria-label="ลากไฟล์ REP/Statement มาวางที่นี่ หรือกดเพื่อเลือกไฟล์">

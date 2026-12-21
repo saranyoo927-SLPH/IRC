@@ -29,7 +29,7 @@ export function ucBodyHtml(u, tab, fy) {
 
 export function mount(root, { query } = {}) {
   return mountFkpi(root, query, {
-    section: 'uc', route: 'fkpi/unitcost', eyebrow: 'ตัวชี้วัดการเงิน', title: 'Unit Cost', desc: 'ต้นทุนต่อหน่วย OPD / IPD เทียบ Mean+1SD',
+    section: 'uc', route: 'fkpi/unitcost', eyebrow: 'รายได้-การเงิน', title: 'Unit Cost', desc: 'ต้นทุนต่อหน่วย OPD / IPD เทียบ Mean+1SD',
     tabOf: ucTabOf,
     bodyHtml: ucBodyHtml,
     specsOf: ucChartSpecs,

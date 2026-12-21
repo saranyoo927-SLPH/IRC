@@ -32,14 +32,14 @@ const fundsData = () => ({ fy: 2570, cards: [
 ] });
 const cardOf = (m, code) => m.cards.find((c) => c.code === code);
 
-test('nav: DMIS sits in the finance group after Claim Center and FIN; guide and settings close its submenu', () => {
+test('nav: DMIS sits in the finance group after Claim Center and การเงินการคลัง; guide and settings close its submenu', () => {
   const groups = navFor(['view.summary']);
   assert.ok(!groups.some((x) => x.group === 'Seamless DMIS'));
   const fin = groups.find((x) => x.group === 'รายได้-การเงิน');
-  // Claim Center and FIN first, then the DMIS work pages, help and admin settings,
+  // Claim Center and การเงินการคลัง (FIN and FKPI) first, then the DMIS work pages, help and admin settings,
   // then the thalassemia pages (hidden: they open from cards on #/dmis)
   const dmisAt = fin.items.findIndex((i) => i.href === '#/dmis');
-  assert.ok(fin.items.slice(0, dmisAt).every((i) => i.href.startsWith('#/bill') || i.href.startsWith('#/fin')));
+  assert.ok(fin.items.slice(0, dmisAt).every((i) => /^#\/(bill|fin|fkpi)(\/|$)/.test(i.href)));
   assert.ok(fin.items.slice(0, dmisAt).some((i) => i.href === '#/bill') && fin.items.slice(0, dmisAt).some((i) => i.href === '#/fin'));
   const whole = { items: fin.items.slice(dmisAt) };
   assert.deepEqual(whole.items.map((i) => i.href), ['#/dmis', '#/dmis/OVERVIEW/summary', '#/dmis/OVERVIEW/items',

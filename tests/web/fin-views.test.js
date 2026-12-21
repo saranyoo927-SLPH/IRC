@@ -193,11 +193,11 @@ test('charts: colors, dash and yUnit', () => {
   } finally { delete globalThis.Chart; }
 });
 
-test('nav: FIN is live with the finance submenu', () => {
+test('nav: FIN is live with the finance submenu (TPS, Risk Score and Unit Cost follow its pages)', () => {
   const fin = MODULES.find((m) => m.code === 'FIN');
   assert.equal(fin.live, true);
   assert.deepEqual(fin.routes, { dashboard: '#/fin' });
   const items = navFor(['view.summary']).flatMap((g) => g.items).filter((i) => i.parent === 'การเงินการคลัง');
-  assert.deepEqual(items.map((i) => i.short), ['แผนเงินบำรุง', 'PlanFin']);
-  assert.deepEqual(items.map((i) => i.href), ['#/fin', '#/fin/planfin']);
+  assert.deepEqual(items.map((i) => i.short), ['แผนเงินบำรุง', 'PlanFin', 'TPS', 'Risk Score', 'Unit Cost']);
+  assert.deepEqual(items.map((i) => i.href), ['#/fin', '#/fin/planfin', '#/fkpi', '#/fkpi/risk', '#/fkpi/unitcost']);
 });
