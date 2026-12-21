@@ -11,6 +11,27 @@ const groupOf = (k) => (UC.has(k) ? 'uc' : OTHER.has(k) ? 'other' : 'nhso');
 
 export const BILL_GROUP_LABEL = { uc: 'กองทุนหลัก UC', nhso: 'บริการเฉพาะ สปสช.', other: 'สิทธิอื่น' };
 
+// The icon after a card's fund code (names in icons.js): an SMT card by its fund code, a table card by its table, and a
+// กองทุนอื่น card by its fund (one table, one card per fund). A fund not listed here gets the money icon.
+const ICON_BY_CODE = {
+  IP: 'bed', OP: 'stethoscope', CR: 'refund', PP: 'shield-check', HD: 'kidneys', TTM: 'leaf', RH: 'wheelchair',
+  DMHT: 'blood-pressure-cuff', PH: 'public-health-clinic', HIV: 'test-tube', LGO: 'city-hall', 'มติบอร์ด': 'meeting-table',
+};
+const ICON_BY_TABLE = {
+  op: 'stethoscope', opFixed: 'stethoscope', ip: 'bed', anc: 'pregnant-person', ofc: 'bank-building', lgo: 'city-hall',
+  telemed: 'video-conference', kidney: 'kidneys', rh: 'wheelchair', hcDrug: 'pill', ktp: 'syringe', moph: 'hospital',
+};
+const ICON_BY_OTHER = { ประกันสังคม: 'health-insurance', 'พรบ.': 'car', 'กทม.': 'city-hall', 'ขสมก.': 'city-bus', ครูเอกชน: 'teacher', 'รฟท.': 'passenger-train' };
+const FUND_ICON = 'banknote';
+const own = (map, k) => (typeof k === 'string' && Object.hasOwn(map, k) ? map[k] : null);
+
+export function billFundIcon(c) {
+  if (!c) return FUND_ICON;
+  const hit = c.source === 'smt' ? own(ICON_BY_CODE, c.code)
+    : c.tableId === 'other' ? own(ICON_BY_OTHER, c.name) : own(ICON_BY_TABLE, c.tableId);
+  return hit || FUND_ICON;
+}
+
 const pairOf = (tables, code) => {
   const id = Object.hasOwn(SMT_TABLE, code) ? SMT_TABLE[code] : null;
   return id && tables.some((t) => t.id === id) ? id : null;

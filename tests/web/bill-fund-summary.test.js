@@ -10,8 +10,9 @@ const billBody = plain(G.billClean_(JSON.parse(JSON.stringify(rawBody)))); // hu
 globalThis.sessionStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
 globalThis.location ??= { hash: '#/bill', hostname: 'example.org' };
 
-const { billFundSummary, billFundTableId, billFundTable } = await import('../../web/js/bill/summary.js');
+const { billFundSummary, billFundTableId, billFundTable, billFundIcon } = await import('../../web/js/bill/summary.js');
 const V = await import('../../web/js/views/bill-dashboard.js');
+const { hasIcon, iconSvg } = await import('../../web/js/icons.js');
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const XSS = '<img src=x onerror=alert(1)>';
@@ -166,4 +167,44 @@ test('css: data marks use the darker ink of their group; stripe and pill outline
   assert.match(css, /\.bill-fund \.bar i\s*\{[^}]*background:\s*var\(--fc-ink/); // ≥4.5:1 on white and on its track, even as a 1% sliver
   assert.match(css, /\.bill-fund::before\s*\{[^}]*height:\s*5px/);
   assert.match(css, /\.bill-fund \.code\s*\{[^}]*box-shadow:\s*inset 0 0 0 1px color-mix\(in srgb, var\(--fc/);
+});
+
+test('fund icon: SMT cards by code, table cards by table, กองทุนอื่น by fund name, else the money icon', () => {
+  const smt = (code) => billFundIcon({ source: 'smt', code, tableId: null, name: null });
+  const table = (tableId, name = null) => billFundIcon({ source: 'table', code: null, tableId, name });
+  assert.deepEqual(['IP', 'OP', 'CR', 'PP', 'HD', 'TTM', 'RH', 'DMHT', 'PH', 'HIV', 'LGO', 'มติบอร์ด'].map(smt),
+    ['bed', 'stethoscope', 'refund', 'shield-check', 'kidneys', 'leaf', 'wheelchair', 'blood-pressure-cuff', 'public-health-clinic', 'test-tube', 'city-hall', 'meeting-table']);
+  assert.deepEqual(['op', 'opFixed', 'ip', 'anc', 'ofc', 'lgo', 'telemed', 'kidney', 'rh', 'hcDrug', 'ktp', 'moph'].map((t) => table(t)),
+    ['stethoscope', 'stethoscope', 'bed', 'pregnant-person', 'bank-building', 'city-hall', 'video-conference', 'kidneys', 'wheelchair', 'pill', 'syringe', 'hospital']);
+  assert.deepEqual(['ประกันสังคม', 'พรบ.', 'กทม.', 'ขสมก.', 'ครูเอกชน', 'รฟท.'].map((n) => table('other', n)),
+    ['health-insurance', 'car', 'city-hall', 'city-bus', 'teacher', 'passenger-train']);
+  // a fund this map does not know, and names that are object keys, fall back to the money icon
+  for (const c of [smt('DCMH'), smt('constructor'), smt(undefined), table('other', '__proto__'), table('x'), billFundIcon(null)]) assert.equal(c, 'banknote');
+  // the same SMT code keeps its icon whichever table it is paired with
+  assert.equal(billFundIcon({ source: 'smt', code: 'OP', tableId: 'opFixed', name: 'กองทุนผู้ป่วยนอก' }), 'stethoscope');
+});
+
+test('fund icon: every icon the cards can ask for is in the bundled set, outline and accent filled in', () => {
+  const all = [...S, ...['IP', 'OP', 'CR', 'PP', 'HD', 'TTM', 'RH', 'DMHT', 'PH', 'HIV', 'LGO', 'มติบอร์ด', 'DCMH'].map((code) => ({ source: 'smt', code })),
+    ...['op', 'opFixed', 'ip', 'anc', 'ofc', 'lgo', 'telemed', 'kidney', 'rh', 'hcDrug', 'ktp', 'moph'].map((tableId) => ({ source: 'table', tableId })),
+    ...['ประกันสังคม', 'พรบ.', 'กทม.', 'ขสมก.', 'ครูเอกชน', 'รฟท.'].map((name) => ({ source: 'table', tableId: 'other', name }))];
+  const names = new Set(all.map(billFundIcon));
+  assert.deepEqual([...names].filter((n) => !hasIcon(n)), []);
+  for (const n of names) {
+    const s = iconSvg(n);
+    assert.doesNotMatch(s, /%[anf]|fill="#/i, n); // accent via --icon-accent, never a colour fixed in the shape
+    assert.match(s, /^<svg [^>]*viewBox="0 0 24 24"/, n);
+  }
+});
+
+test('section: the fund icon follows the fund code, decorative, the code still escaped', () => {
+  const s = V.billFundSummaryHtml(S).toString();
+  assert.match(s, /data-code="IP"[^>]*><span class="head"><span class="code">IP<\/span><i data-lucide="bed" class="fund-ic"><\/i><\/span>/);
+  assert.match(s, /<span class="code">กองทุนอื่น<\/span><i data-lucide="health-insurance" class="fund-ic"><\/i><\/span><span class="name">ประกันสังคม<\/span>/);
+  const x = V.billFundSummaryHtml([{ key: 'smt:x', label: XSS, name: null, amount: 5, source: 'smt', code: XSS, tableId: null, months: null, group: 'nhso', pct: 100 }]).toString();
+  noRaw(x);
+  assert.match(x, /<i data-lucide="banknote" class="fund-ic"><\/i>/);
+  const css = readFileSync(new URL('../../web/css/app.css', import.meta.url), 'utf8');
+  assert.match(css, /\.bill-fund \.head\s*\{[^}]*display:\s*inline-flex/);
+  assert.match(css, /\.bill-fund \.fund-ic\s*\{[^}]*color:\s*var\(--fc-ink/);
 });

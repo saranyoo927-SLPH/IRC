@@ -34,9 +34,9 @@ test('matchRoute params and no match', () => {
   assert.equal(matchRoute(routes, ['tlm', 'x']), null);
 });
 
-test('modules', () => assert.deepEqual(MODULES.map(m => m.code), ['EXEC','BILL','FIN','FKPI','STRAT','DMIS','AR','CHART','TLM','INST']));
-test('only EXEC, BILL, FIN, FKPI, STRAT, DMIS, AR, CHART, TLM and INST are live', () => {
-  assert.deepEqual(MODULES.filter((m) => m.live).map((m) => m.code), ['EXEC', 'BILL', 'FIN', 'FKPI', 'STRAT', 'DMIS', 'AR', 'CHART', 'TLM', 'INST']);
+test('modules', () => assert.deepEqual(MODULES.map(m => m.code), ['EXEC','BILL','DMIS','FIN','FKPI','STRAT','AR','CHART','TLM','INST']));
+test('only EXEC, BILL, DMIS, FIN, FKPI, STRAT, AR, CHART, TLM and INST are live', () => {
+  assert.deepEqual(MODULES.filter((m) => m.live).map((m) => m.code), ['EXEC', 'BILL', 'DMIS', 'FIN', 'FKPI', 'STRAT', 'AR', 'CHART', 'TLM', 'INST']);
   assert.deepEqual(MODULES.find((m) => m.code === 'EXEC').routes, { dashboard: '#/exec' });
   assert.deepEqual(MODULES.find((m) => m.code === 'TLM').routes, { dashboard: '#/tlm', individual: '#/tlm/patients' });
 });
@@ -120,13 +120,13 @@ test('MODULES exact code/title/group/icon/live', () => {
   const want = [
     ['EXEC', 'ภาพรวมผู้บริหาร', 'ภาพรวม', 'layout-dashboard', true],
     ['BILL', 'รายงานการเรียกเก็บชดเชยค่าบริการทางการแพทย์', 'รายได้-การเงิน', 'receipt', true],
+    ['DMIS', 'Seamless For DMIS', 'รายได้-การเงิน', 'file-check', true],
     ['FIN', 'การเงินการคลัง', 'รายได้-การเงิน', 'wallet', true],
     ['FKPI', 'ตัวชี้วัดการเงิน', 'รายได้-การเงิน', 'gauge', true],
     ['STRAT', 'แผนยุทธศาสตร์', 'ยุทธศาสตร์', 'target', true],
-    ['DMIS', 'Seamless For DMIS', 'Seamless DMIS', 'file-check', true],
     ['AR', 'ลูกหนี้ค่ารักษาพยาบาล', 'ทะเบียนลูกหนี้ค่ารักษาพยาบาล', 'landmark', true],
     ['CHART', 'ติดตามชาร์ต IP', 'ระบบติดตาม Chart IP', 'clipboard-list', true],
-    ['TLM', 'รักษาธาลัสซีเมีย', 'Seamless DMIS', 'stethoscope', true],
+    ['TLM', 'รักษาธาลัสซีเมีย', 'รายได้-การเงิน', 'stethoscope', true],
     ['INST', 'อุปกรณ์/อวัยวะเทียม', 'ระบบงานอุปกรณ์และอวัยวะเทียม', 'wrench', true],
   ];
   assert.deepEqual(MODULES.map((m) => [m.code, m.title, m.group, m.icon, m.live]), want);
@@ -186,7 +186,7 @@ test('navFor items carry icons', () => {
 });
 test('pageTitleFor', () => {
   const g = navFor(['view.summary', 'view.individual', 'admin']);
-  assert.deepEqual(pageTitleFor('#/tlm/patients?month=2026-11', g), { group: 'Seamless DMIS', title: 'รักษาธาลัสซีเมีย · รายชื่อผู้ป่วย' });
+  assert.deepEqual(pageTitleFor('#/tlm/patients?month=2026-11', g), { group: 'รายได้-การเงิน', title: 'รักษาธาลัสซีเมีย · รายชื่อผู้ป่วย' });
   for (const h of ['', '#', '#/']) assert.deepEqual(pageTitleFor(h, g), { group: 'หน้าหลัก', title: 'หน้าแรก' });
   assert.deepEqual(pageTitleFor('#/login?returnTo=%23%2Ftlm', g), { group: '', title: 'เข้าสู่ระบบ' });
   assert.deepEqual(pageTitleFor('#/account', g), { group: '', title: 'บัญชีของฉัน' });
@@ -238,17 +238,17 @@ test('menu markup: locked, soon, external, active and empty states', async () =>
 
 test('pageTitleFor: DMIS fund pages get a crumb from the path; menu entries still win', () => {
   const g = navFor(PUBLIC);
-  const dmis = { group: 'Seamless DMIS' };
+  const dmis = { group: 'รายได้-การเงิน' };
   assert.deepEqual(pageTitleFor('#/dmis/DMTB/dashboard', g), { ...dmis, title: 'แดชบอร์ด · DMTB' });
   assert.deepEqual(pageTitleFor('#/dmis/OVERVIEW/dashboard', g), { ...dmis, title: 'แดชบอร์ด · ภาพรวม' });
   assert.deepEqual(pageTitleFor('#/dmis/DMTB/summary?rep=DMTB69103100902', g), { ...dmis, title: 'Summary · DMTB' });
   assert.deepEqual(pageTitleFor('#/dmis/DNAP/items?page=2', g), { ...dmis, title: 'รายบุคคล · DNAP' });
   // exact menu entries (locked or not) keep their menu label and group
-  assert.deepEqual(pageTitleFor('#/dmis/OVERVIEW/summary', g), { group: 'Seamless DMIS', title: 'Seamless For DMIS · สรุป' });
-  assert.deepEqual(pageTitleFor('#/dmis/OVERVIEW/items', g), { group: 'Seamless DMIS', title: 'Seamless For DMIS · รายชื่อผู้ป่วย' });
+  assert.deepEqual(pageTitleFor('#/dmis/OVERVIEW/summary', g), { ...dmis, title: 'Seamless For DMIS · สรุป' });
+  assert.deepEqual(pageTitleFor('#/dmis/OVERVIEW/items', g), { ...dmis, title: 'Seamless For DMIS · รายชื่อผู้ป่วย' });
   const menu = [['#/dmis', 'Seamless For DMIS'], ['#/dmis/compare', 'เปรียบเทียบปีงบ'], ['#/dmis/cases?page=3', 'ติดตามรายการไม่ชดเชย'],
     ['#/dmis/import', 'นำเข้าไฟล์ REP'], ['#/dmis/settings', 'ตั้งค่า DMIS'], ['#/dmis/guide?code=TB305', 'คู่มือ DMIS']];
-  for (const [h, title] of menu) assert.deepEqual(pageTitleFor(h, g), { group: 'Seamless DMIS', title }, h);
+  for (const [h, title] of menu) assert.deepEqual(pageTitleFor(h, g), { ...dmis, title }, h);
   // not a fund page the router would show: no crumb
   for (const h of ['#/dmis/dmtb/dashboard', '#/dmis/D/summary', '#/dmis/DMTB/other', '#/dmis/DMTB/dashboard/x', '#/dmis/<b>/items']) {
     assert.deepEqual(pageTitleFor(h, g), { group: '', title: '' }, h);
@@ -265,9 +265,11 @@ test('navFor: submenu children carry parent, short label and keep the full label
   assert.deepEqual(pick('#/chart'), ['ติดตามชาร์ต IP', 'ติดตามชาร์ต IP', 'แดชบอร์ด']);
   assert.deepEqual(pick('#/chart/patients'), ['ติดตามชาร์ต IP · รายชื่อผู้ป่วย', 'ติดตามชาร์ต IP', 'รายชื่อผู้ป่วย']);
   assert.deepEqual(pick('#/chart/report'), ['รายงานส่งกลุ่ม LINE', 'ติดตามชาร์ต IP', 'รายงานส่งกลุ่ม LINE']);
-  assert.ok(allItems(g).filter((i) => ['#/', '#/dmis/DTDT/dashboard', '#/dmis/guide', '#/dmis/settings'].includes(i.href)).every((i) => !i.parent));
+  assert.ok(allItems(g).filter((i) => ['#/', '#/dmis/DTDT/dashboard'].includes(i.href)).every((i) => !i.parent));
   assert.deepEqual(pick('#/dmis'), ['Seamless For DMIS', 'Seamless For DMIS', 'แดชบอร์ด']);
   assert.deepEqual(pick('#/dmis/cases'), ['ติดตามรายการไม่ชดเชย', 'Seamless For DMIS', 'ติดตามรายการไม่ชดเชย']);
+  assert.deepEqual(pick('#/dmis/guide'), ['คู่มือ DMIS', 'Seamless For DMIS', 'คู่มือ DMIS']);
+  assert.deepEqual(pick('#/dmis/settings'), ['ตั้งค่า DMIS', 'Seamless For DMIS', 'ตั้งค่า DMIS']);
   // INST: dashboard and every work page sit under one parent row
   const inst = allItems(g).filter((i) => i.href.startsWith('#/inst'));
   assert.deepEqual(inst.map((i) => i.href), ['#/inst', '#/inst/calc', '#/inst/table', '#/inst/verify', '#/inst/audit', '#/inst/report', '#/inst/sync']);
@@ -303,8 +305,9 @@ test('menu markup: submenus open around the current page, follow the user choice
 test('navFor: AR, CHART and INST each have a group of their own; AR splits into IPD, OPD and settings rows', () => {
   const g = navFor(ADMIN);
   assert.deepEqual(g.map((x) => x.group), ['หน้าหลัก', 'ภาพรวม', 'รายได้-การเงิน', 'ทะเบียนลูกหนี้ค่ารักษาพยาบาล', 'ระบบติดตาม Chart IP',
-    'ระบบงานอุปกรณ์และอวัยวะเทียม', 'Seamless DMIS', 'ยุทธศาสตร์', 'ผู้ดูแลระบบ']);
+    'ระบบงานอุปกรณ์และอวัยวะเทียม', 'ยุทธศาสตร์', 'ผู้ดูแลระบบ']);
   assert.ok(!NAV_GROUPS.includes('เรียกเก็บ/ลูกหนี้'));
+  assert.ok(!NAV_GROUPS.includes('Seamless DMIS'));
   assert.ok(!NAV_GROUPS.includes('ตัวชี้วัดการเงิน'));
   const rows = (name) => {
     const out = [];
@@ -380,7 +383,7 @@ test('navFor: thalassemia pages are hidden menu items reached from the DMIS dash
     const i = find(g, href);
     assert.deepEqual([i.hidden, i.cardOn, i.parent], [true, '#/dmis', undefined], href);
     // still listed, so the crumb names the page
-    assert.deepEqual(pageTitleFor(href + '?x=1', g), { group: 'Seamless DMIS', title }, href);
+    assert.deepEqual(pageTitleFor(href + '?x=1', g), { group: 'รายได้-การเงิน', title }, href);
   }
   assert.equal(find(g, '#/tlm/patients').locked, false);
   assert.equal(find(navFor(PUBLIC), '#/tlm/patients').locked, true);
@@ -513,4 +516,20 @@ test('menu sections still draw for a module that uses them', async () => {
   assert.equal((s.match(/aria-current="page"/g) || []).length, 1);
   assert.match(s, /href="#\/x\/2"[^>]*aria-current="page"|aria-current="page"[^>]*href="#\/x\/2"/);
   assert.doesNotMatch(menuHtmlFor(groups, '#/', 'ข้อ สอง').toString(), /sub-sec|sub-head/);
+});
+
+// ---- DMIS under the finance group ----
+test('menu markup: the finance group reads Claim Center, Seamless For DMIS, การเงินการคลัง; DMIS guide and settings sit inside its submenu', async () => {
+  globalThis.sessionStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
+  const { menuHtmlFor } = await import('../../web/js/shell.js');
+  const s = menuHtmlFor(navFor(['view.summary', 'view.reports', 'view.individual', 'dmis.import', 'admin']), '#/dmis/guide', '').toString();
+  assert.doesNotMatch(s, /<div class="grp">Seamless DMIS<\/div>/);
+  const fin = s.split('<div class="grp">').find((b) => b.startsWith('รายได้-การเงิน</div>'));
+  assert.deepEqual([...fin.matchAll(/data-sub="([^"]+)"/g)].map((m) => m[1]), ['Claim Center', 'Seamless For DMIS', 'การเงินการคลัง']);
+  const dmis = fin.slice(fin.indexOf('data-sub="Seamless For DMIS"'), fin.indexOf('data-sub="การเงินการคลัง"'));
+  assert.deepEqual([...dmis.matchAll(/href="(#\/[^"]*)"/g)].map((m) => m[1]), ['#/dmis', '#/dmis/OVERVIEW/summary', '#/dmis/OVERVIEW/items',
+    '#/dmis/cases', '#/dmis/compare', '#/dmis/import', '#/dmis/guide', '#/dmis/settings']);
+  // on the guide page the DMIS submenu is open and the guide is the current page
+  assert.match(dmis, /^data-sub="Seamless For DMIS" aria-expanded="true"/);
+  assert.match(dmis, /<a class="tab active "[^>]*href="#\/dmis\/guide"[^>]*aria-current="page"/);
 });

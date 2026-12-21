@@ -79,7 +79,7 @@ function bodyHtml(s) {
 export async function mount(root, { query = {} } = {}) {
   const all = query.scope === 'all';
   const fyBE = getFy() ?? currentFyBE();
-  root.innerHTML = html`${pageHead({ eyebrow: 'Seamless DMIS', title: 'รักษาธาลัสซีเมีย', desc: 'ติดตามการเบิกและเงินชดเชยการรักษาผู้ป่วยธาลัสซีเมีย', actions: html`<div class="home-chips" role="group" aria-label="ขอบเขตข้อมูล">
+  root.innerHTML = html`${pageHead({ eyebrow: 'Seamless For DMIS', title: 'รักษาธาลัสซีเมีย', desc: 'ติดตามการเบิกและเงินชดเชยการรักษาผู้ป่วยธาลัสซีเมีย', actions: html`<div class="home-chips" role="group" aria-label="ขอบเขตข้อมูล">
         <a class="btn chip" href="#/tlm" aria-pressed="${all ? 'false' : 'true'}">ปีงบ ${fyBE}</a>
         <a class="btn chip" href="#/tlm?scope=all" aria-pressed="${all ? 'true' : 'false'}">ทุกปีงบ</a>
       </div>` })}
