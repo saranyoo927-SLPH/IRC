@@ -80,7 +80,7 @@
 | short (ในเมนู) | label (crumb และค้นหา) | href | cap |
 |---|---|---|---|
 | ทะเบียนลูกหนี้ | ทะเบียน OPD | `#/ar/OPD_UC/cases` | view.individual |
-| นำเข้าข้อมูลตั้งหนี้ | นำเข้าตั้งหนี้ OPD ทุกกลุ่ม | `#/ar/OPD/setup` | ar.import |
+| นำเข้าข้อมูลตั้งหนี้ | นำเข้าตั้งหนี้ OPD | `#/ar/OPD/setup` | ar.import |
 | นำเข้า REP | นำเข้า REP OPD | `#/ar/OPD_UC/rep` | ar.import |
 | รับเงิน | รับเงิน OPD | `#/ar/OPD_UC/receipts` | view.reports |
 | รายงานลูกหนี้ | รายงาน OPD | `#/ar/OPD_UC/reports` | view.reports |
