@@ -61,6 +61,10 @@ const SCHEMA = {
 const AR_REGISTERS = {
   IPD: { prop: 'AR_IPD_SPREADSHEET_ID', title: 'IRC-AR-IPD', label: 'ผู้ป่วยใน', rule: 'IPD' },
   OPD_UC: { prop: 'AR_OPD_UC_SPREADSHEET_ID', title: 'IRC-AR-OPD-UC', label: 'ผู้ป่วยนอก UC', rule: 'OPD' },
+  OPD_OFC: { prop: 'AR_OPD_OFC_SPREADSHEET_ID', title: 'IRC-AR-OPD-OFC', label: 'ผู้ป่วยนอก จ่ายตรง', rule: 'OPD' },
+  OPD_LGO: { prop: 'AR_OPD_LGO_SPREADSHEET_ID', title: 'IRC-AR-OPD-LGO', label: 'ผู้ป่วยนอก อปท./กทม./ขสมก.', rule: 'OPD' },
+  OPD_SSS: { prop: 'AR_OPD_SSS_SPREADSHEET_ID', title: 'IRC-AR-OPD-SSS', label: 'ผู้ป่วยนอก ประกันสังคม', rule: 'OPD' },
+  OPD_OTH: { prop: 'AR_OPD_OTH_SPREADSHEET_ID', title: 'IRC-AR-OPD-OTH', label: 'ผู้ป่วยนอก สิทธิอื่น', rule: 'OPD' },
 };
 
 const AR_SETTING_DEFAULTS = { cr_right: 'กองทุนย่อยCENTRAL REIMBURSE', prb_right: '32 รถมี พ.ร.บ. (ส่งหลักฐานครบ)' };

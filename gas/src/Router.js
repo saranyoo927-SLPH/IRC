@@ -32,6 +32,7 @@ function actionTable_() {
     'ar.cases.adjust': { fn: arCasesAdjust_, cap: 'ar.edit' },
     'ar.report': { fn: arReport_, cap: 'view.reports' },
     'ar.mapping.save': { fn: arMappingSave_, cap: 'admin' },
+    'ar.mappings': { fn: arMappingsList_, cap: 'ar.import' },
     'ar.settings.save': { fn: arSettingsSave_, cap: 'admin' },
     'ar.refs.list': { fn: arRefsList_, cap: 'view.reports' },
     'ar.refs.receive': { fn: arRefsReceive_, cap: 'ar.edit' },

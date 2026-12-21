@@ -2,7 +2,7 @@ import { html } from './html.js';
 import { createIcons } from './icons.js';
 import { bus } from './bus.js';
 import { api } from './api.js';
-import { navFor, searchIndex, pageTitleFor, readCollapsed, writeCollapsed, shouldCollapse } from './nav.js';
+import { navFor, searchIndex, pageTitleFor, menuHashFor, readCollapsed, writeCollapsed, shouldCollapse } from './nav.js';
 import { searchItems, openPalette } from './ui/cmdk.js';
 import { dmisPaletteItems, dmisRemoteResults } from './dmis/palette.js';
 import { openModal } from './ui/modal.js';
@@ -69,7 +69,7 @@ function bindPdpa() {
 }
 
 const APP_TITLE = 'Intelligence Revenue Center · รพ.เสลภูมิ';
-const pageTitle = () => pageTitleFor(globalThis.location?.hash, navFor(caps())).title;
+const pageTitle = () => pageTitleFor(menuHashFor(globalThis.location?.hash), navFor(caps())).title;
 
 function crumbHtml() {
   const title = pageTitle();
@@ -139,7 +139,7 @@ export function menuHtmlFor(groups, activeHash, filter, subs = {}) {
     ${visible.map((g) => html`<div class="grp">${g.group}</div>${g.items.length ? rowsOf(g.items).map((r) => (r.items ? submenu(r) : item(r))) : html`<div class="nav-empty">ไม่พบเมนู</div>`}`)}`;
 }
 
-const menuHtml = () => menuHtmlFor(navFor(caps()), globalThis.location?.hash, menuFilter, subState);
+const menuHtml = () => menuHtmlFor(navFor(caps()), menuHashFor(globalThis.location?.hash), menuFilter, subState);
 const hasIcons = () => true; // the icon set ships with the app (icons.js)
 
 function setDrawer(open) {

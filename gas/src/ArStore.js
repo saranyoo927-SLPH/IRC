@@ -1,6 +1,6 @@
 // Receivable register storage helpers: register parsing, version counter, settings, ids and pure value rules.
 
-// A known register key (IPD, OPD_UC), else INVALID_INPUT.
+// A key of AR_REGISTERS, else INVALID_INPUT.
 function arParseReg_(v) {
   if (typeof v === 'string' && Object.prototype.hasOwnProperty.call(AR_REGISTERS, v)) return v;
   throw apiError_('INVALID_INPUT', 'ไม่พบทะเบียนนี้');
