@@ -20,7 +20,7 @@
 5. [05 เปิดใช้ CHART และ AR](docs/setup/05-CHART-AR.md)
 6. [06 เปิดใช้ INST (Smart Instruments)](docs/setup/06-INST.md)
 7. [07 เปิดใช้ BILL (Claim Center และรายงาน AI)](docs/setup/07-BILL.md)
-8. [08 ทะเบียนลูกหนี้ IPD ใน IRC](docs/setup/08-AR-ทะเบียนลูกหนี้.md)
+8. [12 ทะเบียนลูกหนี้ค่ารักษาพยาบาลใน IRC (IPD, OPD UC)](docs/setup/12-AR-ทะเบียนลูกหนี้.md)
 
 ## พัฒนาในเครื่อง
 
