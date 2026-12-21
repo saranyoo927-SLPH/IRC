@@ -3,7 +3,7 @@ import { fmtNum, fmtBaht } from '../format.js';
 
 export const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 export const arr = (v) => (Array.isArray(v) ? v : []);
-const n0 = (v) => (isNum(v) ? v : 0);
+export const n0 = (v) => (isNum(v) ? v : 0);
 const millions = (v) => (isNum(v) ? `${(v / 1e6).toFixed(2)} ล้านบาท` : '—');
 const pctOf = (part, base) => (isNum(part) && isNum(base) && base > 0 ? (part / base) * 100 : null);
 const pctText = (p) => (p === null ? 'ไม่มีข้อมูล' : `${p.toFixed(2)}% ของยอดคงเหลือรวม`);

@@ -1,4 +1,4 @@
-import { fmtNum } from '../format.js';
+import { fmtNum, monthLabelBE } from '../format.js';
 
 // Order and names follow the legacy price-estimate page (UCS first).
 export const INST_RIGHTS = ['ucs', 'ofc', 'lgo', 'bkk', 'bmt', 'nhs', 'sss'];
@@ -36,3 +36,17 @@ export function instDashTiles(s) {
 
 // Chart axis label: first 30 characters; the full name goes in the tooltip.
 export const instShortLabel = (name) => (String(name ?? '').length > 30 ? String(name).slice(0, 30) + '…' : String(name ?? ''));
+
+// The legacy month cell is the 1st of a month at midnight in the legacy script's time zone, sent as ISO text,
+// with the year typed in B.E. Adding 12 hours lands on the 1st for any zone from UTC-12 to UTC+12.
+// Text labels and anything unreadable are shown as given.
+export function instMonthLabel(cell) {
+  const s = String(cell ?? '');
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(s)) return s;
+  const ms = Date.parse(s);
+  if (!Number.isFinite(ms)) return s;
+  const d = new Date(ms + 12 * 3600 * 1000);
+  const y = d.getUTCFullYear();
+  const ce = y > 2400 ? y - 543 : y;
+  return monthLabelBE(`${ce}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`);
+}

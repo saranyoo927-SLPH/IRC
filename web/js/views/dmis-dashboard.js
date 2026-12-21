@@ -6,6 +6,7 @@ import { currentFyBE } from './home.js';
 import { barChart, CHART_COLORS } from '../ui/charts.js';
 import { skeletonRows } from '../auth-ui.js';
 import { pageHead } from '../ui/page.js';
+import { fitStyle } from '../ui/fit.js';
 
 const FUND_RE = /^(OVERVIEW|[A-Z]{2,8})$/;
 
@@ -36,7 +37,7 @@ export function dashboardTiles(kpi, hasFyData = true) {
 
 // Same markup as the TLM KPI tile (tlmKpiTileHtml); the sub line is left out when there is nothing to say.
 export function dmisKpiTileHtml(t) {
-  return html`<div class="card kpi-tile" data-st="${t.st}"><span class="ico" aria-hidden="true"><i data-lucide="${t.icon}"></i></span><span class="l">${t.label}</span><strong class="v">${t.value}</strong>${t.unit ? html`<small class="m muted">${t.unit}</small>` : ''}</div>`;
+  return html`<div class="card kpi-tile" data-st="${t.st}"><span class="ico" aria-hidden="true"><i data-lucide="${t.icon}"></i></span><span class="l">${t.label}</span><strong class="v" style="${fitStyle(t.value)}">${t.value}</strong>${t.unit ? html`<small class="m muted">${t.unit}</small>` : ''}</div>`;
 }
 
 export const hasFyData = (d) => !!d.kpi && !(!d.kpi.claim && d.kpi.pct === null && (d.monthly || []).every((m) => m.pay === null && m.deny === null));

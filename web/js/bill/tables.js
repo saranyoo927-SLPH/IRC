@@ -1,7 +1,7 @@
 // Pure builder for the BILL per-fund detail tables (legacy tabs, index.html 4100-4632 and the OP/IP tables before them).
 // Input is the whitelisted erp.billing object; absent sections are null, but the hub turns missing numbers into 0.
 // Sets without rows are left out.
-import { billIsTotalMonth, isNum, arr, clampPct } from './model.js';
+import { billIsTotalMonth, isNum, arr, clampPct, n0 } from './model.js';
 
 // kind: text | int | baht | pct | bar (bar = 0-100 share drawn as a CSS width)
 const T = (key, label) => ({ key, label, num: false, kind: 'text' });
@@ -168,6 +168,58 @@ export function billTables(d) {
 
 // pivotMap is a reference mapping, not billing data: on its own it is an empty year.
 export const billHasData = (tables) => arr(tables).some((t) => t.id !== 'pivotMap');
+
+// Dashboard fund cards, one per fund table, read from the same total rows as the fund-table page so the figures match.
+// A rule reads one row (the total row for the amount, each data row to count months). `other` gets one card per fund column.
+// Tables not listed (ipSum, smt, pivotMap, unknown ids) get no card.
+const col = (key) => () => (r) => r[key];
+// OP has no "รวม" column: its card is the sum of every money column, a missing one counting 0; none present → null.
+function opMoney(t) {
+  const keys = t.columns.filter((c) => c.kind === 'baht').map((c) => c.key);
+  return (r) => {
+    if (!keys.some((k) => isNum(r[k]))) return null;
+    return keys.reduce((a, k) => a + n0(r[k]), 0);
+  };
+}
+const CARD_RULES = {
+  op: opMoney,
+  opFixed: col('amount'),
+  // IP picks one column for the whole card (after-cut when its total has a figure) so the card equals a total-row cell;
+  // the monthly chart (billFundMonthly) mixes the two month by month instead.
+  ip: (t) => (isNum(t.total.compAfterCut) && t.total.compAfterCut > 0 ? (r) => r.compAfterCut : (r) => r.compBeforeCut),
+  anc: col('totalAll'),
+  ofc: col('total'), lgo: col('total'), hcDrug: col('total'),
+  telemed: col('comp'), kidney: col('comp'), rh: col('comp'), ktp: col('comp'), moph: col('comp'),
+};
+
+function cardOf(t, group, name, valueOf) {
+  const amount = valueOf(t.total);
+  if (!isNum(amount) || amount === 0) return null;
+  const hasMonth = t.columns[0] && t.columns[0].key === 'month';
+  const counted = (r) => { const v = valueOf(r); return isNum(v) && v !== 0 && !!r.month && r.month !== '—'; };
+  // 0 months next to a non-zero amount reads as a contradiction (amount from a summary, or undated rows): show no count.
+  const n = hasMonth ? new Set(t.rows.filter(counted).map((r) => r.month)).size : 0;
+  return { id: t.id, group, name, amount, months: n > 0 ? n : null, pct: null };
+}
+
+export function billTableCards(tables) {
+  const out = [];
+  for (const t of arr(tables)) {
+    if (!t || !t.total) continue;
+    if (t.id === 'other') {
+      for (const c of t.columns) {
+        if (c.kind !== 'baht' || c.key === 'total') continue;
+        out.push(cardOf(t, t.title, c.label, (r) => r[c.key]));
+      }
+    } else if (CARD_RULES[t.id]) {
+      out.push(cardOf(t, t.title, null, CARD_RULES[t.id](t)));
+    }
+  }
+  const cards = out.filter(Boolean);
+  const base = cards.reduce((a, c) => a + (c.amount > 0 ? c.amount : 0), 0);
+  for (const c of cards) c.pct = c.amount > 0 && base > 0 ? (c.amount / base) * 100 : null;
+  return cards.sort((a, b) => b.amount - a.amount);
+}
 
 // Unknown or missing id selects the first table.
 export function billSelectTable(tables, id) {
