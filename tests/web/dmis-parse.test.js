@@ -146,6 +146,13 @@ test('workbookToModel keeps absolute positions', () => {
   assert.deepEqual(model.sheets.First.merges, []);
 });
 
+test('FR5 workbookToModel: an Excel error cell reads as its error text, never its numeric code', () => {
+  const XLSX = { utils: { decode_range: () => ({ s: { r: 0, c: 0 }, e: { r: 0, c: 3 } }), encode_cell: ({ c }) => 'ABCD'[c] + '1' } };
+  // SheetJS keeps an error cell as t 'e' with v = the error code (#N/A 42, #DIV/0! 7) and w = the text
+  const wb = { SheetNames: ['S'], Sheets: { S: { '!ref': 'A1:D1', A1: { t: 'e', v: 42, w: '#N/A' }, B1: { t: 'e', v: 7, w: '#DIV/0!' }, C1: { t: 'e', v: 15 }, D1: { t: 'n', v: 42 } } } };
+  assert.deepEqual(workbookToModel(XLSX, wb).sheets.S.rows, [['#N/A', '#DIV/0!', '#ERROR', 42]]);
+});
+
 test('workbookToModel skips sheet names without a sheet object', () => {
   const XLSX = { utils: { decode_range: () => ({ e: { r: 0, c: 0 } }), encode_cell: () => 'A1' } };
   const wb = { SheetNames: ['Sheet1', 'Individual'], Sheets: { Sheet1: { '!ref': 'A1', A1: { v: 'x' } } } };

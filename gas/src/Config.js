@@ -20,6 +20,13 @@ const CONFIG = {
   DMIS_CELL_LIMIT: 10000000,
   DMIS_CACHE_TTL_SEC: 600,
   DMIS_PAGE_SIZE: 100,
+  AR_CHUNK_MAX: 500,
+  AR_MAX_ROWS: 30000,
+  AR_IMPORT_IDLE_SEC: 600,
+  AR_CELL_WARN: 8000000,
+  AR_CELL_LIMIT: 10000000,
+  AR_CACHE_TTL_SEC: 600,
+  AR_PAGE_SIZE: 100,
 };
 
 const SCHEMA = {
@@ -37,7 +44,36 @@ const SCHEMA = {
     AGG: ['rep_no', 'fund', 'fy', 'rep_month', 'dimension', 'key', 'n', 'claim', 'pay', 'deny'],
     IMPORTS: ['import_id', 'username', 'started_at', 'finished_at', 'files', 'result', 'rep_no', 'fund', 'row_count'],
   },
+  ar: {
+    CASES: ['case_key', 'case_id', 'an', 'hn', 'name', 'admit_date', 'disch_date', 'right_name', 'origin_right', 'kind', 'setup_amount', 'gross_amount', 'adj_amount', 'comp', 'refs', 'received_date', 'receipt_no', 'source', 'import_id', 'note', 'created_at', 'updated_at'],
+    RESULTS: ['case_key', 'ref', 'payer', 'comp', 'import_id', 'created_at', 'void'],
+    REFS: ['ref', 'payer', 'n_cases', 'total_comp', 'received_date', 'receipt_no', 'voucher_no', 'note', 'updated_at', 'updated_by'],
+    LOG: ['ts', 'username', 'case_key', 'action', 'field', 'before', 'after', 'amount', 'right', 'ref', 'reason'],
+    MAPPING: ['right_name', 'group', 'ar_account', 'rev_account'],
+    TEMPLATES: ['name', 'payer', 'signature', 'spec', 'updated_at', 'updated_by'],
+    IMPORTS: ['import_id', 'kind', 'username', 'started_at', 'finished_at', 'file_names', 'row_count', 'rows_received', 'chunks_done', 'state', 'meta', 'result'],
+    STAGE: ['import_id', 'seq', 'i', 'data'],
+    SETTINGS: ['key', 'value', 'updated_at', 'updated_by'],
+  },
 };
+
+// Receivable registers: key -> Script Property holding the spreadsheet id, file title, Thai label.
+const AR_REGISTERS = {
+  IPD: { prop: 'AR_IPD_SPREADSHEET_ID', title: 'IRC-AR-IPD', label: 'ผู้ป่วยใน', rule: 'IPD' },
+  OPD_UC: { prop: 'AR_OPD_UC_SPREADSHEET_ID', title: 'IRC-AR-OPD-UC', label: 'ผู้ป่วยนอก UC', rule: 'OPD' },
+};
+
+const AR_SETTING_DEFAULTS = { cr_right: 'กองทุนย่อยCENTRAL REIMBURSE', prb_right: '32 รถมี พ.ร.บ. (ส่งหลักฐานครบ)' };
+
+const AR_PAYERS = ['UC', 'จ่ายตรง', 'อปท.', 'กทม.', 'ขสมก./รฟท./ครูเอกชน', 'ประกันสังคม', 'พ.ร.บ.', 'ชำระเงิน', 'อื่น ๆ'];
+
+// Built-in REP/Statement column templates (spec shape per plan 7 task 4).
+const AR_TEMPLATE_SEED = [
+  { name: 'จ่ายตรง IP', payer: 'จ่ายตรง', spec: { an: 'AN', ref: { col: 'REP' }, comp: ['พึงรับทั้งหมด'], cr: [] } },
+  { name: 'อปท. IP', payer: 'อปท.', spec: { an: 'AN', ref: { col: 'REP' }, comp: ['ชดเชยสุทธิ'], cr: [] } },
+  { name: 'ประกันสังคม IP', payer: 'ประกันสังคม', spec: { an: 'AN', ref: { col: 'REP' }, comp: ['พึงรับทั้งหมด'], cr: [] } },
+  { name: 'UC IP Statement', payer: 'UC', spec: { an: 'AN', ref: { fixed: true }, comp: ['ยอดชดเชยทั้งสิ้น'], cr: [] } },
+];
 
 // Columns of each ITEMS_<FUND> sheet; created lazily with store.ensureSheet.
 const DMIS_ITEM_COLUMNS = ['rep_no', 'trans_id', 'hn', 'an', 'pid', 'name', 'right', 'hmain', 'date_j', 'service_date', 'item_seq', 'item', 'qty', 'unit_price', 'ceiling', 'claim', 'ps_code', 'ps_pct', 'pay', 'deny', 'add', 'recall', 'status', 'deny_code', 'stm_note', 'hsend', 'case_key', 'import_id'];

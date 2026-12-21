@@ -24,6 +24,7 @@
 9. [09 เปิดใช้ FKPI (ตัวชี้วัดการเงิน TPS, Risk Score, Unit Cost)](docs/setup/09-FKPI.md)
 10. [10 เปิดใช้ STRAT (KPI ยุทธศาสตร์ และแผนงบ/โครงการ)](docs/setup/10-STRAT.md)
 11. [11 เปิดใช้ EXEC (ภาพรวมผู้บริหาร และ AI วิเคราะห์)](docs/setup/11-EXEC.md)
+12. [12 ทะเบียนลูกหนี้ค่ารักษาพยาบาลใน IRC (IPD, OPD UC)](docs/setup/12-AR-ทะเบียนลูกหนี้.md)
 
 ## พัฒนาในเครื่อง
 

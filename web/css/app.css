@@ -350,7 +350,7 @@ a.bill-fund { text-decoration:none; }
 .hist-rep { margin:10px 0; }
 .hist-rep ul { margin:4px 0 0; padding-left:20px; }
 /* ตารางในหน้า DMIS: ปุ่มท้ายแถวและแถวที่แก้ไขได้ */
-.case-hist, .fund-save, .code-save, .imp-del { flex-shrink:0; }
+.case-hist, .case-adj, .adj-op, .fund-save, .code-save, .imp-del { flex-shrink:0; }
 .imp-del { color:var(--coral-ink); }
 .imp-del:hover { background:var(--coral-bg); border-color:#f6c9d3; color:var(--coral-ink); }
 .fund-row td, .code-row td { padding-top:8px; padding-bottom:8px; vertical-align:middle; }
@@ -360,6 +360,12 @@ a.bill-fund { text-decoration:none; }
 .imp-drop.over { border-color:var(--brand); background:var(--brand-bg); }
 .imp-warn { color:var(--amber-ink); font-size:12.5px; }
 .imp-confirm { margin-right:6px; }
+tr.cmp-bad > th, tr.cmp-bad > td { background:var(--coral-bg); }
+.row-actions { white-space:nowrap; }
+.row-actions .btn + .btn { margin-left:6px; }
+.mp-right, .mp-group, .mp-ar, .mp-rev { width:100%; min-width:8rem; }
+.mp-del, .ref-receive, .ref-unreceive, .ref-void, .rp-tab { flex-shrink:0; }
+.ref-void, .ref-unreceive { color:var(--coral-ink); }
 #i-bar { width:min(100%, 24rem); vertical-align:middle; accent-color:var(--brand); }
 
 /* ---------- จอแคบ ---------- */
@@ -488,6 +494,14 @@ tr.row-warn td { background:var(--amber-bg); }
 .ai-rec { color:var(--ink); }
 .ai-disclaimer { margin-top:14px; }
 .ai-box { white-space:pre-wrap; margin-top:12px; padding:14px 16px; border:1px solid var(--line); border-radius:14px; background:var(--surface-2); line-height:1.6; }
+
+/* ลูกหนี้ IPD: หน้านำเข้าและทะเบียน */
+.check-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:4px 14px; max-height:180px; overflow:auto; padding:6px 0; }
+.check-grid label { font-size:13px; }
+.card-inner { margin:14px 0; }
+.ar-check { display:inline-flex; align-items:center; gap:8px; margin:8px 0; font-size:13px; font-weight:600; color:var(--ink-2); }
+.cf-sel { width:18px; height:18px; }
+.ar-file-map, .ar-file-pick { margin:4px 0 4px 8px; vertical-align:middle; } /* OPD setup: map or pick the template of one file */
 
 /* BILL detail: share bar (width is set inline from a clamped number) */
 .bill-bar { height:8px; min-width:80px; background:var(--surface-2); border-radius:4px; overflow:hidden; }

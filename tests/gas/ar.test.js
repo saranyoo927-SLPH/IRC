@@ -89,8 +89,9 @@ test('ar.data is cached for the upstream TTL', () => {
 test('arHomeCard_: ok badge and metrics', () => {
   const c = plain(G.arHomeCard_(svc, 2570));
   assert.equal(c.state, 'ok');
-  assert.deepEqual(c.badge, { label: 'เก็บได้', value: (700 / 1800) * 100, unit: '%' });
-  assert.deepEqual(c.metrics, [{ label: 'ลูกหนี้คงเหลือ', value: 1100, unit: 'บาท' }, { label: 'จำนวนราย', value: 3, unit: 'ราย' }]);
+  // FR1: the card also names OPD UC, so its figures (IPD only) say IPD
+  assert.deepEqual(c.badge, { label: 'เก็บได้ (IPD)', value: (700 / 1800) * 100, unit: '%' });
+  assert.deepEqual(c.metrics, [{ label: 'ลูกหนี้คงเหลือ (IPD)', value: 1100, unit: 'บาท' }, { label: 'จำนวนราย (IPD)', value: 3, unit: 'ราย' }]);
 });
 
 test('arHomeCard_: cp sum 0 -> badge null; no rows -> nodata; failure throws', () => {

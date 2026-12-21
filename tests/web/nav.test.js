@@ -80,8 +80,8 @@ test('cmdk search Thai/English', () => {
   assert.ok(searchItems(idx, 'tlm').some((i) => i.href === '#/tlm'));
   assert.ok(searchItems(idx, 'TLM').some((i) => i.href === '#/tlm'));
   const ar = searchItems(idx, 'ลูกหนี้');
-  assert.equal(ar.length, 1);
   assert.equal(ar[0].href, '#/ar');
+  assert.ok(ar.every((i) => i.href.startsWith('#/ar')), 'only AR entries match the reserved word');
 });
 test('cmdk search finds a module by its submenu name', () => {
   const idx = searchIndex(PUBLIC);
@@ -116,13 +116,13 @@ test('MODULES exact code/title/group/icon/live', () => {
     ['FKPI', 'ตัวชี้วัดการเงิน', 'ตัวชี้วัดการเงิน', 'gauge', true],
     ['STRAT', 'แผนยุทธศาสตร์', 'ยุทธศาสตร์', 'target', true],
     ['DMIS', 'Seamless For DMIS', 'Seamless DMIS', 'file-check', true],
-    ['AR', 'ลูกหนี้ IPD', 'เรียกเก็บ/ลูกหนี้', 'landmark', true],
+    ['AR', 'ลูกหนี้ค่ารักษาพยาบาล', 'เรียกเก็บ/ลูกหนี้', 'landmark', true],
     ['CHART', 'ติดตามชาร์ต IP', 'เรียกเก็บ/ลูกหนี้', 'clipboard-list', true],
     ['TLM', 'รักษาธาลัสซีเมีย', 'Seamless DMIS', 'stethoscope', true],
     ['INST', 'อุปกรณ์/อวัยวะเทียม', 'เรียกเก็บ/ลูกหนี้', 'wrench', true],
   ];
   assert.deepEqual(MODULES.map((m) => [m.code, m.title, m.group, m.icon, m.live]), want);
-  assert.ok(MODULES.every((m) => m.desc && (m.live || Object.keys(m.routes).length === 0) && (['DMIS', 'CHART', 'TLM', 'INST', 'BILL', 'FIN', 'FKPI', 'STRAT'].includes(m.code) || !m.extra)));
+  assert.ok(MODULES.every((m) => m.desc && (m.live || Object.keys(m.routes).length === 0) && (['DMIS', 'AR', 'CHART', 'TLM', 'INST', 'BILL', 'FIN', 'FKPI', 'STRAT'].includes(m.code) || !m.extra)));
 });
 
 test('navFor and searchIndex cover dashboard, summary and individual routes', () => {
@@ -253,14 +253,14 @@ test('pageTitleFor: DMIS fund pages get a crumb from the path; menu entries stil
 test('navFor: submenu children carry parent, short label and keep the full label', () => {
   const g = navFor(EXEC);
   const pick = (href) => { const i = find(g, href); return [i.label, i.parent, i.short]; };
-  assert.deepEqual(pick('#/ar'), ['ลูกหนี้ IPD', 'ลูกหนี้ค่ารักษาพยาบาล', 'IPD']);
+  assert.deepEqual(pick('#/ar'), ['ลูกหนี้ค่ารักษาพยาบาล', 'ลูกหนี้ค่ารักษาพยาบาล', 'IPD']);
   assert.deepEqual(pick('#/chart'), ['ติดตามชาร์ต IP', 'ติดตามชาร์ต IP', 'แดชบอร์ด']);
   assert.deepEqual(pick('#/chart/patients'), ['ติดตามชาร์ต IP · รายชื่อผู้ป่วย', 'ติดตามชาร์ต IP', 'รายชื่อผู้ป่วย']);
   assert.deepEqual(pick('#/chart/report'), ['รายงานส่งกลุ่ม LINE', 'ติดตามชาร์ต IP', 'รายงานส่งกลุ่ม LINE']);
   // planned child: listed as not open yet, never a link, not in search
-  const opd = allItems(g).find((i) => i.label === 'ลูกหนี้ OPD');
-  assert.deepEqual(opd, { label: 'ลูกหนี้ OPD', href: '', soon: true, locked: false, icon: 'landmark', parent: 'ลูกหนี้ค่ารักษาพยาบาล', parentIcon: 'landmark', short: 'OPD' });
-  assert.ok(!searchIndex(EXEC).some((i) => i.label === 'ลูกหนี้ OPD'));
+  const opd = allItems(g).find((i) => i.label === 'ลูกหนี้ OPD สิทธิอื่น');
+  assert.deepEqual(opd, { label: 'ลูกหนี้ OPD สิทธิอื่น', href: '', soon: true, locked: false, icon: 'landmark', parent: 'ลูกหนี้ค่ารักษาพยาบาล', parentIcon: 'landmark', short: 'OPD อื่น' });
+  assert.ok(!searchIndex(EXEC).some((i) => i.label === 'ลูกหนี้ OPD สิทธิอื่น'));
   assert.ok(allItems(g).filter((i) => ['#/', '#/dmis/DTDT/dashboard', '#/dmis/guide', '#/dmis/settings'].includes(i.href)).every((i) => !i.parent));
   assert.deepEqual(pick('#/dmis'), ['Seamless For DMIS', 'Seamless For DMIS', 'แดชบอร์ด']);
   assert.deepEqual(pick('#/dmis/cases'), ['ติดตามรายการไม่ชดเชย', 'Seamless For DMIS', 'ติดตามรายการไม่ชดเชย']);
@@ -285,7 +285,7 @@ test('menu markup: submenus open around the current page, follow the user choice
   assert.equal((s.match(/class="tab sub-head/g) || []).length, 8);
   // children show the short label, keep the full one as tooltip; one page is current
   assert.match(s, /<a class="tab active "[^>]*href="#\/chart\/patients" title="ติดตามชาร์ต IP · รายชื่อผู้ป่วย"[^>]*aria-current="page"[^>]*>.*?<span class="lbl">รายชื่อผู้ป่วย<\/span>/);
-  assert.match(s, /<span class="tab soon" title="ลูกหนี้ OPD">.*?<span class="lbl">OPD<\/span>/);
+  assert.match(s, /<span class="tab soon" title="ลูกหนี้ OPD สิทธิอื่น">.*?<span class="lbl">OPD อื่น<\/span>/);
   assert.equal((s.match(/aria-current="page"/g) || []).length, 1);
   assert.match(s, /<div class="sub-items" hidden>/);
   // the user's choice wins both ways
@@ -357,4 +357,21 @@ test('menu markup: thalassemia pages never show in the sidebar; on them the DMIS
 test('STRAT menu entries: KPI and budget, open to a view.summary viewer', () => {
   const items = allItems(navFor(PUBLIC)).filter((i) => i.parent === 'KPI ยุทธศาสตร์');
   assert.deepEqual(items.map((i) => [i.short, i.href, i.icon, i.locked]), [['KPI', '#/strat', 'target', false], ['แผนงบ/โครงการ', '#/strat/budget', 'folder', false]]);
+});
+
+test('AR module: new title, six IPD items then six OPD UC items with caps', () => {
+  const ar = MODULES.find((m) => m.code === 'AR');
+  assert.equal(ar.title, 'ลูกหนี้ค่ารักษาพยาบาล');
+  assert.equal(ar.desc, 'ทะเบียนลูกหนี้ผู้ป่วยในและผู้ป่วยนอก UC การตั้งหนี้ REP และการรับเงิน');
+  assert.deepEqual(ar.extra.map((x) => [x.href, x.cap]), [
+    ['#/ar/IPD/cases', 'view.individual'], ['#/ar/IPD/setup', 'ar.import'], ['#/ar/IPD/rep', 'ar.import'], ['#/ar/IPD/receipts', 'view.reports'], ['#/ar/IPD/reports', 'view.reports'], ['#/ar/IPD/settings', 'admin'],
+    ['#/ar/OPD_UC/cases', 'view.individual'], ['#/ar/OPD_UC/setup', 'ar.import'], ['#/ar/OPD_UC/rep', 'ar.import'], ['#/ar/OPD_UC/receipts', 'view.reports'], ['#/ar/OPD_UC/reports', 'view.reports'], ['#/ar/OPD_UC/settings', 'admin'],
+  ]);
+  assert.deepEqual(ar.planned, [{ label: 'ลูกหนี้ OPD สิทธิอื่น', short: 'OPD อื่น' }]);
+});
+
+test('web router: ar/:reg/settings gives the register; ar/settings still matches', () => {
+  const routes = [{ pattern: 'ar/settings', view: 'old' }, { pattern: 'ar/:reg/settings', view: 'reg' }];
+  assert.equal(matchRoute(routes, ['ar', 'OPD_UC', 'settings']).params.reg, 'OPD_UC');
+  assert.equal(matchRoute(routes, ['ar', 'settings']).route.view, 'old');
 });
