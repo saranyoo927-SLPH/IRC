@@ -181,7 +181,7 @@ export async function mount(root, { params = {} } = {}) {
   }
 
   // No template of this register fits: the other OPD registers' templates that fit are offered (never picked by themselves,
-  // never when there is only one); the mapping form below stays available. Picking one copies it into this register first.
+  // shown whenever at least one fits); the mapping form below stays available. Picking one copies it into this register first.
   async function offerBorrowed(model) {
     if (st.ownFailed) return;
     let b = [];

@@ -183,3 +183,36 @@ test('ar.mappings: installed OPD registers only, right names only, needs ar.impo
   const v = loginAs(f, G, 'VIEWER');
   assert.equal(opdApi(f, v, 'OPD_UC', 'ar.mappings').error.code, 'FORBIDDEN');
 });
+
+test('a custom cr_right is exempt on both sides: the saving register\'s own and the owner\'s; other shared rights still clash', () => {
+  const CR = 'สิทธิ CR ทดสอบ';
+  const f = opdFake();
+  seedAr(f, { mapping: [m(CR), m('ร่วม')] }, 'OPD_UC');
+  const t = loginAs(f, G, 'ADMIN');
+  // own side: OFC's custom cr_right may sit in its MAPPING although UC lists it too
+  assert.equal(opdApi(f, t, 'OPD_OFC', 'ar.settings.save', { cr_right: CR }).ok, true);
+  let r = opdApi(f, t, 'OPD_OFC', 'ar.mapping.save', { rows: [m(CR), m('ข้าราชการ')] });
+  assert.equal(r.ok, true, JSON.stringify(r.error));
+  // a different shared right still clashes
+  r = opdApi(f, t, 'OPD_OFC', 'ar.mapping.save', { rows: [m(CR), m('ร่วม')] });
+  assert.equal(r.error.code, 'CONFLICT');
+  assert.ok(r.error.message.includes('ร่วม') && !r.error.message.includes(CR), r.error.message);
+  // owner side: UC's custom cr_right is not an owner of that right for a third register
+  const g = opdFake({ AR_OPD_LGO_SPREADSHEET_ID: 'l' });
+  seedAr(g, { mapping: [m(CR)] }, 'OPD_UC');
+  const u = loginAs(g, G, 'ADMIN');
+  assert.equal(opdApi(g, u, 'OPD_UC', 'ar.settings.save', { cr_right: CR }).ok, true);
+  r = opdApi(g, u, 'OPD_LGO', 'ar.mapping.save', { rows: [m(CR)] });
+  assert.equal(r.ok, true, JSON.stringify(r.error));
+});
+
+test('IPD is not an OPD owner: its MAPPING never clashes and ar.mappings does not list it', () => {
+  const f = opdFake({ AR_IPD_SPREADSHEET_ID: 'i' });
+  seedAr(f, { mapping: [m('R')] }, 'IPD');
+  const t = loginAs(f, G, 'ADMIN');
+  const r = opdApi(f, t, 'OPD_OFC', 'ar.mapping.save', { rows: [m('R')] });
+  assert.equal(r.ok, true, JSON.stringify(r.error));
+  const l = opdApi(f, t, 'OPD_OFC', 'ar.mappings');
+  assert.equal(l.ok, true, JSON.stringify(l.error));
+  assert.ok(!('IPD' in l.data.regs), JSON.stringify(l.data));
+});

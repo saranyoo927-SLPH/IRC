@@ -27,6 +27,12 @@ const useOf = (c) => ({ name: c.name, type: c.type, spec: c.spec, sheet: c.sheet
 const sameUse = (c, u) => !!u && c.name === u.name && c.type === u.type && c.sheet === u.sheet;
 // The group a CR file's rows compete in (combineOpdSetup: the newest file of a template wins each visit): the template
 // name, or for columns mapped without saving a template, those columns.
+// After a borrowed template was copied into this register: the file's own candidates are re-read (they now include the
+// copy) and its borrowed offers are dropped, so the select cannot invite a second copy.
+export function refreshAdopted(f, templates, types) {
+  f.candidates = fileCandidates(f.model, templates, types);
+  f.borrowed = [];
+}
 export const crTemplateOf = (use) => (use.name ? `name:${use.name}` : `spec:${JSON.stringify(use.spec)}`);
 
 // One line per picked file: the template in use and what it read, a choice when several templates fit (or when the only
@@ -111,7 +117,7 @@ export async function mount(root, { params = {} } = {}) {
     progEl = $('#s-prog'), barEl = $('#s-bar'), progT = $('#s-prog-t'), previewEl = $('#s-preview'), commitEl = $('#s-commit'), goBtn = $('#s-go'),
     cancelBtn = $('#s-cancel'), sumEl = $('#s-sum'), histEl = $('#s-hist'), fileEl = $('#s-file'), dropEl = $('#s-drop');
   // mapping: null while ar.meta loads, false when it failed, else the register's MAPPING rows
-  const st = { files: [], templates: [], borrowed: null, borrowedP: null, ownFailed: false, mapping: null, owners: null, busy: false, mapIdx: -1, src: null, importId: null, preview: null, selected: new Set(), all: false };
+  const st = { files: [], templates: [], borrowedP: null, ownFailed: false, mapping: null, owners: null, busy: false, mapIdx: -1, src: null, importId: null, preview: null, selected: new Set(), all: false };
   const ready = () => st.files.filter((f) => f.read);
 
   const refresh = () => {
@@ -164,7 +170,7 @@ export async function mount(root, { params = {} } = {}) {
     if (st.ownFailed) return; // own templates unknown: own-first cannot be known, so nothing is borrowed
     const need = st.files.filter((f) => !f.error && !f.use && !f.candidates.length);
     if (!need.length) return;
-    if (!st.borrowedP) st.borrowedP = loadBorrowed(api, reg).then((b) => { st.borrowed = b; return b; });
+    if (!st.borrowedP) st.borrowedP = loadBorrowed(api, reg);
     const b = await st.borrowedP;
     for (const f of need) f.borrowed = fileCandidates(f.model, b, TYPES);
   }
@@ -258,23 +264,20 @@ export async function mount(root, { params = {} } = {}) {
     const f = st.files[Number(sel.dataset.f)];
     const c = sel.value === '' ? null : [...(f?.candidates || []), ...(f?.borrowed || [])][Number(sel.value)];
     if (!c || st.busy) return;
-    let use = useOf(c);
-    if (c.from) { // a borrowed template is copied into this register first; no copy, nothing used
-      st.busy = true; refresh();
-      try {
-        const r = await adoptFresh(api, reg, c);
-        st.templates = r.templates;
-        use = useOf({ ...c, name: r.template.name });
-      } catch (e) { toast(msgOf(e, 'บันทึกแม่แบบไม่สำเร็จ'), 'error'); st.busy = false; renderFiles(); return; }
-      st.busy = false;
-    }
-    await dropPending();
-    useFile(f, use); closeMap();
-    if (c.from) { // the copy is now one of this register's templates: the files still without one are matched again
+    if (!c.from) { await dropPending(); useFile(f, useOf(c)); closeMap(); renderFiles(); return; }
+    // a borrowed template is copied into this register first; no copy, nothing used. The page stays busy until the
+    // pending import is dropped and the other files are matched again, so a second pick cannot save a duplicate copy.
+    st.busy = true; refresh();
+    try {
+      let r;
+      try { r = await adoptFresh(api, reg, c); } catch (e) { toast(msgOf(e, 'บันทึกแม่แบบไม่สำเร็จ'), 'error'); return; }
+      st.templates = r.templates;
+      await dropPending();
+      refreshAdopted(f, st.templates, TYPES); // the copy is this file's own template now: no borrowed options left
+      useFile(f, useOf({ ...c, name: r.template.name })); closeMap();
       for (const g of st.files) if (g !== f && !g.error && !g.use) matchFile(g);
       try { await offerBorrowed(); } catch { /* own templates still work */ }
-    }
-    renderFiles();
+    } finally { st.busy = false; renderFiles(); }
   }
 
   async function check() {
