@@ -2,7 +2,14 @@
 export const AR_REGS = {
   IPD: { label: 'ผู้ป่วยใน', short: 'IPD', rule: 'IPD' },
   OPD_UC: { label: 'ผู้ป่วยนอก UC', short: 'OPD UC', rule: 'OPD' },
+  OPD_OFC: { label: 'ผู้ป่วยนอก จ่ายตรง', short: 'OPD จ่ายตรง', rule: 'OPD' },
+  OPD_LGO: { label: 'ผู้ป่วยนอก อปท./กทม./ขสมก.', short: 'OPD อปท.', rule: 'OPD' },
+  OPD_SSS: { label: 'ผู้ป่วยนอก ประกันสังคม', short: 'OPD ประกันสังคม', rule: 'OPD' },
+  OPD_OTH: { label: 'ผู้ป่วยนอก สิทธิอื่น', short: 'OPD อื่น ๆ', rule: 'OPD' },
 };
+
+export const OPD_REGS = ['OPD_UC', 'OPD_OFC', 'OPD_LGO', 'OPD_SSS', 'OPD_OTH'];
+export const OPD_OTHER_REGS = ['OPD_OFC', 'OPD_LGO', 'OPD_SSS', 'OPD_OTH'];
 
 // A register key present in AR_REGS (exact match), else null.
 export const arRegOf = (params) => {
