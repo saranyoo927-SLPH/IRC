@@ -10,7 +10,7 @@ import { normText } from '../ar/util.js';
 import { parseMapping, parseRegister } from '../ar/migrate-parse.js';
 import { runArImport, commitArImport } from '../ar/import-run.js';
 import { workbookToModel } from '../dmis/xlsx-model.js';
-import { AR_REGS } from '../ar/registers.js';
+import { AR_REGS, regTabsHtml } from '../ar/registers.js';
 import { arRegOf, NO_ROWS_MSG, unmappedBannerHtml } from '../ar/view-util.js';
 import { mountOpdMigrate } from './ar-opd-migrate.js';
 
@@ -74,7 +74,7 @@ export async function mount(root, { params = {} } = {}) {
   if (!adminGate(root)) return;
   const rule = AR_REGS[reg].rule, opd = rule === 'OPD';
   const sections = settingsSections(rule), rights = rightFields(rule);
-  root.innerHTML = html`${pageHead({ eyebrow: 'ลูกหนี้ค่ารักษาพยาบาล', title: `ตั้งค่าทะเบียนลูกหนี้ ${AR_REGS[reg].short}` })}
+  root.innerHTML = html`${pageHead({ eyebrow: 'ลูกหนี้ค่ารักษาพยาบาล', title: `ตั้งค่าทะเบียนลูกหนี้ ${AR_REGS[reg].short}` })}${regTabsHtml(reg, 'settings')}
     <div id="ar-unmapped"></div><div class="card" id="st-body" aria-busy="true">${skeletonRows(5)}</div>`.toString();
   const body = root.querySelector('#st-body');
   const bannerEl = root.querySelector('#ar-unmapped');

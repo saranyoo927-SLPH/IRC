@@ -93,8 +93,8 @@ test('view-util', () => {
 
 test('nav: AR extras', () => {
   const ar = MODULES.find((m) => m.code === 'AR');
-  assert.equal(ar.extra.filter((x) => !x.tail).length, 10);
-  assert.equal(ar.extra.filter((x) => x.tail).length, 2);
+  assert.equal(ar.extra.filter((x) => !x.tail).length, 15);
+  assert.equal(ar.extra.filter((x) => x.tail).length, 3);
   assert.deepEqual(ar.extra.slice(0, 6).map((x) => x.href), ['#/ar/IPD/cases', '#/ar/IPD/setup', '#/ar/IPD/rep', '#/ar/IPD/receipts', '#/ar/IPD/reports', '#/ar/IPD/settings']);
   const g = navFor(['view.summary']);
   const items = g.flatMap((x) => x.items);

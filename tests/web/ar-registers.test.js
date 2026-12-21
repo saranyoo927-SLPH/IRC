@@ -1,7 +1,8 @@
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { loadGas, plain } from '../helpers/gas.js';
-import { AR_REGS, OPD_REGS, OPD_OTHER_REGS, arRegOf, figureLabels } from '../../web/js/ar/registers.js';
+import { AR_REGS, OPD_REGS, OPD_OTHER_REGS, arRegOf, figureLabels, regTabsHtml } from '../../web/js/ar/registers.js';
 import { arRegOf as viewArRegOf } from '../../web/js/ar/view-util.js';
 
 test('AR_REGS lists the six registers with their rule', () => {
@@ -50,4 +51,27 @@ test('figureLabels differ by rule; OPD has no accrued columns', () => {
   assert.equal(o.accrued, null);
   assert.equal(o.accruedReceived, null);
   assert.equal(o.accruedLeft, null);
+});
+
+test('regTabsHtml: four links on the OPD other pages, the current one marked', () => {
+  const s = String(regTabsHtml('OPD_SSS', 'rep'));
+  const at = ['OPD_OFC', 'OPD_LGO', 'OPD_SSS', 'OPD_OTH'].map((r) => s.indexOf(`href="#/ar/${r}/rep"`));
+  assert.ok(at.every((n) => n >= 0) && at.every((n, i) => i === 0 || n > at[i - 1]));
+  assert.equal(s.split('aria-current="page"').length - 1, 1);
+  assert.ok(s.indexOf('aria-current="page"') > at[2] - 80 && s.indexOf('aria-current="page"') < at[3]);
+  assert.ok(s.includes('อปท./กทม./ขสมก.'));
+});
+
+test('regTabsHtml is empty elsewhere', () => {
+  assert.equal(String(regTabsHtml('OPD_UC', 'rep')), '');
+  assert.equal(String(regTabsHtml('IPD', 'cases')), '');
+  assert.equal(String(regTabsHtml('OPD_OFC', 'bogus')), '');
+  assert.equal(String(regTabsHtml(undefined, 'cases')), '');
+});
+
+test('every AR page shows the register tabs', () => {
+  const pages = { 'ar-cases.js': 'cases', 'ar-opd-setup.js': 'setup', 'ar-opd-rep.js': 'rep', 'ar-receipts.js': 'receipts', 'ar-reports.js': 'reports', 'ar-settings.js': 'settings' };
+  for (const [f, p] of Object.entries(pages)) {
+    assert.ok(readFileSync(new URL(`../../web/js/views/${f}`, import.meta.url), 'utf8').includes(`regTabsHtml(reg, '${p}')`), f);
+  }
 });

@@ -8,7 +8,7 @@ import { toast } from '../ui/toast.js';
 import { exportXlsx } from '../ui/export.js';
 import { loginBox, noteBox as note } from '../dmis/view-util.js';
 import { pageHead } from '../ui/page.js';
-import { AR_REGS, arRegOf } from '../ar/registers.js';
+import { AR_REGS, arRegOf, regTabsHtml } from '../ar/registers.js';
 import { round2 } from '../ar/util.js';
 import { columnIndex } from '../ar/rep-map.js';
 import { applyOpdRepTemplate, specColumnsOf } from '../ar/opd-map.js';
@@ -68,7 +68,7 @@ export async function mount(root, { params = {} } = {}) {
   if (!reg) { root.innerHTML = note('ไม่พบทะเบียนนี้'); return; }
   if (!getSession()) { root.innerHTML = loginBox(`#/ar/${reg}/rep`); return; }
   if (!hasCap('ar.import')) { root.innerHTML = note('บัญชีนี้ไม่มีสิทธิ์เข้าหน้านี้'); return; }
-  root.innerHTML = html`${pageHead({ eyebrow: 'ลูกหนี้ค่ารักษาพยาบาล', title: `นำเข้า REP ${AR_REGS[reg].short}` })}
+  root.innerHTML = html`${pageHead({ eyebrow: 'ลูกหนี้ค่ารักษาพยาบาล', title: `นำเข้า REP ${AR_REGS[reg].short}` })}${regTabsHtml(reg, 'rep')}
     <div id="ar-unmapped"></div>
     <div class="card">
       <div id="r-drop" class="imp-drop" tabindex="0" role="button" aria-label="ลากไฟล์ REP/Statement มาวางที่นี่ หรือกดเพื่อเลือกไฟล์">

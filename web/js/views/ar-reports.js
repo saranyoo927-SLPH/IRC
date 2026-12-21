@@ -8,7 +8,7 @@ import { skeletonRows } from '../auth-ui.js';
 import { loginBox, noteBox as note } from '../dmis/view-util.js';
 import { pageHead } from '../ui/page.js';
 import { arRegOf } from '../ar/view-util.js';
-import { AR_REGS, figureLabels } from '../ar/registers.js';
+import { AR_REGS, figureLabels, regTabsHtml } from '../ar/registers.js';
 
 const msgOf = (e, fallback) => (e && e.message) || fallback;
 const AGE_LABELS = ['30 วัน', '90 วัน', 'ไม่เกิน 1 ปี', 'เกิน 1 ปี', 'ไม่ระบุ'];
@@ -121,7 +121,7 @@ export async function mount(root, { params = {} } = {}) {
   const now = new Date();
   const first = ymd(new Date(now.getFullYear(), now.getMonth(), 1)), last = ymd(new Date(now.getFullYear(), now.getMonth() + 1, 0));
   const month = first.slice(0, 7);
-  root.innerHTML = html`${pageHead({ eyebrow: 'ลูกหนี้ค่ารักษาพยาบาล', title: 'รายงานลูกหนี้' + (rule === 'OPD' ? ' ' + AR_REGS[reg].short : '') })}
+  root.innerHTML = html`${pageHead({ eyebrow: 'ลูกหนี้ค่ารักษาพยาบาล', title: 'รายงานลูกหนี้' + (rule === 'OPD' ? ' ' + AR_REGS[reg].short : '') })}${regTabsHtml(reg, 'reports')}
     <div class="card"><div class="filters" role="tablist" aria-label="รายงาน">${REPORT_KINDS.map((k, i) => html`<button type="button" role="tab" class="btn rp-tab ${i ? '' : 'btn-primary'}" data-kind="${k.kind}" aria-selected="${i ? 'false' : 'true'}">${k.label}</button>`)}</div>
       <form id="rp-form" class="filters">
         <div class="field" data-for="setup"><label for="rp-from">ตั้งแต่</label><input id="rp-from" type="date" value="${first}"></div>

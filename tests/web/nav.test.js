@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 globalThis.location = { hash: '#/', hostname: 'example.org' };
 
 const { parseHash, matchRoute } = await import('../../web/js/router.js');
-const { MODULES, NAV_GROUPS, navFor, searchIndex, pageTitleFor, readCollapsed, writeCollapsed } = await import('../../web/js/nav.js');
+const { MODULES, NAV_GROUPS, navFor, searchIndex, pageTitleFor, menuHashFor, readCollapsed, writeCollapsed } = await import('../../web/js/nav.js');
 const { searchItems } = await import('../../web/js/ui/cmdk.js');
 const { makeTlmUpstream } = await import('../../scripts/dev-data.mjs');
 
@@ -252,10 +252,6 @@ test('navFor: submenu children carry parent, short label and keep the full label
   assert.deepEqual(pick('#/chart'), ['ติดตามชาร์ต IP', 'ติดตามชาร์ต IP', 'แดชบอร์ด']);
   assert.deepEqual(pick('#/chart/patients'), ['ติดตามชาร์ต IP · รายชื่อผู้ป่วย', 'ติดตามชาร์ต IP', 'รายชื่อผู้ป่วย']);
   assert.deepEqual(pick('#/chart/report'), ['รายงานส่งกลุ่ม LINE', 'ติดตามชาร์ต IP', 'รายงานส่งกลุ่ม LINE']);
-  // planned child: listed as not open yet, never a link, not in search
-  const opd = allItems(g).find((i) => i.label === 'ลูกหนี้ OPD สิทธิอื่น');
-  assert.deepEqual(opd, { label: 'ลูกหนี้ OPD สิทธิอื่น', href: '', soon: true, locked: false, icon: 'landmark', parent: 'ลูกหนี้ค่ารักษาพยาบาล', parentIcon: 'landmark', short: 'OPD อื่น' });
-  assert.ok(!searchIndex(EXEC).some((i) => i.label === 'ลูกหนี้ OPD สิทธิอื่น'));
   assert.ok(allItems(g).filter((i) => ['#/', '#/dmis/DTDT/dashboard', '#/dmis/guide', '#/dmis/settings'].includes(i.href)).every((i) => !i.parent));
   assert.deepEqual(pick('#/dmis'), ['Seamless For DMIS', 'Seamless For DMIS', 'แดชบอร์ด']);
   assert.deepEqual(pick('#/dmis/cases'), ['ติดตามรายการไม่ชดเชย', 'Seamless For DMIS', 'ติดตามรายการไม่ชดเชย']);
@@ -280,7 +276,6 @@ test('menu markup: submenus open around the current page, follow the user choice
   assert.equal((s.match(/class="tab sub-head/g) || []).length, 5);
   // children show the short label, keep the full one as tooltip; one page is current
   assert.match(s, /<a class="tab active "[^>]*href="#\/chart\/patients" title="ติดตามชาร์ต IP · รายชื่อผู้ป่วย"[^>]*aria-current="page"[^>]*>.*?<span class="lbl">รายชื่อผู้ป่วย<\/span>/);
-  assert.match(s, /<span class="tab soon" title="ลูกหนี้ OPD สิทธิอื่น">.*?<span class="lbl">OPD อื่น<\/span>/);
   assert.equal((s.match(/aria-current="page"/g) || []).length, 1);
   assert.match(s, /<div class="sub-items" hidden>/);
   // the user's choice wins both ways
@@ -349,15 +344,32 @@ test('menu markup: thalassemia pages never show in the sidebar; on them the DMIS
   assert.doesNotMatch(menuHtmlFor(navFor(EXEC, {}, mods), '#/', '').toString(), /ยุทธศาสตร์/);
 });
 
-test('AR module: new title, six IPD items then six OPD UC items with caps', () => {
+test('AR module: IPD, OPD UC and OPD other items with caps', () => {
   const ar = MODULES.find((m) => m.code === 'AR');
   assert.equal(ar.title, 'ลูกหนี้ค่ารักษาพยาบาล');
-  assert.equal(ar.desc, 'ทะเบียนลูกหนี้ผู้ป่วยในและผู้ป่วยนอก UC การตั้งหนี้ REP และการรับเงิน');
+  assert.equal(ar.desc, 'ทะเบียนลูกหนี้ผู้ป่วยในและผู้ป่วยนอกทุกสิทธิ การตั้งหนี้ REP และการรับเงิน');
   assert.deepEqual(ar.extra.map((x) => [x.href, x.cap]), [
     ['#/ar/IPD/cases', 'view.individual'], ['#/ar/IPD/setup', 'ar.import'], ['#/ar/IPD/rep', 'ar.import'], ['#/ar/IPD/receipts', 'view.reports'], ['#/ar/IPD/reports', 'view.reports'], ['#/ar/IPD/settings', 'admin'],
     ['#/ar/OPD_UC/cases', 'view.individual'], ['#/ar/OPD_UC/setup', 'ar.import'], ['#/ar/OPD_UC/rep', 'ar.import'], ['#/ar/OPD_UC/receipts', 'view.reports'], ['#/ar/OPD_UC/reports', 'view.reports'], ['#/ar/OPD_UC/settings', 'admin'],
+    ['#/ar/OPD_OFC/cases', 'view.individual'], ['#/ar/OPD_OFC/setup', 'ar.import'], ['#/ar/OPD_OFC/rep', 'ar.import'], ['#/ar/OPD_OFC/receipts', 'view.reports'], ['#/ar/OPD_OFC/reports', 'view.reports'], ['#/ar/OPD_OFC/settings', 'admin'],
   ]);
-  assert.deepEqual(ar.planned, [{ label: 'ลูกหนี้ OPD สิทธิอื่น', short: 'OPD อื่น' }]);
+  assert.equal(ar.planned, undefined);
+});
+
+test('menuHashFor folds the OPD other registers onto OPD_OFC', () => {
+  assert.equal(menuHashFor('#/ar/OPD_SSS/cases'), '#/ar/OPD_OFC/cases');
+  assert.equal(menuHashFor('#/ar/OPD_LGO/reports?x=1'), '#/ar/OPD_OFC/reports?x=1');
+  assert.equal(menuHashFor('#/ar/OPD_OTH/settings'), '#/ar/OPD_OFC/settings');
+  for (const h of ['#/ar/OPD_UC/cases', '#/ar/IPD/cases', '#/ar/OPD_OFC/rep', '#/dmis', '#/']) assert.equal(menuHashFor(h), h);
+  assert.equal(menuHashFor(undefined), '');
+});
+
+test('an OPD other page names and marks its menu item', async () => {
+  const { menuHtmlFor } = await import('../../web/js/shell.js');
+  const groups = navFor(ADMIN);
+  assert.equal(pageTitleFor(menuHashFor('#/ar/OPD_OTH/settings'), groups).title, 'ตั้งค่าลูกหนี้ OPD สิทธิอื่น');
+  const m = menuHtmlFor(groups, menuHashFor('#/ar/OPD_SSS/rep'), '');
+  assert.match(String(m), /href="#\/ar\/OPD_OFC\/rep"[^>]*aria-current="page"|aria-current="page"[^>]*href="#\/ar\/OPD_OFC\/rep"/);
 });
 
 test('web router: ar/:reg/settings gives the register; ar/settings still matches', () => {

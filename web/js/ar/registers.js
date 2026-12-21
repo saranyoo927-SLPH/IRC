@@ -1,3 +1,5 @@
+import { html } from '../html.js';
+
 // The AR registers the web app serves, and the figure labels each register rule uses.
 export const AR_REGS = {
   IPD: { label: 'ผู้ป่วยใน', short: 'IPD', rule: 'IPD' },
@@ -24,3 +26,15 @@ const LABELS = {
 
 // Labels of the high/low/accrued figures for a rule ('IPD' | 'OPD'); null means the column is not shown.
 export const figureLabels = (rule) => ({ ...(LABELS[rule] || LABELS.IPD) });
+
+const TAB_LABELS = { OPD_OFC: 'จ่ายตรง', OPD_LGO: 'อปท./กทม./ขสมก.', OPD_SSS: 'ประกันสังคม', OPD_OTH: 'อื่น ๆ' };
+const TAB_PAGES = ['cases', 'setup', 'rep', 'receipts', 'reports', 'settings'];
+
+// Link bar that switches between the four OPD other registers on the same page; empty on every other page.
+export function regTabsHtml(reg, page) {
+  if (!OPD_OTHER_REGS.includes(reg) || !TAB_PAGES.includes(page)) return '';
+  const links = OPD_OTHER_REGS.map((r) => (r === reg
+    ? html`<a class="btn btn-primary" href="#/ar/${r}/${page}" aria-current="page">${TAB_LABELS[r]}</a>`
+    : html`<a class="btn" href="#/ar/${r}/${page}">${TAB_LABELS[r]}</a>`));
+  return html`<nav class="filters ar-reg-tabs" aria-label="เลือกทะเบียน OPD สิทธิอื่น">${links}</nav>`;
+}
