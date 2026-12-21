@@ -75,7 +75,7 @@ export async function mount(root, { query = {} } = {}) {
   // q lives only here: it may be a full national ID and must never reach the hash/URL/history.
   const state = { month: /^\d{4}-\d{2}$/.test(query.month || '') ? query.month : 'all', page: Math.max(1, Math.floor(Number(query.page)) || 1), q: '', total: 0, masked: true };
 
-  root.innerHTML = html`${pageHead({ eyebrow: 'Seamless DMIS', title: 'รักษาธาลัสซีเมีย · รายชื่อผู้ป่วย' })}
+  root.innerHTML = html`${pageHead({ eyebrow: 'Seamless For DMIS', title: 'รักษาธาลัสซีเมีย · รายชื่อผู้ป่วย' })}
     <div class="card">
       <form id="p-form" class="filters filters-bar">
         <div class="field field-grow"><label for="p-q">ค้นหา</label><input id="p-q" type="search" maxlength="${Q_MAX}" placeholder="CID / HN / ชื่อ" autocomplete="off" aria-describedby="p-q-hint"></div>

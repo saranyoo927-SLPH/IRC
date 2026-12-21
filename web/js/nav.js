@@ -1,7 +1,7 @@
 import { LEGACY_URLS } from './config.js';
 
 export const NAV_GROUPS = ['หน้าหลัก', 'ภาพรวม', 'รายได้-การเงิน', 'ทะเบียนลูกหนี้ค่ารักษาพยาบาล', 'ระบบติดตาม Chart IP',
-  'ระบบงานอุปกรณ์และอวัยวะเทียม', 'Seamless DMIS', 'ยุทธศาสตร์', 'ผู้ดูแลระบบ'];
+  'ระบบงานอุปกรณ์และอวัยวะเทียม', 'ยุทธศาสตร์', 'ผู้ดูแลระบบ'];
 
 // The AR group: three parent rows, and inside the OPD row one section per OPD register block.
 const AR_SUB_IPD = { label: 'ลูกหนี้ IPD', icon: 'bed' };
@@ -40,15 +40,16 @@ export const MODULES = [
   { code: 'STRAT', title: 'แผนยุทธศาสตร์', desc: 'ตัวชี้วัด KPI และการใช้งบตามแผนยุทธศาสตร์', icon: 'target', group: 'ยุทธศาสตร์', live: true, routes: { dashboard: '#/strat' },
     sub: { label: 'KPI ยุทธศาสตร์', icon: 'target' }, short: { dashboard: 'KPI' },
     extra: [{ label: 'แผนงบ/โครงการ', href: '#/strat/budget', cap: 'view.summary', icon: 'folder' }] },
-  { code: 'DMIS', title: 'Seamless For DMIS', desc: 'ติดตามไฟล์ REP และเงินชดเชยรายกองทุนจาก DMIS', icon: 'file-check', group: 'Seamless DMIS', live: true,
+  { code: 'DMIS', title: 'Seamless For DMIS', desc: 'ติดตามไฟล์ REP และเงินชดเชยรายกองทุนจาก DMIS', icon: 'file-check', group: 'รายได้-การเงิน', live: true,
     routes: { dashboard: '#/dmis', summary: '#/dmis/OVERVIEW/summary', individual: '#/dmis/OVERVIEW/items' },
     sub: { label: 'Seamless For DMIS', icon: 'file-check' },
+    // The guide and settings stay inside the DMIS submenu: the group is shared with Claim Center and FIN.
     extra: [
       { label: 'ติดตามรายการไม่ชดเชย', href: '#/dmis/cases', cap: 'view.individual', icon: 'list-checks' },
       { label: 'เปรียบเทียบปีงบ', href: '#/dmis/compare', cap: 'view.summary', icon: 'line-chart' },
       { label: 'นำเข้าไฟล์ REP', href: '#/dmis/import', cap: 'dmis.import', icon: 'upload' },
-      { label: 'คู่มือ DMIS', href: '#/dmis/guide', cap: 'view.summary', icon: 'book-open', tail: true },
-      { label: 'ตั้งค่า DMIS', href: '#/dmis/settings', cap: 'admin', icon: 'settings', tail: true },
+      { label: 'คู่มือ DMIS', href: '#/dmis/guide', cap: 'view.summary', icon: 'book-open' },
+      { label: 'ตั้งค่า DMIS', href: '#/dmis/settings', cap: 'admin', icon: 'settings' },
     ] },
   { code: 'AR', title: 'ลูกหนี้ค่ารักษาพยาบาล', desc: 'ทะเบียนลูกหนี้ผู้ป่วยในและผู้ป่วยนอกทุกสิทธิ การตั้งหนี้ REP และการรับเงิน', icon: 'landmark', group: 'ทะเบียนลูกหนี้ค่ารักษาพยาบาล', live: true, routes: { dashboard: '#/ar' },
     sub: AR_SUB_IPD,
@@ -76,7 +77,7 @@ export const MODULES = [
   { code: 'CHART', title: 'ติดตามชาร์ต IP', desc: 'ติดตามการส่งชาร์ตผู้ป่วยในให้ทันเวลา', icon: 'clipboard-list', group: 'ระบบติดตาม Chart IP', live: true,
     routes: { dashboard: '#/chart', individual: '#/chart/patients' }, sub: { label: 'ติดตามชาร์ต IP', icon: 'clipboard-list' },
     extra: [{ label: 'รายงานส่งกลุ่ม LINE', href: '#/chart/report', cap: 'view.individual', icon: 'message-square' }] },
-  { code: 'TLM', title: 'รักษาธาลัสซีเมีย', desc: 'ติดตามการเบิกและเงินชดเชยการรักษาผู้ป่วยธาลัสซีเมีย', icon: 'stethoscope', group: 'Seamless DMIS', live: true,
+  { code: 'TLM', title: 'รักษาธาลัสซีเมีย', desc: 'ติดตามการเบิกและเงินชดเชยการรักษาผู้ป่วยธาลัสซีเมีย', icon: 'stethoscope', group: 'รายได้-การเงิน', live: true,
     routes: { dashboard: '#/tlm', individual: '#/tlm/patients' }, cardOn: '#/dmis',
     // Screening is paid through the DMIS thalassemia fund, so it opens that fund's REP dashboard.
     extra: [{ label: 'คัดกรองธาลัสซีเมีย', href: '#/dmis/DTDT/dashboard', cap: 'view.summary', icon: 'test-tube' }] },
@@ -183,7 +184,7 @@ const EXTRA_TITLES = { '#/login': 'เข้าสู่ระบบ', '#/accoun
 // A menu entry with the exact path (e.g. #/dmis/OVERVIEW/summary) still wins.
 const DMIS_FUND_PAGES = { dashboard: 'แดชบอร์ด', summary: 'Summary', items: 'รายบุคคล' };
 const PATTERN_TITLES = [
-  [/^#\/dmis\/(OVERVIEW|[A-Z]{2,8})\/(dashboard|summary|items)$/, 'Seamless DMIS',
+  [/^#\/dmis\/(OVERVIEW|[A-Z]{2,8})\/(dashboard|summary|items)$/, 'รายได้-การเงิน',
     (m) => `${DMIS_FUND_PAGES[m[2]]} · ${m[1] === 'OVERVIEW' ? 'ภาพรวม' : m[1]}`],
 ];
 

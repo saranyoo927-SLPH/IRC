@@ -32,25 +32,33 @@ const fundsData = () => ({ fy: 2570, cards: [
 ] });
 const cardOf = (m, code) => m.cards.find((c) => c.code === code);
 
-test('nav: DMIS live routes + extras with locks; guide and settings close the group', () => {
-  const whole = navFor(['view.summary']).find((x) => x.group === 'Seamless DMIS');
-  // daily work first, then the thalassemia pages (hidden: they open from cards on #/dmis), then help and admin settings
+test('nav: DMIS sits in the finance group after Claim Center and การเงินการคลัง; guide and settings close its submenu', () => {
+  const groups = navFor(['view.summary']);
+  assert.ok(!groups.some((x) => x.group === 'Seamless DMIS'));
+  const fin = groups.find((x) => x.group === 'รายได้-การเงิน');
+  // Claim Center and การเงินการคลัง (FIN and FKPI) first, then the DMIS work pages, help and admin settings,
+  // then the thalassemia pages (hidden: they open from cards on #/dmis)
+  const dmisAt = fin.items.findIndex((i) => i.href === '#/dmis');
+  assert.ok(fin.items.slice(0, dmisAt).every((i) => /^#\/(bill|fin|fkpi)(\/|$)/.test(i.href)));
+  assert.ok(fin.items.slice(0, dmisAt).some((i) => i.href === '#/bill') && fin.items.slice(0, dmisAt).some((i) => i.href === '#/fin'));
+  const whole = { items: fin.items.slice(dmisAt) };
   assert.deepEqual(whole.items.map((i) => i.href), ['#/dmis', '#/dmis/OVERVIEW/summary', '#/dmis/OVERVIEW/items',
-    '#/dmis/cases', '#/dmis/compare', '#/dmis/import', '#/tlm', '#/tlm/patients', '#/dmis/DTDT/dashboard', '#/dmis/guide', '#/dmis/settings']);
-  // the six DMIS work pages sit under one submenu; screening, guide and settings stay outside it
-  assert.deepEqual(whole.items.map((i) => [i.parent, i.short]).slice(0, 6), [
+    '#/dmis/cases', '#/dmis/compare', '#/dmis/import', '#/dmis/guide', '#/dmis/settings', '#/tlm', '#/tlm/patients', '#/dmis/DTDT/dashboard']);
+  // all eight DMIS pages sit under one submenu: the group is shared, so guide and settings stay with DMIS
+  assert.deepEqual(whole.items.map((i) => [i.parent, i.short]).slice(0, 8), [
     ['Seamless For DMIS', 'แดชบอร์ด'], ['Seamless For DMIS', 'สรุป'], ['Seamless For DMIS', 'รายชื่อผู้ป่วย'],
-    ['Seamless For DMIS', 'ติดตามรายการไม่ชดเชย'], ['Seamless For DMIS', 'เปรียบเทียบปีงบ'], ['Seamless For DMIS', 'นำเข้าไฟล์ REP']]);
-  assert.ok(whole.items.slice(0, 6).every((i) => i.parentIcon === 'file-check'));
-  assert.ok(whole.items.slice(-5).every((i) => !i.parent));
+    ['Seamless For DMIS', 'ติดตามรายการไม่ชดเชย'], ['Seamless For DMIS', 'เปรียบเทียบปีงบ'], ['Seamless For DMIS', 'นำเข้าไฟล์ REP'],
+    ['Seamless For DMIS', 'คู่มือ DMIS'], ['Seamless For DMIS', 'ตั้งค่า DMIS']]);
+  assert.ok(whole.items.slice(0, 8).every((i) => i.parentIcon === 'file-check'));
+  assert.ok(whole.items.slice(-3).every((i) => !i.parent));
   assert.deepEqual(whole.items.filter((i) => i.hidden).map((i) => i.href), ['#/tlm', '#/tlm/patients', '#/dmis/DTDT/dashboard']);
   const g = { items: whole.items.filter((i) => i.href.startsWith('#/dmis') && !i.href.includes('DTDT')) };
   assert.deepEqual(g.items.map((i) => [i.label, i.locked]), [
     ['Seamless For DMIS', false], ['Seamless For DMIS · สรุป', true], ['Seamless For DMIS · รายชื่อผู้ป่วย', true],
     ['ติดตามรายการไม่ชดเชย', true], ['เปรียบเทียบปีงบ', false], ['นำเข้าไฟล์ REP', true], ['คู่มือ DMIS', false], ['ตั้งค่า DMIS', true]]);
   assert.deepEqual(g.items.map((i) => i.icon), ['file-check', 'file-check', 'file-check', 'list-checks', 'line-chart', 'upload', 'book-open', 'settings']);
-  const all = navFor(['view.summary', 'view.reports', 'view.individual', 'dmis.import', 'admin']).find((x) => x.group === 'Seamless DMIS');
-  assert.ok(all.items.every((i) => i.locked === false));
+  const all = navFor(['view.summary', 'view.reports', 'view.individual', 'dmis.import', 'admin']).find((x) => x.group === 'รายได้-การเงิน');
+  assert.ok(all.items.filter((i) => i.href.startsWith('#/dmis') || i.href.startsWith('#/tlm')).every((i) => i.locked === false));
 });
 
 test('searchIndex: extras present and locked by cap; only BILL, FIN, FKPI, STRAT, DMIS, AR, CHART, TLM and INST have extra', () => {
