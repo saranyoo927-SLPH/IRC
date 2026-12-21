@@ -5,6 +5,7 @@ import { getFy } from '../session.js';
 import { barChart, lineChart, chartRegistry } from '../ui/charts.js';
 import { pageHead } from '../ui/page.js';
 import { createIcons } from '../icons.js';
+import { fitStyle } from '../ui/fit.js';
 import { tlmKpiTileHtml } from './tlm-dashboard.js';
 import { FIN_TABS, finTabOf, fmtM, finTiles, finInsights, finBalanceCards, finChartSpecs } from '../fin/model.js';
 import { specHasData, noteHtml, insightHtml, chartCard, emptyCard, tabsHtml, skeleton, errorBox } from '../fin/parts.js';
@@ -18,7 +19,7 @@ const detailCard = (id, title, list) => (Array.isArray(list) && list.length ? ch
 const specCard = (f, tab, id, title, label) => (specHasData(finChartSpecs(f, tab)[id]) ? chartCard(id, title, label) : emptyCard(title));
 
 const balanceCardsHtml = (cards) => html`<div class="kpi-grid">${cards.map((c) =>
-  html`<div class="card kpi-tile" data-st="${c.st}"><span class="l">${c.label}</span><strong class="v">${c.value}</strong><small class="m"><span class="badge badge-${c.st === 'ok' ? 'ok' : c.st === 'bad' ? 'error' : 'warn'}">${c.pill}</span></small></div>`)}</div>`;
+  html`<div class="card kpi-tile" data-st="${c.st}"><span class="l">${c.label}</span><strong class="v" style="${fitStyle(c.value)}">${c.value}</strong><small class="m"><span class="badge badge-${c.st === 'ok' ? 'ok' : c.st === 'bad' ? 'error' : 'warn'}">${c.pill}</span></small></div>`)}</div>`;
 
 function tabHtml(f, tab) {
   const ins = finInsights(f);

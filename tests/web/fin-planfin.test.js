@@ -200,7 +200,9 @@ test('fund card without plan or pct: no bar, neutral dash; positive pct has plus
   const card = s.split('class="card kpi-tile" data-st="none"')[1].split('</div></div>')[0];
   assert.ok(!card.includes('fund-bar') && !card.includes('badge'));
   const n = pf(); n.revItems[1].actual = null;
-  assert.ok(V.pfBodyHtml(n, 'rev', 2570).toString().includes('<strong class="v">—</strong>'));
+  assert.ok(V.pfBodyHtml(n, 'rev', 2570).toString().includes('<strong class="v" style="--fit-len:1">—</strong>'));
+  assert.ok(!s.includes('<strong class="v">'), 'every fund-card figure carries --fit-len');
+  assert.match(s, /<strong class="v" style="--fit-len:\d+">[^<]+ ลบ\.<\/strong>/);
 });
 
 test('charts without data show the empty note; month limit slices series', () => {

@@ -5,6 +5,7 @@ import { getFy } from '../session.js';
 import { barChart, lineChart, doughnutChart, chartRegistry } from '../ui/charts.js';
 import { pageHead } from '../ui/page.js';
 import { createIcons } from '../icons.js';
+import { fitStyle } from '../ui/fit.js';
 import { tlmKpiTileHtml } from './tlm-dashboard.js';
 import { fmtM } from '../fin/model.js';
 import { specHasData, noteHtml, chartCard, emptyCard, tabsHtml, skeleton, errorBox, insightHtml } from '../fin/parts.js';
@@ -19,8 +20,9 @@ const pctCell = (v) => (typeof v === 'number' ? (v > 0 ? '+' : '') + v.toFixed(2
 // Canvas card, or the empty note when the spec has nothing to draw.
 const chartOrEmpty = (p, tab, id, title, label) => (specHasData(pfChartSpecs(p, tab)[id]) ? chartCard(id, title, label) : emptyCard(title));
 
+const fundFig = (c) => (c.actual === null ? '—' : fmtM(c.actual) + ' ลบ.');
 const fundCardsHtml = (cards) => (cards.length ? html`<div class="kpi-grid">${cards.map((c) =>
-  html`<div class="card kpi-tile" data-st="${c.st}"><span class="l">${c.name}</span><strong class="v">${c.actual === null ? '—' : fmtM(c.actual) + ' ลบ.'}</strong>
+  html`<div class="card kpi-tile" data-st="${c.st}"><span class="l">${c.name}</span><strong class="v" style="${fitStyle(fundFig(c))}">${fundFig(c)}</strong>
     ${c.barPct === null ? '' : html`<div class="fund-bar" aria-hidden="true"><i style="width:${c.barPct.toFixed(1)}%"></i></div>`}
     <small class="m muted">แผน ${fmtM(c.planMonth)} ลบ. · ผลต่าง ${fmtM(c.diff)} · ${c.barPct === null ? '—' : c.barPct.toFixed(0) + '%'} ${c.pct === null ? html`<span class="muted">—</span>` : html`<span class="badge badge-${badgeOf(c.st)}">${pctCell(c.pct)}</span>`}</small></div>`)}</div>`
   : html`<p class="muted">ยังไม่มีข้อมูล</p>`);

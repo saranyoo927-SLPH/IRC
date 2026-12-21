@@ -112,6 +112,12 @@ test('finBodyHtml states', () => {
   assert.ok(ok.includes('data-tab="cash"') && ok.includes('fin_cumulative'));
 });
 
+test('balance cards: each figure carries --fit-len so it shrinks to fit its card on one line', () => {
+  const s = V.finBodyHtml(finOut(), 'balance', 2570).toString();
+  assert.ok(s.includes('<strong class="v" style="--fit-len:8">−0.40 M฿</strong>'), s);
+  assert.ok(!s.includes('<strong class="v">'));
+});
+
 test('finBodyHtml: FY note is a warn badge, period is muted text, warnings are warn badges', () => {
   const f = finOut(); f.fy = 2569; f.warnings = ['เตือนหนึ่ง'];
   const s = V.finBodyHtml(f, 'ov', 2570).toString();
