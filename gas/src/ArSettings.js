@@ -37,11 +37,55 @@ function arMappingParse_(rows) {
   });
 }
 
+// OPD registers that have run setup (own Script Property); the fake services create every store, so the property decides.
+function arInstalledOpdRegs_(svc) {
+  return Object.keys(AR_REGISTERS).filter(function (reg) {
+    return AR_REGISTERS[reg].rule === 'OPD' && !!svc.props.get(AR_REGISTERS[reg].prop);
+  });
+}
+
+// Normalised right name -> owning OPD register (MAPPING only), leaving out each owner's own cr_right.
+function arOpdRightOwners_(svc, exceptReg) {
+  const owners = Object.create(null);
+  arInstalledOpdRegs_(svc).forEach(function (reg) {
+    if (reg === exceptReg) return;
+    const store = arStore_(svc, reg);
+    const cr = arNormRight_(arRegSettings_(store).cr_right);
+    store.read('MAPPING').forEach(function (r) {
+      const n = arNormRight_(r.right_name);
+      if (n !== cr && !owners[n]) owners[n] = reg;
+    });
+  });
+  return owners;
+}
+
+function arMappingsList_(params, ctx, svc) {
+  const regs = {};
+  arInstalledOpdRegs_(svc).forEach(function (reg) {
+    regs[reg] = arStore_(svc, reg).read('MAPPING').map(function (r) { return r.right_name; });
+  });
+  return { regs: regs };
+}
+
+function arMappingClash_(svc, reg, rows) {
+  const owners = arOpdRightOwners_(svc, reg);
+  const own = arNormRight_(arRegSettings_(arStore_(svc, reg)).cr_right);
+  const hits = [];
+  rows.forEach(function (r) {
+    if (r.right_name !== own && owners[r.right_name]) hits.push(r.right_name + ' (' + AR_REGISTERS[owners[r.right_name]].label + ')');
+  });
+  if (hits.length === 0) return;
+  let msg = 'สิทธินี้อยู่ในทะเบียน OPD อื่นแล้ว: ' + hits.slice(0, 10).join(', ');
+  if (hits.length > 10) msg += ' และอีก ' + (hits.length - 10) + ' สิทธิ';
+  throw apiError_('CONFLICT', msg);
+}
+
 function arMappingSave_(params, ctx, svc) {
   const p = params || {};
   const reg = arParseReg_(p.reg);
   const rows = arMappingParse_(p.rows);
   return svc.lock.withLock(function () {
+    if (arRule_(reg) === 'OPD') arMappingClash_(svc, reg, rows);
     arStore_(svc, reg).writeAll('MAPPING', rows);
     audit_(svc, ctx, 'mapping.save', 'ar', reg, { rows: rows.length });
     arBumpVersion_(svc, reg);
