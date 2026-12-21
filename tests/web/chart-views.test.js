@@ -87,12 +87,13 @@ test('nav: CHART is live with three entries and icons', () => {
   const c = MODULES.find((m) => m.code === 'CHART');
   assert.equal(c.live, true);
   assert.deepEqual(c.routes, { dashboard: '#/chart', individual: '#/chart/patients' });
-  const g = navFor(['view.summary', 'view.individual']).find((x) => x.group === 'เรียกเก็บ/ลูกหนี้');
+  const g = navFor(['view.summary', 'view.individual']).find((x) => x.group === 'ระบบติดตาม Chart IP');
+  assert.deepEqual(g.items.map((i) => i.href), ['#/chart', '#/chart/patients', '#/chart/report']); // the group holds CHART only
   const items = g.items.filter((i) => i.href.startsWith('#/chart'));
   assert.deepEqual(items.map((i) => i.href), ['#/chart', '#/chart/patients', '#/chart/report']);
   assert.ok(items.every((i) => i.icon && !i.locked));
   assert.equal(items[2].label, 'รายงานส่งกลุ่ม LINE');
-  assert.equal(navFor([]).find((x) => x.group === 'เรียกเก็บ/ลูกหนี้').items.find((i) => i.href === '#/chart/report').locked, true);
+  assert.equal(navFor([]).find((x) => x.group === 'ระบบติดตาม Chart IP').items.find((i) => i.href === '#/chart/report').locked, true);
 });
 
 test('charts without Chart.js return null', () => {

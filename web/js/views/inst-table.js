@@ -6,7 +6,7 @@ import { pageHead } from '../ui/page.js';
 export const instTableRowsHtml = (rows) => html`${(rows || []).map((r) => html`<tr><td>${r.code}</td><td>${r.name}</td><td>${r.cat}</td><td>${r.unit}</td>${['ofc', 'ucs', 'lgo', 'bkk', 'bmt', 'nhs', 'sss'].map((k) => html`<td class="num">${fmtNum(r[k])}</td>`)}</tr>`)}`;
 
 export async function mount(root) {
-  root.innerHTML = html`${pageHead({ eyebrow: 'เรียกเก็บ/ลูกหนี้', title: 'ตารางอ้างอิงราคา', desc: 'ราคาอุปกรณ์และอวัยวะเทียมตามสิทธิการรักษา' })}
+  root.innerHTML = html`${pageHead({ eyebrow: 'ระบบงานอุปกรณ์และอวัยวะเทียม', title: 'ตารางอ้างอิงราคา', desc: 'ราคาอุปกรณ์และอวัยวะเทียมตามสิทธิการรักษา' })}
     <div class="card">
       <form id="t-form" class="filters">
         <div class="field"><label for="t-code">รหัส ADP</label><input id="t-code" type="search" maxlength="30" autocomplete="off"></div>

@@ -18,7 +18,7 @@ export const instReportTotals = (list) => (list.length
 export async function mount(root) {
   if (!getSession()) { root.innerHTML = loginBox('#/inst/report'); return; }
   if (!hasCap('view.reports')) { root.innerHTML = noteBox('บัญชีนี้ไม่มีสิทธิ์เข้าหน้านี้'); return; }
-  root.innerHTML = html`${pageHead({ eyebrow: 'เรียกเก็บ/ลูกหนี้', title: 'รายงานการใช้อุปกรณ์', desc: 'เลือกไฟล์รายงานรายเดือน ระบบสรุปการใช้อุปกรณ์หมวด 02 ในเบราว์เซอร์ ไม่ส่งข้อมูลออกไป' })}
+  root.innerHTML = html`${pageHead({ eyebrow: 'ระบบงานอุปกรณ์และอวัยวะเทียม', title: 'รายงานการใช้อุปกรณ์', desc: 'เลือกไฟล์รายงานรายเดือน ระบบสรุปการใช้อุปกรณ์หมวด 02 ในเบราว์เซอร์ ไม่ส่งข้อมูลออกไป' })}
     <div class="card"><div class="filters">
       <div class="field"><label for="r-file">ไฟล์ Excel รายเดือน</label><input id="r-file" type="file" accept=".xlsx,.xls"></div>
       <button class="btn btn-primary" type="button" id="r-go">สร้างรายงาน</button></div>

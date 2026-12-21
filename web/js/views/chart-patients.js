@@ -35,7 +35,7 @@ export async function mount(root, { query = {} } = {}) {
   // q lives only here (never the hash/URL/history): it may be a full HN.
   const state = { month: 'all', status: STATUSES.some(([k]) => k === query.status) ? query.status : 'all', page: Math.max(1, Math.floor(Number(query.page)) || 1), q: '' };
 
-  root.innerHTML = html`${pageHead({ eyebrow: 'เรียกเก็บ/ลูกหนี้', title: `รายชื่อผู้ป่วย IP · ปีงบ ${fy}`, desc: 'สถานะการส่งชาร์ตรายราย' })}
+  root.innerHTML = html`${pageHead({ eyebrow: 'ระบบติดตาม Chart IP', title: `รายชื่อผู้ป่วย IP · ปีงบ ${fy}`, desc: 'สถานะการส่งชาร์ตรายราย' })}
     <div class="card">
       <form id="p-form" class="filters filters-bar">
         <div class="field field-grow"><label for="p-q">ค้นหา</label><input id="p-q" type="search" maxlength="${Q_MAX}" placeholder="HN หรือ AN" autocomplete="off" aria-describedby="p-q-hint"></div>
