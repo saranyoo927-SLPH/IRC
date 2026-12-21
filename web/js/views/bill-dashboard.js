@@ -8,7 +8,7 @@ import { openModal } from '../ui/modal.js';
 import { createIcons } from '../icons.js';
 import { tlmKpiTileHtml } from './tlm-dashboard.js';
 import { billHeroTiles, billFundCards, billFundMonthly, billFundStats, billSmtSeries, billDqNote, billFyNote } from '../bill/model.js';
-import { billFundSummary, billFundTable, BILL_GROUP_LABEL } from '../bill/summary.js';
+import { billFundSummary, billFundTable, billFundIcon, BILL_GROUP_LABEL } from '../bill/summary.js';
 
 const charts = chartRegistry();
 const modalCharts = chartRegistry();
@@ -19,8 +19,9 @@ const skeleton = () => html`<div aria-busy="true"><div class="kpi-grid bill-kpi"
 
 export const billTilesHtml = (tiles) => html`<div class="kpi-grid bill-kpi">${tiles.map(tlmKpiTileHtml)}</div>`;
 
-// "สรุปการชดเชยตามรายกองทุน": one card per fund (billFundSummary). Reading order: code, fund name, the amount (largest),
-// where the figure comes from, then its share of all cards as a bar + %. The amount sits low so a row's amounts line up.
+// "สรุปการชดเชยตามรายกองทุน": one card per fund (billFundSummary). Reading order: code with the fund's icon after it
+// (billFundIcon, decorative), fund name, the amount (largest), where the figure comes from, then its share of all cards
+// as a bar + %. The amount sits low so a row's amounts line up.
 // An SMT card is a button that opens the monthly chart (data-code); a table card links to its tab on the fund-table page.
 // Colour follows the fund group (.g-*); the group is also read out, so colour never carries it alone.
 const shareW = (pct) => (pct > 0 ? Math.max(1, Math.min(100, pct)).toFixed(2) : '0');
@@ -28,7 +29,7 @@ const GROUPS = ['uc', 'nhso', 'other'];
 
 function fundCardBody(c) {
   const src = c.source === 'smt' ? 'ยอด SMT คงเหลือ' : `ตามตาราง${c.months === null ? '' : ` · ${c.months} เดือน`}`;
-  return html`<span class="code">${c.label}</span>${c.name === null ? '' : html`<span class="name">${c.name}</span>`}
+  return html`<span class="head"><span class="code">${c.label}</span><i data-lucide="${billFundIcon(c)}" class="fund-ic"></i></span>${c.name === null ? '' : html`<span class="name">${c.name}</span>`}
       <strong class="amt">${fmtBaht(c.amount)}</strong>
       <span class="src">${src}</span>
       <span class="share"><span class="bar" aria-hidden="true"><i style="width:${shareW(c.pct)}%"></i></span><span class="pct">${c.pct === null ? '—' : c.pct.toFixed(2) + '%'}<span class="sr-only"> ของยอดรวมทุกกองทุน</span></span></span>

@@ -342,6 +342,9 @@ select:disabled, input:disabled { opacity:.7; }
 .bill-fund::before { content:''; position:absolute; inset:0 0 auto; height:5px; background:var(--fc, var(--brand)); }
 .bill-fund:hover { border-color:var(--fc, var(--brand)); box-shadow:0 10px 24px color-mix(in srgb, var(--fc, var(--brand)) 18%, transparent); transform:translateY(-2px); }
 .bill-fund .code { padding:2px 10px; border-radius:999px; background:var(--fc-bg, var(--brand-bg)); color:var(--fc-ink, var(--brand-ink)); box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--fc, var(--brand)) 45%, transparent); font-size:12.5px; font-weight:700; line-height:1.5; }
+.bill-fund .head { display:inline-flex; align-items:center; gap:8px; max-width:100%; }
+.bill-fund .head .code { overflow-wrap:anywhere; }
+.bill-fund .fund-ic { width:22px; height:22px; flex-shrink:0; color:var(--fc-ink, var(--brand-ink)); --icon-accent:color-mix(in srgb, var(--fc, var(--brand)) 32%, transparent); stroke-width:1.5; }
 .bill-fund .name { font-size:14.5px; font-weight:600; line-height:1.45; color:var(--ink-2); overflow-wrap:anywhere; }
 .bill-fund { container-type:inline-size; }
 .bill-fund .amt { margin-top:auto; padding-top:6px; font:800 clamp(16px, calc(100cqi / 8.8), 21px)/1.2 var(--num); letter-spacing:-.3px; font-variant-numeric:tabular-nums; color:var(--ink); white-space:nowrap; }
