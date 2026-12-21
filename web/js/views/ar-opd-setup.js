@@ -18,6 +18,7 @@ import {
   opdSetupWarnings, rowErrorsHtml, guessHeaderRow, headersAt, headerRowFrom, fileCandidates, sourceBarHtml, visitLabelBE, crUnplacedHtml,
 } from '../ar/opd-forms.js';
 import { commitPayload } from './ar-setup.js';
+import { loadBorrowed, adoptTemplate, borrowLabel } from '../ar/borrow.js';
 
 export const NO_MAPPING_MSG = 'ยังไม่มี MAPPING ของทะเบียนนี้ กรุณานำเข้า MAPPING ที่หน้าตั้งค่าก่อน';
 const TYPES = ['SETUP', 'CR'];
@@ -34,13 +35,14 @@ export const crTemplateOf = (use) => (use.name ? `name:${use.name}` : `spec:${JS
 export function setupFilesHtml(files) {
   return html`<ul>${(files || []).map((f, i) => {
     if (f.error) return html`<li><strong>${f.name}</strong> · <span class="badge badge-error">อ่านไม่ได้</span> ${f.error}</li>`;
-    const cands = f.candidates || [];
-    const waiting = cands.length > 1 ? 'ตรงกับหลายแม่แบบ — เลือกแม่แบบ' : cands.length ? 'เลือกแม่แบบ (แม่แบบยอดคงที่ต่อแถว ระบบไม่เลือกให้เอง)' : 'ยังไม่มีแม่แบบที่ตรง';
+    const own = f.candidates || [], borrowed = f.borrowed || [];
+    const cands = [...own, ...borrowed]; // borrowed templates are only offered, never picked by themselves
+    const waiting = borrowed.length && !own.length ? 'ยังไม่มีแม่แบบของทะเบียนนี้ที่ตรง — เลือกแม่แบบจากทะเบียน OPD อื่น หรือจับคอลัมน์' : cands.length > 1 ? 'ตรงกับหลายแม่แบบ — เลือกแม่แบบ' : cands.length ? 'เลือกแม่แบบ (แม่แบบยอดคงที่ต่อแถว ระบบไม่เลือกให้เอง)' : 'ยังไม่มีแม่แบบที่ตรง';
     const state = f.use
       ? html`<span class="badge badge-ok">${TYPE_TEXT[f.use.type]}</span> ${f.use.name ? `แม่แบบ "${f.use.name}"` : 'จับคอลัมน์เอง (ไม่ได้บันทึกแม่แบบ)'} · ${fmtNum(f.read.rows.length)} แถว${f.read.skipped ? ` · ข้าม ${fmtNum(f.read.skipped)} แถว` : ''}`
       : html`<span class="badge badge-warn">${waiting}</span>`;
     const pick = cands.length > 1 || (cands.length && !f.use) ? html` <select class="ar-file-pick" data-f="${i}" aria-label="เลือกแม่แบบของไฟล์ ${f.name}"><option value="">เลือกแม่แบบ</option>
-      ${cands.map((c, j) => html`<option value="${j}" ${sameUse(c, f.use) ? raw('selected') : ''}>${c.name} (${TYPE_TEXT[c.type]} · ชีต ${c.sheet})</option>`)}</select>` : '';
+      ${cands.map((c, j) => html`<option value="${j}" ${sameUse(c, f.use) ? raw('selected') : ''}>${c.from ? borrowLabel(c) : c.name} (${TYPE_TEXT[c.type]} · ชีต ${c.sheet})</option>`)}</select>` : '';
     return html`<li><strong>${f.name}</strong> · ${state}${pick} <button type="button" class="btn ar-file-map" data-f="${i}">${f.use ? 'จับคอลัมน์ใหม่' : 'จับคอลัมน์'}</button>
       ${f.read ? raw(rowErrorsHtml(f.read.errors)) : ''}</li>`;
   })}</ul>`.toString();
@@ -109,7 +111,7 @@ export async function mount(root, { params = {} } = {}) {
     progEl = $('#s-prog'), barEl = $('#s-bar'), progT = $('#s-prog-t'), previewEl = $('#s-preview'), commitEl = $('#s-commit'), goBtn = $('#s-go'),
     cancelBtn = $('#s-cancel'), sumEl = $('#s-sum'), histEl = $('#s-hist'), fileEl = $('#s-file'), dropEl = $('#s-drop');
   // mapping: null while ar.meta loads, false when it failed, else the register's MAPPING rows
-  const st = { files: [], templates: [], mapping: null, owners: null, busy: false, mapIdx: -1, src: null, importId: null, preview: null, selected: new Set(), all: false };
+  const st = { files: [], templates: [], borrowed: null, borrowedP: null, mapping: null, owners: null, busy: false, mapIdx: -1, src: null, importId: null, preview: null, selected: new Set(), all: false };
   const ready = () => st.files.filter((f) => f.read);
 
   const refresh = () => {
@@ -152,8 +154,18 @@ export async function mount(root, { params = {} } = {}) {
   }
   function matchFile(f) {
     f.candidates = fileCandidates(f.model, st.templates, TYPES);
+    f.borrowed = [];
     const c = autoCandidate(f.candidates); // a fixed-amount CR template is never picked by itself (I4)
     if (c) useFile(f, useOf(c));
+  }
+
+  // Files with no template of this register get the other OPD registers' templates as choices (loaded once per page).
+  async function offerBorrowed() {
+    const need = st.files.filter((f) => !f.error && !f.use && !f.candidates.length);
+    if (!need.length) return;
+    if (!st.borrowedP) st.borrowedP = loadBorrowed(api, reg).then((b) => { st.borrowed = b; return b; });
+    const b = await st.borrowedP;
+    for (const f of need) f.borrowed = fileCandidates(f.model, b, TYPES);
   }
 
   async function handleFiles(list) {
@@ -174,6 +186,7 @@ export async function mount(root, { params = {} } = {}) {
       } catch (e) { x.error = msgOf(e, 'อ่านไฟล์ไม่ได้'); }
       st.files.push(x);
     }
+    try { await offerBorrowed(); } catch { /* the register's own templates still work */ }
     msgEl.textContent = '';
     st.busy = false; renderFiles();
   }
@@ -234,16 +247,27 @@ export async function mount(root, { params = {} } = {}) {
       useFile(f, { name, type, spec: r.spec, sheet, headerRow });
       if (save) for (const g of st.files) if (g !== f && !g.error && !g.use) matchFile(g);
       closeMap();
+      if (save) await offerBorrowed();
     } catch (e) { toast(msgOf(e, 'บันทึกแม่แบบไม่สำเร็จ'), 'error'); }
     st.busy = false; renderFiles();
   }
 
   async function pickTemplate(sel) {
     const f = st.files[Number(sel.dataset.f)];
-    const c = sel.value === '' ? null : f?.candidates?.[Number(sel.value)];
+    const c = sel.value === '' ? null : [...(f?.candidates || []), ...(f?.borrowed || [])][Number(sel.value)];
     if (!c || st.busy) return;
+    let use = useOf(c);
+    if (c.from) { // a borrowed template is copied into this register first; no copy, nothing used
+      st.busy = true;
+      try {
+        const copy = await adoptTemplate(api, reg, c, st.templates.map((t) => t.name));
+        try { st.templates = (await api('ar.templates.list', { reg })).templates || []; } catch { /* keep the list we had */ }
+        use = useOf({ ...c, name: copy.name });
+      } catch (e) { toast(msgOf(e, 'บันทึกแม่แบบไม่สำเร็จ'), 'error'); st.busy = false; renderFiles(); return; }
+      st.busy = false;
+    }
     await dropPending();
-    useFile(f, useOf(c)); closeMap(); renderFiles();
+    useFile(f, use); closeMap(); renderFiles();
   }
 
   async function check() {

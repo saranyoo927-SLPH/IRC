@@ -18,6 +18,7 @@ import {
   TEMPLATE_NAME_MAX, typedTemplateFormHtml, typedTemplateFromForm, confirmedSpec, readTypedForm, bindTypedForm, ambiguousHtml, rowErrorsHtml,
   guessHeaderRow, headersAt, headerRowFrom, fileCandidates, sourceBarHtml, visitLabelBE, sheetRowsOf,
 } from '../ar/opd-forms.js';
+import { loadBorrowed, adoptTemplate, borrowLabel } from '../ar/borrow.js';
 import { repPreviewHtml, templateChoiceHtml, MANY_TEMPLATES_MSG } from './ar-rep.js';
 
 const msgOf = (e, fallback) => (e && e.message) || fallback;
@@ -93,7 +94,7 @@ export async function mount(root, { params = {} } = {}) {
   const msgEl = $('#r-msg'), tplEl = $('#r-tplbox'), srcEl = $('#r-src'), mapEl = $('#r-mapbox'), rowsEl = $('#r-rows'), actEl = $('#r-act'), checkBtn = $('#r-check'),
     progEl = $('#r-prog'), barEl = $('#r-bar'), progT = $('#r-prog-t'), previewEl = $('#r-preview'), commitEl = $('#r-commit'), goBtn = $('#r-go'),
     cancelBtn = $('#r-cancel'), sumEl = $('#r-sum'), histEl = $('#r-hist'), fileEl = $('#r-file'), dropEl = $('#r-drop');
-  const st = { busy: false, fileName: '', model: null, sheet: '', headerRow: 0, templates: [], payers: [], read: null, tplName: '', payer: '', importId: null, preview: null, sent: null };
+  const st = { busy: false, fileName: '', model: null, sheet: '', headerRow: 0, templates: [], borrowedP: null, payers: [], read: null, tplName: '', payer: '', importId: null, preview: null, sent: null };
   // sent: the snapshot { rows, rowNos } of the rows the pending import was built from; the preview's positions refer to it
   const rowsOf = () => st.model?.sheets[st.sheet]?.rows || [];
 
@@ -179,6 +180,31 @@ export async function mount(root, { params = {} } = {}) {
     msgEl.textContent = `ใช้แม่แบบ "${c.name}" ตรวจสอบคอลัมน์แล้วกด "อ่านข้อมูล"`;
   }
 
+  // No template of this register fits: the other OPD registers' templates that fit are offered (never picked by themselves,
+  // never when there is only one); the mapping form below stays available. Picking one copies it into this register first.
+  async function offerBorrowed(model) {
+    let b = [];
+    try {
+      if (!st.borrowedP) st.borrowedP = loadBorrowed(api, reg);
+      b = fileCandidates(model, await st.borrowedP, ['REP']);
+    } catch { return; }
+    if (!b.length || st.model !== model) return;
+    tplEl.innerHTML = templateChoiceHtml(b.map((c) => ({ ...c, name: borrowLabel(c) })));
+    $('#r-tpl').addEventListener('change', async (e) => {
+      const c = e.target.value === '' ? null : b[Number(e.target.value)];
+      clearRead();
+      if (!c) { st.sheet = model.sheetNames.find((n) => model.sheets[n].rows.length) || model.sheetNames[0]; st.headerRow = guessHeaderRow(rowsOf()); renderSource(); renderMapping(null, '', ''); return; }
+      if (st.busy) return;
+      st.busy = true; refresh();
+      try {
+        const copy = await adoptTemplate(api, reg, c, st.templates.map((t) => t.name));
+        try { st.templates = (await api('ar.templates.list', { reg })).templates || []; } catch { /* keep the list we had */ }
+        useTemplate({ ...c, name: copy.name });
+      } catch (err) { toast(msgOf(err, 'บันทึกแม่แบบไม่สำเร็จ'), 'error'); }
+      st.busy = false; refresh();
+    });
+  }
+
   async function handleFile(list) {
     if (st.busy) return;
     const f = [...list][0];
@@ -207,6 +233,7 @@ export async function mount(root, { params = {} } = {}) {
         st.sheet = model.sheetNames.find((n) => model.sheets[n].rows.length) || model.sheetNames[0];
         st.headerRow = guessHeaderRow(rowsOf());
         renderSource(); renderMapping(null, '', '');
+        await offerBorrowed(model);
         msgEl.textContent = 'ยังไม่มีแม่แบบที่ตรงกับไฟล์นี้ ตรวจแถวหัวคอลัมน์ จับคอลัมน์ แล้วกด "อ่านข้อมูล" (บันทึกแม่แบบไว้ใช้ครั้งต่อไปได้)';
       }
     } catch (e) {
