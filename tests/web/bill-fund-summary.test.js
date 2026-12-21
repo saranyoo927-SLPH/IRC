@@ -10,7 +10,7 @@ const billBody = plain(G.billClean_(JSON.parse(JSON.stringify(rawBody)))); // hu
 globalThis.sessionStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
 globalThis.location ??= { hash: '#/bill', hostname: 'example.org' };
 
-const { billFundSummary, billFundTableId } = await import('../../web/js/bill/summary.js');
+const { billFundSummary, billFundTableId, billFundTable } = await import('../../web/js/bill/summary.js');
 const V = await import('../../web/js/views/bill-dashboard.js');
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -97,6 +97,8 @@ test('section: one heading replaces both old ones; buttons for SMT, links for ta
   assert.match(s, /<span class="sr-only">กลุ่ม สิทธิอื่น<\/span>/);
   assert.ok(!/onclick|onerror=|javascript:/i.test(s));
   assert.ok(!s.includes('· 0 เดือน'));
+  // the % base differs from the OP/IP/PP tiles above (they use SMT remaining only): say so where a sighted reader sees it
+  assert.match(s, /<p class="muted">[^<]*% คือสัดส่วนต่อยอดรวมของทุกการ์ดในหัวข้อนี้ จึงต่างจาก % ในไทล์ด้านบน<\/p>/);
 });
 
 test('section: no cards says so', () => {
@@ -131,9 +133,13 @@ test('dashboard draws the summary, not the two old sections', () => {
   assert.ok(!src.includes('billTableSectionHtml') && !src.includes('billFundCardsHtml'));
 });
 
-test('modal actions: table link only when the fund has a table', () => {
-  const a = V.billModalActionsHtml('ip').toString();
-  assert.match(a, /<a class="btn" data-table href="#\/bill\/detail\?t=ip">เปิดตาราง<\/a>/);
+test('modal actions: table link only when the fund has a table, naming that table', () => {
+  const a = V.billModalActionsHtml({ id: 'opFixed', title: 'OP เหมาจ่ายรายหัว' }).toString();
+  assert.match(a, /<a class="btn" data-table href="#\/bill\/detail\?t=opFixed">เปิดตาราง OP เหมาจ่ายรายหัว<\/a>/);
+  noRaw(V.billModalActionsHtml({ id: 'x', title: XSS }).toString());
+  assert.deepEqual(billFundTable(billBody, 'OP'), { id: 'opFixed', title: 'OP เหมาจ่ายรายหัว' });
+  assert.equal(billFundTable(billBody, 'TTM'), null);
+  assert.match(readFileSync(new URL('../../web/js/views/bill-dashboard.js', import.meta.url), 'utf8'), /billModalActionsHtml\(billFundTable\(d, code\)\)/);
   assert.match(a, /data-close>ปิด</);
   assert.ok(!V.billModalActionsHtml(null).toString().includes('data-table'));
   const src = readFileSync(new URL('../../web/js/views/bill-dashboard.js', import.meta.url), 'utf8');

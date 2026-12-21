@@ -16,8 +16,14 @@ const pairOf = (tables, code) => {
   return id && tables.some((t) => t.id === id) ? id : null;
 };
 
-// The fund table paired with an SMT code, when that table is in the data; else null.
+// The fund table paired with an SMT code, when that table is in the data; else null. billFundTable adds its tab title,
+// so a link can name the table it opens (OP's pair is OP เหมาจ่ายรายหัว, not the OP รายเดือน its chart is drawn from).
 export const billFundTableId = (d, code) => pairOf(billTables(d), code);
+export function billFundTable(d, code) {
+  const tables = billTables(d);
+  const id = pairOf(tables, code);
+  return id ? { id, title: tables.find((t) => t.id === id).title } : null;
+}
 
 // An SMT card with a usable figure (a number, not 0) wins: its paired table card is left out. Without one, the SMT card
 // is dropped and the table card (if any) stays. pct shares one base: the positive amounts of every card. Largest first.

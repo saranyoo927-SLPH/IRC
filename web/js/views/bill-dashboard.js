@@ -8,7 +8,7 @@ import { openModal } from '../ui/modal.js';
 import { createIcons } from '../icons.js';
 import { tlmKpiTileHtml } from './tlm-dashboard.js';
 import { billHeroTiles, billFundCards, billFundMonthly, billFundStats, billSmtSeries, billDqNote, billFyNote } from '../bill/model.js';
-import { billFundSummary, billFundTableId, BILL_GROUP_LABEL } from '../bill/summary.js';
+import { billFundSummary, billFundTable, BILL_GROUP_LABEL } from '../bill/summary.js';
 
 const charts = chartRegistry();
 const modalCharts = chartRegistry();
@@ -39,7 +39,7 @@ export function billFundSummaryHtml(cards) {
   const head = html`<h2>สรุปการชดเชยตามรายกองทุน</h2>`;
   if (!cards.length) return html`<div class="card">${head}<p class="muted">ยังไม่มีข้อมูล</p></div>`;
   return html`<div class="card">${head}
-    <p class="muted">คลิกการ์ดเพื่อดูกราฟรายเดือนหรือเปิดตาราง · กองทุนที่มีทั้งยอด SMT และตาราง แสดงยอด SMT คงเหลือ</p>
+    <p class="muted">คลิกการ์ดเพื่อดูกราฟรายเดือนหรือเปิดตาราง · กองทุนที่มีทั้งยอด SMT และตาราง แสดงยอด SMT คงเหลือ · % คือสัดส่วนต่อยอดรวมของทุกการ์ดในหัวข้อนี้ จึงต่างจาก % ในไทล์ด้านบน</p>
     <ul class="bill-legend" aria-label="สีของกลุ่มกองทุน">${GROUPS.map((g) => html`<li class="g-${g}">${BILL_GROUP_LABEL[g]}</li>`)}</ul>
     <div class="kpi-grid bill-funds">${cards.map((c) => (c.source === 'smt'
     ? html`<button type="button" class="card bill-fund g-${c.group}" data-code="${c.code}" title="คลิกเพื่อดูกราฟรายเดือน">${fundCardBody(c)}</button>`
@@ -59,9 +59,10 @@ export function billFundModalHtml({ code, monthly }) {
     </div>`;
 }
 
-// The chart window's buttons: "เปิดตาราง" (only when the fund has a table on the fund-table page) and "ปิด".
-export const billModalActionsHtml = (tableId) => html`<div class="modal-actions">${tableId
-  ? html`<a class="btn" data-table href="#/bill/detail?t=${encodeURIComponent(tableId)}">เปิดตาราง</a>`
+// The chart window's buttons: "เปิดตาราง <title>" (only when the fund has a table on the fund-table page; named, because
+// the table can differ from the chart's own source) and "ปิด". table: { id, title } from billFundTable, or null.
+export const billModalActionsHtml = (table) => html`<div class="modal-actions">${table
+  ? html`<a class="btn" data-table href="#/bill/detail?t=${encodeURIComponent(table.id)}">เปิดตาราง ${table.title}</a>`
   : ''}<button type="button" class="btn btn-ghost" data-close>ปิด</button></div>`;
 
 function showFund(d, code) {
@@ -72,7 +73,7 @@ function showFund(d, code) {
   openModal({
     title: card.name,
     focus: 'title',
-    bodyHtml: billFundModalHtml({ code, monthly }).toString() + billModalActionsHtml(billFundTableId(d, code)).toString(),
+    bodyHtml: billFundModalHtml({ code, monthly }).toString() + billModalActionsHtml(billFundTable(d, code)).toString(),
     onMount: (box, close) => {
       box.querySelector('[data-close]').addEventListener('click', close);
       box.querySelector('[data-table]')?.addEventListener('click', close); // the link changes the route; the window goes with it
