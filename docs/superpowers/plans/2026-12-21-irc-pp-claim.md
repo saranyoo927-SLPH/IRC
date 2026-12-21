@@ -175,7 +175,8 @@ test('redactLegacy refuses to blank a comment boundary', () => {
   assert.throws(() => redactLegacy('/* x 1234567', [[1, 1]], []), /comment/);
 });
 test('redactLegacy refuses output with a 13-digit run or AIza', () => {
-  assert.throws(() => redactLegacy('x="AIzaXX"', [[1, 1]], []));
+  assert.throws(() => redactLegacy('x="' + 'AI' + 'zaXX"', [[1, 1]], []));   // ต่อสตริงตอนรัน ไฟล์จึงไม่มีคำนี้
+  assert.throws(() => redactLegacy('x=' + '1'.repeat(13), [[1, 1]], []));
 });
 // tests/gas/pp-fixtures.test.js
 test('pp fixtures: unique ids, HN 99…, no 13-digit numbers, one expected file per scenario', () => { /* อ่านข้อความของไฟล์ fixture และ expected ทุกไฟล์ */ });
