@@ -11,7 +11,7 @@ import { runArImport, commitArImport } from '../ar/import-run.js';
 import { matchTypedTemplate, applyMigrateTemplate, specColumnsOf } from '../ar/opd-map.js';
 import { columnIndex } from '../ar/rep-map.js';
 import { NO_ROWS_MSG } from '../ar/view-util.js';
-import { loadBorrowed, adoptTemplate, borrowLabel } from '../ar/borrow.js';
+import { loadBorrowed, adoptFresh, borrowLabel } from '../ar/borrow.js';
 import {
   TEMPLATE_NAME_MAX, typedTemplateFormHtml, confirmedSpec, readTypedForm, bindTypedForm, rowErrorsHtml, guessHeaderRow, headersAt, headerRowFrom,
   sourceBarHtml,
@@ -93,7 +93,7 @@ export function mountOpdMigrate(root, { reg, s, compare }) {
     actEl = $('#om-act'), forceEl = $('#om-force'), forceL = $('#om-force-l'), goBtn = $('#om-go'), checkBar = $('#om-checkbar'), checkBtn = $('#om-check'),
     prog = $('#om-prog'), bar = $('#om-bar'), progT = $('#om-prog-t');
   // wb: { XLSX, buf, names, name }; sheet: { name, rows }; use: { name, spec, headerRow, parsed }; src: { headerRow } while mapping
-  const st = { wb: null, sheet: null, use: null, candidates: [], borrowed: [], borrowedP: null, templates: [], src: null, importId: null, fields: [], mismatch: false, busy: false };
+  const st = { wb: null, sheet: null, use: null, candidates: [], borrowed: [], borrowedP: null, ownFailed: false, templates: [], src: null, importId: null, fields: [], mismatch: false, busy: false };
 
   const refresh = () => {
     checkBar.hidden = !st.use || !!st.importId;
@@ -128,12 +128,13 @@ export function mountOpdMigrate(root, { reg, s, compare }) {
       const model = workbookToModel(XLSX, XLSX.read(buf, { type: 'array', sheets: wantedOf(names, name) }));
       st.sheet = { name, rows: model.sheets[name]?.rows || [] };
       if (!st.sheet.rows.length) { st.sheet = null; msgEl.textContent = NO_ROWS_MSG; st.busy = false; refresh(); return; }
-      try { st.templates = (await api('ar.templates.list', { reg })).templates || []; } catch { st.templates = []; }
+      st.ownFailed = false;
+      try { st.templates = (await api('ar.templates.list', { reg })).templates || []; } catch { st.templates = []; st.ownFailed = true; }
       const m = matchTypedTemplate(st.sheet.rows, st.templates, 'MIGRATE');
       st.candidates = m.candidates; st.borrowed = [];
       if (m.template) useSpec(m.template.name, m.template.spec, m.headerRow);
       else {
-        if (!m.candidates.length) { // none of this register's templates fit: the other OPD registers' are offered, never picked by themselves
+        if (!m.candidates.length && !st.ownFailed) { // none of this register's templates fit: the other OPD registers' are offered, never picked by themselves
           try {
             if (!st.borrowedP) st.borrowedP = loadBorrowed(api, reg);
             st.borrowed = matchTypedTemplate(st.sheet.rows, await st.borrowedP, 'MIGRATE').candidates;
@@ -158,8 +159,8 @@ export function mountOpdMigrate(root, { reg, s, compare }) {
       if (c.from) { // a borrowed template is copied into this register first; no copy, nothing used
         st.busy = true; refresh();
         try {
-          name = (await adoptTemplate(api, reg, c, st.templates.map((t) => t.name))).name;
-          try { st.templates = (await api('ar.templates.list', { reg })).templates || []; } catch { /* keep the list we had */ }
+          const r = await adoptFresh(api, reg, c);
+          name = r.template.name; st.templates = r.templates;
         } catch (err) { toast(msgOf(err, 'บันทึกแม่แบบไม่สำเร็จ'), 'error'); st.busy = false; refresh(); e.target.value = ''; return; }
         st.busy = false; refresh();
       }

@@ -18,7 +18,7 @@ import {
   opdSetupWarnings, rowErrorsHtml, guessHeaderRow, headersAt, headerRowFrom, fileCandidates, sourceBarHtml, visitLabelBE, crUnplacedHtml,
 } from '../ar/opd-forms.js';
 import { commitPayload } from './ar-setup.js';
-import { loadBorrowed, adoptTemplate, borrowLabel } from '../ar/borrow.js';
+import { loadBorrowed, adoptFresh, borrowLabel } from '../ar/borrow.js';
 
 export const NO_MAPPING_MSG = 'ยังไม่มี MAPPING ของทะเบียนนี้ กรุณานำเข้า MAPPING ที่หน้าตั้งค่าก่อน';
 const TYPES = ['SETUP', 'CR'];
@@ -111,7 +111,7 @@ export async function mount(root, { params = {} } = {}) {
     progEl = $('#s-prog'), barEl = $('#s-bar'), progT = $('#s-prog-t'), previewEl = $('#s-preview'), commitEl = $('#s-commit'), goBtn = $('#s-go'),
     cancelBtn = $('#s-cancel'), sumEl = $('#s-sum'), histEl = $('#s-hist'), fileEl = $('#s-file'), dropEl = $('#s-drop');
   // mapping: null while ar.meta loads, false when it failed, else the register's MAPPING rows
-  const st = { files: [], templates: [], borrowed: null, borrowedP: null, mapping: null, owners: null, busy: false, mapIdx: -1, src: null, importId: null, preview: null, selected: new Set(), all: false };
+  const st = { files: [], templates: [], borrowed: null, borrowedP: null, ownFailed: false, mapping: null, owners: null, busy: false, mapIdx: -1, src: null, importId: null, preview: null, selected: new Set(), all: false };
   const ready = () => st.files.filter((f) => f.read);
 
   const refresh = () => {
@@ -161,6 +161,7 @@ export async function mount(root, { params = {} } = {}) {
 
   // Files with no template of this register get the other OPD registers' templates as choices (loaded once per page).
   async function offerBorrowed() {
+    if (st.ownFailed) return; // own templates unknown: own-first cannot be known, so nothing is borrowed
     const need = st.files.filter((f) => !f.error && !f.use && !f.candidates.length);
     if (!need.length) return;
     if (!st.borrowedP) st.borrowedP = loadBorrowed(api, reg).then((b) => { st.borrowed = b; return b; });
@@ -175,7 +176,8 @@ export async function mount(root, { params = {} } = {}) {
     st.busy = true; refresh();
     await dropPending();
     closeMap(); sumEl.innerHTML = ''; msgEl.textContent = 'กำลังอ่านไฟล์...';
-    try { st.templates = (await api('ar.templates.list', { reg })).templates || []; } catch { st.templates = []; }
+    st.ownFailed = false;
+    try { st.templates = (await api('ar.templates.list', { reg })).templates || []; } catch { st.templates = []; st.ownFailed = true; }
     st.files = [];
     for (const f of files) {
       const x = { name: f.name, lastModified: f.lastModified };
@@ -258,16 +260,21 @@ export async function mount(root, { params = {} } = {}) {
     if (!c || st.busy) return;
     let use = useOf(c);
     if (c.from) { // a borrowed template is copied into this register first; no copy, nothing used
-      st.busy = true;
+      st.busy = true; refresh();
       try {
-        const copy = await adoptTemplate(api, reg, c, st.templates.map((t) => t.name));
-        try { st.templates = (await api('ar.templates.list', { reg })).templates || []; } catch { /* keep the list we had */ }
-        use = useOf({ ...c, name: copy.name });
+        const r = await adoptFresh(api, reg, c);
+        st.templates = r.templates;
+        use = useOf({ ...c, name: r.template.name });
       } catch (e) { toast(msgOf(e, 'บันทึกแม่แบบไม่สำเร็จ'), 'error'); st.busy = false; renderFiles(); return; }
       st.busy = false;
     }
     await dropPending();
-    useFile(f, use); closeMap(); renderFiles();
+    useFile(f, use); closeMap();
+    if (c.from) { // the copy is now one of this register's templates: the files still without one are matched again
+      for (const g of st.files) if (g !== f && !g.error && !g.use) matchFile(g);
+      try { await offerBorrowed(); } catch { /* own templates still work */ }
+    }
+    renderFiles();
   }
 
   async function check() {

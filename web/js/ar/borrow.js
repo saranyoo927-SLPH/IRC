@@ -37,3 +37,15 @@ export async function adoptTemplate(api, reg, t, ownNames) {
 }
 
 export const borrowLabel = (t) => `${t.name} (จากทะเบียน ${AR_REGS[t.from].short})`;
+
+// Adopts against this register's list as it is right now (a stale or failed page list could hide a name and let the save
+// overwrite an own template). The list cannot be read -> throws and nothing is saved.
+// -> { template, templates }: the copy under its saved name and the register's reloaded list.
+export async function adoptFresh(api, reg, t) {
+  const before = (await api('ar.templates.list', { reg })).templates;
+  if (!Array.isArray(before)) throw new Error('โหลดแม่แบบของทะเบียนนี้ไม่สำเร็จ');
+  const template = await adoptTemplate(api, reg, t, before.map((x) => x.name));
+  let templates;
+  try { templates = (await api('ar.templates.list', { reg })).templates || []; } catch { templates = [...before, { name: template.name, payer: template.payer || '', spec: template.spec }]; }
+  return { template, templates };
+}

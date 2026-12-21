@@ -18,7 +18,7 @@ import {
   TEMPLATE_NAME_MAX, typedTemplateFormHtml, typedTemplateFromForm, confirmedSpec, readTypedForm, bindTypedForm, ambiguousHtml, rowErrorsHtml,
   guessHeaderRow, headersAt, headerRowFrom, fileCandidates, sourceBarHtml, visitLabelBE, sheetRowsOf,
 } from '../ar/opd-forms.js';
-import { loadBorrowed, adoptTemplate, borrowLabel } from '../ar/borrow.js';
+import { loadBorrowed, adoptFresh, borrowLabel } from '../ar/borrow.js';
 import { repPreviewHtml, templateChoiceHtml, MANY_TEMPLATES_MSG } from './ar-rep.js';
 
 const msgOf = (e, fallback) => (e && e.message) || fallback;
@@ -94,7 +94,7 @@ export async function mount(root, { params = {} } = {}) {
   const msgEl = $('#r-msg'), tplEl = $('#r-tplbox'), srcEl = $('#r-src'), mapEl = $('#r-mapbox'), rowsEl = $('#r-rows'), actEl = $('#r-act'), checkBtn = $('#r-check'),
     progEl = $('#r-prog'), barEl = $('#r-bar'), progT = $('#r-prog-t'), previewEl = $('#r-preview'), commitEl = $('#r-commit'), goBtn = $('#r-go'),
     cancelBtn = $('#r-cancel'), sumEl = $('#r-sum'), histEl = $('#r-hist'), fileEl = $('#r-file'), dropEl = $('#r-drop');
-  const st = { busy: false, fileName: '', model: null, sheet: '', headerRow: 0, templates: [], borrowedP: null, payers: [], read: null, tplName: '', payer: '', importId: null, preview: null, sent: null };
+  const st = { busy: false, fileName: '', model: null, sheet: '', headerRow: 0, templates: [], borrowedP: null, ownFailed: false, payers: [], read: null, tplName: '', payer: '', importId: null, preview: null, sent: null };
   // sent: the snapshot { rows, rowNos } of the rows the pending import was built from; the preview's positions refer to it
   const rowsOf = () => st.model?.sheets[st.sheet]?.rows || [];
 
@@ -183,13 +183,14 @@ export async function mount(root, { params = {} } = {}) {
   // No template of this register fits: the other OPD registers' templates that fit are offered (never picked by themselves,
   // never when there is only one); the mapping form below stays available. Picking one copies it into this register first.
   async function offerBorrowed(model) {
+    if (st.ownFailed) return;
     let b = [];
     try {
       if (!st.borrowedP) st.borrowedP = loadBorrowed(api, reg);
       b = fileCandidates(model, await st.borrowedP, ['REP']);
     } catch { return; }
     if (!b.length || st.model !== model) return;
-    tplEl.innerHTML = templateChoiceHtml(b.map((c) => ({ ...c, name: borrowLabel(c) })));
+    tplEl.innerHTML = templateChoiceHtml(b.map((c) => ({ ...c, name: borrowLabel(c) }))).replace(MANY_TEMPLATES_MSG, 'เลือกแม่แบบจากทะเบียน OPD อื่น หรือจับคอลัมน์ด้านล่าง');
     $('#r-tpl').addEventListener('change', async (e) => {
       const c = e.target.value === '' ? null : b[Number(e.target.value)];
       clearRead();
@@ -197,9 +198,10 @@ export async function mount(root, { params = {} } = {}) {
       if (st.busy) return;
       st.busy = true; refresh();
       try {
-        const copy = await adoptTemplate(api, reg, c, st.templates.map((t) => t.name));
-        try { st.templates = (await api('ar.templates.list', { reg })).templates || []; } catch { /* keep the list we had */ }
-        useTemplate({ ...c, name: copy.name });
+        const r = await adoptFresh(api, reg, c);
+        st.templates = r.templates;
+        tplEl.innerHTML = ''; // the borrowed choice is done: picking it again would save a second copy
+        useTemplate({ ...c, name: r.template.name });
       } catch (err) { toast(msgOf(err, 'บันทึกแม่แบบไม่สำเร็จ'), 'error'); }
       st.busy = false; refresh();
     });
@@ -217,7 +219,8 @@ export async function mount(root, { params = {} } = {}) {
       const model = await readWorkbookModel(f);
       if (!model.sheetNames.length) { msgEl.textContent = 'ไม่พบชีตในไฟล์นี้'; return; }
       st.fileName = f.name; st.model = model;
-      try { st.templates = (await api('ar.templates.list', { reg })).templates || []; } catch { st.templates = []; }
+      st.ownFailed = false;
+      try { st.templates = (await api('ar.templates.list', { reg })).templates || []; } catch { st.templates = []; st.ownFailed = true; }
       const cands = fileCandidates(model, st.templates, ['REP']);
       if (cands.length > 1) {
         // several templates fit (e.g. two payers on the same columns): the user picks before anything is read
