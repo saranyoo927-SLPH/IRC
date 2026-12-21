@@ -7,7 +7,7 @@ import { getSession, hasCap } from '../session.js';
 import { toast } from '../ui/toast.js';
 import { loginBox, noteBox as note } from '../dmis/view-util.js';
 import { pageHead } from '../ui/page.js';
-import { AR_REGS, arRegOf, regTabsHtml } from '../ar/registers.js';
+import { AR_REGS, arRegOf, regTabsHtml, rightOwners } from '../ar/registers.js';
 import { fmtSigned, readWorkbookModel, importHistoryHtml, NO_ROWS_MSG, unmappedBannerHtml } from '../ar/view-util.js';
 import { runArImport, commitArImport } from '../ar/import-run.js';
 import { applySetupTemplate, applyCrTemplate, combineOpdSetup, specColumnsOf, autoCandidate } from '../ar/opd-map.js';
@@ -109,7 +109,7 @@ export async function mount(root, { params = {} } = {}) {
     progEl = $('#s-prog'), barEl = $('#s-bar'), progT = $('#s-prog-t'), previewEl = $('#s-preview'), commitEl = $('#s-commit'), goBtn = $('#s-go'),
     cancelBtn = $('#s-cancel'), sumEl = $('#s-sum'), histEl = $('#s-hist'), fileEl = $('#s-file'), dropEl = $('#s-drop');
   // mapping: null while ar.meta loads, false when it failed, else the register's MAPPING rows
-  const st = { files: [], templates: [], mapping: null, busy: false, mapIdx: -1, src: null, importId: null, preview: null, selected: new Set(), all: false };
+  const st = { files: [], templates: [], mapping: null, owners: null, busy: false, mapIdx: -1, src: null, importId: null, preview: null, selected: new Set(), all: false };
   const ready = () => st.files.filter((f) => f.read);
 
   const refresh = () => {
@@ -143,6 +143,7 @@ export async function mount(root, { params = {} } = {}) {
     const b = $('#ar-unmapped');
     if (b) b.innerHTML = unmappedBannerHtml(m) + (st.mapping.length ? '' : html`<div class="imp-warn" role="alert">${NO_MAPPING_MSG}</div>`);
   }).catch(() => { st.mapping = false; });
+  api('ar.mappings', { reg }).then((d) => { st.owners = rightOwners(d, reg); }).catch(() => { st.owners = null; });
 
   function useFile(f, use) {
     const rows = f.model.sheets[use.sheet].rows;
@@ -255,7 +256,7 @@ export async function mount(root, { params = {} } = {}) {
       .map((f) => ({ name: f.name, lastModified: f.lastModified, rows: f.read.rows, template: crTemplateOf(f.use) }));
     const combined = combineOpdSetup({ setupFiles: pack('SETUP'), crFiles: pack('CR') }, st.mapping);
     const idle = st.files.filter((f) => !f.error && !f.read).length;
-    combineEl.innerHTML = skippedRightsHtml(combined.skippedRights) + html`${idle ? html`<div class="imp-warn">ไม่ได้ใช้ ${fmtNum(idle)} ไฟล์ (ยังไม่ได้เลือกแม่แบบหรือจับคอลัมน์)</div>` : ''}
+    combineEl.innerHTML = skippedRightsHtml(combined.skippedRights, st.owners) + html`${idle ? html`<div class="imp-warn">ไม่ได้ใช้ ${fmtNum(idle)} ไฟล์ (ยังไม่ได้เลือกแม่แบบหรือจับคอลัมน์)</div>` : ''}
       ${opdSetupWarnings(combined.stats, combined.winners).map((w) => html`<div class="imp-warn">${w}</div>`)}
       ${raw(crUnplacedHtml(combined.stats, combined.crAmbiguousRows, combined.crNotFoundRows))}`;
     if (!combined.rows.length) { msgEl.textContent = NO_ROWS_MSG; return; }

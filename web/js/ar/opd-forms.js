@@ -4,6 +4,7 @@
 import { html, raw } from '../html.js';
 import { fmtNum, fmtDateBE } from '../format.js';
 import { normText, round2 } from './util.js';
+import { AR_REGS, normRight } from './registers.js';
 import { columnIndex } from './rep-map.js';
 import { vnDateTime, matchTypedTemplate } from './opd-map.js';
 
@@ -284,11 +285,22 @@ export function vnSampleHtml(samples) {
 }
 
 // combineOpdSetup's skippedRights [{ right, n }] -> the rights left out of this register, five then a count.
-export function skippedRightsHtml(list) {
+// With owners (Map normRight(right) -> register) each right says which OPD register has it, or that none does; the rights
+// no register has are listed first.
+export function skippedRightsHtml(list, owners = null) {
   const l = list || [];
   if (!l.length) return '';
+  const ownerOf = (x) => (owners ? owners.get(normRight(x.right)) : undefined);
+  const shown = owners ? [...l.filter((x) => !ownerOf(x)), ...l.filter((x) => ownerOf(x))] : l;
+  const lost = owners ? l.filter((x) => !ownerOf(x)).length : 0;
+  const tail = (x) => {
+    if (!owners) return '';
+    const o = ownerOf(x);
+    return o ? html` · อยู่ในทะเบียน ${AR_REGS[o].short}` : html` · <strong>ไม่อยู่ในทะเบียน OPD ใดเลย</strong>`;
+  };
   return html`<div class="imp-warn" role="status"><strong>สิทธิไม่อยู่ในทะเบียนนี้ (ไม่นำเข้า)</strong>
-    <ul>${l.slice(0, LIST_MAX).map((x) => html`<li>${x.right || '(ไม่ระบุสิทธิ)'} · ${fmtNum(x.n)} ครั้ง</li>`)}</ul>
+    ${lost ? html`<div>มี ${fmtNum(lost)} สิทธิที่ไม่อยู่ในทะเบียน OPD ใดเลย ครั้งบริการของสิทธิเหล่านี้จะไม่ถูกตั้งหนี้ในทะเบียนใด ให้เพิ่มเข้า MAPPING ของทะเบียนที่ถูกต้อง</div>` : ''}
+    <ul>${shown.slice(0, LIST_MAX).map((x) => html`<li>${x.right || '(ไม่ระบุสิทธิ)'} · ${fmtNum(x.n)} ครั้ง${tail(x)}</li>`)}</ul>
     ${l.length > LIST_MAX ? html`<div>และอีก ${fmtNum(l.length - LIST_MAX)} สิทธิ</div>` : ''}
     <div>ถ้าเป็นสิทธิของทะเบียนนี้ที่ตกหล่น ให้เพิ่มเข้า MAPPING ที่หน้าตั้งค่าลูกหนี้ แล้วตรวจไฟล์ใหม่</div></div>`.toString();
 }

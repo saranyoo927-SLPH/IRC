@@ -38,3 +38,19 @@ export function regTabsHtml(reg, page) {
     : html`<a class="btn" href="#/ar/${r}/${page}">${TAB_LABELS[r]}</a>`));
   return html`<nav class="filters ar-reg-tabs" aria-label="เลือกทะเบียน OPD สิทธิอื่น">${links}</nav>`;
 }
+
+// A right name with runs of whitespace collapsed (same as arNormRight_ in gas).
+export const normRight = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
+
+// ar.mappings answer { regs: { [reg]: string[] } } -> Map of normRight(right) -> the register that has it, leaving out
+// `reg` itself and keys that are not registers; null when the answer is not usable.
+export function rightOwners(data, reg) {
+  const regs = data && data.regs;
+  if (!regs || typeof regs !== 'object') return null;
+  const owners = new Map();
+  for (const [r, names] of Object.entries(regs)) {
+    if (r === reg || !Object.prototype.hasOwnProperty.call(AR_REGS, r) || !Array.isArray(names)) continue;
+    for (const n of names) { const k = normRight(n); if (!owners.has(k)) owners.set(k, r); }
+  }
+  return owners;
+}

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { loadGas, plain } from '../helpers/gas.js';
-import { AR_REGS, OPD_REGS, OPD_OTHER_REGS, arRegOf, figureLabels, regTabsHtml } from '../../web/js/ar/registers.js';
+import { AR_REGS, OPD_REGS, OPD_OTHER_REGS, arRegOf, figureLabels, regTabsHtml, rightOwners } from '../../web/js/ar/registers.js';
 import { arRegOf as viewArRegOf } from '../../web/js/ar/view-util.js';
 
 test('AR_REGS lists the six registers with their rule', () => {
@@ -74,4 +74,11 @@ test('every AR page shows the register tabs', () => {
   for (const [f, p] of Object.entries(pages)) {
     assert.ok(readFileSync(new URL(`../../web/js/views/${f}`, import.meta.url), 'utf8').includes(`regTabsHtml(reg, '${p}')`), f);
   }
+});
+
+test('rightOwners maps each right to its register, skipping this one', () => {
+  const o = rightOwners({ regs: { OPD_UC: ['ก', 'ข  ค'], OPD_OFC: ['ง'], NOPE: ['จ'] } }, 'OPD_OFC');
+  assert.deepEqual([...o], [['ก', 'OPD_UC'], ['ข ค', 'OPD_UC']]);
+  assert.equal(rightOwners(null, 'OPD_OFC'), null);
+  assert.equal(rightOwners({}, 'OPD_OFC'), null);
 });

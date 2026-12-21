@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 
 globalThis.location = { hash: '#/', hostname: 'example.org' };
@@ -265,4 +266,35 @@ test('opdNotFoundRows exports the sheet row and the backend label, never the bro
   assert.deepEqual(opdNotFoundRows(sent, [{ i: 1, an: '99xx02 2026-11-06' }]), [[8, '99xx02 06/11/2569', 'R', 5]]);
   assert.deepEqual(opdNotFoundRows(sent, [{ i: 9, an: 'x' }]), []);
   assert.deepEqual(opdNotFoundRows(null, [{ i: 0, an: 'x' }]), []);
+});
+
+test('skippedRightsHtml without owners is unchanged', () => {
+  const l = [{ right: 'สิทธิ ก', n: 9 }, { right: 'สิทธิ ข', n: 3 }];
+  assert.equal(skippedRightsHtml(l, null), skippedRightsHtml(l));
+  assert.ok(!skippedRightsHtml(l, null).includes('ไม่อยู่ในทะเบียน OPD ใดเลย'));
+});
+
+test('skippedRightsHtml names the owner or warns that no OPD register has the right', () => {
+  const l = [{ right: 'สิทธิ ก', n: 9 }, { right: 'สิทธิ  ข', n: 3 }];
+  const out = skippedRightsHtml(l, new Map([['สิทธิ ก', 'OPD_OFC']]));
+  const lis = out.match(/<li>.*?<\/li>/g);
+  assert.ok(lis[0].includes('สิทธิ  ข') && lis[0].includes('ไม่อยู่ในทะเบียน OPD ใดเลย'));
+  assert.ok(lis[1].includes('อยู่ในทะเบียน OPD จ่ายตรง'));
+  assert.ok(out.includes('มี 1 สิทธิที่ไม่อยู่ในทะเบียน OPD ใดเลย'));
+});
+
+test('the rights no register has come first within the five shown', () => {
+  const l = [{ right: 'owned', n: 50 }];
+  for (let i = 1; i <= 6; i++) l.push({ right: `ไม่มี${i}`, n: i });
+  const out = skippedRightsHtml(l, new Map([['owned', 'OPD_UC']]));
+  const lis = out.match(/<li>.*?<\/li>/g);
+  assert.equal(lis.length, 5);
+  assert.ok(lis.every((x) => x.includes('ไม่อยู่ในทะเบียน OPD ใดเลย')));
+  assert.ok(out.includes('และอีก 2 สิทธิ'));
+});
+
+test('the OPD setup page asks ar.mappings and passes the owners', () => {
+  const src = readFileSync(new URL('../../web/js/views/ar-opd-setup.js', import.meta.url), 'utf8');
+  assert.ok(src.includes("'ar.mappings'"));
+  assert.ok(src.includes('skippedRightsHtml(combined.skippedRights, '));
 });
