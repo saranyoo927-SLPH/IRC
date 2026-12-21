@@ -6,7 +6,7 @@ import { toast } from '../ui/toast.js';
 import { loginBox, noteBox as note } from '../dmis/view-util.js';
 import { pageHead } from '../ui/page.js';
 import { parseSetupFile, combineSetup, orderSetupFiles } from '../ar/setup-parse.js';
-import { runArImport, commitArImport } from '../ar/import-run.js';
+import { runArImport, commitArImport, commitPayload } from '../ar/import-run.js';
 import { AR_REGS } from '../ar/registers.js';
 import { arRegOf, fmtSigned, readWorkbookModel, importHistoryHtml, NO_ROWS_MSG } from '../ar/view-util.js';
 
@@ -35,10 +35,7 @@ export function conflictTableHtml(conflicts, selected) {
     <th class="num">ผลต่าง</th><th class="num">CR</th></tr></thead><tbody>${body}</tbody></table></div>`.toString();
 }
 
-// Params of ar.import.commit: the ticked conflict rows, or every conflict.
-export function commitPayload(reg, importId, selected, all) {
-  return all ? { reg, importId, applyAll: true } : { reg, importId, applyRows: [...selected].sort((a, b) => a - b) };
-}
+export { commitPayload };
 
 // Plain-text warnings of the preview. winners (combineSetup) names the file whose values were used when an AN is in
 // several files of one kind: the newest by file date (R19). File names stay in the browser.
