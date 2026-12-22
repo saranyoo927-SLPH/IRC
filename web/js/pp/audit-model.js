@@ -1,4 +1,5 @@
 // Pure logic of the fund/person audit page (#/pp/audit).
+import { safeCell } from './csv.js';
 
 // Texts of the legacy statusBadge, one per status the engine emits.
 export const STATUS_LABEL = {
@@ -32,9 +33,6 @@ export function listParams(f, fy) {
 
 export const CSV_HEADERS = ['วันที่', 'กองทุน', 'บริการ', 'ชื่อ-สกุล', 'เลข HN', 'เลขบัตร', 'เลข REP', 'ลำดับ SEQ', 'ที่มา REP/SEQ',
   'ตามสิทธิ', 'PP(AI) ที่ได้รับ', 'สถานะ'];
-
-// A cell that starts with = + - @ would run as a formula in Excel: prefix it with a quote.
-export const safeCell = (v) => (typeof v === 'string' && /^[=+\-@]/.test(v) ? `'${v}` : v);
 
 // Masked values are exported exactly as the server returned them.
 export function csvRows(rows) {

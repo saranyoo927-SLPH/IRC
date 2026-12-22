@@ -4,13 +4,29 @@ import { loadGas } from '../helpers/gas.js';
 
 globalThis.location = { hash: '#/', hostname: 'example.org' };
 
-const { toCsv } = await import('../../web/js/pp/csv.js');
+const { toCsv, safeCell } = await import('../../web/js/pp/csv.js');
 const M = await import('../../web/js/pp/work-model.js');
 
 test('pp csv: BOM, CRLF and quoting', () => {
   const s = toCsv(['ก', 'b'], [['a,b', 'he said "x"'], ['บรรทัด\nใหม่', null]]);
   assert.equal(s, '\uFEFFก,b\r\n"a,b","he said ""x"""\r\n"บรรทัด\nใหม่",\r\n');
   assert.equal(toCsv(['a'], [['x\ry'], [undefined]]), '\uFEFFa\r\n"x\ry"\r\n\r\n');
+});
+
+test('pp csv: safeCell quotes a text cell that a spreadsheet could read as a formula', () => {
+  for (const s of ['=1+1', '+1', '-1', '@SUM(A1)', '\t=1', '\r=1']) assert.equal(safeCell(s), "'" + s, JSON.stringify(s));
+  for (const v of ['ปกติ', 'a=b', ' =1', '', 12, -3, null, undefined]) assert.equal(safeCell(v), v, JSON.stringify(v));
+});
+
+test('pp work model: every csv cell is formula-safe', () => {
+  const evil = { level: 'high', score: 84, type: '=t()', fund: '+f', month: '-1', service: '@s', hn: '\t=h', cid: '\r=c', name: '=n',
+    risk: 360, days: 74, state: '=st', assignee: '-a', note: '=HYPERLINK("x")', reason: '+r', recommendation: '@x' };
+  const [r] = M.csvRows([evil]);
+  const at = (h) => r[M.CSV_HEADERS.indexOf(h)];
+  assert.deepEqual(['ประเภท', 'กองทุน', 'เดือน', 'บริการ', 'เลข HN', 'เลขบัตร', 'ชื่อ-สกุล', 'สถานะติดตาม', 'ผู้รับผิดชอบ', 'หมายเหตุ', 'เหตุผล', 'คำแนะนำ'].map(at),
+    ["'=t()", "'+f", "'-1", "'@s", "'\t=h", "'\r=c", "'=n", "'=st", "'-a", '\'=HYPERLINK("x")', "'+r", "'@x"]);
+  assert.deepEqual([at('คะแนน'), at('ยอดเสี่ยง'), at('อายุ (วัน)')], [84, 360, 74]);
+  assert.ok(r.every((c) => typeof c !== 'string' || !/^[=+\-@\t\r]/.test(c)));
 });
 
 test('pp work model: labels cover every type the engine emits; no source-conflict', () => {

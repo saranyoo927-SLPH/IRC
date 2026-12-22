@@ -1,4 +1,5 @@
 // Pure logic of the PP Claim work queue page (testable without a DOM).
+import { safeCell } from './csv.js';
 export const TYPE_LABEL = {
   unpaid: 'ยังไม่พบ Statement',
   partial: 'ชดเชยต่ำกว่าสิทธิ',
@@ -61,11 +62,12 @@ export const CSV_HEADERS = ['ระดับ', 'คะแนน', 'ประเ�
   'สถานะติดตาม', 'ผู้รับผิดชอบ', 'หมายเหตุ', 'เหตุผล', 'คำแนะนำ'];
 
 // Masked values are exported exactly as the server returned them. A closed row has no level/score/person: those cells stay empty.
+// Every cell goes through safeCell: notes, reasons and service names are free text.
 export function csvRows(rows) {
   return (rows || []).map((r) => {
     const open = !!r.level;
     return [LEVEL_LABEL[r.level] || '', open ? r.score : '', TYPE_LABEL[r.type] || r.type, r.fund, r.month, r.service, r.hn, r.cid, r.name,
-      open ? r.risk : '', open ? r.days : '', STATE_LABEL[r.state] || r.state, r.assignee, r.note, r.reason, r.recommendation];
+      open ? r.risk : '', open ? r.days : '', STATE_LABEL[r.state] || r.state, r.assignee, r.note, r.reason, r.recommendation].map(safeCell);
   });
 }
 

@@ -56,4 +56,8 @@ test('pp audit: listParams drops empties; csv rows masked, Thai headers, formula
   assert.equal(r[M.CSV_HEADERS.indexOf('ที่มา REP/SEQ')], 'Statement');
   assert.equal(r[M.CSV_HEADERS.indexOf('สถานะ')], 'ได้รับชดเชย');
   assert.equal(M.csvFilename(2569), 'pp-audit-2569.csv');
+  // A tab or carriage return in front is quoted too; every cell goes through the shared safeCell.
+  const [t] = M.csvRows([{ ...row, service: '\t=cmd()', fund: '\r+1', rep: '@R' }]);
+  assert.deepEqual([t[M.CSV_HEADERS.indexOf('บริการ')], t[M.CSV_HEADERS.indexOf('กองทุน')], t[M.CSV_HEADERS.indexOf('เลข REP')]], ["'\t=cmd()", "'\r+1", "'@R"]);
+  assert.ok(t.every((c) => typeof c !== 'string' || !/^[=+\-@\t\r]/.test(c)));
 });

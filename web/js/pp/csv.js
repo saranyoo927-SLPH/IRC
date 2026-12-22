@@ -5,6 +5,10 @@ const cell = (v) => {
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 
+// A text cell that starts with = + - @ (or a tab or carriage return before one) can run as a formula when the file
+// is opened in a spreadsheet: it gets a leading quote. Numbers and other values pass through.
+export const safeCell = (v) => (typeof v === 'string' && /^[=+\-@\t\r]/.test(v) ? `'${v}` : v);
+
 export function toCsv(headers, rows) {
   return '\uFEFF' + [headers, ...rows].map((r) => r.map(cell).join(',') + '\r\n').join('');
 }
