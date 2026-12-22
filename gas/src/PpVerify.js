@@ -110,7 +110,7 @@ function ppVerifyRevoke_(params, ctx, svc) {
     const store = svc.store('pp');
     const v = ppVerifyFind_(store.read('VERIFY'), 'verify_id', verifyId);
     if (!v) throw apiError_('INVALID_INPUT', 'ไม่พบการยืนยัน');
-    if (v.status !== 'active') throw apiError_('CONFLICT', 'การยืนยันนี้ไม่ได้ใช้งานอยู่');
+    if (v.status !== 'active' && v.status !== 'stale') throw apiError_('CONFLICT', 'การยืนยันนี้ไม่ได้ใช้งานอยู่');
     const patch = {};
     patch[verifyId] = { status: 'revoked', revoked_by: ctx.user.username, revoked_at: svc.clock.nowIso(), revoke_note: note };
     store.patchMany('VERIFY', 'verify_id', patch);

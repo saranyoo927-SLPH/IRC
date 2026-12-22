@@ -171,7 +171,7 @@ test('pp verify: note required unless every line is SVC.expected × qty; notes a
   assert.equal(save(f, claim, { ...p, note: 'x'.repeat(500) }).ok, true);
 });
 
-test('pp verify: revoke needs a note, finds the id and only revokes an active verification', () => {
+test('pp verify: revoke needs a note, finds the id and only revokes an active or stale verification', () => {
   const { f, claim, stm } = ambiguous();
   const { verifyId } = save(f, claim, good(f, stm.stm_id)).data;
   const rev = (p) => call(f, G, claim, 'pp.verify.revoke', p);
@@ -187,11 +187,23 @@ test('pp verify: revoke needs a note, finds the id and only revokes an active ve
   assert.deepEqual([v.status, v.revoked_by], ['revoked', 'claim1']);
   assert.ok(v.revoked_at && v.note === '' && !v.revoke_note.includes(id13) && v.revoke_note.startsWith('ยกเลิก '));
   assert.equal(rev({ verifyId, note: 'อีกครั้ง' }).error.code, 'CONFLICT');
-  f.sheets.pp.VERIFY[0].status = 'stale';
-  assert.equal(rev({ verifyId, note: 'อีกครั้ง' }).error.code, 'CONFLICT');
   const a = audits(f, 'pp.verify.revoke');
   assert.deepEqual(a.map((x) => x.target), [verifyId]);
   assert.ok(!JSON.stringify(a).includes(id13));
+});
+
+test('pp verify: a stale verification can be revoked with a note, a revoked one cannot', () => {
+  const { f, claim, stm } = ambiguous();
+  const { verifyId } = save(f, claim, good(f, stm.stm_id)).data;
+  f.sheets.pp.VERIFY[0].status = 'stale';
+  const rev = (p) => call(f, G, claim, 'pp.verify.revoke', p);
+  const r = rev({ verifyId, note: 'ตรวจแล้ว' });
+  assert.equal(r.ok, true, JSON.stringify(r.error));
+  const v = f.sheets.pp.VERIFY[0];
+  assert.deepEqual([v.status, v.revoked_by, v.revoke_note], ['revoked', 'claim1', 'ตรวจแล้ว']);
+  assert.ok(v.revoked_at);
+  assert.equal(rev({ verifyId, note: 'อีกครั้ง' }).error.code, 'CONFLICT');
+  assert.equal(audits(f, 'pp.verify.revoke').length, 1);
 });
 
 test('pp verify: after the next sync the ambiguous scenario becomes paid', () => {
