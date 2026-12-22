@@ -35,6 +35,7 @@ export function ppSnapshot(E, exceptions) {
     score: e.score,
     level: e.priority,
     risk: money(e.financialRisk),
+    review: money(e.reviewAmount),
   }));
   services.sort((a, b) => byKey(a.fx, b.fx));
   excs.sort((a, b) => byKey(a.fx, b.fx) || byKey(a.type, b.type));

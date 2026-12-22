@@ -62,6 +62,10 @@ test('pp fixtures: snapshots are sorted and rounded', () => {
       assert.ok(cents(r.expected) && cents(r.paid), `${s.id}/${r.fx}: money to 2 places`);
       for (const [, amount] of r.alloc) assert.ok(cents(amount), `${s.id}/${r.fx}: alloc to 2 places`);
     }
+    for (const e of exceptions) {
+      assert.deepEqual(Object.keys(e), ['fx', 'type', 'score', 'level', 'risk', 'review'], `${s.id}/${e.fx}: exception fields`);
+      assert.ok(cents(e.risk) && cents(e.review), `${s.id}/${e.fx}: risk and review to 2 places`);
+    }
   }
 });
 

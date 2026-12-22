@@ -4,6 +4,6 @@
     {"fx":"up-oral","status":"evidence-only","expected":500,"paid":0,"rep":"690000003","seq":"","alloc":[]}
   ],
   "exceptions": [
-    {"fx":"up-ferro","type":"unpaid","score":95,"level":"critical","risk":80}
+    {"fx":"up-ferro","type":"unpaid","score":95,"level":"critical","risk":80,"review":0}
   ]
 }

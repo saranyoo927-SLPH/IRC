@@ -3,6 +3,6 @@
     {"fx":"pm-hbs","status":"paid","expected":50,"paid":50,"rep":"690000016","seq":"","alloc":[["pm-stm",50]]}
   ],
   "exceptions": [
-    {"fx":"pm-hbs","type":"price-mismatch","score":70,"level":"medium","risk":0}
+    {"fx":"pm-hbs","type":"price-mismatch","score":70,"level":"medium","risk":0,"review":50}
   ]
 }

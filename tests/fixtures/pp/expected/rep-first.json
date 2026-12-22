@@ -6,7 +6,7 @@
     {"fx":"rf-ferro2","status":"rep-confirmed","expected":80,"paid":0,"rep":"690000011","seq":"","alloc":[]}
   ],
   "exceptions": [
-    {"fx":"rf-stm2","type":"ambiguous","score":85,"level":"high","risk":0},
-    {"fx":"rf-stm2","type":"rep-confirmed","score":78,"level":"medium","risk":0}
+    {"fx":"rf-stm2","type":"ambiguous","score":85,"level":"high","risk":0,"review":400},
+    {"fx":"rf-stm2","type":"rep-confirmed","score":78,"level":"medium","risk":0,"review":400}
   ]
 }
