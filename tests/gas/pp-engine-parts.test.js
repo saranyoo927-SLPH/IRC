@@ -1,0 +1,60 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { loadGas, plain } from '../helpers/gas.js';
+import { PP_FIXED_NOW_ISO } from '../helpers/pp.js';
+
+const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../gas/src');
+const { ev } = loadGas();
+const G = Object.fromEntries(['ppEngineBuild_'].map((n) => [n, ev(n)]));
+const PPFS = plain(ev('PP_PPFS_2569_'));
+const NOW = Date.parse(PP_FIXED_NOW_ISO);
+
+const seedWith = (rates) => PPFS.map((r) => ({ ...r, rate: rates[r.code] !== undefined ? rates[r.code] : r.rate }));
+const build = (prices) => {
+  const E = G.ppEngineBuild_({ fy: 2569, nowMs: NOW, prices });
+  E.state.prices = prices;
+  // Legacy officialPriceRows (line 4429) is a later part.
+  E.officialPriceRows = () => E.state.prices.filter((p) => p.source === 'official');
+  return E;
+};
+
+// Synthetic ServiceRow that legacy prices as ANC care (rule ANC_CARE_30011_360).
+const ANC_CARE_ROW = {
+  row: 2, date: '2025-10-01', time: '08:00', hn: '990000301', cid: '99003011', name: 'สมปอง ทดสอบ', fund_sub: 'ฝากครรภ์',
+  right_main: 'UCS', right_sub: '', rep_ref: '', seq: '', ppfs: 'ฝากครรภ์', items: ['ฝากครรภ์'], service_type: 'ฝากครรภ์',
+  source_sheet: 'ฝากครรภ์ 69', claim_expected: 0, claim_reference: '', item_detail: '30011 ค่าบริการดูแลการฝากครรภ์', aux_service_text: '', _fx: 'anc-1'
+};
+
+test('pp parts: every part exports the functions it declares', () => {
+  const files = fs.readdirSync(SRC).filter((f) => /^PpEngine.*\.js$/.test(f));
+  let checked = 0;
+  files.forEach((f) => {
+    const src = fs.readFileSync(path.join(SRC, f), 'utf8');
+    const head = /^function (ppEng\w+_)\(X\)\s*\{/m.exec(src);
+    if (!head) return;
+    const rest = src.slice(head.index + head[0].length);
+    const ret = [...rest.matchAll(/^\s*return \{/gm)].pop();
+    assert.ok(ret, f + ' has no return object');
+    const declared = [...rest.slice(0, ret.index).matchAll(/^function (\w+)\(/gm)].map((m) => m[1]);
+    const exported = rest.slice(ret.index).match(/[A-Za-z_$][\w$]*/g);
+    declared.forEach((n) => assert.ok(exported.includes(n), f + ' does not return ' + n));
+    checked += declared.length;
+  });
+  assert.ok(checked > 25);
+});
+
+test('pp basket: deterministic price of an ANC care service comes from the bound rule', () => {
+  const E = build(seedWith({ 'PPFS-001': 400 }));
+  const p = E.deterministicOfficialPriceForService(ANC_CARE_ROW);
+  assert.equal(p._deterministicRule, 'ANC_CARE_30011_360');
+  assert.equal(p.rate, 400);
+  assert.equal(E.aliasRuleOfficialPrice(E.aliasRuleById('ANC_CARE_30011_360')).rate, 400);
+  assert.equal(build(seedWith({})).deterministicOfficialPriceForService(ANC_CARE_ROW).rate, 360);
+});
+
+test('pp basket: buildInferredPrices is empty', () => {
+  assert.deepEqual(plain(build(seedWith({})).buildInferredPrices()), []);
+});
