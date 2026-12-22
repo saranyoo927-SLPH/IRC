@@ -150,19 +150,59 @@ test('MAPPING that cannot be read at a check: nothing is staged, the line says s
   assert.deepEqual(pg.begins(), ['OPD_UC:1']);
 });
 
-// OPD_UC (conflicts: open by the rule) and OPD_OFC (none: closed) are staged; OPD_SSS has no cases yet and waits for its tick.
-async function readyPage(t) {
+test('an error that is not an API error (a MAPPING answer the check cannot read) reads in Thai; nothing is staged and the check can be pressed again', async (t) => {
+  const v1 = { regs: { OPD_UC: ['UC ใน จังหวัด'] } };
+  const pg = openPage(t, { mappings: v1, metas: { OPD_UC: cases(5) } });
+  await pg.open();
+  await pg.pick(visitsFile('UC ใน จังหวัด'));
+  pg.back.mappings = { regs: { OPD_UC: [NO_TEXT] } };
+  assert.deepEqual(await unhandled(() => pg.click('#s-check')), []);
+  assert.equal(pg.$('#s-msg').textContent, 'ทำรายการไม่สำเร็จ');
+  assert.deepEqual(pg.begins(), []);
+  assert.equal(pg.$('#s-act').hidden, false);
+  assert.equal(pg.$('#s-check').disabled, false);
+  pg.back.mappings = v1;
+  await pg.click('#s-check');
+  assert.deepEqual(pg.begins(), ['OPD_UC:1']);
+});
+
+test('a register whose ar.meta fails at a check keeps the unmapped-rights warning last read for it, as it keeps its count', async (t) => {
+  const pg = openPage(t, {
+    mappings: { regs: { OPD_UC: ['UC ใน จังหวัด'], OPD_OFC: ['ข้าราชการ'] } }, metas: { OPD_UC: cases(5, 1), OPD_OFC: cases(4, 2) },
+  });
+  await pg.open();
+  const ofcWarn = /ทะเบียน OPD จ่ายตรง: มี 2 รายที่สิทธิยังไม่จับคู่/;
+  assert.match(pg.$('#ar-unmapped').textContent, /ทะเบียน OPD UC: มี 1 ราย/);
+  assert.match(pg.$('#ar-unmapped').textContent, ofcWarn);
+  await pg.pick(visitsFile('UC ใน จังหวัด', 'ข้าราชการ'));
+  pg.back.metas = { OPD_UC: cases(5, 3), OPD_OFC: new Error('ติดต่อไม่ได้') };
+  await pg.click('#s-check');
+  // OPD_UC answered: its new figure; OPD_OFC did not: its warning and its count (4: staged without a tick) stay
+  assert.match(pg.$('#ar-unmapped').textContent, /ทะเบียน OPD UC: มี 3 ราย/);
+  assert.match(pg.$('#ar-unmapped').textContent, ofcWarn);
+  assert.deepEqual(pg.begins(), ['OPD_UC:1', 'OPD_OFC:1']);
+  // once OPD_OFC answers again, its answer counts: no unmapped right, no line
+  await pg.click('#s-cancel');
+  pg.back.metas.OPD_OFC = cases(4, 0);
+  await pg.click('#s-check');
+  assert.doesNotMatch(pg.$('#ar-unmapped').textContent, /OPD จ่ายตรง/);
+  assert.match(pg.$('#ar-unmapped').textContent, /ทะเบียน OPD UC: มี 3 ราย/);
+});
+
+// OPD_UC (conflicts: open by the rule) and OPD_OFC (none: closed, unless `b` gives it conflicts) are staged; OPD_SSS has
+// no cases yet and waits for its tick. `b` changes the fake backend.
+async function readyPage(t, b = {}) {
   const pg = openPage(t, {
     mappings: { regs: { OPD_UC: ['UC ใน จังหวัด'], OPD_OFC: ['ข้าราชการ'], OPD_SSS: ['ประกันสังคม'] } },
     metas: { OPD_UC: cases(5), OPD_OFC: cases(3), OPD_SSS: cases(0) },
-    conflicts: { OPD_UC: 1, OPD_SSS: 1 },
+    conflicts: { OPD_UC: 1, OPD_SSS: 1 }, ...b,
   });
   await pg.open();
   await pg.pick(visitsFile('UC ใน จังหวัด', 'ข้าราชการ', 'ประกันสังคม'));
   await pg.click('#s-check');
   assert.deepEqual(pg.begins(), ['OPD_UC:1', 'OPD_OFC:1']);
   assert.equal(pg.details('OPD_UC').open, true);
-  assert.equal(pg.details('OPD_OFC').open, false);
+  assert.equal(pg.details('OPD_OFC').open, Boolean(pg.back.conflicts.OPD_OFC));
   return pg;
 }
 
@@ -202,6 +242,24 @@ test('the focus moved to a summary in the table while a register stages comes ba
   assert.ok(pg.details('OPD_OFC').querySelector('summary') !== summary, 'the table was drawn again');
   pg.hasFocus(pg.details('OPD_OFC').querySelector('summary'));
   assert.equal(pg.details('OPD_OFC').open, true);
+});
+
+test('the focus on a conflict box while a register stages comes back to the same box of the same register', async (t) => {
+  // OPD_UC and OPD_OFC both have two conflicts (both open by the rule): their boxes carry the same data-i 0 and 1
+  const pg = await readyPage(t, { conflicts: { OPD_UC: 2, OPD_OFC: 2, OPD_SSS: 1 } });
+  const hold = later();
+  pg.back.wait['ar.import.begin'] = hold.p;
+  await pg.click(pg.box('OPD_SSS')); // OPD_SSS is staging: the table waits for its second draw
+  const conflictBox = () => pg.details('OPD_OFC').querySelectorAll('.cf-sel')[1];
+  const was = conflictBox();
+  assert.equal(was.dataset.i, '1');
+  was.focus();
+  pg.hasFocus(was);
+  hold.release(); await flush();
+  assert.ok(pg.details('OPD_SSS'), 'OPD_SSS is staged');
+  assert.ok(conflictBox() !== was, 'the table was drawn again');
+  // OPD_OFC's box, not the box of OPD_UC (first in the page) with the same data-i
+  pg.hasFocus(conflictBox());
 });
 
 test('a redraw while the focus is outside the table leaves the focus where it is', async (t) => {

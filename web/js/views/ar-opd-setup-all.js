@@ -2,7 +2,7 @@
 // split into the five OPD registers by each register's MAPPING, then staged, checked and committed register by register.
 // The file list reads and saves the templates of OPD_UC; CR rows go to OPD_UC only.
 import { html, raw } from '../html.js';
-import { api } from '../api.js';
+import { api, ApiError } from '../api.js';
 import { fmtNum, fmtBaht } from '../format.js';
 import { getSession, hasCap } from '../session.js';
 import { toast } from '../ui/toast.js';
@@ -30,7 +30,9 @@ const HISTORY_FAILED = 'โหลดประวัติการนำเข�
 // MAPPING could not be read when the page opened (the page cannot check files), or at a check (it can be tried again).
 const MAPPINGS_FAILED = 'โหลด MAPPING ของทะเบียน OPD ไม่สำเร็จ กรุณารีเฟรชหน้า';
 const MAPPINGS_CHECK_FAILED = 'โหลด MAPPING ของทะเบียน OPD ไม่สำเร็จ กรุณากดตรวจสอบไฟล์อีกครั้ง';
-const msgOf = (e, fallback) => (e && e.message) || fallback;
+// An API error carries the backend's words for the clerk; any other throw (an answer the page cannot read, a bug) would
+// show English, so it reads as the fallback.
+const msgOf = (e, fallback) => (e instanceof ApiError && e.message) || fallback;
 const short = (reg) => AR_REGS[reg].short;
 const isReady = (e) => e.state === 'ready';
 const isFailed = (e) => e.state === 'failed' || e.state === 'commit-failed';
@@ -170,7 +172,8 @@ export async function mount(root) {
   // data: the ar.mappings answer (null while it loads, false when it failed); installed: its OPD registers;
   // caseCounts: counts.cases of each installed register (null until every ar.meta answered; a failed one is null: empty),
   // raised after each commit for the registers it created cases in (countsAfterCommit). Each check reads all three again.
-  let data = null, installed = [], caseCounts = null;
+  // lastMetas: the last ar.meta answer of each register (null: never answered), for its unmapped-rights warning.
+  let data = null, installed = [], caseCounts = null, lastMetas = {};
   // The last check: one entry per OPD register (opd-all-run.js), whether it had CR files, and the file names it sent.
   let entries = [], hasCr = false, fileNames = [];
   // { [reg]: open } of each register's <details>: as last drawn, and as the user left it (kept until a new plan: a
@@ -200,17 +203,24 @@ export async function mount(root) {
     regsEl.querySelectorAll(`#s-${e.reg}-conf .cf-sel`).forEach((cb) => { cb.checked = e.all || e.selected.has(Number(cb.dataset.i)); cb.disabled = e.all; });
   };
   // The control with the focus in the table, to find it again once the table is drawn anew: by its id, else as a
-  // register's include box or <details> summary. null when the focus is anywhere else: a redraw then leaves it alone.
+  // register's include box, a conflict box (its row's data-i under its register's #s-<reg>-conf) or a <details> summary.
+  // null when the focus is anywhere else: a redraw then leaves it alone.
   const focusedSpot = () => {
     const a = document.activeElement;
     if (!a || a === regsEl || !regsEl.contains(a)) return null;
     if (a.id) return { id: a.id };
     if (a.classList.contains('ar-inc')) return { sel: `.ar-inc[data-reg="${a.dataset.reg}"]` };
+    if (a.classList.contains('cf-sel')) {
+      const host = a.parentElement && a.parentElement.closest('[id]');
+      return host && host !== regsEl && regsEl.contains(host) ? { within: host.id, i: a.dataset.i } : null;
+    }
     const d = a.localName === 'summary' ? a.parentElement : null;
     return d && d.dataset.reg ? { sel: `details[data-reg="${d.dataset.reg}"] > summary` } : null;
   };
+  // a conflict box is matched by its data-i value, not put into a selector
+  const confBox = (within, i) => [...(document.getElementById(within)?.querySelectorAll('.cf-sel') || [])].find((cb) => cb.dataset.i === i);
   const refocus = (spot) => {
-    const el = spot.id ? document.getElementById(spot.id) : regsEl.querySelector(spot.sel);
+    const el = spot.id ? document.getElementById(spot.id) : spot.within ? confBox(spot.within, spot.i) : regsEl.querySelector(spot.sel);
     if (el && regsEl.contains(el)) el.focus();
   };
   const render = () => {
@@ -319,6 +329,7 @@ export async function mount(root) {
       loadHistory();
       const metas = await readMetas(installed);
       caseCounts = Object.fromEntries(installed.map((reg) => [reg, casesOf(metas[reg])]));
+      lastMetas = metas;
       unmappedEl.innerHTML = unmappedRegsHtml(metas);
     } catch { mappingsFailed(); }
   }
@@ -331,8 +342,10 @@ export async function mount(root) {
     try { fresh = (await api('ar.mappings')) || {}; } catch { msgEl.textContent = MAPPINGS_CHECK_FAILED; return false; }
     const regs = rightOwnership(fresh).regs;
     const metas = await readMetas(regs);
-    const warning = unmappedRegsHtml(metas);
-    data = fresh; installed = regs;
+    // a register that cannot answer now keeps its last answer for its warning, as it keeps its count
+    const known = Object.fromEntries(regs.map((reg) => [reg, metas[reg] ?? lastMetas[reg] ?? null]));
+    const warning = unmappedRegsHtml(known);
+    data = fresh; installed = regs; lastMetas = known;
     // a count that cannot be read now keeps the last one known (read when the page opened, or raised by a commit)
     caseCounts = Object.fromEntries(regs.map((reg) => [reg, casesOf(metas[reg]) ?? caseCounts[reg] ?? null]));
     unmappedEl.innerHTML = warning;
