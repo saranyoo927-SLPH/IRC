@@ -84,7 +84,7 @@ test('pp settings: get shows canCopyFrom, refSummary of the active slot, last sy
   assert.equal(r.data.sync.lastNightlyOn, '2026-12-15');
   assert.equal(r.data.sync.last.length, 10);
   assert.equal(r.data.sync.last[0].run_id, 'r11');
-  assert.deepEqual(r.data.staleVerifications.map((v) => v.verify_id), ['v1']);
+  assert.deepEqual(r.data.staleVerifications.map((v) => v.verifyId), ['v1']);
   assert.ok(r.data.basketTotals.length > 0);
   assert.deepEqual(r.data.ruleHealth, []);
 });
@@ -160,4 +160,17 @@ test('pp settings: CLAIM_STAFF is FORBIDDEN; AUDIT rows carry no sheet ids', () 
   const json = JSON.stringify(au);
   [ID_A, ID_B].forEach((id) => assert.ok(!json.includes(id)));
   assert.deepEqual(JSON.parse(au.find((a) => a.action === 'pp.files.save').detail), { fy: 2570, service: 1, statement: 1 });
+});
+
+test('pp settings: get never sends svc_key, stm_key, alloc_json or an HN/CID to the browser', () => {
+  const { f, admin } = setup();
+  seed(f, 2569);
+  f.sheets.pp.VERIFY.push({ verify_id: 'v1', fy: '2569', status: 'stale', stm_key: 'S|990000302|99003012|R1', note: 'ตรวจแล้ว', by: 'u', at: '2026-12-01T00:00:00Z',
+    alloc_json: JSON.stringify([{ svcKey: 'K|990000301|99003011', qty: 1, amount: 300 }, { svcKey: 'K|990000301|99003011b', qty: 1, amount: 50 }]) });
+  f.sheets.pp.PATTERNS.push({ pattern_id: 'pt1', fy: '2569', components_json: '[{"rule":"r1","qty":1}]', total: '300', cases_n: '3', active: 'TRUE' });
+  const r = call(f, G, admin, 'pp.settings.get', { fy: 2569 });
+  assert.deepEqual(r.data.staleVerifications, [{ verifyId: 'v1', at: '2026-12-01T00:00:00Z', by: 'u', note: 'ตรวจแล้ว', lines: 2 }]);
+  const json = JSON.stringify(r.data);
+  ['stm_key', 'alloc_json', 'svcKey', 'svc_key', '990000301', '990000302', '99003011', '99003012'].forEach((t) => assert.ok(!json.includes(t), t));
+  assert.equal(r.data.patterns.length, 1);
 });

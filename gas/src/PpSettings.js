@@ -81,7 +81,12 @@ function ppSettingsGet_(params, ctx, svc) {
     refSummary: refSummary,
     patterns: pp.read('PATTERNS').filter(function (r) { return String(r.fy) === String(fy); }),
     promotable: promotable,
-    staleVerifications: pp.read('VERIFY').filter(function (r) { return String(r.fy) === String(fy) && r.status === 'stale'; }),
+    // stm_key / alloc_json hold HN and CID: only the id, who/when, the note and the line count leave the backend.
+    staleVerifications: pp.read('VERIFY').filter(function (r) { return String(r.fy) === String(fy) && r.status === 'stale'; }).map(function (r) {
+      let lines = 0;
+      try { const a = JSON.parse(r.alloc_json || '[]'); lines = Array.isArray(a) ? a.length : 0; } catch (e) { lines = 0; }
+      return { verifyId: r.verify_id, at: r.at || '', by: r.by || '', note: r.note || '', lines: lines };
+    }),
   };
 }
 
