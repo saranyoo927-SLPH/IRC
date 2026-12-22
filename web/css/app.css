@@ -389,6 +389,11 @@ tr.cmp-bad > th, tr.cmp-bad > td { background:var(--coral-bg); }
 .row-actions { white-space:nowrap; }
 .row-actions .btn + .btn { margin-left:6px; }
 .mp-right, .mp-group, .mp-ar, .mp-rev { width:100%; min-width:8rem; }
+.mp-check { border:1px solid #f3d9a6; background:var(--amber-bg); color:var(--amber-ink); border-radius:12px; padding:10px 14px; margin:8px 0; }
+.mp-check p { margin:0 0 6px; }
+.mp-check ul { margin:0; padding-left:20px; }
+.mp-check li + li { margin-top:4px; }
+tr.mp-warn > td { background:var(--amber-bg); }
 .mp-del, .ref-receive, .ref-unreceive, .ref-void, .rp-tab { flex-shrink:0; }
 .ref-void, .ref-unreceive { color:var(--coral-ink); }
 #i-bar { width:min(100%, 24rem); vertical-align:middle; accent-color:var(--brand); }

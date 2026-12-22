@@ -179,9 +179,10 @@ test('OPD other dev rights: four registers, no right shared with OPD UC or anoth
 });
 
 test('OPD dev data defaults are unchanged', () => {
-  // pinned on the code before the rights/cr options existed (Ruling R1)
+  // pinned on the code before the rights/cr options existed (Ruling R1); re-pinned when the MAPPING account codes
+  // moved from placeholders (1102.11 ...) to MOPH chart codes, with every other byte unchanged
   const d = makeArOpdDev({ today: '2026-12-15' });
-  assert.equal(crypto.createHash('sha256').update(JSON.stringify(d)).digest('hex'), '83ed7ace0cf1bbba722aef4ce9ca3d3e56db02835fdebd82ea035a5e7302a5cf');
+  assert.equal(crypto.createHash('sha256').update(JSON.stringify(d)).digest('hex'), '11a93c0d21d9d7d39b1196d16f65965c165758b09c8d0fbb6d247d43176e35bd');
   assert.equal(d.registerRows.length, 498);
   const noCr = makeArOpdDev({ today: TODAY, rights: AR_OPD_OTHER_DEV_RIGHTS.OPD_OFC, cr: false });
   assert.ok(!noCr.registerRows.some((r) => r[5] === AR_DEV_CR_RIGHT));
