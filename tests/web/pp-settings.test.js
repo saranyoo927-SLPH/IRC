@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-const { parseSheetId, priceRowsValid, syncRowLabel, syncWarnings, syncSkippedTabs, ruleKindLabel, mergeSettings, createGuard } = await import('../../web/js/pp/settings-model.js');
+const { parseSheetId, priceRowsValid, syncRowLabel, syncWarnings, syncSkippedTabs, ruleKindLabel, mergeSettings, createGuard, filesReady, FILES_NOT_READY_TEXT } = await import('../../web/js/pp/settings-model.js');
 const ID = 'A1b2C3d4E5f6G7h8I9j0K1l2';
 
 test('pp settings model: parseSheetId takes a URL or an id and rejects junk', () => {
@@ -66,6 +66,14 @@ test('pp settings model: mergeSettings keeps unsaved edits unless the action rep
   assert.equal(afterFiles.prices[0].name, 'พิมพ์เอง');
 });
 
+test('pp settings model: an FY is ready to sync only when both sides list a file', () => {
+  assert.equal(filesReady({ service: [ID], statement: [ID] }), true);
+  assert.equal(filesReady({ service: [ID], statement: [] }), false);
+  assert.equal(filesReady({ service: [], statement: [ID] }), false);
+  assert.equal(filesReady(undefined), false);
+  assert.equal(FILES_NOT_READY_TEXT, 'ยังซิงก์ไม่ได้ ต้องบันทึกทั้งไฟล์ทะเบียนบริการและไฟล์ Statement ของปีงบนี้');
+});
+
 test('pp settings model: a late response for an old token is dropped', () => {
   const g = createGuard();
   const t1 = g.begin();
@@ -101,6 +109,8 @@ test('pp settings page: typed price survives a sync; a late response of an old m
   const root = makeRoot();
   await mount(root);
   assert.match(root.body.innerHTML, /จากเซิร์ฟเวอร์/);
+  // The saved files have no Statement side: the sync card says why a sync will be refused.
+  assert.ok(root.body.innerHTML.includes(FILES_NOT_READY_TEXT));
   root.h.input({ target: { closest: () => ({ dataset: { i: '0', f: 'name' }, value: 'พิมพ์ระหว่างซิงก์' }) } });
   const btn = { dataset: { act: 'sync' }, disabled: false };
   const p = root.h.click({ target: { closest: () => btn } });

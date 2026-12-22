@@ -104,6 +104,7 @@ function ppSyncRun_(svc, run) {
   const settings = ppSettings_(svc);
   const svcIds = ppSetIdsOf_(settings, fy, 'service'), stmIds = ppSetIdsOf_(settings, fy, 'statement');
   if (!svcIds.length) throw apiError_('INVALID_INPUT', 'ยังไม่ได้ตั้งค่าไฟล์ทะเบียนของปีงบนี้');
+  if (!stmIds.length) throw apiError_('INVALID_INPUT', 'ยังไม่ได้ตั้งค่าไฟล์ Statement ของปีงบนี้');
   const prices = ppPricesOf_(svc, fy);
   if (!prices.length) throw apiError_('INVALID_INPUT', 'ยังไม่มีตารางราคาของปีงบนี้');
 
@@ -519,7 +520,7 @@ function ppNightlyFys_(today, configured) {
   return out;
 }
 
-// One FY per trigger run: the first of ppNightlyFys_ not yet synced today. FYs with no registry file are skipped.
+// One FY per trigger run: the first of ppNightlyFys_ not yet synced today. FYs without files on both sides are skipped.
 // nightly_on is set after a run that started, whatever its outcome, so a failing FY does not hold up the next one.
 // A busy run (another sync holds the lease) leaves it unset, so the next trigger hour tries that FY again.
 function ppNightly_(svc) {
@@ -528,7 +529,7 @@ function ppNightly_(svc) {
   const configured = [];
   Object.keys(settings).forEach(function (k) {
     const m = /^fy\.(\d{4})\.service_ids$/.exec(k);
-    if (m && ppSetIdsOf_(settings, m[1], 'service').length) configured.push(Number(m[1]));
+    if (m && ppFyConfigured_(settings, m[1])) configured.push(Number(m[1]));
   });
   const fy = ppNightlyFys_(today, configured).filter(function (y) { return settings['fy.' + y + '.nightly_on'] !== today; })[0];
   if (!fy) return null;

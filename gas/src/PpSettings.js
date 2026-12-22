@@ -30,6 +30,12 @@ function ppSetIdsOf_(settings, fy, side) {
   } catch (e) { return []; }
 }
 
+// An FY is set up for a sync only when both sides list a file: a sync without Statement rows would put every
+// service in the queue as unpaid. saveFiles still accepts an empty side, so an admin can save in steps.
+function ppFyConfigured_(settings, fy) {
+  return ppSetIdsOf_(settings, fy, 'service').length > 0 && ppSetIdsOf_(settings, fy, 'statement').length > 0;
+}
+
 function ppSetPriceRow_(fy, r, username, now) {
   return {
     fy: fy, code: r.code, category: r.category || '', name: r.name, rate: String(r.rate), unit: r.unit || '',

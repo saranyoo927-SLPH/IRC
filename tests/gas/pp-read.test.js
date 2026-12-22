@@ -301,6 +301,12 @@ test('pp lists: never-synced says not-synced, never-configured says not-configur
   const cfg = configured();
   const t2 = loginAs(cfg, G, 'EXECUTIVE');
   for (const a of ['pp.services.list', 'pp.work.list']) assert.equal(call(cfg, G, t2, a, { fy: 2569 }).data.empty, 'not-synced', a);
+  // One side without a file is not configured: a sync of it is refused.
+  for (const [service, statement] of [[[SVC_FILE], []], [[], [STM_FILE]]]) {
+    G.ppSetSettings_(cfg.svc, { 'fy.2569.service_ids': JSON.stringify(service), 'fy.2569.statement_ids': JSON.stringify(statement) }, 'admin1');
+    for (const a of ['pp.services.list', 'pp.work.list']) assert.equal(call(cfg, G, t2, a, { fy: 2569 }).data.empty, 'not-configured', a);
+    assert.deepEqual(call(cfg, G, null, 'pp.dashboard', { fy: 2569 }).data, { fy: 2569, empty: 'not-configured' });
+  }
   const f = synced();
   const t3 = loginAs(f, G, 'EXECUTIVE');
   const at = G.ppActiveSlot_(f.svc, 2569).syncedAt;
@@ -310,4 +316,8 @@ test('pp lists: never-synced says not-synced, never-configured says not-configur
     assert.equal(d.syncedBy, 'manual', a);
     assert.ok(!('empty' in d), a);
   }
+  // A live slot is shown even after a side's files are removed.
+  G.ppSetSettings_(f.svc, { 'fy.2569.statement_ids': '[]' }, 'admin1');
+  assert.ok(!('empty' in call(f, G, t3, 'pp.work.list', { fy: 2569 }).data));
+  assert.ok(!('empty' in call(f, G, null, 'pp.dashboard', { fy: 2569 }).data));
 });

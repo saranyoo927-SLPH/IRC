@@ -57,6 +57,10 @@ export function syncSkippedTabs(row) {
   try { const a = JSON.parse(t); return Array.isArray(a) ? a.map(String) : []; } catch (e) { return []; }
 }
 
+// Mirrors ppFyConfigured_ (gas/src/PpSettings.js): a sync needs a saved file on both sides.
+export const filesReady = (files) => !!files && (files.service || []).length > 0 && (files.statement || []).length > 0;
+export const FILES_NOT_READY_TEXT = 'ยังซิงก์ไม่ได้ ต้องบันทึกทั้งไฟล์ทะเบียนบริการและไฟล์ Statement ของปีงบนี้';
+
 export const RULE_KIND_LABEL = { alias: 'ชื่อเรียกแทน', basket: 'ตะกร้า', aux: 'บริการเสริม', composite: 'แพ็กเกจรวม' };
 export const ruleKindLabel = (k) => RULE_KIND_LABEL[k] || String(k || '');
 

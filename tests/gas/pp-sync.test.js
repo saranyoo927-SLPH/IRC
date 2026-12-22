@@ -293,6 +293,51 @@ test('pp sync: registry with no service tab fails and keeps the previous slot', 
   assert.equal(setting(f, 'fy.2571.slot'), undefined);
 });
 
+test('pp sync: an FY with no Statement file (or no registry file) is refused; nothing is read or written', () => {
+  const f = setup();
+  const admin = loginAs(f, G, 'ADMIN');
+  configure(f, 2569, [SVC_FILE], []);
+  const r = call(f, G, admin, 'pp.sync.run', { fy: 2569 });
+  assert.deepEqual(r.error, { code: 'INVALID_INPUT', message: 'ยังไม่ได้ตั้งค่าไฟล์ Statement ของปีงบนี้' });
+  const log = lastLog(f);
+  assert.deepEqual([log.status, log.slot, log.svc_rows], ['failed', '', '0']);
+  assert.equal(warningsOf(log)[0], 'ยังไม่ได้ตั้งค่าไฟล์ Statement ของปีงบนี้');
+  assert.equal(f.sourceCalls.length, 0, 'no file is read');
+  assert.deepEqual(['SVC', 'STM', 'EXC', 'AGG'].map((k) => slotSheet(f, k, 'A')), [undefined, undefined, undefined, undefined]);
+  assert.deepEqual([f.sheets.pp.CASES.length, f.sheets.pp.CASE_LOG.length], [0, 0]);
+  assert.equal(setting(f, 'fy.2569.slot'), undefined);
+  // After a good sync, a Statement list emptied by the admin leaves the live slot and the queue as they were.
+  configure(f, 2569, [SVC_FILE], [STM_FILE]);
+  const ok = sync(f);
+  const cases = plain(f.sheets.pp.CASES);
+  configure(f, 2569, [SVC_FILE], []);
+  const n = plain(G.ppSync_(f.svc, 2569, { trigger: 'nightly', username: 'system' }));
+  assert.deepEqual([n.status, n.message], ['failed', 'ยังไม่ได้ตั้งค่าไฟล์ Statement ของปีงบนี้']);
+  assert.equal(setting(f, 'fy.2569.slot'), 'A');
+  assert.equal(setting(f, 'fy.2569.run_id'), ok.runId);
+  assert.deepEqual(plain(f.sheets.pp.CASES), cases);
+  assert.equal(slotSheet(f, 'SVC', 'B'), undefined);
+  // The registry side is checked first.
+  configure(f, 2569, [], []);
+  assert.deepEqual(call(f, G, admin, 'pp.sync.run', { fy: 2569 }).error, { code: 'INVALID_INPUT', message: 'ยังไม่ได้ตั้งค่าไฟล์ทะเบียนของปีงบนี้' });
+  configure(f, 2569, [], [STM_FILE]);
+  assert.deepEqual(call(f, G, admin, 'pp.sync.run', { fy: 2569 }).error, { code: 'INVALID_INPUT', message: 'ยังไม่ได้ตั้งค่าไฟล์ทะเบียนของปีงบนี้' });
+});
+
+test('pp nightly: an FY counts as configured only when both sides have files', () => {
+  const f = setup({ now: '2026-12-15T02:00:00+07:00' });
+  f.sources[SVC_FILE_70] = toTabs([SVC_70], 'service');
+  f.svc.store('pp').append('PRICES', G.ppSeedPriceRows_(2570));
+  configure(f, 2570, [SVC_FILE_70], []);
+  const n = plain(G.ppNightly_(f.svc));
+  assert.deepEqual([n.fy, n.status], [2569, 'ok']);
+  assert.equal(G.ppNightly_(f.svc), null, 'FY 2570 has no Statement file: not synced, not failed');
+  assert.ok(!f.sheets.pp.SYNC_LOG.some((x) => x.fy === '2570'));
+  assert.equal(setting(f, 'fy.2570.nightly_on'), undefined);
+  configure(f, 2570, [], [SVC_FILE_70]);
+  assert.equal(G.ppNightly_(f.svc), null);
+});
+
 test('pp sync: budgetMs 0 ends with timeout and writes nothing', () => {
   const f = setup();
   f.sheets.pp.VERIFY.push({ verify_id: 'v1', fy: '2569', stm_key: 'gone', alloc_json: '[]', note: '', status: 'active' });

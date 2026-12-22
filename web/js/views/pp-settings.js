@@ -8,7 +8,7 @@ import { noteBox as note } from '../dmis/view-util.js';
 import { pageHead } from '../ui/page.js';
 import { currentFyBE } from './home.js';
 import { ppDateTimeBE } from '../pp/model.js';
-import { parseSheetId, priceRowsValid, syncRowLabel, syncWarnings, syncSkippedTabs, ruleKindLabel, REF_SOURCE_LABEL, mergeSettings, createGuard } from '../pp/settings-model.js';
+import { parseSheetId, priceRowsValid, syncRowLabel, syncWarnings, syncSkippedTabs, ruleKindLabel, REF_SOURCE_LABEL, mergeSettings, createGuard, filesReady, FILES_NOT_READY_TEXT } from '../pp/settings-model.js';
 
 const SIDES = [['service', 'ไฟล์ทะเบียนบริการ'], ['statement', 'ไฟล์ Statement']];
 const TAB_KIND = { service: 'ทะเบียนบริการ', statement: 'Statement', skip: 'ข้าม' };
@@ -73,6 +73,7 @@ function syncHtml() {
   return html`<div class="card"><h2>4. ซิงก์</h2>
     <p><button type="button" class="btn btn-primary" data-act="sync" ${S.syncing ? html`disabled aria-busy="true"` : ''}>${S.syncing ? 'กำลังซิงก์…' : 'ซิงก์ตอนนี้'}</button>
       <span class="muted">ซิงก์อัตโนมัติล่าสุดเมื่อ ${s.lastNightlyOn || 'ยังไม่เคย'}</span></p>
+    ${filesReady(S.data.files) ? '' : html`<p class="muted" role="status">${FILES_NOT_READY_TEXT}</p>`}
     ${rows.length === 0 ? html`<p class="muted">ยังไม่มีประวัติการซิงก์</p>` : html`<div class="table-wrap"><table><thead><tr><th>เริ่ม</th><th>ระยะเวลา</th><th>ผล</th><th>แถวที่อ่าน</th><th>แท็บที่ข้าม</th><th>คำเตือน</th><th>ผู้สั่ง</th></tr></thead>
       <tbody>${rows.map((r) => html`<tr><td>${ppDateTimeBE(r.started_at)}</td><td>${r.ms === '' || r.ms == null ? '—' : fmtNum(Math.round(Number(r.ms) / 1000)) + ' วิ'}</td>
         <td><span class="badge ${r.status === 'ok' ? 'badge-ok' : r.status === 'busy' ? 'badge-muted' : 'badge-error'}">${syncRowLabel(r)}</span></td>

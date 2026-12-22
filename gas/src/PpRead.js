@@ -137,8 +137,7 @@ function ppMonthDashboard_(svcRows, stmRows, excRows) {
 function ppListMeta_(svc, fy) {
   const active = ppActiveSlot_(svc, fy);
   if (!active) {
-    const s = ppSettings_(svc);
-    return { pageSize: CONFIG.PP_PAGE_SIZE, empty: ppSetIdsOf_(s, fy, 'service').length ? 'not-synced' : 'not-configured' };
+    return { pageSize: CONFIG.PP_PAGE_SIZE, empty: ppFyConfigured_(ppSettings_(svc), fy) ? 'not-synced' : 'not-configured' };
   }
   return { syncedAt: active.syncedAt, syncedBy: ppSyncedBy_(svc, active.runId), pageSize: CONFIG.PP_PAGE_SIZE };
 }
@@ -149,10 +148,7 @@ function ppDashboard_(params, ctx, svc) {
   const fy = ppSetFy_(p.fy);
   const month = ppParseMonth_(p.month);
   const active = ppActiveSlot_(svc, fy);
-  if (!active) {
-    const s = ppSettings_(svc);
-    return { fy: fy, empty: ppSetIdsOf_(s, fy, 'service').length ? 'not-synced' : 'not-configured' };
-  }
+  if (!active) return { fy: fy, empty: ppFyConfigured_(ppSettings_(svc), fy) ? 'not-synced' : 'not-configured' };
   const agg = ppReadSlot_(svc, fy, 'AGG');
   const out = {
     fy: fy, syncedAt: active.syncedAt, syncedBy: ppSyncedBy_(svc, active.runId), lastRun: ppLastRun_(svc, fy),
