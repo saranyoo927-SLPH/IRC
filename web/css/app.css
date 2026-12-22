@@ -537,3 +537,9 @@ tr.row-warn td { background:var(--amber-bg); }
 #bill-table { margin-top:12px; }
 /* BILL detail: long item names break lines so the table fits the card (no sideways scroll); codes and numbers stay on one line */
 td.cell-wrap { white-space:normal; min-width:14em; line-height:1.5; overflow-wrap:anywhere; }
+/* Manual pages */
+.help-page ol { margin:10px 0; padding-left:1.4em; }
+.help-page ol li { margin:4px 0; }
+.help-page ul { margin:6px 0 10px; padding-left:1.4em; }
+.help-nav { display:flex; flex-wrap:wrap; gap:8px 20px; justify-content:space-between; margin:16px 0; }
+.help-chip { display:inline-block; margin:2px 8px 2px 0; }
