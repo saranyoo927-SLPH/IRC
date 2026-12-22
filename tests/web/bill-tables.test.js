@@ -144,6 +144,24 @@ test('MOPH bar share is a clamped number; KTP/MOPH totals', () => {
   assert.ok(!/style="width:[^"]*[^0-9.%"][^"]*"/.test(s.replace(/width:\d+(\.\d+)?%/g, '')));
 });
 
+test('long text columns wrap so the table fits the card; codes and numbers stay on one line', () => {
+  const d = clone(billBody);
+  d.ktpClaim.items[0].name = 'ค่าเจาะเลือดหลอดเลือดดำภายหลังอดอาหาร 8 ชั่วโมงส่งตรวจ Total Cholesterol HDL ความดันโลหิต';
+  const ts = billTables(d);
+  const ktp = byId(ts, 'ktp');
+  assert.deepEqual(ktp.columns.filter((c) => c.wrap).map((c) => c.key), ['name']);
+  const s = V.billTableHtml(ktp).toString();
+  const firstRow = s.slice(s.indexOf('<tbody>'), s.indexOf('</tr>', s.indexOf('<tbody>')));
+  assert.match(firstRow, /<td class="cell-wrap">ค่าเจาะเลือด/);
+  assert.match(firstRow, /^<tbody><tr><td>[^<]*<\/td><td class="cell-wrap">/); // code cell has no wrap class
+  assert.ok(!/class="num cell-wrap"|class="cell-wrap num"/.test(s));
+  const wraps = (id) => byId(ts, id).columns.filter((c) => c.wrap).map((c) => c.key);
+  assert.deepEqual(wraps('moph'), ['name']);
+  assert.deepEqual(wraps('opFixed'), ['item', 'note']);
+  assert.deepEqual(wraps('pivotMap'), ['subFund', 'mainFund']);
+  assert.deepEqual(wraps('op'), []); // month-by-month tables keep every cell on one line
+});
+
 test('KTP name with <img onerror> is escaped in the rendered table', () => {
   const d = clone(billBody);
   d.ktpClaim.items[0].name = XSS;

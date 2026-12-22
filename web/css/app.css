@@ -535,3 +535,5 @@ tr.row-warn td { background:var(--amber-bg); }
 .bill-bar { height:8px; min-width:80px; background:var(--surface-2); border-radius:4px; overflow:hidden; }
 .bill-bar span { display:block; height:100%; background:var(--brand); border-radius:4px; }
 #bill-table { margin-top:12px; }
+/* BILL detail: long item names break lines so the table fits the card (no sideways scroll); codes and numbers stay on one line */
+td.cell-wrap { white-space:normal; min-width:14em; line-height:1.5; overflow-wrap:anywhere; }
