@@ -12,6 +12,7 @@ import { runArImport, commitArImport } from '../ar/import-run.js';
 import { workbookToModel } from '../dmis/xlsx-model.js';
 import { AR_REGS, regTabsHtml, rightOwners } from '../ar/registers.js';
 import { mappingGroups, pickMappingRows, mappingGroupsHtml } from '../ar/mapping-groups.js';
+import { checkMapping, accountCheckHtml } from '../ar/account-check.js';
 import { arRegOf, NO_ROWS_MSG, unmappedBannerHtml } from '../ar/view-util.js';
 import { mountOpdMigrate } from './ar-opd-migrate.js';
 
@@ -91,6 +92,7 @@ export async function mount(root, { params = {} } = {}) {
       <button type="button" class="btn" id="mp-add">เพิ่มแถว</button><button type="button" class="btn btn-primary" id="mp-save">บันทึกการจับคู่</button></div>
     <p id="mp-msg" class="muted" aria-live="polite"></p>
     <div id="mp-groups" hidden></div>
+    <div id="mp-check"></div>
     <div class="table-wrap"><table><thead><tr><th>ชื่อสิทธิ HOSxP</th><th>กลุ่ม</th><th>บัญชีลูกหนี้</th><th>บัญชีรายได้</th><th><span class="sr-only">ลบ</span></th></tr></thead><tbody id="mp-body"></tbody></table></div>
     <h2>2. ย้ายทะเบียนเดิม (ครั้งเดียว)</h2>
     ${opd ? html`<div id="om-root"></div>` : html`<p class="muted">ทำได้เมื่อทะเบียนยังไม่มีรายการ เลือกไฟล์ทะเบียนเดิม (ไม่เกิน 60 MB) ระบบอ่านเฉพาะแผ่น "ทะเบียนคุมลูกหนี้"</p>
@@ -110,17 +112,32 @@ export async function mount(root, { params = {} } = {}) {
   const $ = (q) => body.querySelector(q);
 
   // ---- 1. mapping ----
-  const mpBody = $('#mp-body'), mpMsg = $('#mp-msg');
-  const setRows = (rows) => { mpBody.innerHTML = rows.map(mapRow).join(''); };
-  const readRows = () => [...mpBody.querySelectorAll('tr')].map((tr) => ({ right_name: tr.querySelector('.mp-right').value, group: tr.querySelector('.mp-group').value,
-    ar_account: tr.querySelector('.mp-ar').value, rev_account: tr.querySelector('.mp-rev').value })).filter((r) => r.right_name.trim() || r.group.trim());
+  const mpBody = $('#mp-body'), mpMsg = $('#mp-msg'), mpCheck = $('#mp-check');
+  const rowOf = (tr) => ({ right_name: tr.querySelector('.mp-right').value, group: tr.querySelector('.mp-group').value,
+    ar_account: tr.querySelector('.mp-ar').value, rev_account: tr.querySelector('.mp-rev').value });
+  const readRows = () => [...mpBody.querySelectorAll('tr')].map(rowOf).filter((r) => r.right_name.trim() || r.group.trim());
+  // Account codes are checked against the MOPH chart as the table changes: a warning only, saving is never blocked.
+  const recheck = () => {
+    const trs = [...mpBody.querySelectorAll('tr')];
+    const issues = checkMapping(trs.map(rowOf), rule);
+    const byRow = new Map(issues.map((i) => [i.row - 1, i.warnings]));
+    trs.forEach((tr, i) => {
+      tr.classList.toggle('mp-warn', byRow.has(i));
+      if (byRow.has(i)) tr.title = byRow.get(i).join('\n'); else tr.removeAttribute('title');
+    });
+    mpCheck.innerHTML = accountCheckHtml(issues).toString();
+    return issues.length;
+  };
+  const checkNote = (n) => (n ? ` — รหัสบัญชีที่ควรตรวจ ${fmtNum(n)} แถว (ดูรายการเหนือตาราง)` : '');
+  const setRows = (rows) => { mpBody.innerHTML = rows.map(mapRow).join(''); return recheck(); };
   setRows(meta.mapping || []);
   $('#mp-add').addEventListener('click', () => { mpBody.insertAdjacentHTML('beforeend', mapRow({ right_name: '', group: '', ar_account: '', rev_account: '' }).toString()); mpBody.lastElementChild.querySelector('input').focus(); });
-  mpBody.addEventListener('click', (e) => { if (e.target.closest('.mp-del')) e.target.closest('tr').remove(); });
+  mpBody.addEventListener('click', (e) => { if (e.target.closest('.mp-del')) { e.target.closest('tr').remove(); recheck(); } });
+  mpBody.addEventListener('change', recheck);
   $('#mp-save').addEventListener('click', async () => {
     try {
       const r = await api('ar.mapping.save', { reg, rows: readRows() });
-      mpMsg.textContent = `บันทึกแล้ว ${fmtNum(r.rows)} แถว`; toast('บันทึกการจับคู่แล้ว', 'success');
+      mpMsg.textContent = `บันทึกแล้ว ${fmtNum(r.rows)} แถว${checkNote(recheck())}`; toast('บันทึกการจับคู่แล้ว', 'success');
       api('ar.meta', { reg }).then((m) => { bannerEl.innerHTML = unmappedBannerHtml(m); }).catch(() => { /* the banner keeps its last count */ });
     } catch (e) { mpMsg.textContent = msgOf(e, 'บันทึกไม่สำเร็จ'); }
   });
@@ -128,7 +145,7 @@ export async function mount(root, { params = {} } = {}) {
   const grpEl = $('#mp-groups');
   let pending = null; // { rows, owners } while the group chooser is open
   const closeGroups = () => { pending = null; grpEl.hidden = true; grpEl.innerHTML = ''; };
-  const showRows = (rows, msg) => { setRows(rows); mpMsg.textContent = msg; };
+  const showRows = (rows, msg) => { mpMsg.textContent = msg + checkNote(setRows(rows)); };
   const dupNote = (res) => (res.duplicates || res.conflicts ? ` — พบชื่อสิทธิซ้ำ ${fmtNum(res.duplicates)} แถว (ค่าไม่ตรงกัน ${fmtNum(res.conflicts)} แถว) — ใช้แถวแรกตามที่ชีตเดิมใช้` : '');
   const droppedNote = (dropped) => {
     if (!dropped.length) return '';
