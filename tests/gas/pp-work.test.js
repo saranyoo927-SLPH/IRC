@@ -180,3 +180,21 @@ test('pp work: bulk over 5000 ids is INVALID_INPUT; bulk updates every id atomic
   assert.equal(f.sheets.core.AUDIT.filter((a) => a.action === 'pp.case.update').length, ids.length);
   assert.equal(call(f, G, loginAs(f, G, 'EXECUTIVE'), 'pp.work.bulkUpdate', { ids, state: 'TODO' }).error.code, 'FORBIDDEN');
 });
+
+test('pp work: get statements carry the random stm_id and never stm_key', () => {
+  const f = synced();
+  const aud = loginAs(f, G, 'AUDITOR');
+  const stmIds = new Set(G.ppReadSlot_(f.svc, 2569, 'STM').map((x) => x.stm_id));
+  const keys = new Set(G.ppReadSlot_(f.svc, 2569, 'STM').map((x) => x.stm_key));
+  let seen = 0;
+  list(f, aud).data.rows.forEach((row) => {
+    const g = call(f, G, aud, 'pp.work.get', { fy: 2569, id: row.id });
+    g.data.statements.forEach((s) => {
+      seen++;
+      assert.ok(stmIds.has(s.id), 'id is an stm_id');
+      assert.ok(!keys.has(s.id));
+      assert.ok(!('stm_key' in s));
+    });
+  });
+  assert.ok(seen >= 1, 'some case has a statement');
+});

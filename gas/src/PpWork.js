@@ -113,7 +113,7 @@ function ppWorkFindCase_(cases, id) {
   throw apiError_('INVALID_INPUT', 'ไม่พบงานนี้');
 }
 
-// pp.work.get {fy, id} (view.individual): the case, its services and statements, its log, and cases sharing a service.
+// pp.work.get {fy, id} (view.individual): the case, its services and statements (statement id = random stm_id), its log, and cases sharing a service.
 function ppWorkGet_(params, ctx, svc) {
   const p = params || {};
   const fy = ppSetFy_(p.fy);
@@ -133,7 +133,7 @@ function ppWorkGet_(params, ctx, svc) {
     services = wantSvc.filter(function (x) { return svcById[x]; }).map(function (x) { return ppServiceOut_(svcById[x], ctx); });
     statements = wantStm.filter(function (x) { return stmById[x]; }).map(function (x) {
       const s = stmById[x];
-      return { rep: s.rep, date: s.date, pp: ppNum_(s.pp), status: s.status };
+      return { id: s.stm_id, rep: s.rep, date: s.date, pp: ppNum_(s.pp), status: s.status };
     });
   }
 
