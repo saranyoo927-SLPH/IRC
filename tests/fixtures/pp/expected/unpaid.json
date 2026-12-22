@@ -1,4 +1,12 @@
 {
+  "summary": {
+    "funds": [
+      {"fund":"ยาเม็ดเสริมธาตุเหล็ก","count":1,"people":1,"registered":80,"expected":80,"paid":0,"outstanding":80,"recovery":0}
+    ],
+    "alerts": [
+      {"level":"critical","score":10,"reasons":["ยอดค้างสูง 80.00 บาท (100.0%)","อัตราชดเชยต่ำมาก 0.0%","ยังไม่พบชดเชย 1 รายการ"]}
+    ]
+  },
   "services": [
     {"fx":"up-ferro","status":"unpaid","expected":80,"paid":0,"rep":"690000002","seq":"","alloc":[]},
     {"fx":"up-oral","status":"evidence-only","expected":500,"paid":0,"rep":"690000003","seq":"","alloc":[]}

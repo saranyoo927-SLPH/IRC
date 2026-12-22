@@ -1,4 +1,14 @@
 {
+  "summary": {
+    "funds": [
+      {"fund":"ตรวจหลังคลอด","count":1,"people":1,"registered":150,"expected":150,"paid":0,"outstanding":150,"recovery":0},
+      {"fund":"วางแผนครอบครัว","count":1,"people":1,"registered":80,"expected":80,"paid":0,"outstanding":80,"recovery":0}
+    ],
+    "alerts": [
+      {"level":"critical","score":9,"reasons":["ยอดค้างสูง 150.00 บาท (65.2%)","อัตราชดเชยต่ำมาก 0.0%","ยอดกำกวม 1 รายการ"]},
+      {"level":"critical","score":9,"reasons":["ยอดค้างสูง 80.00 บาท (34.8%)","อัตราชดเชยต่ำมาก 0.0%","ยอดกำกวม 1 รายการ"]}
+    ]
+  },
   "services": [
     {"fx":"am-pill","status":"ambiguous","expected":80,"paid":0,"rep":"690000010","seq":"","alloc":[]},
     {"fx":"am-pnc","status":"ambiguous","expected":150,"paid":0,"rep":"690000010","seq":"","alloc":[]}

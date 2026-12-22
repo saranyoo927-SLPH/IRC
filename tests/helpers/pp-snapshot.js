@@ -65,3 +65,11 @@ export function ppExpectMisses(sc, snap) {
   }
   return out;
 }
+
+// The fields a legacy fund row (aggregateFundPortfolio) carries that Summary.funds also has; `people` is the legacy peopleCount.
+// Money is rounded to satoang and recovery to 4 decimals, so a golden file holds no long digit runs; both sides pass through here.
+const round = (n, d) => (n === null || n === undefined ? n : Math.round(Number(n) * 10 ** d) / 10 ** d);
+export const pickLegacyFundFields = (f) => ({
+  fund: f.fund, count: f.count, people: f.people, registered: round(f.registered, 2), expected: round(f.expected, 2),
+  paid: round(f.paid, 2), outstanding: round(f.outstanding, 2), recovery: round(f.recovery, 4),
+});

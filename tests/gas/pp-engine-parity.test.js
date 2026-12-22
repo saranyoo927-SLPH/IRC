@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadGas, plain } from '../helpers/gas.js';
-import { PP_FIXED_NOW_ISO, assertNoPpPii } from '../helpers/pp.js';
+import { PP_FIXED_NOW_ISO, assertNoPpPii, withKeys, ledgerToVerifications as ledgerToVerificationsFor } from '../helpers/pp.js';
 import { ppSnapshot } from '../helpers/pp-snapshot.js';
 import { PP_SCENARIOS } from '../fixtures/pp/scenarios.js';
 
@@ -20,41 +20,7 @@ const NOW = Date.parse(PP_FIXED_NOW_ISO);
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const SC = Object.fromEntries(PP_SCENARIOS.map((sc) => [sc.id, sc]));
 
-// Task 9's ppAssignServiceKeys_ rule, applied here so the parity run keys rows the way production will:
-// patient, date, time, claim reference, service, item detail and tab, plus '#n' for the n-th repeat in read order.
-function withKeys(rows) {
-  const seen = new Map();
-  return rows.map((r) => {
-    const base = [r.hn || 'C' + r.cid, r.date, r.time, r.claim_reference, r.service_type, r.item_detail, r.source_sheet].join('|');
-    const n = (seen.get(base) || 0) + 1;
-    seen.set(base, n);
-    return { ...r, _key: n > 1 ? base + '#' + n : base };
-  });
-}
-
-// The human-verified ledger is keyed by legacy hashes. Legacy humanServiceKey hashed its serviceId, which is the
-// port's serviceId of the row without _key plus '|' + row; legacy humanStatementId is the same as the port's.
-function ledgerToVerifications(sc, services) {
-  if (!sc.ledger) return [];
-  const E = G.ppEngineBuild_({ fy: 2569, nowMs: NOW, prices: PPFS });
-  E.state.prices = PPFS;
-  const legacySvcKey = (s) => 'SVC-' + E.stableHash53(E.serviceId(s) + '|' + s.row);
-  return Object.entries(sc.ledger).map(([stmId, d]) => {
-    const stm = sc.stm.find((x) => E.humanStatementId(x) === stmId);
-    assert.ok(stm, 'ledger statement ' + stmId + ' is not in the scenario');
-    return {
-      stmKey: E.statementNaturalKey(stm),
-      note: d.note,
-      alloc: d.allocations.map((a) => {
-        const i = sc.services.findIndex((s) => legacySvcKey(s) === a.serviceKey);
-        assert.ok(i >= 0, 'ledger service ' + a.serviceKey + ' is not in the scenario');
-        const ruleId = E.serviceDeterministicRuleId(services[i]);
-        const rate = ruleId ? E.aliasRuleById(ruleId).rate : 0;
-        return { svcKey: services[i]._key, qty: rate > 0 ? Math.round(a.amount / rate) : 1, amount: a.amount };
-      }),
-    };
-  });
-}
+const ledgerToVerifications = (sc, services) => ledgerToVerificationsFor(G, PPFS, NOW, sc, services);
 
 const run = (sc, over = {}) => {
   const services = withKeys(clone(sc.services));
@@ -67,7 +33,9 @@ const run = (sc, over = {}) => {
 for (const sc of PP_SCENARIOS) {
   test(`pp parity: ${sc.id}`, () => {
     const out = run(sc);
-    assert.deepEqual(ppSnapshot(out.E, out.exceptions), EXPECTED[sc.id]);
+    const { summary, ...expected } = EXPECTED[sc.id];
+    assert.ok(summary, 'golden file has no summary key');
+    assert.deepEqual(ppSnapshot(out.E, out.exceptions), expected);
   });
 }
 

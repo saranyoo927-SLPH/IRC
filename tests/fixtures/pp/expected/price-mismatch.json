@@ -1,4 +1,12 @@
 {
+  "summary": {
+    "funds": [
+      {"fund":"ไวรัสตับอักเสบบี","count":1,"people":1,"registered":70,"expected":50,"paid":50,"outstanding":0,"recovery":100}
+    ],
+    "alerts": [
+      {"level":"normal","score":0,"reasons":[]}
+    ]
+  },
   "services": [
     {"fx":"pm-hbs","status":"paid","expected":50,"paid":50,"rep":"690000016","seq":"","alloc":[["pm-stm",50,"rep-exact",""]]}
   ],

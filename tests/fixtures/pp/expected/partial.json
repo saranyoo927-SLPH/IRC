@@ -1,4 +1,12 @@
 {
+  "summary": {
+    "funds": [
+      {"fund":"ฝากครรภ์","count":1,"people":1,"registered":360,"expected":360,"paid":300,"outstanding":60,"recovery":83.3333}
+    ],
+    "alerts": [
+      {"level":"high","score":6,"reasons":["ยอดค้างสูง 60.00 บาท (100.0%)","อัตราชดเชย 83.3%","ชดเชยบางส่วน 1 รายการ"]}
+    ]
+  },
   "services": [
     {"fx":"pa-anc","status":"partial","expected":360,"paid":300,"rep":"690000004","seq":"","alloc":[["pa-stm",300,"partial-explained",""]]}
   ],

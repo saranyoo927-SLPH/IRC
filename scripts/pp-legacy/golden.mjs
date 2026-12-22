@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { PP_SCENARIOS } from '../../tests/fixtures/pp/scenarios.js';
 import { PP_HELPER_CASES } from '../../tests/fixtures/pp/helper-cases.js';
 import { PP_FIXED_NOW_ISO } from '../../tests/helpers/pp.js';
-import { ppSnapshot, ppExpectMisses } from '../../tests/helpers/pp-snapshot.js';
+import { ppSnapshot, ppExpectMisses, pickLegacyFundFields } from '../../tests/helpers/pp-snapshot.js';
 
 // exceptionDaysOpen reads dates as local midnight; Apps Script runs in the hospital's time zone.
 process.env.TZ = 'Asia/Bangkok';
@@ -59,12 +59,17 @@ function runScenario(sc) {
     effectiveClaimSEQ: ev('effectiveClaimSEQ'),
     exceptionExpectedAmount: ev('exceptionExpectedAmount'),
   };
-  return ppSnapshot(E, exceptions);
+  // Dashboard numbers: the fund rows of aggregateFundPortfolio() (no month filter) and the executive alert of each.
+  const rows = plain(ev('aggregateFundPortfolio().map((o) => ({ ...o, fund: o.key, people: o.peopleCount }))'));
+  const alertOf = new Map(plain(ev('executiveAlertData(aggregateFundPortfolio()).alerts')).map((a) => [a.key, { level: a.alertLevel, score: a.alertScore, reasons: a.alertReasons }]));
+  const summary = { funds: rows.map(pickLegacyFundFields), alerts: rows.map((o) => alertOf.get(o.key)) };
+  return { snap: ppSnapshot(E, exceptions), summary };
 }
 
 // One row per line so a diff points at the row that changed.
 const lines = (rows) => (rows.length ? '[\n' + rows.map((r) => '    ' + JSON.stringify(r)).join(',\n') + '\n  ]' : '[]');
-const formatSnapshot = (s) => `{\n  "services": ${lines(s.services)},\n  "exceptions": ${lines(s.exceptions)}\n}\n`;
+const nested = (rows) => (rows.length ? '[\n' + rows.map((r) => '      ' + JSON.stringify(r)).join(',\n') + '\n    ]' : '[]');
+const formatSnapshot = (s, summary) => `{\n  "summary": {\n    "funds": ${nested(summary.funds)},\n    "alerts": ${nested(summary.alerts)}\n  },\n  "services": ${lines(s.services)},\n  "exceptions": ${lines(s.exceptions)}\n}\n`;
 const plain = (x) => (x === undefined ? null : JSON.parse(JSON.stringify(x)));
 
 if (!fs.existsSync(ENGINE)) {
@@ -75,8 +80,8 @@ fs.mkdirSync(OUT, { recursive: true });
 const written = new Set();
 const failed = [];
 for (const sc of PP_SCENARIOS) {
-  const snap = runScenario(sc);
-  fs.writeFileSync(path.join(OUT, sc.id + '.json'), formatSnapshot(snap));
+  const { snap, summary } = runScenario(sc);
+  fs.writeFileSync(path.join(OUT, sc.id + '.json'), formatSnapshot(snap, summary));
   written.add(sc.id + '.json');
   const miss = ppExpectMisses(sc, snap);
   console.log((miss.length ? 'MISS ' : 'ok   ') + sc.id + miss.map((m) => '\n       ' + m).join(''));

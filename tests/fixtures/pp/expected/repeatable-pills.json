@@ -1,4 +1,12 @@
 {
+  "summary": {
+    "funds": [
+      {"fund":"วางแผนครอบครัว","count":1,"people":1,"registered":120,"expected":120,"paid":120,"outstanding":0,"recovery":100}
+    ],
+    "alerts": [
+      {"level":"normal","score":0,"reasons":[]}
+    ]
+  },
   "services": [
     {"fx":"rp-coc","status":"paid","expected":120,"paid":120,"rep":"690000008","seq":"","alloc":[["rp-stm",120,"validated-basket","REPEATABLE_QTY"]]}
   ],
