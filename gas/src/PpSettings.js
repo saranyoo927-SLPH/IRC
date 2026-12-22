@@ -80,6 +80,7 @@ function ppSettingsGet_(params, ctx, svc) {
     canCopyFrom: !prices.length && prevHas ? fy - 1 : null,
     ruleHealth: bound.disabled,
     basketTotals: bound.basket.map(function (b) { return { id: b.id, label: b.label, total: b.total }; }),
+    compositeTotals: bound.composite.map(function (c) { return { id: c.id, label: c.label, total: c.total }; }),
     sync: {
       lastNightlyOn: settings['fy.' + fy + '.nightly_on'] || '',
       last: pp.read('SYNC_LOG').filter(function (r) { return String(r.fy) === String(fy); }).slice(-10).reverse(),

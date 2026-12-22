@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-const { parseSheetId, priceRowsValid, syncRowLabel, syncWarnings, syncSkippedTabs, ruleKindLabel, mergeSettings, createGuard, filesReady, FILES_NOT_READY_TEXT } = await import('../../web/js/pp/settings-model.js');
+const { parseSheetId, priceRowsValid, syncRowLabel, syncWarnings, syncSkippedTabs, ruleKindLabel, mergeSettings, createGuard, filesReady, FILES_NOT_READY_TEXT, ruleTotals } = await import('../../web/js/pp/settings-model.js');
 const ID = 'A1b2C3d4E5f6G7h8I9j0K1l2';
 
 test('pp settings model: parseSheetId takes a URL or an id and rejects junk', () => {
@@ -34,6 +34,13 @@ test('pp settings model: syncRowLabel for ok, failed, timeout, busy', () => {
   assert.equal(ruleKindLabel('basket'), 'ตะกร้า');
 });
 
+test('pp settings model: rule totals list the baskets, then the packages', () => {
+  assert.deepEqual(ruleTotals({ basketTotals: [{ id: 'B1', label: 'ตะกร้า ก', total: 375 }, { id: 'B2', label: '', total: 10 }], compositeTotals: [{ id: 'C1', label: 'แพ็กเกจ ข', total: 550 }] }),
+    [{ kind: 'basket', label: 'ตะกร้า ก', total: 375 }, { kind: 'basket', label: 'B2', total: 10 }, { kind: 'composite', label: 'แพ็กเกจ ข', total: 550 }]);
+  assert.deepEqual(ruleTotals({}), []);
+  assert.deepEqual(ruleTotals(undefined), []);
+});
+
 test('pp settings page: admin gate, privacy and no secrets in the view source', () => {
   const src = readFileSync(new URL('../../web/js/views/pp-settings.js', import.meta.url), 'utf8');
   assert.match(src, /hasCap\('admin'\)/);
@@ -47,7 +54,7 @@ test('pp settings page: admin gate, privacy and no secrets in the view source', 
 });
 
 const SERVER = (over = {}) => ({ fy: 2570, files: { service: [ID], statement: [] }, neighborHints: [], prices: [{ code: 'K1', name: 'จากเซิร์ฟเวอร์ ' + (over.fy || 2570), rate: 5 }], canCopyFrom: null,
-  ruleHealth: [], basketTotals: [], sync: { last: [] }, refSummary: null, patterns: [], promotable: [], staleVerifications: [], ...over });
+  ruleHealth: [], basketTotals: [], compositeTotals: [{ id: 'C1', label: 'แพ็กเกจทดสอบ', total: 550 }], sync: { last: [] }, refSummary: null, patterns: [], promotable: [], staleVerifications: [], ...over });
 
 test('pp settings model: mergeSettings keeps unsaved edits unless the action replaced them', () => {
   const typed = { fy: 2570, data: {}, files: { service: ['x'.repeat(20)], statement: [] }, prices: [{ code: 'K1', name: 'พิมพ์เอง', rate: '9' }], priceErrors: [{ index: 0, field: 'rate', message: 'm' }], dirtyPrices: true, dirtyFiles: true };
@@ -111,6 +118,8 @@ test('pp settings page: typed price survives a sync; a late response of an old m
   assert.match(root.body.innerHTML, /จากเซิร์ฟเวอร์/);
   // The saved files have no Statement side: the sync card says why a sync will be refused.
   assert.ok(root.body.innerHTML.includes(FILES_NOT_READY_TEXT));
+  // Rule health shows the package totals with the basket totals.
+  assert.ok(root.body.innerHTML.includes('แพ็กเกจทดสอบ') && root.body.innerHTML.includes('฿550') && root.body.innerHTML.includes('แพ็กเกจรวม'));
   root.h.input({ target: { closest: () => ({ dataset: { i: '0', f: 'name' }, value: 'พิมพ์ระหว่างซิงก์' }) } });
   const btn = { dataset: { act: 'sync' }, disabled: false };
   const p = root.h.click({ target: { closest: () => btn } });

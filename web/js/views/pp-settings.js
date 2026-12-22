@@ -8,7 +8,7 @@ import { noteBox as note } from '../dmis/view-util.js';
 import { pageHead } from '../ui/page.js';
 import { currentFyBE } from './home.js';
 import { ppDateTimeBE } from '../pp/model.js';
-import { parseSheetId, priceRowsValid, syncRowLabel, syncWarnings, syncSkippedTabs, ruleKindLabel, REF_SOURCE_LABEL, mergeSettings, createGuard, filesReady, FILES_NOT_READY_TEXT } from '../pp/settings-model.js';
+import { parseSheetId, priceRowsValid, syncRowLabel, syncWarnings, syncSkippedTabs, ruleKindLabel, REF_SOURCE_LABEL, mergeSettings, createGuard, filesReady, FILES_NOT_READY_TEXT, ruleTotals } from '../pp/settings-model.js';
 
 const SIDES = [['service', 'ไฟล์ทะเบียนบริการ'], ['statement', 'ไฟล์ Statement']];
 const TAB_KIND = { service: 'ทะเบียนบริการ', statement: 'Statement', skip: 'ข้าม' };
@@ -59,13 +59,13 @@ function pricesHtml() {
 }
 
 function healthHtml() {
-  const h = S.data.ruleHealth || [], b = S.data.basketTotals || [];
+  const h = S.data.ruleHealth || [], b = ruleTotals(S.data);
   return html`<div class="card"><h2>3. สุขภาพของกฎ</h2>
     ${h.length === 0 ? html`<p class="muted">ไม่มีกฎที่ถูกปิด</p>` : html`<div class="table-wrap"><table><thead><tr><th>กฎ</th><th>ประเภท</th><th>เหตุผล</th></tr></thead>
       <tbody>${h.map((r) => html`<tr><td>${r.id}</td><td>${ruleKindLabel(r.kind)}</td><td>${r.reason}</td></tr>`)}</tbody></table></div>`}
     <h3>ยอดตะกร้าและแพ็กเกจจากราคาปีนี้</h3>
-    ${b.length === 0 ? html`<p class="muted">ยังไม่มีข้อมูล</p>` : html`<div class="table-wrap"><table><thead><tr><th>รายการ</th><th>ยอดรวม</th></tr></thead>
-      <tbody>${b.map((r) => html`<tr><td>${r.label || r.id}</td><td>${fmtBaht(r.total)}</td></tr>`)}</tbody></table></div>`}</div>`;
+    ${b.length === 0 ? html`<p class="muted">ยังไม่มีข้อมูล</p>` : html`<div class="table-wrap"><table><thead><tr><th>รายการ</th><th>ประเภท</th><th>ยอดรวม</th></tr></thead>
+      <tbody>${b.map((r) => html`<tr><td>${r.label}</td><td>${ruleKindLabel(r.kind)}</td><td>${fmtBaht(r.total)}</td></tr>`)}</tbody></table></div>`}</div>`;
 }
 
 function syncHtml() {

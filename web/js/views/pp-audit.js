@@ -9,8 +9,8 @@ import { collectAllPages, loginBox, noteBox as note, pagerHtml } from '../dmis/v
 import { pageHead } from '../ui/page.js';
 import { currentFyBE } from './home.js';
 import { toCsv, downloadCsv } from '../pp/csv.js';
-import { dash, monthName, setFacet } from '../pp/view-util.js';
-import { asOfText, ppEmptyText } from '../pp/model.js';
+import { dash, monthName, setFacet, emptyStateHtml } from '../pp/view-util.js';
+import { asOfText } from '../pp/model.js';
 import { STATUS_LABEL, REF_SOURCE_LABEL, QUERY_HINT, normalizeQuery, listParams, CSV_HEADERS, csvRows, csvFilename } from '../pp/audit-model.js';
 
 const money = (v) => (v === null || v === undefined ? '—' : fmtBaht(v));
@@ -77,7 +77,7 @@ export async function mount(root) {
       asOfEl.textContent = asOfText(data.syncedAt, data.syncedBy);
       if (data.empty) {
         totalEl.textContent = ''; pagerEl.innerHTML = '';
-        listEl.innerHTML = html`<p class="muted">${ppEmptyText(data.empty, fy)}</p>`.toString();
+        listEl.innerHTML = emptyStateHtml(data.empty, fy, hasCap('admin') ? ['admin'] : []);
         loading = false; updateButtons(); listEl.removeAttribute('aria-busy');
         return;
       }

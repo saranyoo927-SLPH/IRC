@@ -64,6 +64,13 @@ export const FILES_NOT_READY_TEXT = 'ยังซิงก์ไม่ได้ 
 export const RULE_KIND_LABEL = { alias: 'ชื่อเรียกแทน', basket: 'ตะกร้า', aux: 'บริการเสริม', composite: 'แพ็กเกจรวม' };
 export const ruleKindLabel = (k) => RULE_KIND_LABEL[k] || String(k || '');
 
+// The totals rule health shows from this year's prices: the baskets, then the packages (spec 6.4.3).
+export function ruleTotals(data) {
+  const d = data || {};
+  const rows = (list, kind) => (Array.isArray(list) ? list : []).map((r) => ({ kind, label: r.label || r.id, total: r.total }));
+  return [...rows(d.basketTotals, 'basket'), ...rows(d.compositeTotals, 'composite')];
+}
+
 export const REF_SOURCE_LABEL = [['raw', 'ทะเบียน'], ['sameDay', 'บริการวันเดียวกัน'], ['backfill', 'Statement'], ['none', 'ไม่มี']];
 
 // Merges a fresh pp.settings.get response into the page state without losing unsaved edits.

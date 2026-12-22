@@ -43,6 +43,9 @@ export const priceText = (v) => (v === null || v === undefined || v === '' || !N
 // The match status most of a service's rows have, as the audit page names it.
 export const statusText = (s) => (s ? STATUS_LABEL[s] || String(s) : '—');
 
+// The settings link of an empty PP page: for an admin, when the FY has no files set.
+export const settingsHref = (empty, caps) => (empty === 'not-configured' && Array.isArray(caps) && caps.includes('admin') ? '#/pp/settings' : '');
+
 export function ppEmptyText(empty, fy) {
   return (PP_EMPTY_TEXT[empty] || PP_EMPTY_TEXT['not-synced']).replace('{fy}', String(fy));
 }
@@ -52,7 +55,7 @@ export function dashboardModel(data, fy, caps = []) {
   const d = data || {};
   if (d.empty) {
     return { empty: d.empty, emptyText: ppEmptyText(d.empty, fy),
-      settingsHref: d.empty === 'not-configured' && Array.isArray(caps) && caps.includes('admin') ? '#/pp/settings' : '',
+      settingsHref: settingsHref(d.empty, caps),
       asOf: '', syncFailed: false, cards: [], months: [], funds: [], services: [] };
   }
   const c = d.cards || {};

@@ -86,6 +86,10 @@ test('pp settings: get shows canCopyFrom, refSummary of the active slot, last sy
   assert.equal(r.data.sync.last[0].run_id, 'r11');
   assert.deepEqual(r.data.staleVerifications.map((v) => v.verifyId), ['v1']);
   assert.ok(r.data.basketTotals.length > 0);
+  // Package totals sit next to the basket totals (spec 6.4.3): each is the sum of its components' prices.
+  assert.ok(r.data.compositeTotals.length > 0);
+  assert.ok(r.data.compositeTotals.every((c) => Object.keys(c).sort().join() === 'id,label,total' && c.total > 0));
+  assert.equal(r.data.compositeTotals.find((c) => c.id === 'ANC_LAB_TERM_CARE_550').total, 550);
   assert.deepEqual(r.data.ruleHealth, []);
 });
 

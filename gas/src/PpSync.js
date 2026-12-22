@@ -88,9 +88,11 @@ function ppSync_(svc, fy, opts) {
 }
 
 // Logs a failed run with a generic message; throws the error on for a manual run, returns the result for a nightly one.
+// A nightly run has no Router to log an unexpected error: its name (never its message) goes to the console here.
 function ppSyncFailed_(svc, run, e) {
   const res = ppSyncFinishQuiet_(svc, run, 'failed', isApiError_(e) ? e.apiMessage : 'เกิดข้อผิดพลาดระหว่างซิงก์');
   if (run.trigger !== 'nightly') throw e;
+  if (!isApiError_(e)) console.error('INTERNAL', 'pp.nightly', e && e.name);
   return res;
 }
 
@@ -128,6 +130,9 @@ function ppSyncRun_(svc, run) {
     ppSyncTakeParsed_(run, parsed, statements);
     if (!parsed.tabsRead) throw apiError_('INVALID_INPUT', 'ไฟล์ Statement ลำดับที่ ' + (i + 1) + ' ไม่มีแท็บรายละเอียด ตรวจว่าใส่ไฟล์ถูกฝั่ง');
   });
+  // Money with no readable date falls out of every FY cut below: say how many rows, so it is not lost unseen.
+  const undated = statements.filter(function (x) { return !/^\d{4}-\d{2}-\d{2}/.test(String(x.date || '')) && P.num(x.pp_paid) > 0; }).length;
+  if (undated) run.warnings.push('แถว Statement ที่ PP(AI) มากกว่า 0 แต่อ่านวันเข้ารักษาไม่ได้ ' + undated + ' แถว จึงไม่นับเข้าปีงบใด');
 
   // 3. The engine runs on every row read, so matching across the FY boundary works as it does mid-year.
   const inputs = ppSyncEngineInputs_(svc, run);

@@ -899,3 +899,45 @@ test('pp nightly: picks current FY then previous until 03-31; one FY per run; sk
   assert.equal(G.ppNightly_(f.svc), null);
   assert.equal(setting(f, 'fy.2569.nightly_on'), '2026-12-17');
 });
+
+test('pp nightly: a failed nightly run logs only the error name of a non-API error; API errors and manual runs log nothing here', () => {
+  const logged = [];
+  const orig = G.console;
+  G.console = { ...orig, error: (...a) => logged.push(a) };
+  try {
+    const f = setup();
+    sync(f);
+    f.failAppend.add('EXC_2569_B');
+    const n = plain(G.ppSync_(f.svc, 2569, { trigger: 'nightly', username: 'system' }));
+    assert.equal(n.status, 'failed');
+    assert.deepEqual(logged, [['INTERNAL', 'pp.nightly', 'Error']]);
+    // A manual run throws on: Router logs it.
+    assert.throws(() => G.ppSync_(f.svc, 2569, { trigger: 'manual', username: 'admin1' }), /writeAll failed/);
+    assert.equal(logged.length, 1);
+    // An API error is a known outcome (here: no prices for the FY), already in SYNC_LOG.
+    const g = setup();
+    g.sheets.pp.PRICES.length = 0;
+    assert.equal(plain(G.ppSync_(g.svc, 2569, { trigger: 'nightly', username: 'system' })).status, 'failed');
+    assert.equal(logged.length, 1);
+  } finally {
+    G.console = orig;
+  }
+});
+
+test('pp sync: Statement rows with PP(AI) above 0 and no readable date are counted in the warnings', () => {
+  const undated = [
+    shift(STM_A, { _fx: 'x-nodate1', date: '', rep: '690000901', tran: '719901', seq: '' }),
+    shift(STM_A, { _fx: 'x-nodate2', date: 'x', rep: '690000902', tran: '719902', seq: '' }),
+    shift(STM_A, { _fx: 'x-nodate0', date: '', rep: '690000903', tran: '719903', seq: '', pp_paid: 0, total_paid: 0 }),
+  ];
+  const f = setup({ statements: [...ALL_STM, STM_70, ...undated] });
+  const r = sync(f);
+  assert.equal(r.status, 'ok');
+  const w = warningsOf(lastLog(f));
+  assert.ok(w.includes('แถว Statement ที่ PP(AI) มากกว่า 0 แต่อ่านวันเข้ารักษาไม่ได้ 2 แถว จึงไม่นับเข้าปีงบใด'), JSON.stringify(w));
+  assertNoPpPii(w);
+  // Dated rows only: no such warning.
+  const g = setup();
+  sync(g);
+  assert.ok(!warningsOf(lastLog(g)).some((x) => x.includes('อ่านวันเข้ารักษาไม่ได้')));
+});
