@@ -265,12 +265,11 @@ test('makeArOpdSetupDev: every right has two visits at least, CR rows match visi
   for (const name of all) assert.ok((perRight.get(name)?.size || 0) >= 2, name);
   const rightOf = new Map();
   for (const r of body) rightOf.set(`${r[0]}|${r[3]}|${r[4]}`, [...(rightOf.get(`${r[0]}|${r[3]}|${r[4]}`) || []), r[5]]);
-  const ucNames = UC_DEV_RIGHTS;
   const direct = AR_OPD_OTHER_DEV_RIGHTS.OPD_OFC.map((x) => x[0]);
   const kinds = cr.slice(1).map((c) => {
     const rs = rightOf.get(`${c[0]}|${c[1]}|${c[2]}`);
     assert.ok(rs, `CR row ${c} matches a visit`);
-    return rs.some((x) => ucNames.includes(x)) ? 'uc' : rs.some((x) => direct.includes(x)) ? 'direct' : 'other';
+    return rs.some((x) => UC_DEV_RIGHTS.includes(x)) ? 'uc' : rs.some((x) => direct.includes(x)) ? 'direct' : 'other';
   });
   assert.deepEqual(kinds.slice().sort(), ['direct', 'uc', 'uc', 'uc']);
   assert.deepEqual(makeArOpdSetupDev(), makeArOpdSetupDev());

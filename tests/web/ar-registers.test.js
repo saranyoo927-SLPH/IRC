@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import * as R from '../../web/js/ar/registers.js';
 import { loadGas, plain } from '../helpers/gas.js';
-import { AR_REGS, OPD_REGS, arRegOf, figureLabels, regTabsHtml, rightOwners } from '../../web/js/ar/registers.js';
+const { AR_REGS, OPD_REGS, arRegOf, figureLabels, regTabsHtml, rightOwners } = R;
 import { arRegOf as viewArRegOf } from '../../web/js/ar/view-util.js';
 
 test('AR_REGS lists the six registers with their rule', () => {
@@ -64,6 +64,7 @@ test('regTabsHtml: five register links on every OPD page, the current one marked
   assert.match(s, /aria-label="เลือกทะเบียน OPD"/);
   assert.match(String(regTabsHtml('OPD_UC', 'cases')), /href="#\/ar\/OPD_UC\/cases" aria-current="page">UC</);
 });
+
 test('regTabsHtml: setup pages lead with the all-registers link', () => {
   const one = String(regTabsHtml('OPD_LGO', 'setup'));
   assert.ok(one.indexOf('href="#/ar/OPD/setup"') < one.indexOf('href="#/ar/OPD_UC/setup"'));
@@ -74,6 +75,17 @@ test('regTabsHtml: setup pages lead with the all-registers link', () => {
   assert.equal(all.split('aria-current="page"').length - 1, 1);
   for (const r of ['OPD_UC', 'OPD_OFC', 'OPD_LGO', 'OPD_SSS', 'OPD_OTH']) assert.ok(all.includes(`href="#/ar/${r}/setup"`), r);
 });
+
+test('regTabsHtml: the all-groups link is on setup pages only', () => {
+  for (const r of OPD_REGS) {
+    for (const p of ['cases', 'rep', 'receipts', 'reports', 'settings']) {
+      const s = String(regTabsHtml(r, p));
+      assert.ok(s.includes(`href="#/ar/${r}/${p}"`), `${r} ${p} has tabs`);
+      assert.ok(!s.includes('ทุกกลุ่ม') && !s.includes('#/ar/OPD/setup'), `${r} ${p}`);
+    }
+  }
+});
+
 test('regTabsHtml is empty elsewhere', () => {
   for (const [r, p] of [['IPD', 'cases'], ['OPD', 'cases'], ['OPD_OFC', 'bogus'], [undefined, 'cases'], ['__proto__', 'setup']]) assert.equal(String(regTabsHtml(r, p)), '', `${r} ${p}`);
 });
