@@ -36,6 +36,18 @@ test('planEntries gives one entry per OPD register in order, with its first stat
   assert.equal(planEntries(split, { regs: { __proto__: null } }, {})[0].state, 'not-installed');
 });
 
+test('planEntries marks a register whose case count could not be read: still empty, its count unknown', () => {
+  const e = planEntries(split, data, cases); // OPD_OFC: null, its ar.meta failed
+  assert.equal(e[1].state, 'empty');
+  assert.equal(e[1].empty, true);
+  assert.deepEqual(e.map((x) => x.countUnknown), [false, true, false, false, false]);
+  // a count that was read, 0 included, is known; so is a register with no count at all (not installed)
+  const read = planEntries(split, data, { ...cases, OPD_OFC: 0 });
+  assert.equal(read[1].state, 'empty');
+  assert.equal(read[1].countUnknown, false);
+  assert.ok(planEntries(split, null, null).every((x) => x.countUnknown === false));
+});
+
 test('stageEntries stages pending entries in order and leaves the rest alone', async () => {
   const api = fakeApi();
   const e = planEntries(split, data, { ...cases, OPD_OFC: 3 });

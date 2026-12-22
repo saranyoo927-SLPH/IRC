@@ -6,6 +6,8 @@ const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const msgOf = (e, fallback) => (e && e.message) || fallback;
 
 // Entry state: not-installed | no-mapping | no-rows | empty | pending | ready | failed | done | commit-failed
+// caseCounts: { [reg]: counts.cases | null (its ar.meta failed) }. A register with no count read is empty by the rule
+// (spec 6.5); countUnknown lets the page say why.
 export function planEntries(split, data, caseCounts) {
   const regs = data && data.regs && typeof data.regs === 'object' ? data.regs : {};
   const byReg = (split && split.byReg) || {};
@@ -19,7 +21,10 @@ export function planEntries(split, data, caseCounts) {
     else if (!maps.length) state = 'no-mapping';
     else if (!rows.length) state = 'no-rows';
     else if (empty) state = 'empty';
-    return { reg, rows, state, empty, include: false, importId: null, preview: null, result: null, error: '', selected: new Set(), all: false };
+    return {
+      reg, rows, state, empty, countUnknown: counts[reg] === null, include: false, importId: null, preview: null, result: null, error: '',
+      selected: new Set(), all: false,
+    };
   });
 }
 

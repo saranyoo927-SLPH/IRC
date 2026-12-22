@@ -3,13 +3,13 @@
 // The file list reads and saves the templates of OPD_UC; CR rows go to OPD_UC only.
 import { html, raw } from '../html.js';
 import { api } from '../api.js';
-import { fmtNum, fmtBaht, fmtDateTimeBE } from '../format.js';
+import { fmtNum, fmtBaht } from '../format.js';
 import { getSession, hasCap } from '../session.js';
 import { toast } from '../ui/toast.js';
 import { loginBox, noteBox as note } from '../dmis/view-util.js';
 import { pageHead } from '../ui/page.js';
 import { AR_REGS, OPD_REGS, regTabsHtml } from '../ar/registers.js';
-import { NO_ROWS_MSG } from '../ar/view-util.js';
+import { NO_ROWS_MSG, importHistoryCells } from '../ar/view-util.js';
 import { skippedRightsHtml, opdSetupWarnings, crUnplacedHtml } from '../ar/opd-forms.js';
 import { rightOwnership, splitOpdSetup } from '../ar/opd-split.js';
 import {
@@ -23,10 +23,13 @@ export const STATE_TEXT = {
   'not-installed': 'ยังไม่ได้ติดตั้ง', 'no-mapping': 'ยังไม่มี MAPPING', 'no-rows': 'ไม่มีแถว', empty: 'ยังไม่มีข้อมูล (ยังไม่ได้ย้ายทะเบียนเดิม)',
   pending: 'รอตรวจ', ready: 'พร้อมนำเข้า', done: 'นำเข้าแล้ว',
 };
-// The result words of importHistoryHtml (ar/view-util.js keeps them private).
-const HISTORY_STATE = { done: 'สำเร็จ', cancelled: 'ยกเลิก' };
+// An empty register whose ar.meta failed: its count is unknown, so it is treated as empty (spec 6.5) and says so.
+const COUNT_UNKNOWN = 'อ่านจำนวนรายในทะเบียนไม่สำเร็จ จึงถือเป็นทะเบียนว่าง';
 const HISTORY_MAX = 30;
+const HISTORY_FAILED = 'โหลดประวัติการนำเข้าไม่สำเร็จ';
+// MAPPING could not be read when the page opened (the page cannot check files), or at a check (it can be tried again).
 const MAPPINGS_FAILED = 'โหลด MAPPING ของทะเบียน OPD ไม่สำเร็จ กรุณารีเฟรชหน้า';
+const MAPPINGS_CHECK_FAILED = 'โหลด MAPPING ของทะเบียน OPD ไม่สำเร็จ กรุณากดตรวจสอบไฟล์อีกครั้ง';
 const msgOf = (e, fallback) => (e && e.message) || fallback;
 const short = (reg) => AR_REGS[reg].short;
 const isReady = (e) => e.state === 'ready';
@@ -35,6 +38,7 @@ const grossOf = (pv) => (pv.byAccount || []).reduce((t, a) => t + (Number(a.gros
 
 function stateHtml(e) {
   if (isFailed(e)) return html`<span class="imp-warn">${e.error}</span>`;
+  if (e.state === 'empty' && e.countUnknown) return COUNT_UNKNOWN;
   return Object.hasOwn(STATE_TEXT, e.state) ? STATE_TEXT[e.state] : '';
 }
 
@@ -59,10 +63,14 @@ export function regSummaryHtml(entries) {
     <tbody>${body}</tbody></table></div>`.toString();
 }
 
-// The preview of every ready register under its own heading, its conflict boxes named by register.
-export function regDetailsHtml(entries) {
-  return (entries || []).filter((e) => isReady(e) && e.preview).map((e) => html`<details${e.preview.conflictTotal ? raw(' open') : ''}><summary>${short(e.reg)}</summary>${
-    raw(previewHtml(e.preview, e.selected, { idPrefix: `s-${e.reg}-`, heading: false }))}</details>`).join('');
+// The preview of every ready register under its own heading, its conflict boxes named by register. A register opens
+// when it has conflicts, unless `opened` ({ [reg]: open }) holds the way the user left it.
+export function regDetailsHtml(entries, opened = {}) {
+  return (entries || []).filter((e) => isReady(e) && e.preview).map((e) => {
+    const open = Object.hasOwn(opened, e.reg) ? opened[e.reg] : Boolean(e.preview.conflictTotal);
+    return html`<details data-reg="${e.reg}"${open ? raw(' open') : ''}><summary>${short(e.reg)}</summary>${
+      raw(previewHtml(e.preview, e.selected, { idPrefix: `s-${e.reg}-`, heading: false }))}</details>`;
+  }).join('');
 }
 
 // Registers with rows that this commit leaves out are named on the button.
@@ -128,9 +136,8 @@ const startedMs = (r) => { const t = Date.parse(r.started_at); return Number.isF
 // The SETUP imports of every OPD register ([{ reg, ...ar.imports.list row }]), newest first, the first 30.
 export function allHistoryHtml(list) {
   const all = [...(list || [])].sort((a, b) => (startedMs(b) - startedMs(a)) || 0);
-  const rows = all.slice(0, HISTORY_MAX).map((r) => html`<tr><td>${r.started_at ? fmtDateTimeBE(r.started_at) : '-'}</td>
-    <td>${Object.hasOwn(AR_REGS, r.reg) ? short(r.reg) : '-'}</td><td>${r.username || '-'}</td><td>${r.file_names || '-'}</td>
-    <td class="num">${fmtNum(r.row_count)}</td><td>${Object.hasOwn(HISTORY_STATE, r.state) ? HISTORY_STATE[r.state] : 'ยังไม่เสร็จ'}</td></tr>`);
+  // the cells and result words of the per-register history (ar/view-util.js), with the register after the date
+  const rows = all.slice(0, HISTORY_MAX).map((r) => html`<tr>${importHistoryCells(r, html`<td>${Object.hasOwn(AR_REGS, r.reg) ? short(r.reg) : '-'}</td>`)}</tr>`);
   return html`<h2>ประวัติการนำเข้า ตั้งหนี้ (ทุกทะเบียน OPD)</h2>${rows.length
     ? html`${all.length > HISTORY_MAX ? html`<p class="muted">แสดง ${fmtNum(HISTORY_MAX)} รายการล่าสุด</p>` : ''}
       <div class="table-wrap"><table><thead><tr><th>เมื่อ</th><th>ทะเบียน</th><th>ผู้นำเข้า</th><th>ไฟล์</th><th class="num">แถว</th><th>ผล</th></tr></thead>
@@ -162,10 +169,14 @@ export async function mount(root) {
     goBtn = $('#s-go'), cancelBtn = $('#s-cancel'), sumEl = $('#s-sum'), retryEl = $('#s-retry'), retryBtn = $('#s-again'), histEl = $('#s-hist');
   // data: the ar.mappings answer (null while it loads, false when it failed); installed: its OPD registers;
   // caseCounts: counts.cases of each installed register (null until every ar.meta answered; a failed one is null: empty),
-  // raised after each commit for the registers it created cases in (countsAfterCommit)
+  // raised after each commit for the registers it created cases in (countsAfterCommit). Each check reads all three again.
   let data = null, installed = [], caseCounts = null;
   // The last check: one entry per OPD register (opd-all-run.js), whether it had CR files, and the file names it sent.
   let entries = [], hasCr = false, fileNames = [];
+  // { [reg]: open } of each register's <details>: as last drawn, and as the user left it (kept until a new plan: a
+  // check, new files or a template, or cancel).
+  let drawnOpen = {}, userOpen = {};
+  const newPlan = () => { drawnOpen = {}; userOpen = {}; };
   // pageBusy: checking, staging, importing or cancelling here; the file list has its own busy() (reading files, saving
   // templates). staging: entries are being staged, so a pending OPD_UC is not yet a reason to warn about the CR files.
   let pageBusy = false, staging = false, histSeq = 0;
@@ -188,10 +199,33 @@ export async function mount(root) {
     if (allEl) allEl.checked = e.all;
     regsEl.querySelectorAll(`#s-${e.reg}-conf .cf-sel`).forEach((cb) => { cb.checked = e.all || e.selected.has(Number(cb.dataset.i)); cb.disabled = e.all; });
   };
+  // The control with the focus in the table, to find it again once the table is drawn anew: by its id, else as a
+  // register's include box or <details> summary. null when the focus is anywhere else: a redraw then leaves it alone.
+  const focusedSpot = () => {
+    const a = document.activeElement;
+    if (!a || a === regsEl || !regsEl.contains(a)) return null;
+    if (a.id) return { id: a.id };
+    if (a.classList.contains('ar-inc')) return { sel: `.ar-inc[data-reg="${a.dataset.reg}"]` };
+    const d = a.localName === 'summary' ? a.parentElement : null;
+    return d && d.dataset.reg ? { sel: `details[data-reg="${d.dataset.reg}"] > summary` } : null;
+  };
+  const refocus = (spot) => {
+    const el = spot.id ? document.getElementById(spot.id) : regsEl.querySelector(spot.sel);
+    if (el && regsEl.contains(el)) el.focus();
+  };
   const render = () => {
-    regsEl.innerHTML = entries.length ? html`<h2>ตรวจก่อนนำเข้า</h2>${raw(regSummaryHtml(entries))}${raw(regDetailsHtml(entries))}${
+    // the <details> the user opened or closed since the last draw keep that way
+    regsEl.querySelectorAll('details[data-reg]').forEach((d) => {
+      const reg = d.dataset.reg;
+      if (Object.hasOwn(drawnOpen, reg) && d.open !== drawnOpen[reg]) userOpen[reg] = d.open;
+    });
+    const spot = focusedSpot();
+    regsEl.innerHTML = entries.length ? html`<h2>ตรวจก่อนนำเข้า</h2>${raw(regSummaryHtml(entries))}${raw(regDetailsHtml(entries, userOpen))}${
       raw(staging ? '' : crUnusedHtml(hasCr, entries))}`.toString() : '';
+    drawnOpen = {};
+    regsEl.querySelectorAll('details[data-reg]').forEach((d) => { drawnOpen[d.dataset.reg] = d.open; });
     entries.filter((e) => isReady(e) && e.all).forEach(syncAll);
+    if (spot) refocus(spot);
     refresh();
   };
 
@@ -204,7 +238,7 @@ export async function mount(root) {
       try {
         setBusy(true);
         await cancelEntries(api, entries);
-        entries = []; hasCr = false; fileNames = []; combineEl.innerHTML = '';
+        entries = []; hasCr = false; fileNames = []; combineEl.innerHTML = ''; newPlan();
         if (kind === 'files') sumEl.innerHTML = '';
       } catch { /* the backend clears stale stages itself */ }
       try { pageBusy = false; files.lock(false); render(); } catch { /* never reject */ }
@@ -238,43 +272,78 @@ export async function mount(root) {
     await stageEntries(api, entries, { fileNames, regs, onProgress });
   }
 
+  // Never rejects: a throw that is not an API error (those are handled per register) reads as a history that could
+  // not be loaded, so the card does not stay busy.
   async function loadHistory() {
     const seq = ++histSeq;
     histEl.setAttribute('aria-busy', 'true');
-    const list = [];
-    let answered = 0;
-    for (const reg of installed) {
-      try {
-        const r = await api('ar.imports.list', { reg });
-        answered++;
-        for (const x of (r && r.imports) || []) if (x.kind === 'SETUP') list.push({ ...x, reg });
-      } catch { /* a register that cannot answer is left out */ }
-    }
+    let out;
+    try {
+      const list = [];
+      let answered = 0;
+      for (const reg of installed) {
+        try {
+          const r = await api('ar.imports.list', { reg });
+          answered++;
+          for (const x of (r && r.imports) || []) if (x.kind === 'SETUP') list.push({ ...x, reg });
+        } catch { /* a register that cannot answer is left out */ }
+      }
+      out = installed.length && !answered ? note(HISTORY_FAILED) : allHistoryHtml(list);
+    } catch { out = note(HISTORY_FAILED); }
     if (seq !== histSeq) return; // a newer load is on its way
-    histEl.innerHTML = installed.length && !answered ? note('โหลดประวัติการนำเข้าไม่สำเร็จ') : allHistoryHtml(list);
+    histEl.innerHTML = out;
     histEl.removeAttribute('aria-busy');
   }
 
+  // ar.meta of each register, asked together: { [reg]: answer | null (failed) }.
+  async function readMetas(regs) {
+    const answers = await Promise.all(regs.map((reg) => api('ar.meta', { reg }).then((m) => m || null, () => null)));
+    return Object.fromEntries(regs.map((reg, i) => [reg, answers[i]]));
+  }
+  const casesOf = (meta) => meta?.counts?.cases ?? null;
+
+  // MAPPING could not be read when the page opened: a banner asks for a refresh and the check stays off. The history
+  // waits on MAPPING: if its load never started, it fails too.
+  const mappingsFailed = () => {
+    data = false;
+    loadEl.innerHTML = html`<div class="imp-warn" role="alert">${MAPPINGS_FAILED}</div>`.toString();
+    if (!histSeq) { histEl.innerHTML = note(HISTORY_FAILED); histEl.removeAttribute('aria-busy'); }
+    refresh();
+  };
+
+  // Never rejects: a throw that is not an API error reads as MAPPING that could not be read.
   async function load() {
-    try { data = (await api('ar.mappings')) || {}; } catch { data = false; }
-    if (data === false) {
-      loadEl.innerHTML = html`<div class="imp-warn" role="alert">${MAPPINGS_FAILED}</div>`.toString();
-      histEl.innerHTML = note('โหลดประวัติการนำเข้าไม่สำเร็จ'); histEl.removeAttribute('aria-busy');
-      refresh();
-      return;
-    }
-    installed = rightOwnership(data).regs;
-    loadHistory();
-    const answers = await Promise.all(installed.map((reg) => api('ar.meta', { reg }).then((m) => m || null, () => null)));
-    const metas = Object.fromEntries(installed.map((reg, i) => [reg, answers[i]]));
-    caseCounts = Object.fromEntries(installed.map((reg) => [reg, metas[reg]?.counts?.cases ?? null]));
-    unmappedEl.innerHTML = unmappedRegsHtml(metas);
+    try {
+      try { data = (await api('ar.mappings')) || {}; } catch { mappingsFailed(); return; }
+      installed = rightOwnership(data).regs;
+      loadHistory();
+      const metas = await readMetas(installed);
+      caseCounts = Object.fromEntries(installed.map((reg) => [reg, casesOf(metas[reg])]));
+      unmappedEl.innerHTML = unmappedRegsHtml(metas);
+    } catch { mappingsFailed(); }
+  }
+
+  // MAPPING and the case counts of now, read again before every split: an admin may have changed MAPPING since the
+  // page opened. false (nothing changed) when ar.mappings fails; the line then says to check again.
+  async function reloadMappings() {
+    msgEl.textContent = 'กำลังโหลด MAPPING ของทะเบียน OPD';
+    let fresh;
+    try { fresh = (await api('ar.mappings')) || {}; } catch { msgEl.textContent = MAPPINGS_CHECK_FAILED; return false; }
+    const regs = rightOwnership(fresh).regs;
+    const metas = await readMetas(regs);
+    const warning = unmappedRegsHtml(metas);
+    data = fresh; installed = regs;
+    // a count that cannot be read now keeps the last one known (read when the page opened, or raised by a commit)
+    caseCounts = Object.fromEntries(regs.map((reg) => [reg, casesOf(metas[reg]) ?? caseCounts[reg] ?? null]));
+    unmappedEl.innerHTML = warning;
+    return true;
   }
 
   async function check() {
     if (entries.some(isReady)) return; // the button is hidden then
     if (data === false) { msgEl.textContent = MAPPINGS_FAILED; return; }
     if (data === null || caseCounts === null) { msgEl.textContent = 'กำลังโหลด MAPPING ของทะเบียน OPD กรุณารอสักครู่'; return; }
+    if (!(await reloadMappings())) return;
     const used = files.ready();
     const packs = packSetupFiles(used);
     const split = splitOpdSetup(packs, data);
@@ -288,7 +357,7 @@ export async function mount(root) {
     sumEl.innerHTML = '';
     hasCr = packs.crFiles.length > 0;
     fileNames = used.map((f) => f.name);
-    entries = planEntries(split, data, caseCounts);
+    entries = planEntries(split, data, caseCounts); newPlan();
     if (!entries.some((e) => e.rows.length)) { entries = []; msgEl.textContent = NO_ROWS_MSG; return; }
     msgEl.textContent = '';
     await stage();
@@ -330,7 +399,7 @@ export async function mount(root) {
   cancelBtn.addEventListener('click', () => run(async () => {
     await cancelEntries(api, entries);
     const imported = anyImported(entries);
-    entries = []; hasCr = false; fileNames = [];
+    entries = []; hasCr = false; fileNames = []; newPlan();
     combineEl.innerHTML = ''; regsEl.innerHTML = ''; hideProgress();
     if (!imported) sumEl.innerHTML = '';
     toast('ยกเลิกแล้ว');
