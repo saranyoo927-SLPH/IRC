@@ -13,16 +13,10 @@ export function assertNoPpPii(value) {
   });
 }
 
-// Task 9's ppAssignServiceKeys_ rule, applied here so a parity run keys rows the way production will:
-// patient, date, time, claim reference, service, item detail and tab, plus '#n' for the n-th repeat in read order.
-export function withKeys(rows) {
-  const seen = new Map();
-  return rows.map((r) => {
-    const base = [r.hn || 'C' + r.cid, r.date, r.time, r.claim_reference, r.service_type, r.item_detail, r.source_sheet].join('|');
-    const n = (seen.get(base) || 0) + 1;
-    seen.set(base, n);
-    return { ...r, _key: n > 1 ? base + '#' + n : base };
-  });
+// Keys rows with the production rule (ppAssignServiceKeys_). Works on copies, so shared fixture rows stay untouched.
+// G = { ppAssignServiceKeys_ }.
+export function withKeys(G, rows) {
+  return G.ppAssignServiceKeys_(rows.map((r) => ({ ...r })));
 }
 
 // The human-verified ledger is keyed by legacy hashes. Legacy humanServiceKey hashed its serviceId, which is the

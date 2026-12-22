@@ -14,7 +14,7 @@ process.env.TZ = 'Asia/Bangkok';
 const EXPECTED_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../fixtures/pp/expected');
 const EXPECTED = Object.fromEntries(PP_SCENARIOS.map((sc) => [sc.id, JSON.parse(fs.readFileSync(path.join(EXPECTED_DIR, sc.id + '.json'), 'utf8'))]));
 const { ev } = loadGas();
-const G = Object.fromEntries(['ppRunEngine_', 'ppEngineBuild_', 'ppExceptionAnchor_'].map((n) => [n, ev(n)]));
+const G = Object.fromEntries(['ppRunEngine_', 'ppEngineBuild_', 'ppExceptionAnchor_', 'ppAssignServiceKeys_'].map((n) => [n, ev(n)]));
 const PPFS = plain(ev('PP_PPFS_2569_'));
 const NOW = Date.parse(PP_FIXED_NOW_ISO);
 const clone = (x) => JSON.parse(JSON.stringify(x));
@@ -23,7 +23,7 @@ const SC = Object.fromEntries(PP_SCENARIOS.map((sc) => [sc.id, sc]));
 const ledgerToVerifications = (sc, services) => ledgerToVerificationsFor(G, PPFS, NOW, sc, services);
 
 const run = (sc, over = {}) => {
-  const services = withKeys(clone(sc.services));
+  const services = withKeys(G, clone(sc.services));
   return G.ppRunEngine_({
     fy: 2569, nowMs: NOW, services, statements: clone(sc.stm), prices: clone(PPFS),
     verifications: ledgerToVerifications(sc, services), patterns: [], ...over,
@@ -41,7 +41,7 @@ for (const sc of PP_SCENARIOS) {
 
 test('pp parity: ledgerToVerifications maps the legacy ledger to service keys and quantities', () => {
   const sc = SC['human-verified'];
-  const services = withKeys(clone(sc.services));
+  const services = withKeys(G, clone(sc.services));
   const v = ledgerToVerifications(sc, services);
   assert.equal(v.length, 1);
   const byFx = Object.fromEntries(services.map((s) => [s._fx, s._key]));
@@ -113,7 +113,7 @@ test('pp engine: anchors are SVC for service jobs and STM for statement jobs', (
 const groupAnchorRuns = (sc, extraRows, services) => [false, true].map((swap) => {
   const rows = [...clone(sc.stm), ...extraRows];
   return G.ppRunEngine_({
-    fy: 2569, nowMs: NOW, services: withKeys(clone(services || sc.services)), statements: swap ? rows.reverse() : rows,
+    fy: 2569, nowMs: NOW, services: withKeys(G, clone(services || sc.services)), statements: swap ? rows.reverse() : rows,
     prices: clone(PPFS), verifications: [], patterns: [],
   });
 });
@@ -126,7 +126,7 @@ test('pp engine: two residual rows of one legacy group give one job with the sam
   const second = { ...clone(sc.stm[0]), _fx: 'rs-stm2', pp_paid: 120, total_paid: 120, seq: '9002' };
   const first = { ...clone(sc.stm[0]), seq: '9001' };
   const outs = [false, true].map((swap) => G.ppRunEngine_({
-    fy: 2569, nowMs: NOW, services: withKeys(clone(services)), statements: swap ? [second, first] : [first, second],
+    fy: 2569, nowMs: NOW, services: withKeys(G, clone(services)), statements: swap ? [second, first] : [first, second],
     prices: clone(PPFS), verifications: [], patterns: [],
   }));
   const anchors = outs.map((out) => {
@@ -170,7 +170,7 @@ test('pp engine: jobs of different legacy groups never share an anchor', () => {
 test('pp engine: a verification that names derived rows is not a missing service', () => {
   // The registry row splits into FP002 2,150 and FP002_2 350; the verification names both halves.
   const sc = SC['basket-implant-2500'];
-  const parentKey = withKeys(clone(sc.services))[0]._key;
+  const parentKey = withKeys(G, clone(sc.services))[0]._key;
   const E = G.ppEngineBuild_({ fy: 2569, nowMs: NOW, prices: PPFS });
   const stmKey = E.statementNaturalKey(sc.stm[0]);
   const verify = (alloc) => run(sc, { verifications: [{ stmKey, alloc, note: '' }] });
@@ -202,7 +202,7 @@ test('pp engine: output carries recon, statements, rule health and reference sou
 
 test('pp engine: a verification that cannot be used is a warning without patient data', () => {
   const sc = SC['human-verified'];
-  const services = withKeys(clone(sc.services));
+  const services = withKeys(G, clone(sc.services));
   const good = ledgerToVerifications(sc, services);
   const out = run(sc, {
     verifications: [
@@ -219,7 +219,7 @@ test('pp engine: a promoted pattern becomes a validated basket', () => {
   // ambiguous: PNC 150 + pills 240 (3 packs) = 390, the pattern a reviewer confirmed three times.
   const sc = SC.ambiguous;
   const E = G.ppEngineBuild_({ fy: 2569, nowMs: NOW, prices: PPFS });
-  const services = withKeys(clone(sc.services));
+  const services = withKeys(G, clone(sc.services));
   const rule = (fx) => E.serviceDeterministicRuleId(services.find((s) => s._fx === fx));
   const pattern = { patternId: 'PAT-test', total: 390, components: [{ rule: rule('am-pnc'), qty: 1 }, { rule: rule('am-pill'), qty: 3 }] };
   const out = run(sc, { patterns: [pattern] });
@@ -242,7 +242,7 @@ const distinctKeys = (E, rows) => {
 test('pp engine: derived rows get their own key: family-planning split halves', () => {
   const out = run(SC['basket-implant-2500']);
   const halves = out.recon.filter((r) => r._fx === 'bi-fp');
-  const parentKey = withKeys(clone(SC['basket-implant-2500'].services))[0]._key;
+  const parentKey = withKeys(G, clone(SC['basket-implant-2500'].services))[0]._key;
   assert.deepEqual(plain(halves.map((r) => r._key)), [parentKey + '>FP002', parentKey + '>FP002_2']);
   distinctKeys(out.E, halves);
   // A parent without a key gives halves without one.

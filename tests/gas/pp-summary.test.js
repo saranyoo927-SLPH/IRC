@@ -13,14 +13,14 @@ process.env.TZ = 'Asia/Bangkok';
 const EXPECTED_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../fixtures/pp/expected');
 const EXPECTED = Object.fromEntries(PP_SCENARIOS.map((sc) => [sc.id, JSON.parse(fs.readFileSync(path.join(EXPECTED_DIR, sc.id + '.json'), 'utf8'))]));
 const { ev } = loadGas();
-const G = Object.fromEntries(['ppRunEngine_', 'ppEngineBuild_', 'ppSummarize_', 'ppRefSummary_'].map((n) => [n, ev(n)]));
+const G = Object.fromEntries(['ppRunEngine_', 'ppEngineBuild_', 'ppSummarize_', 'ppRefSummary_', 'ppAssignServiceKeys_'].map((n) => [n, ev(n)]));
 const PPFS = plain(ev('PP_PPFS_2569_'));
 const NOW = Date.parse(PP_FIXED_NOW_ISO);
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const SC = Object.fromEntries(PP_SCENARIOS.map((sc) => [sc.id, sc]));
 
 const run = (sc) => {
-  const services = withKeys(clone(sc.services));
+  const services = withKeys(G, clone(sc.services));
   return G.ppRunEngine_({
     fy: 2569, nowMs: NOW, services, statements: clone(sc.stm), prices: clone(PPFS),
     verifications: ledgerToVerifications(G, PPFS, NOW, sc, services), patterns: [],
