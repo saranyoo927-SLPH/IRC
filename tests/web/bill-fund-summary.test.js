@@ -208,3 +208,13 @@ test('section: the fund icon follows the fund code, decorative, the code still e
   assert.match(css, /\.bill-fund \.head\s*\{[^}]*display:\s*inline-flex/);
   assert.match(css, /\.bill-fund \.fund-ic\s*\{[^}]*color:\s*var\(--fc-ink/);
 });
+
+test('OFC card carries the fund name under its code; the key and the other table cards stay as they were', () => {
+  const ofc = S.find((c) => c.tableId === 'ofc');
+  assert.equal(ofc.key, 'table:ofc');
+  assert.equal(ofc.name, 'สิทธิสวัสดิการรักษาพยาบาลข้าราชการ');
+  assert.equal(ofc.label, 'OFC');
+  assert.equal(S.find((c) => c.key === 'table:lgo').name, null);
+  const s = V.billFundSummaryHtml([ofc]).toString();
+  assert.match(s, /<span class="code">OFC<\/span>.*<span class="name">สิทธิสวัสดิการรักษาพยาบาลข้าราชการ<\/span>/s);
+});
