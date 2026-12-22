@@ -84,6 +84,8 @@ function actionTable_() {
     'pp.sources.check': { fn: ppSourcesCheck_, cap: 'admin' },
     'pp.prices.save': { fn: ppPricesSave_, cap: 'admin' },
     'pp.prices.copyFrom': { fn: ppPricesCopyFrom_, cap: 'admin' },
+    'pp.sync.run': { fn: ppSyncRunAction_, cap: 'admin' },
+    'pp.sync.log': { fn: ppSyncLogAction_, cap: 'admin' },
   };
 }
 

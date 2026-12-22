@@ -1,0 +1,463 @@
+// PP Claim sync (spec 7.3): read a fiscal year's source files, run the engine on every row read, cut the result to
+// the FY, write the inactive A/B result slot, update CASES, mark stale verifications, then flip the slot pointer.
+// - Service keys, Statement keys and the job anchors built from them hold HN/CID. They stay in backend data sheets;
+//   CASES and CASE_LOG name a case by case_key = 'PPC-' + a hash of its anchor. SYNC_LOG, CASE_LOG notes, AUDIT and
+//   error messages carry only counts, tab names, run ids, the FY and generic Thai text.
+// - Result sheets go through the unlocked 'pp:raw' store: the PP_SYNC_LEASE script property keeps two syncs from
+//   writing at once. CASES, VERIFY, SETTINGS and SYNC_LOG are written under the script lock.
+
+// The engine's type ranking (typeRank in buildExceptionItems, PpEngineExceptions.js, local there): the type a case
+// takes when several jobs fold into it. pp-sync.test.js checks this copy against the engine's.
+const PP_SYNC_TYPE_RANK = { 'residual': 95, 'statement-unmatched': 90, 'rep-confirmed': 85, 'ambiguous': 80, 'partial': 75, 'unpaid': 72, 'data-error': 65, 'price-mismatch': 50 };
+
+function ppSyncNewId_(svc) {
+  return svc.crypto.uuid().replace(/-/g, '').slice(0, 16);
+}
+
+// Stable across syncs and independent of the job type (spec 7.2); the raw anchor key never leaves the backend.
+function ppSyncCaseKey_(svc, anchor) {
+  return 'PPC-' + svc.crypto.sha256Hex(anchor.kind + ':' + anchor.key).slice(0, 32);
+}
+
+function ppSyncLease_(svc) {
+  try {
+    const v = svc.props.get('PP_SYNC_LEASE');
+    return v ? JSON.parse(v) : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function ppSyncTakeLease_(svc, fy, runId) {
+  svc.lock.withLock(function () {
+    const now = svc.clock.nowMs();
+    const cur = ppSyncLease_(svc);
+    if (cur && Number(cur.exp) > now) throw apiError_('CONFLICT', 'กำลังซิงก์อยู่');
+    svc.props.set('PP_SYNC_LEASE', JSON.stringify({ fy: fy, runId: runId, exp: now + CONFIG.PP_SYNC_LEASE_MS }));
+  });
+}
+
+// Removes the lease only while it is still this run's. A failed release leaves it to expire.
+function ppSyncReleaseLease_(svc, runId) {
+  try {
+    svc.lock.withLock(function () {
+      const cur = ppSyncLease_(svc);
+      if (cur && cur.runId === runId) svc.props.remove('PP_SYNC_LEASE');
+    });
+  } catch (e) { /* expires on its own */ }
+}
+
+// opts: { trigger: 'manual'|'nightly', username, budgetMs? }. Returns { runId, status, svcRows, stmRows, ms, message? }.
+// Every outcome is logged in SYNC_LOG. On an error a manual run throws it on; a nightly run returns status 'failed'.
+function ppSync_(svc, fy, opts) {
+  const o = opts || {};
+  const run = {
+    runId: ppSyncNewId_(svc), fy: fy, trigger: o.trigger === 'nightly' ? 'nightly' : 'manual', by: o.username || 'system',
+    startedAt: svc.clock.nowIso(), t0: svc.clock.nowMs(),
+    budgetMs: typeof o.budgetMs === 'number' ? o.budgetMs : CONFIG.PP_SYNC_BUDGET_MS,
+    slot: '', svcRows: 0, stmRows: 0, tabsRead: 0, tabsSkipped: [], warnings: [],
+  };
+  let leased = false;
+  try {
+    ppSyncTakeLease_(svc, fy, run.runId);
+    leased = true;
+    return ppSyncRun_(svc, run);
+  } catch (e) {
+    const message = isApiError_(e) ? e.apiMessage : 'เกิดข้อผิดพลาดระหว่างซิงก์';
+    let res;
+    try { res = ppSyncFinish_(svc, run, 'failed', message); } catch (logError) { res = ppSyncResult_(svc, run, 'failed', message); }
+    if (run.trigger !== 'nightly') throw e;
+    return res;
+  } finally {
+    if (leased) ppSyncReleaseLease_(svc, run.runId);
+  }
+}
+
+function ppSyncRun_(svc, run) {
+  const fy = run.fy;
+  const settings = ppSettings_(svc);
+  const svcIds = ppSetIdsOf_(settings, fy, 'service'), stmIds = ppSetIdsOf_(settings, fy, 'statement');
+  if (!svcIds.length) throw apiError_('INVALID_INPUT', 'ยังไม่ได้ตั้งค่าไฟล์ทะเบียนของปีงบนี้');
+  const prices = ppPricesOf_(svc, fy);
+  if (!prices.length) throw apiError_('INVALID_INPUT', 'ยังไม่มีตารางราคาของปีงบนี้');
+
+  // 2. Every file in list order. Service keys are set per file, on its freshly parsed rows.
+  const P = ppEngineBuild_({ fy: fy, nowMs: run.t0, prices: [] });
+  const services = [], statements = [];
+  svcIds.forEach(function (id, i) {
+    const parsed = ppParseServiceTabs_(P, ppSyncReadFile_(svc, id, 'AZ', 'ไฟล์ทะเบียน', i));
+    ppAssignServiceKeys_(parsed.rows);
+    ppSyncTakeParsed_(run, parsed, services);
+  });
+  if (!services.length) throw apiError_('INVALID_INPUT', 'ไม่พบแถวบริการในไฟล์ทะเบียน ตรวจว่าใส่ไฟล์ถูกฝั่ง');
+  stmIds.forEach(function (id, i) {
+    ppSyncTakeParsed_(run, ppParseStatementTabs_(P, ppSyncReadFile_(svc, id, 'AP', 'ไฟล์ Statement', i)), statements);
+  });
+
+  // 3. The engine runs on every row read, so matching across the FY boundary works as it does mid-year.
+  const inputs = ppSyncEngineInputs_(svc, run);
+  const out = ppRunEngine_({
+    fy: fy, nowMs: run.t0, services: services, statements: statements, prices: prices,
+    verifications: inputs.verifications, patterns: inputs.patterns,
+  });
+  out.warnings.forEach(function (w) { run.warnings.push(w); });
+  const E = out.E;
+
+  // 4. The FY cut: services by service date, Statement rows by their date, jobs by the row they anchor to.
+  const inFy = function (d) { return ppInFy_(String(d || ''), fy); };
+  const svcRows = out.recon.filter(function (r) { return inFy(r.date); });
+  const stmRows = out.statements.filter(function (x) { return inFy(x.date); });
+  const cases = ppSyncFoldJobs_(svc, E, out.exceptions.filter(function (j) { return inFy(ppSyncAnchorDate_(j)); }));
+  const summary = ppSummarize_(E, cases.map(function (c) {
+    return Object.assign({}, c.top, { date: c.date, financialRisk: c.risk });
+  }), fy);
+  run.svcRows = svcRows.length;
+  run.stmRows = stmRows.length;
+
+  // Case ids for the EXC rows. Only a sync adds CASES rows and the lease keeps syncs apart, so this read holds.
+  const known = Object.create(null);
+  svc.store('pp').read('CASES').forEach(function (c) { if (!(c.case_key in known)) known[c.case_key] = c.case_id; });
+  cases.forEach(function (c) { c.caseId = known[c.caseKey] || ppSyncNewId_(svc); });
+  const rows = ppSyncSlotRows_(svc, E, run, svcRows, stmRows, cases, summary, out.ruleHealth);
+
+  // 5. Nothing has been written yet.
+  if (svc.clock.nowMs() - run.t0 >= run.budgetMs) return ppSyncFinish_(svc, run, 'timeout', 'ข้อมูลใหญ่เกินเวลาที่ Apps Script อนุญาต');
+
+  // 6. The slot the pointer does not name (A before the first sync).
+  run.slot = settings['fy.' + fy + '.slot'] === 'A' ? 'B' : 'A';
+  const raw = svc.store('pp:raw');
+  ['SVC', 'STM', 'EXC', 'AGG'].forEach(function (kind) {
+    const name = kind + '_' + fy + '_' + run.slot;
+    raw.ensureSheet(name, PP_RESULT_COLUMNS[kind]);
+    raw.writeAll(name, rows[kind]);
+  });
+
+  // 7–9 under one lock: CASES, stale verifications, then the pointer and the log.
+  const stmKeys = new Set(out.statements.map(function (x) { return E.statementNaturalKey(x); }));
+  return svc.lock.withLock(function () {
+    ppSyncUpdateCases_(svc, run, cases);
+    ppSyncMarkStale_(svc, fy, stmKeys);
+    ppSetSettings_(svc, {
+      ['fy.' + fy + '.slot']: run.slot, ['fy.' + fy + '.run_id']: run.runId, ['fy.' + fy + '.synced_at']: svc.clock.nowIso(),
+    }, run.by);
+    return ppSyncFinish_(svc, run, 'ok');
+  });
+}
+
+// A source file by its place in the list; the message names the side and the place, never the sheet id.
+function ppSyncReadFile_(svc, id, endCol, label, i) {
+  try {
+    return svc.source.tabs(id, endCol);
+  } catch (e) {
+    throw apiError_('UPSTREAM_FAILED', 'เปิด' + label + ' ลำดับที่ ' + (i + 1) + ' ไม่ได้ ตรวจ ID และสิทธิ์การอ่าน');
+  }
+}
+
+function ppSyncTakeParsed_(run, parsed, into) {
+  run.tabsRead += parsed.tabsRead;
+  parsed.tabsSkipped.forEach(function (t) { if (run.tabsSkipped.indexOf(t) === -1) run.tabsSkipped.push(t); });
+  parsed.warnings.forEach(function (w) { run.warnings.push(w); });
+  parsed.rows.forEach(function (r) { into.push(r); });
+}
+
+function ppSyncJson_(text) {
+  try { return JSON.parse(text); } catch (e) { return null; }
+}
+
+// This FY's active verifications and active patterns, as the engine takes them. Rows that do not parse are counted.
+function ppSyncEngineInputs_(svc, run) {
+  const store = svc.store('pp'), fy = String(run.fy);
+  const verifications = [], patterns = [];
+  let badV = 0, badP = 0;
+  store.read('VERIFY').forEach(function (r) {
+    if (String(r.fy) !== fy || r.status !== 'active') return;
+    const alloc = ppSyncJson_(r.alloc_json);
+    if (!Array.isArray(alloc)) { badV++; return; }
+    verifications.push({ stmKey: r.stm_key, alloc: alloc, note: r.note || '' });
+  });
+  store.read('PATTERNS').forEach(function (r) {
+    if (String(r.fy) !== fy || r.active !== 'TRUE') return;
+    const components = ppSyncJson_(r.components_json);
+    if (!Array.isArray(components)) { badP++; return; }
+    patterns.push({ patternId: r.pattern_id, components: components, total: Number(r.total) });
+  });
+  if (badV) run.warnings.push('การยืนยัน ' + badV + ' รายการอ่านไม่ได้');
+  if (badP) run.warnings.push('ตะกร้า ' + badP + ' รายการอ่านไม่ได้');
+  return { verifications: verifications, patterns: patterns };
+}
+
+// The Statement row a job anchors to (the same choice ppExceptionAnchor_ makes), or null for a service job.
+function ppSyncAnchorStatement_(j) {
+  const src = j.source || {};
+  if (String(src._id || '').indexOf('REP-GROUP|') === 0) return src._repGroupStatement || null;
+  if (j.type === 'ambiguous' && src._ambiguityStatement) return src._ambiguityStatement;
+  if (j.type === 'statement-unmatched' || j.type === 'residual') return src;
+  return null;
+}
+
+function ppSyncAnchorDate_(j) {
+  const stm = ppSyncAnchorStatement_(j);
+  return (stm ? stm.date : j.date) || '';
+}
+
+// Statement keys a job names: its anchor row, or the Statement rows paid to the service it is about.
+function ppSyncJobStmKeys_(E, j) {
+  const stm = ppSyncAnchorStatement_(j);
+  if (stm) return [E.statementNaturalKey(stm)];
+  return ((j.source || {}).claims || []).map(function (c) { return E.statementNaturalKey(c); });
+}
+
+function ppSyncOutranks_(a, b) {
+  const ra = PP_SYNC_TYPE_RANK[a.type] || 0, rb = PP_SYNC_TYPE_RANK[b.type] || 0;
+  return ra > rb || (ra === rb && Number(a.score) > Number(b.score));
+}
+
+function ppSyncAddUnique_(list, values) {
+  (values || []).forEach(function (v) { if (v && list.indexOf(v) === -1) list.push(v); });
+}
+
+// One case per case_key: the top-ranked job gives type, fund, service and score; services and Statement rows are the
+// union; the risk is the largest (as the engine merges two jobs of one service). Highest score first.
+function ppSyncFoldJobs_(svc, E, jobs) {
+  const byKey = new Map(), out = [];
+  jobs.forEach(function (j) {
+    const caseKey = ppSyncCaseKey_(svc, j.anchor);
+    let c = byKey.get(caseKey);
+    if (!c) {
+      c = { caseKey: caseKey, kind: j.anchor.kind, anchorKey: j.anchor.key, date: ppSyncAnchorDate_(j), top: j, risk: 0, svcKeys: [], stmKeys: [] };
+      byKey.set(caseKey, c);
+      out.push(c);
+    } else if (ppSyncOutranks_(j, c.top)) {
+      c.top = j;
+    }
+    c.risk = Math.max(c.risk, E.num(j.financialRisk));
+    ppSyncAddUnique_(c.svcKeys, j.anchor.svcKeys);
+    ppSyncAddUnique_(c.stmKeys, ppSyncJobStmKeys_(E, j));
+  });
+  out.forEach(function (c) {
+    c.fund = c.top.fund || '';
+    c.service = c.top.service || '';
+    c.month = E.monthKey(c.date);
+  });
+  return out.sort(function (a, b) { return E.num(b.top.score) - E.num(a.top.score); });
+}
+
+// Where a service's REP/SEQ came from, as ppRefSummary_ counts it.
+function ppSyncRefSource_(E, s) {
+  if (E.serviceRegistryREP(s) || E.serviceRegistrySEQ(s)) return 'raw';
+  if (String(s.claim_ref_source || '').indexOf('ทะเบียนบริการวันเดียวกัน') === 0) return 'sameDay';
+  if (s.claim_rep_ref || s.claim_seq) return 'backfill';
+  return 'none';
+}
+
+// How the service was paid: each allocation's method, plus '/<rule>' when a basket or package drove it.
+function ppSyncRulePath_(r) {
+  const out = [];
+  (r.claims || []).forEach(function (c) {
+    const rule = c.basketRule || c.bundleRule || '';
+    ppSyncAddUnique_(out, [String(c.allocationStatus || '') + (rule ? '/' + rule : '')]);
+  });
+  return out.join(', ');
+}
+
+// SVC/STM/EXC/AGG rows of this run. svc_id/stm_id are random; the rows link to each other only through them.
+function ppSyncSlotRows_(svc, E, run, svcRows, stmRows, cases, summary, ruleHealth) {
+  const runId = run.runId;
+  const money = function (n) { return Math.round(E.num(n) * 100) / 100; };
+  const ids = function (keys, idOf) {
+    const out = [];
+    keys.forEach(function (k) { ppSyncAddUnique_(out, [idOf.get(k)]); });
+    return out.join(',');
+  };
+  const svcKeyOf = function (r) { return r._key || r._id || ''; };
+
+  const svcIdOf = new Map(), stmIdOf = new Map();
+  const svcIds = svcRows.map(function (r) {
+    const id = ppSyncNewId_(svc), k = svcKeyOf(r);
+    if (!svcIdOf.has(k)) svcIdOf.set(k, id);
+    return id;
+  });
+  const stmKeys = stmRows.map(function (x) { return E.statementNaturalKey(x); });
+  const stmIds = stmKeys.map(function (k) {
+    const id = ppSyncNewId_(svc);
+    if (!stmIdOf.has(k)) stmIdOf.set(k, id);
+    return id;
+  });
+
+  // A service's case: the one anchored to it, else the highest-scored case naming it.
+  const ownCase = new Map(), namingCase = new Map(), stmJob = new Map();
+  cases.forEach(function (c) {
+    if (c.kind === 'SVC' && !ownCase.has(c.anchorKey)) ownCase.set(c.anchorKey, c.caseId);
+    c.svcKeys.forEach(function (k) { if (!namingCase.has(k)) namingCase.set(k, c.caseId); });
+    if (c.kind === 'STM') c.stmKeys.forEach(function (k) { if (!stmJob.has(k)) stmJob.set(k, c.top.type); });
+  });
+
+  const SVC = svcRows.map(function (r, i) {
+    const k = svcKeyOf(r);
+    return {
+      run_id: runId, svc_id: svcIds[i], svc_key: k, case_id: ownCase.get(k) || namingCase.get(k) || '',
+      date: r.date || '', month: E.monthKey(r.date), fund: E.fundAuditKey(r),
+      service: r.service_type || r.source_sheet || r.fund_sub || (r.items && r.items[0]) || 'ไม่ระบุรายการ',
+      hn: r.hn || '', cid: r.cid || '', name: r.name || '',
+      rep: E.effectiveClaimREP(r) || '', seq: E.effectiveClaimSEQ(r) || '', ref_source: ppSyncRefSource_(E, r),
+      expected: r.expected === null || r.expected === undefined ? '' : money(r.expected), paid: money(r.paid),
+      status: r.matchStatus || '', rule: ppSyncRulePath_(r),
+      stm_ids: ids((r.claims || []).map(function (c) { return E.statementNaturalKey(c); }), stmIdOf),
+    };
+  });
+
+  E.rebuildStatementAllocationIndex();
+  const STM = stmRows.map(function (x, i) {
+    const a = E.statementAllocationForRow(x), pp = E.num(x.pp_paid);
+    let status;
+    if (pp === 0) status = 'zero';
+    else if (pp > 0 && a.allocated + 0.009 >= pp) status = 'allocated';
+    else status = stmJob.get(stmKeys[i]) || (a.allocated > 0 ? 'partial' : 'unallocated');
+    return {
+      run_id: runId, stm_id: stmIds[i], stm_key: stmKeys[i], rep: x.rep || '', date: x.date || '', month: E.monthKey(x.date),
+      pp: money(pp), status: status, svc_ids: ids(Array.from(a.serviceIds), svcIdOf),
+    };
+  });
+
+  const EXC = cases.map(function (c) {
+    const t = c.top;
+    return {
+      run_id: runId, case_id: c.caseId, type: t.type, score: t.score, level: t.priority, risk: money(c.risk), days: t.days,
+      reason: t.reason || '', recommendation: t.recommendation || '', fund: c.fund, month: c.month, service: c.service,
+      hn: t.hn || '', cid: t.cid || '', name: t.name || '', svc_ids: ids(c.svcKeys, svcIdOf), stm_ids: ids(c.stmKeys, stmIdOf),
+    };
+  });
+
+  const AGG = ['cards', 'months', 'funds', 'services', 'refs'].map(function (kind) {
+    return { run_id: runId, kind: kind, key: '', value_json: JSON.stringify(summary[kind]) };
+  });
+  AGG.push({ run_id: runId, kind: 'ruleHealth', key: '', value_json: JSON.stringify(ruleHealth) });
+  return { SVC: SVC, STM: STM, EXC: EXC, AGG: AGG };
+}
+
+// Called under the lock. Reads CASES now and patches only the columns the sync owns: manual_state, assignee, note,
+// updated_at and updated_by belong to the staff (set once when the sync adds a case).
+function ppSyncUpdateCases_(svc, run, cases) {
+  const store = svc.store('pp');
+  const now = svc.clock.nowIso();
+  const fy = String(run.fy);
+  const rows = store.read('CASES');
+  const byKey = Object.create(null);
+  rows.forEach(function (c) { if (!(c.case_key in byKey)) byKey[c.case_key] = c; });
+  const seen = Object.create(null), patches = Object.create(null);
+  const adds = [], logs = [];
+  const log = function (c, note) {
+    logs.push({ ts: now, case_key: c.case_key, case_id: c.case_id, username: run.by, from_state: '', to_state: '', note: note, source: 'sync' });
+  };
+  cases.forEach(function (c) {
+    seen[c.caseKey] = true;
+    const next = { exc_type: c.top.type, fund: c.fund, month: c.month, service_label: c.service, svc_keys: JSON.stringify(c.svcKeys) };
+    const prev = byKey[c.caseKey];
+    if (!prev) {
+      adds.push(Object.assign({ case_key: c.caseKey, case_id: c.caseId, fy: fy, anchor_kind: c.kind }, next, {
+        manual_state: 'TODO', assignee: '', note: '', open: 'TRUE', first_seen_run: run.runId, last_seen_run: run.runId,
+        updated_at: now, updated_by: run.by,
+      }));
+      return;
+    }
+    const p = { last_seen_run: run.runId };
+    Object.keys(next).forEach(function (k) { if (String(prev[k] === undefined ? '' : prev[k]) !== next[k]) p[k] = next[k]; });
+    if (prev.open !== 'TRUE') { p.open = 'TRUE'; log(prev, 'เปิดใหม่จากข้อมูลต้นทาง'); }
+    if (p.exc_type !== undefined) log(prev, 'ประเภทงาน ' + (prev.exc_type || '-') + ' → ' + next.exc_type);
+    patches[c.caseKey] = p;
+  });
+  rows.forEach(function (c) {
+    if (seen[c.case_key] || String(c.fy) !== fy || c.open !== 'TRUE') return;
+    patches[c.case_key] = { open: 'FALSE' };
+    log(c, 'ปิดจากข้อมูลต้นทาง');
+  });
+  if (Object.keys(patches).length) store.patchMany('CASES', 'case_key', patches);
+  if (adds.length) store.append('CASES', adds);
+  if (logs.length) store.append('CASE_LOG', logs);
+}
+
+// Called under the lock: this FY's active verifications whose Statement row was not read this run become stale.
+function ppSyncMarkStale_(svc, fy, stmKeys) {
+  const store = svc.store('pp');
+  const patches = Object.create(null);
+  let n = 0;
+  store.read('VERIFY').forEach(function (v) {
+    if (String(v.fy) !== String(fy) || v.status !== 'active' || stmKeys.has(v.stm_key) || patches[v.verify_id]) return;
+    patches[v.verify_id] = { status: 'stale' };
+    n++;
+  });
+  if (n) store.patchMany('VERIFY', 'verify_id', patches);
+  return n;
+}
+
+function ppSyncResult_(svc, run, status, message) {
+  const r = { runId: run.runId, status: status, svcRows: run.svcRows, stmRows: run.stmRows, ms: svc.clock.nowMs() - run.t0 };
+  if (message) r.message = message;
+  return r;
+}
+
+// Logs the run in SYNC_LOG (the message first among the warnings) and returns its result.
+function ppSyncFinish_(svc, run, status, message) {
+  const res = ppSyncResult_(svc, run, status, message);
+  const warnings = (message ? [message] : []).concat(run.warnings).slice(0, 50);
+  svc.store('pp').append('SYNC_LOG', [{
+    run_id: run.runId, fy: run.fy, trigger: run.trigger, by: run.by, started_at: run.startedAt, finished_at: svc.clock.nowIso(),
+    status: status, slot: status === 'ok' ? run.slot : '', svc_rows: run.svcRows, stm_rows: run.stmRows,
+    tabs_read: run.tabsRead, tabs_skipped: JSON.stringify(run.tabsSkipped.slice(0, 50)), warnings: JSON.stringify(warnings), ms: res.ms,
+  }]);
+  return res;
+}
+
+// pp.sync.run {fy} (admin): one manual sync; AUDIT holds the FY, the outcome and the row counts.
+function ppSyncRunAction_(params, ctx, svc) {
+  const fy = ppSetFy_(params && params.fy);
+  let r;
+  try {
+    r = ppSync_(svc, fy, { trigger: 'manual', username: ctx.user.username });
+  } catch (e) {
+    try { audit_(svc, ctx, 'pp.sync', 'pp', String(fy), { fy: fy, status: 'failed', svcRows: 0, stmRows: 0 }); } catch (auditError) { /* the sync error matters more */ }
+    throw e;
+  }
+  audit_(svc, ctx, 'pp.sync', 'pp', String(fy), { fy: fy, status: r.status, svcRows: r.svcRows, stmRows: r.stmRows });
+  return r;
+}
+
+// pp.sync.log {fy} (admin): the FY's last 10 SYNC_LOG rows, newest first.
+function ppSyncLogAction_(params, ctx, svc) {
+  const fy = ppSetFy_(params && params.fy);
+  const rows = svc.store('pp').read('SYNC_LOG').filter(function (r) { return String(r.fy) === String(fy); });
+  return { fy: fy, rows: rows.slice(-10).reverse() };
+}
+
+// [current FY, previous FY] among the configured ones. The previous FY stays until PP_PREV_FY_UNTIL_MMDD of the
+// year after it ended (spec 7.3: six months after its end), i.e. of the year the current FY ends in.
+function ppNightlyFys_(today, configured) {
+  const cur = fyOfYmd_(today), prev = cur - 1;
+  const has = function (fy) { return (configured || []).some(function (c) { return Number(c) === fy; }); };
+  const out = [];
+  if (has(cur)) out.push(cur);
+  if (has(prev) && today <= (cur - 543) + '-' + CONFIG.PP_PREV_FY_UNTIL_MMDD) out.push(prev);
+  return out;
+}
+
+// One FY per trigger run: the first of ppNightlyFys_ not yet synced today. FYs with no registry file are skipped.
+// nightly_on is set after the run whatever its outcome, so a failing FY does not hold up the next one.
+function ppNightly_(svc) {
+  const today = svc.clock.today();
+  const settings = ppSettings_(svc);
+  const configured = [];
+  Object.keys(settings).forEach(function (k) {
+    const m = /^fy\.(\d{4})\.service_ids$/.exec(k);
+    if (m && ppSetIdsOf_(settings, m[1], 'service').length) configured.push(Number(m[1]));
+  });
+  const fy = ppNightlyFys_(today, configured).filter(function (y) { return settings['fy.' + y + '.nightly_on'] !== today; })[0];
+  if (!fy) return null;
+  const res = ppSync_(svc, fy, { trigger: 'nightly', username: 'system' });
+  ppSetSettings_(svc, { ['fy.' + fy + '.nightly_on']: today }, 'system');
+  return Object.assign({ fy: fy }, res);
+}
+
+// Handler of the daily triggers setup() installs (PP_NIGHTLY_HOURS).
+function ppNightlySync() {
+  ppNightly_(makeServices_());
+}

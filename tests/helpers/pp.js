@@ -19,6 +19,50 @@ export function withKeys(G, rows) {
   return G.ppAssignServiceKeys_(rows.map((r) => ({ ...r })));
 }
 
+// Header rows as the hospital's files have them. A registry tab is read with the Task 9 service parser; a Statement
+// detail tab has REP/TRAN_ID/HN/PID/name/date/MAININSCL up front, PP(AI) in column AI, the total in AL and SEQ in AM.
+export const PP_SVC_TAB_HEAD = ['VN', 'HN', 'CID', 'ชื่อผู้ป่วย', 'วันที่ตรวจ', 'เวลา', 'เลขที่หนังสือ', 'SEQ', 'เรียกเก็บ', 'ชื่อรายการ'];
+const STM_COLS = { rep: 0, tran: 2, hn: 3, cid: 5, name: 6, date: 7, maininscl: 9, pp_paid: 34, total_paid: 37, seq: 38 };
+const STM_HEAD_AT = { rep: 'REP', tran: 'TRAN_ID', hn: 'HN', cid: 'PID', name: 'ชื่อ-สกุล', date: 'วันเข้ารักษา', maininscl: 'MAININSCL', pp_paid: 'PP', total_paid: 'ยอดชดเชยทั้งสิ้น', seq: 'SEQ' };
+const STM_WIDTH = 42; // A:AP
+
+// 2025-11-03 → '03/11/2568', the way the files show a date.
+const beDate = (iso) => {
+  const [y, m, d] = String(iso || '').split('-');
+  return iso ? d + '/' + m + '/' + (Number(y) + 543) : '';
+};
+const cell = (v) => (v === null || v === undefined ? '' : String(v));
+
+// Scenario rows back into a SourceFile ({ title, tabs: [{ title, values, rowCount, colCount }] }) the Task 9 parsers
+// read again. kind 'service': one tab per source_sheet; kind 'statement': one tab per sheet, file title from the rows.
+// Tabs keep the rows' first-seen order. Parsing the result gives back the same rows with HN/CID normalised the way
+// the parsers do and `row` = the line in its tab.
+export function toTabs(rows, kind, title) {
+  const groups = new Map();
+  for (const r of rows) {
+    const tab = kind === 'service' ? r.source_sheet : r.sheet;
+    if (!groups.has(tab)) groups.set(tab, []);
+    groups.get(tab).push(r);
+  }
+  const tabs = [...groups].map(([tab, list]) => {
+    let values;
+    if (kind === 'service') {
+      values = [PP_SVC_TAB_HEAD, ...list.map((r) => [r.claim_reference, r.hn, r.cid, r.name, beDate(r.date), r.time, r.rep_ref, r.seq, r.claim_expected, r.item_detail].map(cell))];
+    } else {
+      const head = new Array(STM_WIDTH).fill('');
+      Object.entries(STM_HEAD_AT).forEach(([k, h]) => { head[STM_COLS[k]] = h; });
+      values = [head, ...list.map((x) => {
+        const row = new Array(STM_WIDTH).fill('');
+        Object.entries(STM_COLS).forEach(([k, i]) => { row[i] = k === 'date' ? beDate(x.date) : cell(x[k]); });
+        return row;
+      })];
+    }
+    return { title: tab, values, rowCount: values.length, colCount: kind === 'service' ? PP_SVC_TAB_HEAD.length : STM_WIDTH };
+  });
+  const fileTitle = title || (kind === 'service' ? 'ทะเบียนบริการ PP ทดสอบ' : (rows[0] && rows[0].file) || 'statement ทดสอบ');
+  return { title: fileTitle, tabs };
+}
+
 // The human-verified ledger is keyed by legacy hashes. Legacy humanServiceKey hashed its serviceId, which is the
 // port's serviceId of the row without _key plus '|' + row; legacy humanStatementId is the same as the port's.
 // G = { ppEngineBuild_ }, PPFS = the price table, nowMs = the run's clock.
