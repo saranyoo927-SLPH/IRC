@@ -100,6 +100,29 @@ test('a failed entry without an importId (begin failed) is not cancelled', async
   assert.equal(e[0].state, 'failed');
 });
 
+test('a commit that fails leaves its stage: cancelEntries drops it by its importId and the entry keeps its state', async () => {
+  const { api, e } = await staged({ OPD_OFC: err('INVALID_INPUT', 'gone') });
+  await commitEntries(api, e);
+  assert.equal(e[1].state, 'commit-failed');
+  assert.equal(e[1].importId, 'I-OPD_OFC');
+  const before = api.calls.length;
+  await cancelEntries(api, e);
+  // the imported registers get no call; the one whose commit failed is cancelled by its own importId
+  assert.deepEqual(api.calls.slice(before), [['ar.import.cancel', { reg: 'OPD_OFC', importId: 'I-OPD_OFC' }]]);
+  assert.equal(e[1].importId, null);
+  assert.deepEqual([e[1].state, e[1].error], ['commit-failed', 'gone']);
+  assert.deepEqual(e.map((x) => x.state), ['done', 'commit-failed', 'no-mapping', 'done', 'not-installed']);
+  // its importId is gone: a second cancel sends nothing
+  await cancelEntries(api, e);
+  assert.equal(api.calls.length, before + 1);
+  // a cancel the backend refuses (the commit landed but its answer was lost) is swallowed all the same
+  const s2 = await staged({ OPD_OFC: err('NETWORK', 'ติดต่อเซิร์ฟเวอร์ไม่ได้') });
+  await commitEntries(s2.api, s2.e);
+  const refusing = async (a) => { if (a === 'ar.import.cancel') throw err('INVALID_INPUT', 'ไม่พบการนำเข้านี้ กรุณานำเข้าใหม่'); return {}; };
+  await cancelEntries(refusing, s2.e);
+  assert.deepEqual([s2.e[1].state, s2.e[1].importId], ['commit-failed', null]);
+});
+
 test('no rows anywhere: no begin call at all', async () => {
   const api = fakeApi();
   const e = planEntries({ byReg: {} }, data, cases);

@@ -344,6 +344,9 @@ export async function mount(root) {
     if (data === false) { msgEl.textContent = MAPPINGS_FAILED; return; }
     if (data === null || caseCounts === null) { msgEl.textContent = 'กำลังโหลด MAPPING ของทะเบียน OPD กรุณารอสักครู่'; return; }
     if (!(await reloadMappings())) return;
+    // No entry is ready here, but a failed or commit-failed one may still hold its stage: the new plan drops its importId,
+    // and a register the new plan does not stage again (unticked, or no rows now) would keep its guard on the backend.
+    await cancelEntries(api, entries);
     const used = files.ready();
     const packs = packSetupFiles(used);
     const split = splitOpdSetup(packs, data);
@@ -382,8 +385,8 @@ export async function mount(root) {
     loadHistory();
   }
 
-  // Ticking an empty register stages it; unticking cancels its stage (ready, or failed after its begin) while the entry
-  // still holds that stage's importId, and only then marks it empty, which drops the importId.
+  // Ticking an empty register stages it; unticking cancels its stage (ready, failed after its begin, or commit-failed)
+  // while the entry still holds that stage's importId, and only then marks it empty, which drops the importId.
   async function toggleInclude(reg, on) {
     const e = entries.find((x) => x.reg === reg);
     if (!e || !e.empty || e.state === 'done') return; // run() draws the box again from the entry

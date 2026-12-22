@@ -402,6 +402,55 @@ test('cancel when no register was imported this round clears the result', async 
   assert.equal(pg.$('#s-act').hidden, false);
 });
 
+// OPD_OFC, empty, is ticked; its stage fails after its begin (at `step`) and OPD_UC is imported: no register is ready,
+// and the stage of OPD_OFC is still held on the backend.
+async function ofcLeftStaged(t, step) {
+  const pg = openPage(t, ucAndEmptyOfc({ fail: { [`ar.import.${step}`]: { OPD_OFC: refused(NOT_FOUND) } } }));
+  await pg.open();
+  await pg.pick(visitsFile('UC ใน จังหวัด', 'ข้าราชการ'));
+  await pg.click('#s-check');
+  await pg.click(pg.box('OPD_OFC'));
+  await pg.click('#s-go');
+  assert.deepEqual(pg.imports().filter((s) => s.startsWith('commit')), step === 'commit' ? ['commit OPD_UC', 'commit OPD_OFC'] : ['commit OPD_UC']);
+  assert.equal(pg.state('OPD_UC'), STATE_TEXT.done);
+  assert.ok(pg.state('OPD_OFC').startsWith(NOT_FOUND), pg.state('OPD_OFC'));
+  assert.equal(pg.box('OPD_OFC').checked, true);
+  assert.equal(pg.$('#s-act').hidden, false, 'the check is offered again');
+  pg.back.fail = {};
+  return pg;
+}
+
+for (const step of ['preview', 'commit']) {
+  test(`a check after a stage that failed at its ${step} first cancels that stage, before any begin of the new plan`, async (t) => {
+    const pg = await ofcLeftStaged(t, step);
+    // MAPPING that cannot be read: nothing changes, and the stage waits for the next check
+    pg.back.mappings = new Error('ติดต่อไม่ได้');
+    let from = pg.dom.calls.length;
+    await pg.click('#s-check');
+    assert.deepEqual(pg.imports(from), []);
+    assert.ok(pg.state('OPD_OFC').startsWith(NOT_FOUND), pg.state('OPD_OFC'));
+    pg.back.mappings = ucAndEmptyOfc().mappings;
+    from = pg.dom.calls.length;
+    await pg.click('#s-check');
+    // OPD_OFC is planned unticked again and gets no begin: without the cancel its stage would hold the register
+    assert.deepEqual(pg.imports(from), ['cancel OPD_OFC', 'begin OPD_UC', 'chunk OPD_UC', 'preview OPD_UC']);
+    assert.equal(pg.dom.calls.slice(from).find(([a]) => a === 'ar.import.cancel')[1].importId, pg.issued('OPD_OFC')[0]);
+    assert.ok(pg.state('OPD_OFC').startsWith(STATE_TEXT.empty), pg.state('OPD_OFC'));
+    assert.equal(pg.box('OPD_OFC').checked, false);
+  });
+}
+
+test('unticking an empty register whose commit failed cancels its stage and it reads empty again', async (t) => {
+  const pg = await ofcLeftStaged(t, 'commit');
+  assert.equal(pg.$('#s-retry').hidden, false);
+  const from = pg.dom.calls.length;
+  await pg.click(pg.box('OPD_OFC'));
+  assert.deepEqual(pg.dom.calls.slice(from), [['ar.import.cancel', { reg: 'OPD_OFC', importId: pg.issued('OPD_OFC')[0] }]]);
+  assert.ok(pg.state('OPD_OFC').startsWith(STATE_TEXT.empty), pg.state('OPD_OFC'));
+  assert.equal(pg.box('OPD_OFC').checked, false);
+  assert.equal(pg.$('#s-retry').hidden, true);
+});
+
 test('new files while registers are staged cancel every stage, a failed one too, and drop the plan', async (t) => {
   // OPD_SSS's preview fails after its begin: its stage is held on the backend all the same
   const pg = await threeStaged(t, { fail: { 'ar.import.preview': { OPD_SSS: refused('อ่านตัวอย่างไม่สำเร็จ') } } });

@@ -74,12 +74,17 @@ export function countsAfterCommit(caseCounts, entries) {
   return out;
 }
 
+// Cancels the stage of each ready entry (of `regs`, or all), which then waits for a check again, and the stage a failed
+// or commit-failed entry still holds, which keeps its state and error. A failed entry holds an importId only when its
+// begin worked, a commit-failed one the stage its commit did not take: that stage (and no one else's) is dropped. The
+// backend refuses a cancel of an import that is no longer staging (a commit that landed but whose answer was lost), and
+// any refusal is swallowed: the backend clears stale stages itself.
 export async function cancelEntries(api, entries, regs = null) {
-  // a failed entry holds an importId only when its begin worked: that stage (and no one else's) is dropped too
-  for (const e of entries.filter((x) => (x.state === 'ready' || (x.state === 'failed' && x.importId)) && (!regs || regs.includes(x.reg)))) {
-    try { await api('ar.import.cancel', { reg: e.reg, importId: e.importId }); } catch { /* the backend clears stale stages itself */ }
+  const held = (x) => x.state === 'ready' || ((x.state === 'failed' || x.state === 'commit-failed') && x.importId);
+  for (const e of entries.filter((x) => held(x) && (!regs || regs.includes(x.reg)))) {
+    try { await api('ar.import.cancel', { reg: e.reg, importId: e.importId }); } catch { /* see above */ }
     e.importId = null;
-    if (e.state === 'failed') continue;
+    if (e.state !== 'ready') continue;
     e.preview = null;
     e.state = e.empty && !e.include ? 'empty' : 'pending';
   }
@@ -87,7 +92,7 @@ export async function cancelEntries(api, entries, regs = null) {
 }
 
 // For registers with no cases yet: ticking one lets it be imported. Unticking drops the importId, so the caller cancels
-// the entry's stage (ready, or failed after its begin) first.
+// the entry's stage (ready, failed after its begin, or commit-failed) first.
 export function setInclude(entry, on) {
   entry.include = on;
   if (on && entry.state === 'empty') entry.state = 'pending';
