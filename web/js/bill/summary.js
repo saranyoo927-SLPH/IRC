@@ -11,6 +11,9 @@ const groupOf = (k) => (UC.has(k) ? 'uc' : OTHER.has(k) ? 'other' : 'nhso');
 
 export const BILL_GROUP_LABEL = { uc: 'กองทุนหลัก UC', nhso: 'บริการเฉพาะ สปสช.', other: 'สิทธิอื่น' };
 
+// Full fund name shown under a table card's code, for codes a reader may not know. The card key keeps the table id only.
+const NAME_BY_TABLE = { ofc: 'สิทธิสวัสดิการรักษาพยาบาลข้าราชการ' };
+
 // The icon after a card's fund code (names in icons.js): an SMT card by its fund code, a table card by its table, and a
 // กองทุนอื่น card by its fund (one table, one card per fund). A fund not listed here gets the money icon.
 const ICON_BY_CODE = {
@@ -60,7 +63,7 @@ export function billFundSummary(d) {
   }
   for (const c of billTableCards(tables)) {
     if (taken.has(c.id)) continue;
-    out.push({ key: 'table:' + c.id + (c.name === null ? '' : ':' + c.name), label: c.group, name: c.name, amount: c.amount, source: 'table', code: null, tableId: c.id, months: c.months, group: groupOf('table:' + c.id), pct: null });
+    out.push({ key: 'table:' + c.id + (c.name === null ? '' : ':' + c.name), label: c.group, name: c.name ?? own(NAME_BY_TABLE, c.id), amount: c.amount, source: 'table', code: null, tableId: c.id, months: c.months, group: groupOf('table:' + c.id), pct: null });
   }
   const base = out.reduce((a, c) => a + (c.amount > 0 ? c.amount : 0), 0);
   for (const c of out) c.pct = c.amount > 0 && base > 0 ? (c.amount / base) * 100 : null;
