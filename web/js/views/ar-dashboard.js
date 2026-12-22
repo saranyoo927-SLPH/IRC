@@ -1,6 +1,7 @@
 import { html, raw } from '../html.js';
 import { api } from '../api.js';
-import { fmtNum, fmtPct, fmtDateTimeBE } from '../format.js';
+import { fmtNum, fmtPct, fmtDateTimeBE, fyLabel, currentFyBE } from '../format.js';
+import { getFy } from '../session.js';
 import { barChart, lineChart, gaugeChart, chartRegistry, CHART_COLORS } from '../ui/charts.js';
 import { pageHead } from '../ui/page.js';
 import { tlmKpiTileHtml } from './tlm-dashboard.js';
@@ -18,6 +19,45 @@ export function parseMonthYear(s) {
   const y = parseInt(parts[1], 10);
   return Number.isNaN(m) || Number.isNaN(y) ? 0 : y * 100 + m;
 }
+
+// The legacy sheet's เดือนตั้งหนี้ mixes BE text (04/2567), CE date cells (10/2025) and empty date cells, which show
+// Sheets' zero date (12/1899). One 'MM/BBBB' shape lets a month merge with its twin, sort, and fall in its fiscal year.
+export function arMonthNorm(s) {
+  const m = /^\s*(\d{1,2})\/(\d{4})\s*$/.exec(String(s ?? ''));
+  if (!m) return s;
+  const mo = Number(m[1]);
+  const y = Number(m[2]);
+  if (mo < 1 || mo > 12) return s;
+  if (y <= 1900) return NONE;
+  return String(mo).padStart(2, '0') + '/' + (y < 2400 ? y + 543 : y);
+}
+
+// Fiscal year (BE) of a BE 'm/yyyy' month: October to December count in the next year. Null when there is no month.
+export function arFyOf(md) {
+  const m = /^(\d{1,2})\/(\d{4})$/.exec(String(md ?? ''));
+  if (!m) return null;
+  const mo = Number(m[1]);
+  if (mo < 1 || mo > 12) return null;
+  return Number(m[2]) + (mo >= 10 ? 1 : 0);
+}
+
+// Rows as the page uses them: the month normalised once, and the fiscal year of that month.
+export function arPrepRows(rows) {
+  return (rows || []).map((r) => {
+    const md = arMonthNorm(r.md);
+    return { ...r, md, fy: arFyOf(md) };
+  });
+}
+
+// Fiscal years found in the rows, newest first. `keep` (the topbar's year) is always offered so the page can start on it.
+export function arFyOptions(rows, keep = null) {
+  const set = new Set((rows || []).map((r) => r.fy).filter(Number.isInteger));
+  if (Number.isInteger(keep)) set.add(keep);
+  return [...set].sort((a, b) => b - a);
+}
+
+export const arFyOptionsHtml = (list, selected) => html`<option value="">ทุกปีงบ (สะสม)</option>${(list || []).map((fy) =>
+  html`<option value="${fy}" ${fy === selected ? 'selected' : ''}>${fyLabel(fy)}</option>`)}`;
 
 const ageRank = (v) => {
   const i = AGE_ORDER.indexOf(String(v ?? '').replace(/\s+/g, ' ').trim());
@@ -38,8 +78,10 @@ export function arFilterOptions(rows) {
   return out;
 }
 
+// f.fy ('' or none = every year) matches the row's fiscal year from arPrepRows; the other keys match the field itself.
 export function arApplyFilters(rows, f = {}) {
-  return (rows || []).filter((r) => FILTERS.every(([key]) => !f[key] || r[key] === f[key]));
+  const fy = f.fy ? Number(f.fy) : null;
+  return (rows || []).filter((r) => (fy === null || r.fy === fy) && FILTERS.every(([key]) => !f[key] || r[key] === f[key]));
 }
 
 const pct1 = (a, b) => (b > 0 ? Number(((a / b) * 100).toFixed(1)) : null);
@@ -163,33 +205,49 @@ export async function mount(root) {
   const seq = ++loadSeq;
   charts.destroyAll();
   root.innerHTML = html`${pageHead({ eyebrow: 'ทะเบียนลูกหนี้ค่ารักษาพยาบาล', title: 'ลูกหนี้ค่ารักษาพยาบาลผู้ป่วยใน (IPD)', desc: 'ภาพรวมการเรียกเก็บและการรับชำระ แยกตามกลุ่มสิทธิ' })}
-    <div class="card"><div class="filters filters-bar" id="ar-filters">${FILTERS.map(([, label, id]) => html`<div class="field"><label for="${id}">${label}</label><select id="${id}" disabled><option value="">ทั้งหมด</option></select></div>`)}
+    <div class="card"><div class="filters filters-bar" id="ar-filters">
+      <div class="field field-fy"><label for="a-fy">ปีงบประมาณ</label><select id="a-fy" disabled title="ปีงบนับจากเดือนตั้งหนี้ (ต.ค.–ก.ย.)"><option value="">ทุกปีงบ (สะสม)</option></select></div>
+      ${FILTERS.map(([, label, id]) => html`<div class="field"><label for="${id}">${label}</label><select id="${id}" disabled><option value="">ทั้งหมด</option></select></div>`)}
       <button class="btn" type="button" id="ar-clear" disabled>ล้างตัวกรอง</button></div>
       <div class="ar-meta muted"><span id="ar-asof"></span><span id="ar-count" aria-live="polite"></span></div></div>
     <div id="ar-body">${skeleton()}</div>`.toString();
   const body = root.querySelector('#ar-body');
+  // The page opens on the topbar's year; changing the topbar re-mounts the page, so it follows.
+  const topFy = getFy() ?? currentFyBE();
   try {
     const { data, meta } = await api('ar.data', {}, { withMeta: true });
     if (seq !== loadSeq) return;
-    const rows = Array.isArray(data?.rows) ? data.rows : [];
+    const rows = arPrepRows(Array.isArray(data?.rows) ? data.rows : []);
     const asOf = [data?.asOf ? `ข้อมูล ณ ${arAsOfBE(data.asOf)}` : '', meta?.cachedAt ? `แคชเมื่อ ${fmtDateTimeBE(meta.cachedAt)} น.` : ''].filter(Boolean).join(' · ');
     root.querySelector('#ar-asof').textContent = asOf;
     if (!rows.length) { body.innerHTML = html`<div class="card"><p class="muted">ยังไม่มีข้อมูล</p></div>`.toString(); return; }
     const opts = arFilterOptions(rows);
+    const fyEl = root.querySelector('#a-fy');
+    fyEl.innerHTML = arFyOptionsHtml(arFyOptions(rows, topFy), topFy).toString();
+    fyEl.disabled = false;
     const els = Object.fromEntries(FILTERS.map(([key, , id]) => [key, root.querySelector('#' + id)]));
     for (const [key] of FILTERS) { els[key].innerHTML = arOptionsHtml(opts[key]).toString(); els[key].disabled = false; }
+    // The month list holds only the chosen year's months; a chosen month outside that year is let go.
+    const fillMonths = () => {
+      const keep = els.md.value;
+      const months = arFilterOptions(arApplyFilters(rows, { fy: fyEl.value })).md;
+      els.md.innerHTML = arOptionsHtml(months).toString();
+      els.md.value = months.includes(keep) ? keep : '';
+    };
+    fillMonths();
     const clear = root.querySelector('#ar-clear');
     const countEl = root.querySelector('#ar-count');
     clear.disabled = false;
     const draw = () => {
-      const f = Object.fromEntries(FILTERS.map(([key]) => [key, els[key].value]));
+      const f = { fy: fyEl.value, ...Object.fromEntries(FILTERS.map(([key]) => [key, els[key].value])) };
       const shown = arApplyFilters(rows, f);
       countEl.textContent = `แสดง ${fmtNum(shown.length)} จาก ${fmtNum(rows.length)} รายการ`;
       if (!shown.length) { charts.destroyAll(); body.innerHTML = html`<div class="card"><p class="muted">ไม่พบข้อมูลตามตัวกรอง</p></div>`.toString(); return; }
       drawBody(body, shown);
     };
+    fyEl.addEventListener('change', () => { fillMonths(); draw(); });
     for (const [key] of FILTERS) els[key].addEventListener('change', draw);
-    clear.addEventListener('click', () => { for (const [key] of FILTERS) els[key].value = ''; draw(); });
+    clear.addEventListener('click', () => { fyEl.value = ''; for (const [key] of FILTERS) els[key].value = ''; fillMonths(); draw(); });
     draw();
   } catch (err) {
     if (seq !== loadSeq) return;
