@@ -84,22 +84,24 @@ return {
 
 // Dashboard numbers of one engine run for fiscal year fy: rows and jobs dated outside the year are left out.
 // E.state.recon is restored afterwards. Summary = { cards, months, funds, services, refs } (spec 6).
-// Card formulas follow renderOverview: expected is the entitlement over the year's rows, paid what the rows
-// received, matchRate the share of rows with a matched status, atRisk the jobs' financial risk, critical their
+// Card formulas follow renderOverview: expected is the entitlement of the year's priced rows, paid the PP(AI) of the
+// year's Statement rows (matched or not), matchRate the share of rows with a matched status, atRisk the jobs' financial risk, critical their
 // critical count.
 function ppSummarize_(E, exceptions, fy) {
   // Aliases of the helpers in PpEngine.js: the scope test reads each file for the names it declares.
   const inFy = ppInFy_;
   const refSummary = ppRefSummary_;
-  const state = E.state, saved = state.recon;
+  const state = E.state, saved = state.recon, savedStm = state.stm;
   try {
     const rows = saved.filter(function (r) { return inFy(r.date, fy); });
     const jobs = (exceptions || []).filter(function (e) { return inFy(e.date, fy); });
+    const stmRows = (savedStm || []).filter(function (x) { return inFy(x.date, fy); });
     state.recon = rows;
+    state.stm = stmRows;
     const matched = rows.filter(function (r) { return E.isMatchedStatus(r.matchStatus); }).length;
     const cards = {
-      expected: rows.reduce(function (a, r) { return a + E.num(E.exceptionExpectedAmount(r)); }, 0),
-      paid: rows.reduce(function (a, r) { return a + E.num(r.paid); }, 0),
+      expected: rows.filter(function (r) { return r.expected != null; }).reduce(function (a, r) { return a + r.expected; }, 0),
+      paid: stmRows.reduce(function (a, x) { return a + E.num(x.pp_paid); }, 0),
       atRisk: jobs.reduce(function (a, e) { return a + E.num(e.financialRisk); }, 0),
       matchRate: rows.length ? matched / rows.length * 100 : 0,
       critical: jobs.filter(function (e) { return e.priority === 'critical'; }).length
@@ -134,5 +136,6 @@ function ppSummarize_(E, exceptions, fy) {
     return summary;
   } finally {
     state.recon = saved;
+    state.stm = savedStm;
   }
 }

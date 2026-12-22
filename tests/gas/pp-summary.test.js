@@ -46,16 +46,16 @@ test('pp summary: cards follow renderOverview formulas', () => {
   const s = plain(G.ppSummarize_(out.E, out.exceptions, 2569));
   const E = out.E;
   const sum = (xs) => xs.reduce((a, b) => a + b, 0);
-  assert.equal(s.cards.expected, sum(rows.map((r) => E.exceptionExpectedAmount(r))));
-  assert.equal(s.cards.paid, sum(rows.map((r) => Number(r.paid))));
+  assert.equal(s.cards.expected, sum(rows.filter((r) => r.expected != null).map((r) => r.expected)));
+  assert.equal(s.cards.paid, sum(out.statements.map((x) => Number(x.pp_paid))));
   assert.equal(s.cards.matchRate, rows.filter((r) => E.isMatchedStatus(r.matchStatus)).length / rows.length * 100);
   assert.equal(s.cards.atRisk, sum(out.exceptions.map((e) => e.financialRisk)));
   assert.equal(s.cards.critical, out.exceptions.filter((e) => e.priority === 'critical').length);
+  assert.equal(s.months.reduce((a, m) => a + m.expected, 0), s.cards.expected);
   assert.ok(s.cards.paid > 0 && s.cards.atRisk > 0 && s.cards.matchRate > 0 && s.cards.matchRate < 100);
   // The other blocks add up to the same rows.
   assert.equal(sum(s.months.map((m) => m.count)), rows.length);
-  assert.equal(sum(s.months.map((m) => m.paid)), s.cards.paid);
-  assert.equal(sum(s.funds.map((f) => f.count)), rows.length);
+    assert.equal(sum(s.funds.map((f) => f.count)), rows.length);
   assert.equal(sum(s.services.map((v) => v.count)), rows.length);
   assert.deepEqual(s.refs, plain(G.ppRefSummary_(E, rows)));
   assert.deepEqual(plain([...new Set(s.services.map((v) => v.topStatus))].sort()), ['paid', 'unpaid']);
@@ -92,4 +92,26 @@ test('pp summary: rows outside the FY are left out and E.state.recon is restored
   const E2 = { ...out.E, aggregateServices() { throw new Error('boom'); } };
   assert.throws(() => G.ppSummarize_(E2, out.exceptions, 2569), /boom/);
   assert.equal(out.E.state.recon, all);
+});
+
+test('pp summary: Statement PP(AI) with no matching service counts in cards.paid, and E.state.stm is filtered and restored', () => {
+  const paid = SC['paid-single'], orphan = SC['statement-unmatched'];
+  const out = run({ ...paid, stm: [...paid.stm, ...orphan.stm], ledger: undefined });
+  const stm = out.E.state.stm, before = stm.slice();
+  const orphanPaid = orphan.stm.reduce((a, x) => a + Number(x.pp_paid), 0);
+  assert.ok(orphanPaid > 0);
+  const total = stm.reduce((a, x) => a + Number(x.pp_paid), 0);
+  const s = plain(G.ppSummarize_(out.E, out.exceptions, 2569));
+  assert.equal(s.cards.paid, total);
+  assert.ok(s.cards.paid > out.recon.reduce((a, r) => a + Number(r.paid), 0));
+  // A Statement row dated before the year is left out of paid.
+  const old = stm.find((x) => x._fx === orphan.stm[0]._fx);
+  old.date = '2025-09-30';
+  assert.equal(plain(G.ppSummarize_(out.E, out.exceptions, 2569)).cards.paid, total - orphanPaid);
+  assert.equal(out.E.state.stm, stm);
+  assert.deepEqual(out.E.state.stm, before);
+  const E2 = { ...out.E, aggregateServices() { throw new Error('boom'); } };
+  assert.throws(() => G.ppSummarize_(E2, out.exceptions, 2569), /boom/);
+  assert.equal(out.E.state.stm, stm);
+  assert.equal(stm.length, before.length);
 });
