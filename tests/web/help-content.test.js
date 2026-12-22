@@ -39,7 +39,7 @@ test('the manual holds no real-looking identifiers', async () => {
     for (const m of text.matchAll(/\d{6,}/g)) assert.ok(m[0].startsWith('99'), t.key + ' ' + m[0]);
   }
 });
-test('every page in the menu has a card in the manual', { todo: 'Task 8 turns this on once every topic is written' }, async () => {
+test('every page in the menu has a card in the manual', async () => {
   const caps = ROLE_CAPS.ADMIN;
   const hrefs = navFor(caps).flatMap((g) => g.items).filter((i) => !i.soon && !i.external && i.href !== '#/' && !i.href.startsWith('#/help')).map((i) => i.href);
   const covered = new Set();

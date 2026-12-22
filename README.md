@@ -6,6 +6,7 @@
 
 - แบบสเปก: [docs/specs/2026-12-15-irc-phase1-design.md](docs/specs/2026-12-15-irc-phase1-design.md)
 - คู่มือติดตั้งและเผยแพร่: [docs/setup/](docs/setup/)
+- คู่มือการใช้งานสำหรับผู้ใช้: เมนู "คู่มือการใช้งาน" ในแอป (`#/help`) ส่วนคู่มือใน docs/setup เป็นคู่มือติดตั้งสำหรับผู้ดูแลระบบ
 - ทดสอบ: `npm test` (Node 22 ขึ้นไป, ไม่มี dependencies)
 - ห้าม commit ไฟล์ `.xlsx`, โฟลเดอร์ `data-private/` และโฟลเดอร์ระบบเดิม
 
