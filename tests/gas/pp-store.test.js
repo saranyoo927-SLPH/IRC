@@ -36,12 +36,14 @@ test('pp store: ppPricesOf_ filters by fy and returns rate as number', () => {
   assert.deepEqual(plain(G.ppPricesOf_(f.svc, 2571)), []);
 });
 
-test('pp store: ppActiveSlot_ is null when unset and returns the three values when set', () => {
+test('pp store: ppActiveSlot_ reads the one fy.<fy>.active row; null when unset or unreadable', () => {
   const f = makeFakeSvc();
   assert.equal(G.ppActiveSlot_(f.svc, 2569), null);
-  G.ppSetSettings_(f.svc, { 'fy.2569.run_id': 'r1' }, 'u');
+  G.ppSetSettings_(f.svc, { 'fy.2569.active': '{bad' }, 'u');
   assert.equal(G.ppActiveSlot_(f.svc, 2569), null);
-  G.ppSetSettings_(f.svc, { 'fy.2569.slot': 'B', 'fy.2569.run_id': 'r7', 'fy.2569.synced_at': '2026-12-15T02:00:00+07:00' }, 'u');
+  G.ppSetSettings_(f.svc, { 'fy.2569.active': JSON.stringify({ slot: 'C', run_id: 'r1', synced_at: 'x' }) }, 'u');
+  assert.equal(G.ppActiveSlot_(f.svc, 2569), null);
+  G.ppSetSettings_(f.svc, { 'fy.2569.active': JSON.stringify({ slot: 'B', run_id: 'r7', synced_at: '2026-12-15T02:00:00+07:00' }) }, 'u');
   assert.deepEqual(plain(G.ppActiveSlot_(f.svc, 2569)), { slot: 'B', runId: 'r7', syncedAt: '2026-12-15T02:00:00+07:00' });
   assert.equal(G.ppActiveSlot_(f.svc, 2570), null);
 });

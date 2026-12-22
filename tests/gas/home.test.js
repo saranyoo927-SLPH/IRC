@@ -71,7 +71,8 @@ test('home: PP card ok/nodata and home cache key includes the PP version', () =>
   // A synced slot: settings point at slot A, whose AGG row holds the cards.
   const agg = (cards) => [{ run_id: 'r1', kind: 'cards', key: '', value_json: JSON.stringify(cards) }];
   svc.store('pp').ensureSheet('AGG_2570_A', ['run_id', 'kind', 'key', 'value_json']);
-  G.ppSetSettings_(svc, { 'fy.2570.slot': 'A', 'fy.2570.run_id': 'r1', 'fy.2570.synced_at': '2026-12-15T02:00:00+07:00' }, 'system');
+  const point = (runId) => G.ppSetSettings_(svc, { 'fy.2570.active': JSON.stringify({ slot: 'A', run_id: runId, synced_at: '2026-12-15T02:00:00+07:00' }) }, 'system');
+  point('r1');
   svc.props.set('PP_VER', 'r1');
   svc.store('pp:raw').writeAll('AGG_2570_A', agg({ expected: 2000, paid: 1500, atRisk: 300, matchRate: 80, critical: 1 }));
   let r = call({ fy: 2570 });
@@ -82,13 +83,13 @@ test('home: PP card ok/nodata and home cache key includes the PP version', () =>
   // The cached home result is dropped once a new sync changes the PP version (the sync sets PP_VER as it flips the slot).
   svc.store('pp:raw').writeAll('AGG_2570_A', agg({ expected: 3, paid: 1, atRisk: 0, matchRate: 0, critical: 0 }));
   assert.equal(call({ fy: 2570 }).data.cards.PP.badge.value, 75, 'same version: cached');
-  G.ppSetSettings_(svc, { 'fy.2570.run_id': 'r2' }, 'system');
+  point('r2');
   svc.props.set('PP_VER', 'r2');
   r = call({ fy: 2570 });
   assert.equal(r.data.cards.PP.badge.value, 33.3);
   // No expected amount: 0, not NaN.
   svc.store('pp:raw').writeAll('AGG_2570_A', agg({ expected: 0, paid: 5, atRisk: 0, matchRate: 0, critical: 0 }));
-  G.ppSetSettings_(svc, { 'fy.2570.run_id': 'r3' }, 'system');
+  point('r3');
   svc.props.set('PP_VER', 'r3');
   assert.equal(call({ fy: 2570 }).data.cards.PP.badge.value, 0);
   // A PP failure never blanks the page.

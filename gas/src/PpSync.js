@@ -4,7 +4,8 @@
 //   CASES and CASE_LOG name a case by case_key = 'PPC-' + a hash of its anchor. SYNC_LOG, CASE_LOG notes, AUDIT and
 //   error messages carry only counts, tab names, run ids, the FY and generic Thai text.
 // - Result sheets go through the unlocked 'pp:raw' store: the PP_SYNC_LEASE script property keeps two syncs from
-//   writing at once. CASES, VERIFY, SETTINGS and SYNC_LOG are written under the script lock.
+//   writing at once. CASES, VERIFY, SETTINGS and SYNC_LOG are written under the script lock, which other actions wait
+//   on for at most 10 s: CASES and VERIFY are read and their changes worked out before it is taken.
 
 // The engine's type ranking (typeRank in buildExceptionItems, PpEngineExceptions.js, local there): the type a case
 // takes when several jobs fold into it. pp-sync.test.js checks this copy against the engine's.
@@ -145,9 +146,11 @@ function ppSyncRun_(svc, run) {
   run.svcRows = svcRows.length;
   run.stmRows = stmRows.length;
 
-  // Case ids for the EXC rows. Only a sync adds CASES rows and the lease keeps syncs apart, so this read holds.
+  // Case ids for the EXC rows. Only a sync adds CASES rows or changes their sync-owned columns, and the lease keeps
+  // syncs apart, so this read still holds when the lock is taken; staff edits touch only the staff columns.
+  const caseRows = svc.store('pp').read('CASES');
   const known = Object.create(null);
-  svc.store('pp').read('CASES').forEach(function (c) { if (!(c.case_key in known)) known[c.case_key] = c.case_id; });
+  caseRows.forEach(function (c) { if (!(c.case_key in known)) known[c.case_key] = c.case_id; });
   cases.forEach(function (c) { c.caseId = known[c.caseKey] || ppSyncNewId_(svc); });
   const rows = ppSyncSlotRows_(svc, E, run, svcRows, stmRows, cases, summary, out.ruleHealth);
   rows.AGG.push({ run_id: run.runId, kind: 'patternCandidates', key: '', value_json: JSON.stringify(ppSyncPatternCandidates_(E)) });
@@ -156,7 +159,8 @@ function ppSyncRun_(svc, run) {
   if (svc.clock.nowMs() - run.t0 >= run.budgetMs) return ppSyncFinish_(svc, run, 'timeout', 'ข้อมูลใหญ่เกินเวลาที่ Apps Script อนุญาต');
 
   // 6. The slot the pointer does not name (A before the first sync).
-  run.slot = settings['fy.' + fy + '.slot'] === 'A' ? 'B' : 'A';
+  const live = ppActiveOf_(settings, fy);
+  run.slot = live && live.slot === 'A' ? 'B' : 'A';
   const raw = svc.store('pp:raw');
   ['SVC', 'STM', 'EXC', 'AGG'].forEach(function (kind) {
     const name = kind + '_' + fy + '_' + run.slot;
@@ -171,12 +175,17 @@ function ppSyncRun_(svc, run) {
   const stmKeys = new Set(out.statements.map(function (x) { return E.statementNaturalKey(x); }));
   const svcKeys = new Set(E.state.services.map(function (s) { return s._key; }).filter(Boolean));
 
-  // 7–9 under one lock: CASES, stale verifications, then the pointer and the log.
+  // 7–8 worked out before the lock: the CASES rows to add, the rows whose sync-owned values change, the log lines,
+  // and the verifications this run makes stale.
+  const plan = ppSyncCasePlan_(svc, run, cases, caseRows, live ? live.runId : '');
+  const stale = judgeStale ? ppSyncStaleIds_(svc, fy, stmKeys, svcKeys) : [];
+
+  // 7–9 under one lock: CASES, stale verifications, then the pointer (one SETTINGS row) and the log.
   return svc.lock.withLock(function () {
-    ppSyncUpdateCases_(svc, run, cases);
-    if (judgeStale) ppSyncMarkStale_(svc, fy, stmKeys, svcKeys);
+    ppSyncApplyCases_(svc, plan);
+    ppSyncMarkStale_(svc, stale);
     ppSetSettings_(svc, {
-      ['fy.' + fy + '.slot']: run.slot, ['fy.' + fy + '.run_id']: run.runId, ['fy.' + fy + '.synced_at']: svc.clock.nowIso(),
+      ['fy.' + fy + '.active']: JSON.stringify({ slot: run.slot, run_id: run.runId, synced_at: svc.clock.nowIso() }),
     }, run.by);
     // The home card's cache key (ppVersion_). The slot has flipped: a property that cannot be set only delays the card.
     try { svc.props.set('PP_VER', run.runId); } catch (e) { /* the home cache expires on its own */ }
@@ -404,13 +413,13 @@ function ppSyncSlotRows_(svc, E, run, svcRows, stmRows, cases, summary, ruleHeal
   return { SVC: SVC, STM: STM, EXC: EXC, AGG: AGG };
 }
 
-// Called under the lock. Reads CASES now and patches only the columns the sync owns: manual_state, assignee, note,
-// updated_at and updated_by belong to the staff (set once when the sync adds a case).
-function ppSyncUpdateCases_(svc, run, cases) {
-  const store = svc.store('pp');
+// The CASES changes of this run, from the rows read before the lock: { adds, patches, logs }. Only the columns the
+// sync owns are patched, and only on rows where one of them changes: manual_state, assignee, note, updated_at and
+// updated_by belong to the staff (set once when the sync adds a case). last_seen_run is written with any change; an
+// open case is seen by every run until one closes it, which sets the last run that saw it (the live run before this).
+function ppSyncCasePlan_(svc, run, cases, rows, lastRunId) {
   const now = svc.clock.nowIso();
   const fy = String(run.fy);
-  const rows = store.read('CASES');
   const byKey = Object.create(null);
   rows.forEach(function (c) { if (!(c.case_key in byKey)) byKey[c.case_key] = c; });
   const seen = Object.create(null), patches = Object.create(null);
@@ -429,31 +438,53 @@ function ppSyncUpdateCases_(svc, run, cases) {
       }));
       return;
     }
-    const p = { last_seen_run: run.runId };
+    const p = {};
     Object.keys(next).forEach(function (k) { if (String(prev[k] === undefined ? '' : prev[k]) !== next[k]) p[k] = next[k]; });
     if (prev.open !== 'TRUE') { p.open = 'TRUE'; log(prev, 'เปิดใหม่จากข้อมูลต้นทาง'); }
     if (p.exc_type !== undefined) log(prev, 'ประเภทงาน ' + (prev.exc_type || '-') + ' → ' + next.exc_type);
-    patches[c.caseKey] = p;
+    if (Object.keys(p).length) {
+      p.last_seen_run = run.runId;
+      patches[c.caseKey] = p;
+    }
   });
   rows.forEach(function (c) {
-    if (seen[c.case_key] || String(c.fy) !== fy || c.open !== 'TRUE') return;
-    patches[c.case_key] = { open: 'FALSE' };
+    if (seen[c.case_key] || String(c.fy) !== fy || c.open !== 'TRUE' || patches[c.case_key]) return;
+    patches[c.case_key] = lastRunId ? { open: 'FALSE', last_seen_run: lastRunId } : { open: 'FALSE' };
     log(c, 'ปิดจากข้อมูลต้นทาง');
   });
-  if (Object.keys(patches).length) store.patchMany('CASES', 'case_key', patches);
-  if (adds.length) store.append('CASES', adds);
-  if (logs.length) store.append('CASE_LOG', logs);
+  return { adds: adds, patches: patches, logs: logs };
 }
 
-// Called under the lock. An active verification of this FY becomes stale ('หมดผล') when its Statement row was not
-// read this run, or when a service it allocates to is not among the engine's service keys after recompute.
-function ppSyncMarkStale_(svc, fy, stmKeys, svcKeys) {
+// Called under the lock: writes a ppSyncCasePlan_. Nothing is written when nothing changed.
+function ppSyncApplyCases_(svc, plan) {
   const store = svc.store('pp');
-  const patches = Object.create(null);
+  if (Object.keys(plan.patches).length) store.patchMany('CASES', 'case_key', plan.patches);
+  if (plan.adds.length) store.append('CASES', plan.adds);
+  if (plan.logs.length) store.append('CASE_LOG', plan.logs);
+}
+
+// Before the lock: ids of the active verifications of this FY that become stale ('หมดผล'), i.e. whose Statement row
+// was not read this run, or one of whose services is not among the engine's service keys after recompute.
+function ppSyncStaleIds_(svc, fy, stmKeys, svcKeys) {
+  const out = [];
+  svc.store('pp').read('VERIFY').forEach(function (v) {
+    if (String(v.fy) !== String(fy) || v.status !== 'active' || out.indexOf(v.verify_id) !== -1) return;
+    if (stmKeys.has(v.stm_key) && ppSyncAllocServicesPresent_(v.alloc_json, svcKeys)) return;
+    out.push(v.verify_id);
+  });
+  return out;
+}
+
+// Called under the lock: marks those verifications stale. Staff may revoke or replace a verification while the sync
+// runs, so VERIFY (a short sheet) is read again here, only when there is one to mark, and a row no longer active is
+// left as the staff left it.
+function ppSyncMarkStale_(svc, ids) {
+  if (!ids.length) return 0;
+  const store = svc.store('pp');
+  const want = new Set(ids), patches = Object.create(null);
   let n = 0;
   store.read('VERIFY').forEach(function (v) {
-    if (String(v.fy) !== String(fy) || v.status !== 'active' || patches[v.verify_id]) return;
-    if (stmKeys.has(v.stm_key) && ppSyncAllocServicesPresent_(v.alloc_json, svcKeys)) return;
+    if (!want.has(v.verify_id) || v.status !== 'active' || patches[v.verify_id]) return;
     patches[v.verify_id] = { status: 'stale' };
     n++;
   });

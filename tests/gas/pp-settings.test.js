@@ -75,7 +75,7 @@ test('pp settings: get shows canCopyFrom, refSummary of the active slot, last sy
   const { f, admin } = setup();
   seed(f, 2569);
   assert.equal(call(f, G, admin, 'pp.settings.get', { fy: 2570 }).data.canCopyFrom, 2569);
-  G.ppSetSettings_(f.svc, { 'fy.2569.slot': 'B', 'fy.2569.run_id': 'r1', 'fy.2569.nightly_on': '2026-12-15' }, 'u');
+  G.ppSetSettings_(f.svc, { 'fy.2569.active': JSON.stringify({ slot: 'B', run_id: 'r1', synced_at: '' }), 'fy.2569.nightly_on': '2026-12-15' }, 'u');
   f.sheets.pp.AGG_2569_B = [{ run_id: 'r1', kind: 'refs', key: '', value_json: '{"n":3}' }];
   for (let i = 0; i < 12; i++) f.sheets.pp.SYNC_LOG.push({ run_id: 'r' + i, fy: '2569', status: 'ok' });
   f.sheets.pp.VERIFY.push({ verify_id: 'v1', fy: '2569', status: 'stale' }, { verify_id: 'v2', fy: '2569', status: 'active' });

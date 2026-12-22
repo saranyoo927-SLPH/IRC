@@ -34,6 +34,8 @@ const SVC_68 = shift(ANC_A, { _fx: 'x-anc68', row: 91, date: '2025-09-20', rep_r
 
 const inFy69 = (d) => d >= '2025-10-01' && d <= '2026-09-30';
 const setting = (f, key) => (f.sheets.pp.SETTINGS.find((r) => r.key === key) || {}).value;
+// The live-slot pointer of an FY: its one SETTINGS row parsed, {} before the first sync.
+const active = (f, fy = 2569) => JSON.parse(setting(f, 'fy.' + fy + '.active') || '{}');
 const lastLog = (f) => f.sheets.pp.SYNC_LOG[f.sheets.pp.SYNC_LOG.length - 1];
 const warningsOf = (row) => JSON.parse(row.warnings);
 const parseE = () => G.ppEngineBuild_({ fy: 2569, nowMs: 0, prices: [] });
@@ -137,9 +139,9 @@ test('pp sync: writes slot A, flips pointer, logs ok, rows only in FY', () => {
   const r = sync(f);
   assert.equal(r.status, 'ok');
   assert.match(r.runId, /^[0-9a-f]{16}$/);
-  assert.equal(setting(f, 'fy.2569.slot'), 'A');
-  assert.equal(setting(f, 'fy.2569.run_id'), r.runId);
-  assert.equal(setting(f, 'fy.2569.synced_at'), f.svc.clock.nowIso());
+  assert.equal(active(f).slot, 'A');
+  assert.equal(active(f).run_id, r.runId);
+  assert.equal(active(f).synced_at, f.svc.clock.nowIso());
   assert.equal(slotSheet(f, 'SVC', 'B'), undefined);
 
   const SVC = slotSheet(f, 'SVC', 'A'), STM = slotSheet(f, 'STM', 'A'), EXC = slotSheet(f, 'EXC', 'A'), AGG = slotSheet(f, 'AGG', 'A');
@@ -215,20 +217,21 @@ test('pp sync: second run writes slot B; first slot left untouched', () => {
   const r2 = sync(f);
   assert.equal(r2.status, 'ok');
   assert.notEqual(r2.runId, r1.runId);
-  assert.equal(setting(f, 'fy.2569.slot'), 'B');
-  assert.equal(setting(f, 'fy.2569.run_id'), r2.runId);
-  assert.equal(setting(f, 'fy.2569.synced_at'), '2026-12-15T11:00:00+07:00');
+  assert.equal(active(f).slot, 'B');
+  assert.equal(active(f).run_id, r2.runId);
+  assert.equal(active(f).synced_at, '2026-12-15T11:00:00+07:00');
   assert.deepEqual(plain(['SVC', 'STM', 'EXC', 'AGG'].map((k) => slotSheet(f, k, 'A'))), before);
   ['SVC', 'STM', 'EXC', 'AGG'].forEach((k) => slotSheet(f, k, 'B').forEach((x) => assert.equal(x.run_id, r2.runId)));
   assert.equal(slotSheet(f, 'SVC', 'B').length, r1.svcRows);
   // Same data, same cases: case ids hold across runs and no case is added.
   assert.deepEqual(slotSheet(f, 'EXC', 'B').map((x) => x.case_id).sort(), ids1);
   assert.equal(f.sheets.pp.CASES.length, ids1.length);
-  f.sheets.pp.CASES.forEach((c) => { assert.equal(c.first_seen_run, r1.runId); assert.equal(c.last_seen_run, r2.runId); });
+  // Nothing changed, so no row is written: an open case is seen by every run until one closes it.
+  f.sheets.pp.CASES.forEach((c) => { assert.equal(c.first_seen_run, r1.runId); assert.equal(c.last_seen_run, r1.runId); });
   assert.equal(f.sheets.pp.CASE_LOG.length, 0, 'nothing changed, nothing logged');
   // A third run goes back to A.
   const r3 = sync(f);
-  assert.equal(setting(f, 'fy.2569.slot'), 'A');
+  assert.equal(active(f).slot, 'A');
   slotSheet(f, 'SVC', 'A').forEach((x) => assert.equal(x.run_id, r3.runId));
 });
 
@@ -237,8 +240,8 @@ test('pp sync: a failed slot write keeps the pointer on the previous slot', () =
   const r1 = sync(f);
   f.failAppend.add('EXC_2569_B');
   assert.throws(() => G.ppSync_(f.svc, 2569, { trigger: 'manual', username: 'admin1' }), /writeAll failed/);
-  assert.equal(setting(f, 'fy.2569.slot'), 'A');
-  assert.equal(setting(f, 'fy.2569.run_id'), r1.runId);
+  assert.equal(active(f).slot, 'A');
+  assert.equal(active(f).run_id, r1.runId);
   const log = lastLog(f);
   assert.equal(log.status, 'failed');
   assert.equal(log.slot, '');
@@ -249,7 +252,7 @@ test('pp sync: a failed slot write keeps the pointer on the previous slot', () =
   const n = plain(G.ppSync_(f.svc, 2569, { trigger: 'nightly', username: 'system' }));
   assert.deepEqual([n.status, n.message], ['failed', 'เกิดข้อผิดพลาดระหว่างซิงก์']);
   assert.equal(lastLog(f).trigger, 'nightly');
-  assert.equal(setting(f, 'fy.2569.slot'), 'A');
+  assert.equal(active(f).slot, 'A');
 });
 
 test('pp sync: PP_VER names the run of the last slot flip; a timed-out or failed run leaves it', () => {
@@ -274,8 +277,8 @@ test('pp sync: registry with no service tab fails and keeps the previous slot', 
   const r = call(f, G, admin, 'pp.sync.run', { fy: 2569 });
   assert.equal(r.ok, false);
   assert.deepEqual(r.error, { code: 'INVALID_INPUT', message: 'ไม่พบแถวบริการในไฟล์ทะเบียน ตรวจว่าใส่ไฟล์ถูกฝั่ง' });
-  assert.equal(setting(f, 'fy.2569.slot'), 'A');
-  assert.equal(setting(f, 'fy.2569.run_id'), r1.runId);
+  assert.equal(active(f).slot, 'A');
+  assert.equal(active(f).run_id, r1.runId);
   const log = lastLog(f);
   assert.equal(log.status, 'failed');
   assert.equal(warningsOf(log)[0], 'ไม่พบแถวบริการในไฟล์ทะเบียน ตรวจว่าใส่ไฟล์ถูกฝั่ง');
@@ -289,8 +292,8 @@ test('pp sync: registry with no service tab fails and keeps the previous slot', 
   configure(f, 2571, [SVC_FILE], [STM_FILE]);
   assert.deepEqual(call(f, G, admin, 'pp.sync.run', { fy: 2571 }).error, { code: 'INVALID_INPUT', message: 'ยังไม่มีตารางราคาของปีงบนี้' });
   assert.deepEqual(call(f, G, admin, 'pp.sync.run', { fy: 2572 }).error, { code: 'INVALID_INPUT', message: 'ยังไม่ได้ตั้งค่าไฟล์ทะเบียนของปีงบนี้' });
-  assert.equal(setting(f, 'fy.2569.slot'), 'A');
-  assert.equal(setting(f, 'fy.2571.slot'), undefined);
+  assert.equal(active(f).slot, 'A');
+  assert.equal(active(f, 2571).slot, undefined);
 });
 
 test('pp sync: an FY with no Statement file (or no registry file) is refused; nothing is read or written', () => {
@@ -305,7 +308,7 @@ test('pp sync: an FY with no Statement file (or no registry file) is refused; no
   assert.equal(f.sourceCalls.length, 0, 'no file is read');
   assert.deepEqual(['SVC', 'STM', 'EXC', 'AGG'].map((k) => slotSheet(f, k, 'A')), [undefined, undefined, undefined, undefined]);
   assert.deepEqual([f.sheets.pp.CASES.length, f.sheets.pp.CASE_LOG.length], [0, 0]);
-  assert.equal(setting(f, 'fy.2569.slot'), undefined);
+  assert.equal(active(f).slot, undefined);
   // After a good sync, a Statement list emptied by the admin leaves the live slot and the queue as they were.
   configure(f, 2569, [SVC_FILE], [STM_FILE]);
   const ok = sync(f);
@@ -313,8 +316,8 @@ test('pp sync: an FY with no Statement file (or no registry file) is refused; no
   configure(f, 2569, [SVC_FILE], []);
   const n = plain(G.ppSync_(f.svc, 2569, { trigger: 'nightly', username: 'system' }));
   assert.deepEqual([n.status, n.message], ['failed', 'ยังไม่ได้ตั้งค่าไฟล์ Statement ของปีงบนี้']);
-  assert.equal(setting(f, 'fy.2569.slot'), 'A');
-  assert.equal(setting(f, 'fy.2569.run_id'), ok.runId);
+  assert.equal(active(f).slot, 'A');
+  assert.equal(active(f).run_id, ok.runId);
   assert.deepEqual(plain(f.sheets.pp.CASES), cases);
   assert.equal(slotSheet(f, 'SVC', 'B'), undefined);
   // The registry side is checked first.
@@ -349,7 +352,7 @@ test('pp sync: budgetMs 0 ends with timeout and writes nothing', () => {
   assert.equal(f.sheets.pp.CASES.length, 0);
   assert.equal(f.sheets.pp.CASE_LOG.length, 0);
   assert.equal(f.sheets.pp.VERIFY[0].status, 'active');
-  assert.equal(setting(f, 'fy.2569.slot'), undefined);
+  assert.equal(active(f).slot, undefined);
   const touched = f.appendLog.map((a) => a.sheet).filter((s) => !['SETTINGS', 'PRICES', 'SYNC_LOG'].includes(s));
   assert.deepEqual(touched, []);
   assert.equal(f.sheets.pp.SYNC_LOG.length, 1);
@@ -360,8 +363,8 @@ test('pp sync: budgetMs 0 ends with timeout and writes nothing', () => {
   // After a good run, a timeout leaves the live slot where it was.
   const ok = sync(f);
   assert.equal(sync(f, { budgetMs: 0 }).status, 'timeout');
-  assert.equal(setting(f, 'fy.2569.slot'), 'A');
-  assert.equal(setting(f, 'fy.2569.run_id'), ok.runId);
+  assert.equal(active(f).slot, 'A');
+  assert.equal(active(f).run_id, ok.runId);
   assert.equal(slotSheet(f, 'SVC', 'B'), undefined);
 });
 
@@ -384,7 +387,7 @@ test('pp sync: concurrent run is CONFLICT; an expired lease is taken over; lease
   assert.ok(!f.sheets.pp.SYNC_LOG.some((x) => x.status === 'failed'));
   assert.equal(f.propsMap.get('PP_SYNC_LEASE'), held, 'a lease that is not ours stays');
   assert.equal(f.sourceCalls.length, 0, 'nothing read while another sync runs');
-  assert.equal(setting(f, 'fy.2569.slot'), undefined);
+  assert.equal(active(f).slot, undefined);
 
   // Expired: taken over. While the run reads its files the lease names it, for 8 minutes.
   f.svc.props.set('PP_SYNC_LEASE', JSON.stringify({ fy: 2570, runId: 'other', exp: now - 1 }));
@@ -445,7 +448,81 @@ test('pp sync: never overwrites manual_state, assignee or note', () => {
   const r2 = sync(f);
   restore();
   const edited = f.sheets.pp.CASES.find((c) => c.case_key === other.case_key);
-  assert.deepEqual([edited.manual_state, edited.assignee, edited.note, edited.last_seen_run], ['RESUBMITTED', 'claim2', 'แก้ระหว่างซิงก์', r2.runId]);
+  assert.equal(r2.status, 'ok');
+  assert.deepEqual([edited.manual_state, edited.assignee, edited.note, edited.last_seen_run], ['RESUBMITTED', 'claim2', 'แก้ระหว่างซิงก์', r.runId]);
+});
+
+test('pp sync: CASES and VERIFY are read before the lock; the same data again rewrites no CASES row; the pointer is one row', () => {
+  const f = setup();
+  const reads = [], updates = [];
+  hookStore(f, 'pp', {
+    read: (s, sheet) => { reads.push({ sheet, held: f.lockHeld }); return s.read(sheet); },
+    update: (s, sheet, ...a) => { updates.push({ sheet, held: f.lockHeld }); return s.update(sheet, ...a); },
+  });
+  const r1 = sync(f);
+  ['CASES', 'VERIFY'].forEach((s) => {
+    assert.ok(reads.some((x) => x.sheet === s), s);
+    assert.ok(reads.filter((x) => x.sheet === s).every((x) => !x.held), s + ' read outside the lock');
+  });
+  const pointerKeys = () => f.sheets.pp.SETTINGS.map((r) => r.key).filter((k) => k.startsWith('fy.2569.') && !k.endsWith('_ids'));
+  assert.deepEqual(pointerKeys(), ['fy.2569.active']);
+  assert.deepEqual(JSON.parse(setting(f, 'fy.2569.active')), { slot: 'A', run_id: r1.runId, synced_at: f.svc.clock.nowIso() });
+
+  // A second run over the same files: the pointer flips with one SETTINGS write; CASES, CASE_LOG and VERIFY are untouched.
+  const cases = plain(f.sheets.pp.CASES);
+  const n = f.appendLog.length;
+  updates.length = 0;
+  f.setNow('2026-12-15T11:00:00+07:00');
+  const r2 = sync(f);
+  assert.deepEqual(plain(f.sheets.pp.CASES), cases);
+  assert.deepEqual(f.appendLog.slice(n).map((a) => a.sheet).filter((s) => ['CASES', 'CASE_LOG', 'VERIFY'].includes(s)), []);
+  assert.deepEqual(updates.filter((u) => u.sheet === 'SETTINGS').map((u) => u.held), [true]);
+  assert.deepEqual(JSON.parse(setting(f, 'fy.2569.active')), { slot: 'B', run_id: r2.runId, synced_at: '2026-12-15T11:00:00+07:00' });
+  assert.deepEqual(pointerKeys(), ['fy.2569.active']);
+  assert.deepEqual(plain(G.ppActiveSlot_(f.svc, 2569)), { slot: 'B', runId: r2.runId, syncedAt: '2026-12-15T11:00:00+07:00' });
+});
+
+test('pp sync: a verification revoked after the sync judged it stays revoked; the others turn stale', () => {
+  const f = setup();
+  const admin = loginAs(f, G, 'ADMIN');
+  const V = (id) => ({ verify_id: id, fy: '2569', stm_key: 'gone|x', alloc_json: '[]', note: '', status: 'active', by: 'claim1', at: '', revoked_by: '', revoked_at: '', revoke_note: '' });
+  f.sheets.pp.VERIFY.push(V('v1'), V('v2'));
+  let n = 0, revoked = null;
+  hookStore(f, 'pp', {
+    read: (s, sheet) => {
+      const rows = s.read(sheet);
+      // The second VERIFY read is the sync's stale check, before its lock.
+      if (sheet === 'VERIFY' && ++n === 2) revoked = call(f, G, admin, 'pp.verify.revoke', { verifyId: 'v1', note: 'ผิดแถว' });
+      return rows;
+    },
+  });
+  assert.equal(sync(f).status, 'ok');
+  assert.equal(revoked.ok, true);
+  assert.deepEqual(f.sheets.pp.VERIFY.map((v) => [v.verify_id, v.status, v.revoke_note]), [['v1', 'revoked', 'ผิดแถว'], ['v2', 'stale', '']]);
+});
+
+test('pp sync: a work edit saved after the sync read CASES survives, and the case still takes the sync\'s changes', () => {
+  const anc = fx('pa-anc', scenario('partial').services);
+  const f = setup({ services: [anc], stmFile: emptyStatementFile() });
+  const staff = loginAs(f, G, 'CLAIM_STAFF');
+  const r1 = sync(f);
+  const c1 = plain(f.sheets.pp.CASES[0]);
+  assert.equal(c1.exc_type, 'unpaid');
+  f.sources[STM_FILE] = toTabs([shift(fx('pa-stm', scenario('partial').stm), { pp_paid: 300, total_paid: 300 })], 'statement');
+  let readCases = false, saved = null;
+  hookStore(f, 'pp', { read: (s, sheet) => { if (sheet === 'CASES' && !saved) readCases = true; return s.read(sheet); } });
+  hookStore(f, 'pp:raw', {
+    writeAll: (s, sheet, rows) => {
+      s.writeAll(sheet, rows);
+      if (sheet === 'AGG_2569_B' && readCases) saved = call(f, G, staff, 'pp.work.update', { id: c1.case_id, state: 'IN_PROGRESS', note: 'โทรแล้ว' });
+    },
+  });
+  const r2 = sync(f);
+  assert.equal(saved.ok, true, 'the edit was saved while the sync ran');
+  const row = f.sheets.pp.CASES.find((c) => c.case_id === c1.case_id);
+  assert.deepEqual([row.manual_state, row.note, row.updated_by], ['IN_PROGRESS', 'โทรแล้ว', 'claim1']);
+  assert.deepEqual([row.exc_type, row.open, row.first_seen_run, row.last_seen_run], ['partial', 'TRUE', r1.runId, r2.runId]);
+  assert.deepEqual(f.sheets.pp.CASE_LOG.map((l) => [l.source, l.note]), [['user', 'โทรแล้ว'], ['sync', 'ประเภทงาน unpaid → partial']]);
 });
 
 test('pp sync: type change unpaid→partial keeps the case and logs it; vanished case closes; reappearing reopens', () => {
@@ -579,8 +656,8 @@ test('pp sync: a Statement file without a detail tab fails and keeps the previou
   f.sources[STM_FILE_70] = { title: 'ว่าง', tabs: [] };
   configure(f, 2569, [SVC_FILE], [STM_FILE_70]);
   assert.deepEqual(call(f, G, admin, 'pp.sync.run', { fy: 2569 }).error, refused(1));
-  assert.equal(setting(f, 'fy.2569.slot'), 'A');
-  assert.equal(setting(f, 'fy.2569.run_id'), r1.runId);
+  assert.equal(active(f).slot, 'A');
+  assert.equal(active(f).run_id, r1.runId);
   assert.equal(f.sheets.pp.VERIFY[0].status, 'active');
   f.sheets.pp.CASES.forEach((c) => assert.equal(c.last_seen_run, r1.runId));
   assert.equal(slotSheet(f, 'SVC', 'B'), undefined);
@@ -593,7 +670,7 @@ test('pp sync: a Statement detail tab without data rows syncs ok, leaves VERIFY 
   f.sheets.pp.VERIFY.push(V('v1'), V('v2', { alloc_json: JSON.stringify([{ svcKey: 'missing', qty: 1, amount: 80 }]) }), V('v3', { fy: '2570' }));
   const r = sync(f);
   assert.deepEqual([r.status, r.stmRows], ['ok', 0]);
-  assert.equal(setting(f, 'fy.2569.slot'), 'A');
+  assert.equal(active(f).slot, 'A');
   assert.deepEqual(f.sheets.pp.VERIFY.map((v) => v.status), ['active', 'active', 'active']);
   const log = lastLog(f);
   assert.equal(log.tabs_read, String(f.sources[SVC_FILE].tabs.length + 1));
@@ -714,14 +791,14 @@ test('pp nightly: picks current FY then previous until 03-31; one FY per run; sk
   assert.deepEqual([nb.fy, nb.status, nb.message], [2570, 'busy', 'กำลังซิงก์อยู่']);
   assert.equal(setting(f, 'fy.2570.nightly_on'), '2026-12-15');
   assert.deepEqual([lastLog(f).fy, lastLog(f).trigger, lastLog(f).status], ['2570', 'nightly', 'busy']);
-  assert.equal(setting(f, 'fy.2570.slot'), undefined);
+  assert.equal(active(f, 2570).slot, undefined);
   f.setNow('2026-12-16T03:00:00+07:00');
   const makeServices = G.makeServices_;
   G.makeServices_ = () => f.svc;
   try { assert.equal(G.ppNightlySync(), undefined); } finally { G.makeServices_ = makeServices; }
   assert.deepEqual([lastLog(f).fy, lastLog(f).status], ['2570', 'ok']);
   assert.equal(setting(f, 'fy.2570.nightly_on'), '2026-12-16');
-  assert.equal(setting(f, 'fy.2570.slot'), 'A');
+  assert.equal(active(f, 2570).slot, 'A');
 
   // An FY without files is skipped: the first run of the day goes to the previous FY.
   configure(f, 2570, [], []);

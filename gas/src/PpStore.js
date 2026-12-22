@@ -28,11 +28,16 @@ function ppPricesOf_(svc, fy) {
 }
 
 // { slot, runId, syncedAt } of the live result slot for a fiscal year, or null before the first sync.
+// The pointer is one SETTINGS row, fy.<fy>.active = {"slot","run_id","synced_at"}, so a sync flips it in one write.
+function ppActiveOf_(settings, fy) {
+  let v = null;
+  try { v = JSON.parse(settings['fy.' + fy + '.active'] || 'null'); } catch (e) { v = null; }
+  if (!v || (v.slot !== 'A' && v.slot !== 'B')) return null;
+  return { slot: v.slot, runId: String(v.run_id || ''), syncedAt: String(v.synced_at || '') };
+}
+
 function ppActiveSlot_(svc, fy) {
-  const s = ppSettings_(svc);
-  const slot = s['fy.' + fy + '.slot'];
-  if (!slot) return null;
-  return { slot: slot, runId: s['fy.' + fy + '.run_id'] || '', syncedAt: s['fy.' + fy + '.synced_at'] || '' };
+  return ppActiveOf_(ppSettings_(svc), fy);
 }
 
 function ppSourceOpen_(id) {

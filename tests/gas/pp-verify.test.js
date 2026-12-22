@@ -38,7 +38,7 @@ function setup({ services = AMB.services, statements = AMB.stm } = {}) {
   return f;
 }
 const sync = (f) => plain(G.ppSync_(f.svc, 2569, { trigger: 'manual', username: 'admin1' }));
-const slot = (f, kind) => f.sheets.pp[kind + '_2569_' + f.sheets.pp.SETTINGS.find((r) => r.key === 'fy.2569.slot').value];
+const slot = (f, kind) => f.sheets.pp[kind + '_2569_' + G.ppActiveSlot_(f.svc, 2569).slot];
 const stmOf = (f, tran) => slot(f, 'STM').find((r) => r.stm_key.includes('|' + tran + '|'));
 const svcIdOf = (f, pred) => slot(f, 'SVC').find(pred).svc_id;
 const pncId = (f, hn = PNC.hn) => svcIdOf(f, (r) => r.hn === hn && r.service === 'ตรวจหลังคลอด');
