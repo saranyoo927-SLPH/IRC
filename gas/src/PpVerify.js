@@ -109,7 +109,7 @@ function ppVerifyRevoke_(params, ctx, svc) {
   return svc.lock.withLock(function () {
     const store = svc.store('pp');
     const v = ppVerifyFind_(store.read('VERIFY'), 'verify_id', verifyId);
-    if (!v) throw apiError_('NOT_FOUND', 'ไม่พบการยืนยัน');
+    if (!v) throw apiError_('INVALID_INPUT', 'ไม่พบการยืนยัน');
     if (v.status !== 'active') throw apiError_('CONFLICT', 'การยืนยันนี้ไม่ได้ใช้งานอยู่');
     const patch = {};
     patch[verifyId] = { status: 'revoked', revoked_by: ctx.user.username, revoked_at: svc.clock.nowIso(), revoke_note: note };
@@ -167,7 +167,7 @@ function ppPatternsSetActive_(params, ctx, svc) {
     const rows = store.read('PATTERNS').filter(function (r) {
       return r.pattern_id === patternId && (fy === null || String(r.fy) === String(fy));
     });
-    if (!rows.length) throw apiError_('NOT_FOUND', 'ไม่พบรูปแบบนี้');
+    if (!rows.length) throw apiError_('INVALID_INPUT', 'ไม่พบรูปแบบนี้');
     const value = p.active ? 'TRUE' : 'FALSE';
     store.writeAll('PATTERNS', store.read('PATTERNS').map(function (r) {
       return r.pattern_id === patternId && (fy === null || String(r.fy) === String(fy)) ? Object.assign({}, r, { active: value }) : r;

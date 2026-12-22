@@ -178,7 +178,7 @@ test('pp verify: revoke needs a note, finds the id and only revokes an active ve
   assert.equal(rev({ verifyId }).error.code, 'INVALID_INPUT');
   assert.equal(rev({ verifyId, note: '  ' }).error.code, 'INVALID_INPUT');
   assert.equal(rev({ verifyId, note: 'ก'.repeat(501) }).error.code, 'INVALID_INPUT');
-  assert.equal(rev({ verifyId: 'nope', note: 'x' }).error.code, 'NOT_FOUND');
+  assert.equal(rev({ verifyId: 'nope', note: 'x' }).error.code, 'INVALID_INPUT');
   assert.equal(f.sheets.pp.VERIFY[0].status, 'active');
   const id13 = cid13();
   const r = rev({ verifyId, note: 'ยกเลิก ' + id13 });
@@ -296,7 +296,7 @@ test('pp patterns: promote needs 3 confirmations; setActive toggles', () => {
 
   const set = (tok, p) => call(f, G, tok, 'pp.patterns.setActive', p);
   assert.equal(set(claim, { patternId: cand.patternId, active: false }).error.code, 'FORBIDDEN');
-  assert.equal(set(admin, { patternId: 'PAT-nope', active: false }).error.code, 'NOT_FOUND');
+  assert.equal(set(admin, { patternId: 'PAT-nope', active: false }).error.code, 'INVALID_INPUT');
   assert.equal(set(admin, { patternId: cand.patternId, active: 'no' }).error.code, 'INVALID_INPUT');
   assert.equal(set(admin, { patternId: cand.patternId, active: false }).ok, true);
   assert.equal(f.sheets.pp.PATTERNS[0].active, 'FALSE');
