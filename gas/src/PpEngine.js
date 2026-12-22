@@ -44,20 +44,21 @@ function ppRunEngine_(input) {
   const services = input.services || [], statements = input.statements || [];
 
   // 1. Verifications become the legacy ledger: { [humanStatementId]: decision }, allocations keyed by humanServiceKey.
-  const svcByKey = new Map(), stmByKey = new Map();
-  services.forEach(function (s) { if (s && s._key && !svcByKey.has(s._key)) svcByKey.set(s._key, s); });
+  //    A service's humanServiceKey is 'SVC-' + stableHash53(its _key), so the key is made from svcKey alone: it also
+  //    names rows the engine derives (split halves 'K>FP002'), which exist only after recomputeAll.
+  const stmByKey = new Map(), namedServiceKeys = [];
   if ((input.verifications || []).length) {
     statements.forEach(function (x) { const k = X.statementNaturalKey(x); if (!stmByKey.has(k)) stmByKey.set(k, x); });
   }
-  let noStatement = 0, noService = 0;
+  let noStatement = 0;
   (input.verifications || []).forEach(function (v) {
     const x = stmByKey.get(v.stmKey);
     if (!x) { noStatement++; return; }
     const id = X.humanStatementId(x);
     const allocations = (v.alloc || []).map(function (a) {
-      const s = svcByKey.get(a.svcKey);
-      if (!s) noService++;
-      return { serviceKey: s ? X.humanServiceKey(s) : 'SVC-' + X.stableHash53(a.svcKey), amount: X.num(a.amount) };
+      const serviceKey = 'SVC-' + X.stableHash53(a.svcKey);
+      namedServiceKeys.push(serviceKey);
+      return { serviceKey: serviceKey, amount: X.num(a.amount) };
     });
     state.humanAllocationLedger[id] = {
       id: id, statementId: id, status: 'verified', ppPaid: X.num(x.pp_paid),
@@ -65,7 +66,6 @@ function ppRunEngine_(input) {
     };
   });
   if (noStatement) warnings.push('การยืนยัน ' + noStatement + ' รายการไม่พบแถว Statement');
-  if (noService) warnings.push('การยืนยันอ้างถึงบริการที่ไม่พบ ' + noService + ' รายการ');
 
   // 2. Promoted patterns become human-validated baskets. A component's amount is its rule's rate × qty in this
   //    fiscal year, so a pattern applies only while this year's prices still add up to its total.
@@ -85,6 +85,12 @@ function ppRunEngine_(input) {
   state.stm = statements;
   state.prices = input.prices || [];
   X.recomputeAll();
+  // Services a verification names, counted against every row the run ended with (derived rows included).
+  if (namedServiceKeys.length) {
+    const known = new Set(state.services.map(function (s) { return X.humanServiceKey(s); }));
+    const noService = namedServiceKeys.filter(function (k) { return !known.has(k); }).length;
+    if (noService) warnings.push('การยืนยันอ้างถึงบริการที่ไม่พบ ' + noService + ' รายการ');
+  }
   if (state.humanDecisionIssues.length) warnings.push('การยืนยัน ' + state.humanDecisionIssues.length + ' รายการใช้ไม่ได้ ระบบจับคู่ตามกฎแทน');
   const exceptions = X.buildExceptionItems();
   exceptions.forEach(function (item) { item.anchor = ppExceptionAnchor_(X, item); });
@@ -96,8 +102,11 @@ function ppRunEngine_(input) {
 }
 
 // What a job is tied to across syncs (spec 7.2).
-// Jobs the legacy engine raises once per Statement row (rep-confirmed groups, ambiguous groups, statement-unmatched,
-// residual) anchor to that row's statementNaturalKey; every other job anchors to its service key.
+// - rep-confirmed and ambiguous: legacy raises one job per statementNaturalKey, so they anchor to it.
+// - statement-unmatched and residual: legacy merges these by 'stm-'/'res-' + rep, tran, hn, cid and date (PP and
+//   SEQ left out), so they anchor to that group: ppStatementGroupKey_ of its rows. Which row of the group survives
+//   the merge depends on row order; the group does not.
+// - Every other job anchors to its service key.
 // svcKeys are the services the job names. A service's _id is its _key (serviceId returns _key when set).
 function ppExceptionAnchor_(E, item) {
   const src = item.source || {};
@@ -108,16 +117,44 @@ function ppExceptionAnchor_(E, item) {
   } else if (item.type === 'ambiguous' && src._ambiguityStatement) {
     stm = src._ambiguityStatement;
     svcKeys = (src._ambiguityCandidateIds || []).slice();
-  } else if (item.type === 'statement-unmatched') {
-    stm = src;
-  } else if (item.type === 'residual') {
+  } else if (item.type === 'statement-unmatched' || item.type === 'residual') {
     // The residual job is the Statement row spread over the service it partly paid (if any).
-    stm = src;
-    svcKeys = src._key ? [src._key] : [];
+    const key = ppStatementGroupKeys_(E).get(item.serviceId) || ppStatementGroupKey_(E, src);
+    return { kind: 'STM', key: key, svcKeys: item.type === 'residual' && src._key ? [src._key] : [] };
   }
   if (stm) return { kind: 'STM', key: E.statementNaturalKey(stm), svcKeys: svcKeys };
   const key = src._key || src._id || '';
   return { kind: 'SVC', key: key, svcKeys: key ? [key] : [] };
+}
+
+// The fields legacy groups statement-unmatched and residual jobs by, normalised the way statementNaturalKey is:
+// REP, tran, patient (ID number, else HN) and date.
+function ppStatementGroupKey_(E, x) {
+  const cid = E.normCID(x.cid || ''), hn = E.normHN(x.hn || '');
+  return [E.normREP(x.rep || ''), E.normText(x.tran || '').replace(/\.0$/, ''), cid ? 'CID:' + cid : (hn ? 'HN:' + hn : ''), x.date || ''].join('|');
+}
+
+// Legacy job id ('stm-…' / 'res-…', built as buildExceptionItems builds it) → anchor key, for the rows that raise jobs.
+// Normalising can put two legacy jobs on one key (a residual and an unmatched row of one tran, or the same values
+// written two ways); those jobs get the key plus '#' + their legacy id, so no two of these jobs share an anchor.
+// Built once per run and kept while the two lists are the same arrays of the same length.
+function ppStatementGroupKeys_(E) {
+  const st = E.state, cached = E._ppStatementGroupKeys, u = st.unmatchedSTM || [], r = st.residualSTM || [];
+  if (cached && cached.unmatched === u && cached.residual === r && cached.n === u.length + r.length) return cached.byId;
+  const keyOf = new Map(), idsOf = new Map();
+  const add = function (prefix, x) {
+    const id = prefix + [x.rep, x.tran, x.hn, x.cid, x.date].join('-');
+    if (keyOf.has(id)) return;
+    const key = ppStatementGroupKey_(E, x);
+    keyOf.set(id, key);
+    idsOf.set(key, (idsOf.get(key) || 0) + 1);
+  };
+  u.forEach(function (x) { if (!E.isPriorFiscalYearDate(x.date)) add('stm-', x); });
+  r.forEach(function (x) { add('res-', x); });
+  const byId = new Map();
+  keyOf.forEach(function (key, id) { byId.set(id, idsOf.get(key) > 1 ? key + '#' + id : key); });
+  E._ppStatementGroupKeys = { unmatched: u, residual: r, n: u.length + r.length, byId: byId };
+  return byId;
 }
 
 // Registry services by where their REP/SEQ came from, in the order enrichAllClaimReferences prefers:

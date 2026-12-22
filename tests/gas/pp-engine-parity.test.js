@@ -123,8 +123,9 @@ test('pp engine: anchors are SVC for service jobs and STM for statement jobs', (
     const keyOf = Object.fromEntries(out.E.state.services.map((s) => [s._fx, s._key]));
     const item = out.exceptions.find((e) => e.type === type);
     assert.ok(item, id + ' has no ' + type + ' job');
-    const want = kind === 'STM'
-      ? out.E.statementNaturalKey(sc.stm.find((x) => x._fx === fx))
+    // residual and statement-unmatched jobs anchor to legacy's grouping (REP, tran, patient, date); the rest to the row.
+    const want = typeof fx === 'object' ? fx.key
+      : kind === 'STM' ? out.E.statementNaturalKey(sc.stm.find((x) => x._fx === fx))
       : keyOf[fx];
     assert.deepEqual(plain(item.anchor), { kind, key: want, svcKeys: svcFx.map((f) => keyOf[f]) }, id);
     assert.deepEqual(plain(G.ppExceptionAnchor_(out.E, item)), plain(item.anchor));
@@ -134,8 +135,86 @@ test('pp engine: anchors are SVC for service jobs and STM for statement jobs', (
   check('price-mismatch', 'pm-hbs', 'price-mismatch', 'SVC', ['pm-hbs']);
   check('rep-first', 'rf-stm2', 'rep-confirmed', 'STM', ['rf-anc2', 'rf-ferro2']);
   check('ambiguous', 'am-stm', 'ambiguous', 'STM', ['am-pnc', 'am-pill']);
-  check('residual', 'rs-stm', 'residual', 'STM', ['rs-ferro']);
-  check('statement-unmatched', 'su-stm', 'statement-unmatched', 'STM', []);
+  check('residual', { key: '690000014|710014|HN:990000303|2026-07-08' }, 'residual', 'STM', ['rs-ferro']);
+  check('statement-unmatched', { key: '690000013|710013|HN:990000303|2026-06-15' }, 'statement-unmatched', 'STM', []);
+});
+
+// Legacy raises one residual job per 'res-' + rep, tran, hn, cid and date, and one statement-unmatched job per
+// 'stm-' + the same fields (PP and SEQ left out). Two rows of one group merge into the job of whichever comes first,
+// so the anchor must come from the group, not from the surviving row.
+const groupAnchorRuns = (sc, extraRows, services) => [false, true].map((swap) => {
+  const rows = [...clone(sc.stm), ...extraRows];
+  return G.ppRunEngine_({
+    fy: 2569, nowMs: NOW, services: withKeys(clone(services || sc.services)), statements: swap ? rows.reverse() : rows,
+    prices: clone(PPFS), verifications: [], patterns: [],
+  });
+});
+
+test('pp engine: two residual rows of one legacy group give one job with the same anchor in either order', () => {
+  // Each Statement row finds its own Ferrofolic by SEQ (the registry REPs are other periods): 80 of 100 and 80 of 120.
+  const sc = SC.residual;
+  const ferro = sc.services[0];
+  const services = [{ ...ferro, rep_ref: '690000099', seq: '9001' }, { ...ferro, _fx: 'rs-ferro2', row: 21, rep_ref: '690000098', seq: '9002' }];
+  const second = { ...clone(sc.stm[0]), _fx: 'rs-stm2', pp_paid: 120, total_paid: 120, seq: '9002' };
+  const first = { ...clone(sc.stm[0]), seq: '9001' };
+  const outs = [false, true].map((swap) => G.ppRunEngine_({
+    fy: 2569, nowMs: NOW, services: withKeys(clone(services)), statements: swap ? [second, first] : [first, second],
+    prices: clone(PPFS), verifications: [], patterns: [],
+  }));
+  const anchors = outs.map((out) => {
+    assert.equal(out.E.state.residualSTM.length, 2, 'both rows are residual');
+    const jobs = out.exceptions.filter((e) => e.type === 'residual');
+    assert.equal(jobs.length, 1, 'legacy merges them into one job');
+    return plain(jobs[0].anchor);
+  });
+  assert.notEqual(outs[0].exceptions.find((e) => e.type === 'residual').source._fx, outs[1].exceptions.find((e) => e.type === 'residual').source._fx);
+  assert.deepEqual(anchors[0], anchors[1]);
+  assert.equal(anchors[0].kind, 'STM');
+  assert.equal(anchors[0].key, '690000014|710014|HN:990000303|2026-07-08');
+});
+
+test('pp engine: two statement-unmatched rows of one legacy group give one job with the same anchor in either order', () => {
+  const sc = SC['statement-unmatched'];
+  const outs = groupAnchorRuns(sc, [{ ...clone(sc.stm[0]), _fx: 'su-stm2', pp_paid: 150, total_paid: 150, seq: '9' }]);
+  const anchors = outs.map((out) => {
+    assert.equal(out.E.state.unmatchedSTM.length, 2);
+    const jobs = out.exceptions.filter((e) => e.type === 'statement-unmatched');
+    assert.equal(jobs.length, 1);
+    return plain(jobs[0].anchor);
+  });
+  assert.deepEqual(anchors[0], anchors[1]);
+  assert.deepEqual(anchors[0], { kind: 'STM', key: '690000013|710013|HN:990000303|2026-06-15', svcKeys: [] });
+});
+
+test('pp engine: jobs of different legacy groups never share an anchor', () => {
+  // A residual row and an unmatched row with the same REP, tran, patient and date are two legacy jobs.
+  const E = G.ppEngineBuild_({ fy: 2569, nowMs: NOW, prices: PPFS });
+  const row = clone(SC.residual.stm[0]);
+  E.state.residualSTM = [{ ...row, residual: 20, explained: 80 }];
+  E.state.unmatchedSTM = [{ ...row, _fx: 'rs-stm2', pp_paid: 120, total_paid: 120 }];
+  const jobs = E.buildExceptionItems();
+  assert.deepEqual(plain(jobs.map((e) => e.type).sort()), ['residual', 'statement-unmatched']);
+  const keys = jobs.map((e) => G.ppExceptionAnchor_(E, e).key);
+  assert.equal(new Set(keys).size, 2);
+  keys.forEach((k) => assert.ok(k.startsWith('690000014|710014|HN:990000303|2026-07-08#'), 'group key plus the legacy job id'));
+});
+
+test('pp engine: a verification that names derived rows is not a missing service', () => {
+  // The registry row splits into FP002 2,150 and FP002_2 350; the verification names both halves.
+  const sc = SC['basket-implant-2500'];
+  const parentKey = withKeys(clone(sc.services))[0]._key;
+  const E = G.ppEngineBuild_({ fy: 2569, nowMs: NOW, prices: PPFS });
+  const stmKey = E.statementNaturalKey(sc.stm[0]);
+  const verify = (alloc) => run(sc, { verifications: [{ stmKey, alloc, note: '' }] });
+  const out = verify([{ svcKey: parentKey + '>FP002', qty: 1, amount: 2150 }, { svcKey: parentKey + '>FP002_2', qty: 1, amount: 350 }]);
+  assert.deepEqual(plain(out.warnings), []);
+  assert.deepEqual(plain(out.E.state.humanDecisionIssues), []);
+  const halves = out.recon.filter((r) => r._fx === 'bi-fp');
+  assert.deepEqual(plain(halves.map((r) => r.claims.map((c) => c.allocationStatus))), [['human-verified'], ['human-verified']]);
+  // A key that names no row at all is still reported.
+  const missing = verify([{ svcKey: 'no-such-service', qty: 1, amount: 2500 }]);
+  assert.ok(missing.warnings.includes('การยืนยันอ้างถึงบริการที่ไม่พบ 1 รายการ'), JSON.stringify(missing.warnings));
+  assertNoPpPii(missing.warnings);
 });
 
 test('pp engine: output carries recon, statements, rule health and reference sources', () => {
