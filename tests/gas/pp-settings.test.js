@@ -18,7 +18,7 @@ const STM_TAB = { title: 'รายละเอียด', values: [STM_HEAD, ['
 const JUNK_TAB = { title: 'สรุป', values: [['a'], ['b']], rowCount: 2, colCount: 2 };
 
 function setup(opts = {}) {
-  const f = makeFakeSvc({ props: { PIN_PEPPER: 'pep' }, gas: G, sources: { [ID_A]: { title: 'ไฟล์ทดสอบ', tabs: [SVC_TAB, STM_TAB, JUNK_TAB] } }, ...opts });
+  const f = makeFakeSvc({ props: { PIN_PEPPER: 'pep' }, gas: G, gas: G, sources: { [ID_A]: { title: 'ไฟล์ทดสอบ', tabs: [SVC_TAB, STM_TAB, JUNK_TAB] } }, ...opts });
   return { f, admin: loginAs(f, G, 'ADMIN') };
 }
 const setting = (f, key) => (f.sheets.pp.SETTINGS.find((r) => r.key === key) || {}).value;
@@ -133,6 +133,7 @@ test('pp settings: ruleHealth lists a rule whose price row was deleted', () => {
 test('pp settings: sources.check reports tab kinds and no cell values', () => {
   const { f, admin } = setup();
   const r = call(f, G, admin, 'pp.sources.check', { id: url(ID_A) });
+  assert.equal(f.sourceCalls.length, 1);
   assert.equal(r.ok, true, JSON.stringify(r.error));
   assert.deepEqual(r.data, { title: 'ไฟล์ทดสอบ', tabs: [
     { title: 'ฝากครรภ์ 69', rows: 1, kind: 'service' },
@@ -142,8 +143,7 @@ test('pp settings: sources.check reports tab kinds and no cell values', () => {
   assertNoPpPii(r);
   assert.equal(call(f, G, admin, 'pp.sources.check', { id: 'nope' }).error.code, 'INVALID_INPUT');
   f.failSource.add(ID_A);
-  // The fake raises its error from another vm realm, so handle_ cannot recognise it; check the error itself.
-  assert.throws(() => G.ppSourcesCheck_({ id: ID_A }, {}, f.svc), (e) => e.apiCode === 'UPSTREAM_FAILED');
+  assert.equal(call(f, G, admin, 'pp.sources.check', { id: ID_A }).error.code, 'UPSTREAM_FAILED');
 });
 
 test('pp settings: CLAIM_STAFF is FORBIDDEN; AUDIT rows carry no sheet ids', () => {
