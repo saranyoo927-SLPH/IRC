@@ -58,11 +58,14 @@ test('regSummaryHtml: one row per register with its state; an empty register off
   const done = safe(regSummaryHtml([entry('OPD_OFC', 'done', { empty: true, include: true, preview: PV, result: { created: 3 } })]));
   assert.ok(/class="ar-inc" data-reg="OPD_OFC" checked disabled>/.test(done) && done.includes(STATE_TEXT.done));
   assert.ok(safe(regSummaryHtml([entry('OPD_UC', 'commit-failed', { error: 'ไม่พบการนำเข้านี้' })])).includes('ไม่พบการนำเข้านี้'));
-  // each include box is named by its register (the text beside it reads the same in every row)
-  assert.ok(out.includes('<input type="checkbox" aria-label="รวมทะเบียน OPD จ่ายตรง ด้วย" class="ar-inc" data-reg="OPD_OFC"'));
-  assert.ok(done.includes('aria-label="รวมทะเบียน OPD จ่ายตรง ด้วย"'));
+  // each include box is named by its register (the text beside it reads the same in every row); the name starts with
+  // that visible text, so a voice-control user can say what they see (WCAG 2.5.3 label in name)
+  assert.ok(out.includes('<input type="checkbox" aria-label="รวมทะเบียนนี้ด้วย: OPD จ่ายตรง" class="ar-inc" data-reg="OPD_OFC"'));
+  assert.ok(done.includes('aria-label="รวมทะเบียนนี้ด้วย: OPD จ่ายตรง"'));
   const two = safe(regSummaryHtml([entry('OPD_OFC', 'empty', { empty: true }), entry('OPD_OTH', 'empty', { empty: true })]));
-  assert.deepEqual([...two.matchAll(/aria-label="([^"]*)" class="ar-inc"/g)].map((m) => m[1]), ['รวมทะเบียน OPD จ่ายตรง ด้วย', 'รวมทะเบียน OPD อื่น ๆ ด้วย']);
+  const names = [...two.matchAll(/aria-label="([^"]*)" class="ar-inc"/g)].map((m) => m[1]);
+  assert.deepEqual(names, ['รวมทะเบียนนี้ด้วย: OPD จ่ายตรง', 'รวมทะเบียนนี้ด้วย: OPD อื่น ๆ']);
+  assert.ok(names.every((n) => n.startsWith('รวมทะเบียนนี้ด้วย')) && two.includes('> รวมทะเบียนนี้ด้วย</label>'));
 });
 
 test('regDetailsHtml uses per-register ids and opens registers with conflicts', () => {
@@ -223,6 +226,18 @@ test('the all-registers page is routed before ar/:reg/setup and wires the shared
   // the unmapped warning sits under the tabs, above the card, beside the MAPPING-failure banner
   const tabs = src.indexOf("regTabsHtml('OPD', 'setup')"), card = src.indexOf('<div class="card">');
   for (const id of ['<div id="s-load"></div>', '<div id="ar-unmapped"></div>']) assert.ok(src.indexOf(id) > tabs && src.indexOf(id) < card, id);
+});
+
+test('cancel drops the plan but keeps the result of a round that already imported some registers', () => {
+  const src = readFileSync(new URL('../../web/js/views/ar-opd-setup-all.js', import.meta.url), 'utf8');
+  const from = src.indexOf("cancelBtn.addEventListener('click'");
+  const cancel = src.slice(from, src.indexOf('retryBtn.addEventListener', from));
+  assert.ok(from >= 0 && cancel.includes('cancelEntries(api, entries)'));
+  // the round is read before the plan is dropped, and the result goes only when nothing was imported
+  const read = cancel.indexOf('anyImported(entries)'), dropped = cancel.indexOf('entries = []');
+  assert.ok(read >= 0 && read < dropped, 'anyImported(entries) before entries = []');
+  assert.doesNotMatch(cancel, /;\s*sumEl\.innerHTML = ''/, 'the result is not cleared on every cancel');
+  assert.match(cancel, /if \(![a-zA-Z]+\) sumEl\.innerHTML = ''/);
 });
 
 test('STATE_TEXT words', () => {

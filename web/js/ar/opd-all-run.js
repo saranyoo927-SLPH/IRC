@@ -100,3 +100,6 @@ export function retryRegs(entries) {
 }
 
 export const missingEntries = (entries) => entries.filter((e) => e.rows.length > 0 && e.state !== 'done');
+
+// Whether this round already imported a register (its result is worth keeping on screen after a cancel).
+export const anyImported = (entries) => entries.some((e) => e.state === 'done');

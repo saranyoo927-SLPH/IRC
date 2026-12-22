@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   planEntries, stageEntries, commitEntries, cancelEntries, setInclude, retryRegs, missingEntries, countsAfterCommit,
+  anyImported,
 } from '../../web/js/ar/opd-all-run.js';
 
 const err = (code, msg) => Object.assign(new Error(msg), { code });
@@ -211,4 +212,12 @@ test('commitEntries tells each register before its commit, in order, and goes on
   const calls = [];
   await commitEntries(api, planEntries({ byReg: {} }, data, cases), { onProgress: (p) => calls.push(p) });
   assert.deepEqual(calls, []);
+});
+
+test('anyImported: true once a register of this round is done, whatever the others are', () => {
+  const e = (reg, state) => ({ reg, state });
+  assert.equal(anyImported([]), false);
+  assert.equal(anyImported([e('OPD_UC', 'ready'), e('OPD_OFC', 'pending'), e('OPD_LGO', 'failed'), e('OPD_SSS', 'commit-failed'), e('OPD_OTH', 'empty')]), false);
+  assert.equal(anyImported([e('OPD_UC', 'done'), e('OPD_OFC', 'ready')]), true);
+  assert.equal(anyImported([e('OPD_OFC', 'commit-failed'), e('OPD_UC', 'done')]), true);
 });
