@@ -113,14 +113,17 @@ export function makeFakeSvc({ now = '2026-12-15T10:00:00+07:00', props = {}, fet
         },
       });
     },
+    // `gas` is the test's own GAS realm: an error built by another realm fails handle_'s instanceof Error and turns INTERNAL.
     source: {
       tabs: (id, endCol) => {
+        sourceCalls.push({ kind: 'tabs', id });
         if (failSource.has(id) || !sources[id]) throw (gas || GAS).apiError_('UPSTREAM_FAILED', 'เปิดไฟล์ต้นทางไม่ได้ ตรวจ ID และสิทธิ์การอ่าน');
         const width = endCol === 'AP' ? 42 : 52;
         const f = sources[id];
         return { title: f.title, tabs: f.tabs.map((t) => ({ title: t.title, values: t.values.map((r) => r.slice(0, width)), rowCount: t.rowCount, colCount: t.colCount })) };
       },
       meta: (id) => {
+        sourceCalls.push({ kind: 'meta', id });
         if (failSource.has(id) || !sources[id]) throw (gas || GAS).apiError_('UPSTREAM_FAILED', 'เปิดไฟล์ต้นทางไม่ได้ ตรวจ ID และสิทธิ์การอ่าน');
         const f = sources[id];
         return { title: f.title, tabs: f.tabs.map((t) => ({ title: t.title, rowCount: t.rowCount, colCount: t.colCount })) };
