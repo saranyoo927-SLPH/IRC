@@ -48,9 +48,9 @@ test('borrowLabel names the source register', () => {
 });
 
 test('the three OPD file pages offer borrowed templates', () => {
-  for (const f of ['ar-opd-setup.js', 'ar-opd-rep.js', 'ar-opd-migrate.js']) {
+  for (const f of ['../ar/setup-files.js', 'ar-opd-rep.js', 'ar-opd-migrate.js']) {
     const src = readFileSync(new URL(`../../web/js/views/${f}`, import.meta.url), 'utf8');
-    assert.match(src, /from '\.\.\/ar\/borrow\.js'/, f);
+    assert.match(src, f === '../ar/setup-files.js' ? /from '\.\/borrow\.js'/ : /from '\.\.\/ar\/borrow\.js'/, f);
     for (const fn of ['loadBorrowed(', 'adoptFresh(', 'borrowLabel(']) assert.ok(src.includes(fn), `${f} ${fn}`);
   }
 });

@@ -3,12 +3,10 @@ import { LEGACY_URLS } from './config.js';
 export const NAV_GROUPS = ['หน้าหลัก', 'ภาพรวม', 'รายได้-การเงิน', 'ทะเบียนลูกหนี้ค่ารักษาพยาบาล', 'ระบบติดตาม Chart IP',
   'ระบบงานอุปกรณ์และอวัยวะเทียม', 'ยุทธศาสตร์', 'ผู้ดูแลระบบ'];
 
-// The AR group: three parent rows, and inside the OPD row one section per OPD register block.
+// The AR group: three parent rows (IPD, one OPD block shared by all five OPD registers, settings).
 const AR_SUB_IPD = { label: 'ลูกหนี้ IPD', icon: 'bed' };
 const AR_SUB_OPD = { label: 'ลูกหนี้ OPD', icon: 'stethoscope' };
 const AR_SUB_SET = { label: 'การตั้งค่าลูกหนี้', icon: 'settings' };
-const AR_OPD_UC = 'ผู้ป่วยนอก UC';
-const AR_OPD_OFC = 'ผู้ป่วยนอก สิทธิอื่น';
 
 // Words reserved for search: 'ลูกหนี้' only in AR, 'tlm' only in TLM (code, title, desc).
 // sub: the module's menu items sit under one collapsible parent row (modules with the same sub.label share it).
@@ -16,7 +14,7 @@ const AR_OPD_OFC = 'ผู้ป่วยนอก สิทธิอื่น';
 // a parent row gathers consecutive items, so keep each row's extras together.
 // short: child labels inside that submenu, by route kind. planned: children not built yet (shown as "ยังไม่เปิด").
 // section: a heading inside the submenu above the children that share it (by route kind; an extra has its own
-// short and section), so a long submenu reads as blocks, e.g. the OPD registers in the AR OPD row.
+// short and section), so a long submenu reads as blocks.
 // An extra with tail: true goes to the bottom of its group, below every other module there and outside any
 // submenu (help and settings pages).
 // cardOn: the module has no sidebar entry; its pages open from cards on that page. They stay in navFor as hidden
@@ -61,19 +59,13 @@ export const MODULES = [
       { label: 'นำเข้า REP/Statement', href: '#/ar/IPD/rep', cap: 'ar.import', icon: 'file-check' },
       { label: 'รับเงิน/ตัดลูกหนี้', href: '#/ar/IPD/receipts', cap: 'view.reports', icon: 'receipt' },
       { label: 'รายงานลูกหนี้', href: '#/ar/IPD/reports', cap: 'view.reports', icon: 'line-chart' },
-      { label: 'ทะเบียน OPD UC', short: 'ทะเบียนลูกหนี้', sub: AR_SUB_OPD, section: AR_OPD_UC, href: '#/ar/OPD_UC/cases', cap: 'view.individual', icon: 'list-checks' },
-      { label: 'นำเข้าตั้งหนี้ OPD UC', short: 'นำเข้าข้อมูลตั้งหนี้', sub: AR_SUB_OPD, section: AR_OPD_UC, href: '#/ar/OPD_UC/setup', cap: 'ar.import', icon: 'upload' },
-      { label: 'นำเข้า REP OPD UC', short: 'นำเข้า REP', sub: AR_SUB_OPD, section: AR_OPD_UC, href: '#/ar/OPD_UC/rep', cap: 'ar.import', icon: 'file-check' },
-      { label: 'รับเงิน OPD UC', short: 'รับเงิน', sub: AR_SUB_OPD, section: AR_OPD_UC, href: '#/ar/OPD_UC/receipts', cap: 'view.reports', icon: 'receipt' },
-      { label: 'รายงาน OPD UC', short: 'รายงานลูกหนี้', sub: AR_SUB_OPD, section: AR_OPD_UC, href: '#/ar/OPD_UC/reports', cap: 'view.reports', icon: 'line-chart' },
-      { label: 'ทะเบียน OPD สิทธิอื่น', short: 'ทะเบียนลูกหนี้', sub: AR_SUB_OPD, section: AR_OPD_OFC, href: '#/ar/OPD_OFC/cases', cap: 'view.individual', icon: 'list-checks' },
-      { label: 'นำเข้าตั้งหนี้ OPD สิทธิอื่น', short: 'นำเข้าข้อมูลตั้งหนี้', sub: AR_SUB_OPD, section: AR_OPD_OFC, href: '#/ar/OPD_OFC/setup', cap: 'ar.import', icon: 'upload' },
-      { label: 'นำเข้า REP OPD สิทธิอื่น', short: 'นำเข้า REP', sub: AR_SUB_OPD, section: AR_OPD_OFC, href: '#/ar/OPD_OFC/rep', cap: 'ar.import', icon: 'file-check' },
-      { label: 'รับเงิน OPD สิทธิอื่น', short: 'รับเงิน', sub: AR_SUB_OPD, section: AR_OPD_OFC, href: '#/ar/OPD_OFC/receipts', cap: 'view.reports', icon: 'receipt' },
-      { label: 'รายงาน OPD สิทธิอื่น', short: 'รายงานลูกหนี้', sub: AR_SUB_OPD, section: AR_OPD_OFC, href: '#/ar/OPD_OFC/reports', cap: 'view.reports', icon: 'line-chart' },
+      { label: 'ทะเบียน OPD', short: 'ทะเบียนลูกหนี้', sub: AR_SUB_OPD, href: '#/ar/OPD_UC/cases', cap: 'view.individual', icon: 'list-checks' },
+      { label: 'นำเข้าตั้งหนี้ OPD', short: 'นำเข้าข้อมูลตั้งหนี้', sub: AR_SUB_OPD, href: '#/ar/OPD/setup', cap: 'ar.import', icon: 'upload' },
+      { label: 'นำเข้า REP OPD', short: 'นำเข้า REP', sub: AR_SUB_OPD, href: '#/ar/OPD_UC/rep', cap: 'ar.import', icon: 'file-check' },
+      { label: 'รับเงิน OPD', short: 'รับเงิน', sub: AR_SUB_OPD, href: '#/ar/OPD_UC/receipts', cap: 'view.reports', icon: 'receipt' },
+      { label: 'รายงาน OPD', short: 'รายงานลูกหนี้', sub: AR_SUB_OPD, href: '#/ar/OPD_UC/reports', cap: 'view.reports', icon: 'line-chart' },
       { label: 'ตั้งค่าลูกหนี้ IPD', short: 'ผู้ป่วยใน (IPD)', sub: AR_SUB_SET, href: '#/ar/IPD/settings', cap: 'admin', icon: 'settings' },
-      { label: 'ตั้งค่าลูกหนี้ OPD UC', short: AR_OPD_UC, sub: AR_SUB_SET, href: '#/ar/OPD_UC/settings', cap: 'admin', icon: 'settings' },
-      { label: 'ตั้งค่าลูกหนี้ OPD สิทธิอื่น', short: AR_OPD_OFC, sub: AR_SUB_SET, href: '#/ar/OPD_OFC/settings', cap: 'admin', icon: 'settings' },
+      { label: 'ตั้งค่าลูกหนี้ OPD', short: 'ผู้ป่วยนอก (OPD)', sub: AR_SUB_SET, href: '#/ar/OPD_UC/settings', cap: 'admin', icon: 'settings' },
     ] },
   { code: 'CHART', title: 'ติดตามชาร์ต IP', desc: 'ติดตามการส่งชาร์ตผู้ป่วยในให้ทันเวลา', icon: 'clipboard-list', group: 'ระบบติดตาม Chart IP', live: true,
     routes: { dashboard: '#/chart', individual: '#/chart/patients' }, sub: { label: 'ติดตามชาร์ต IP', icon: 'clipboard-list' },
@@ -189,10 +181,12 @@ const PATTERN_TITLES = [
     (m) => `${DMIS_FUND_PAGES[m[2]]} · ${m[1] === 'OVERVIEW' ? 'ภาพรวม' : m[1]}`],
 ];
 
-// The four OPD other registers share one menu block, so their pages are matched as the OPD_OFC pages;
-// the old #/ar/settings path is the IPD settings page, so it opens the settings row, not the IPD row.
+// Every OPD register shares one menu block: setup pages are matched as the all-registers setup page, other pages as the
+// OPD_UC page; the old #/ar/settings path is the IPD settings page, so it opens the settings row, not the IPD row.
 export const menuHashFor = (hash) => (typeof hash === 'string'
-  ? hash.replace(/^#\/ar\/OPD_(?:LGO|SSS|OTH)\//, '#/ar/OPD_OFC/').replace(/^#\/ar\/settings(?=$|\?)/, '#/ar/IPD/settings') : '');
+  ? hash.replace(/^#\/ar\/OPD_(?:UC|OFC|LGO|SSS|OTH)\/setup(?=$|\?)/, '#/ar/OPD/setup')
+    .replace(/^#\/ar\/OPD_(?:OFC|LGO|SSS|OTH)\//, '#/ar/OPD_UC/')
+    .replace(/^#\/ar\/settings(?=$|\?)/, '#/ar/IPD/settings') : '');
 
 // Group and label of the menu item for a location hash; empty strings when the page is not in the menu.
 export function pageTitleFor(hash, groups) {

@@ -36,3 +36,8 @@ export async function runArImport(apiFn, { reg, kind, fileNames, rows, meta }, {
 export function commitArImport(apiFn, { reg, importId, applyRows, applyAll }) {
   return apiFn('ar.import.commit', { reg, importId, applyRows, applyAll });
 }
+
+// Params of ar.import.commit: the ticked conflict rows, or every conflict.
+export function commitPayload(reg, importId, selected, all) {
+  return all ? { reg, importId, applyAll: true } : { reg, importId, applyRows: [...selected].sort((a, b) => a - b) };
+}

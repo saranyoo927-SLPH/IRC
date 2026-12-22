@@ -528,6 +528,7 @@ tr.row-warn td { background:var(--amber-bg); }
 .ar-check { display:inline-flex; align-items:center; gap:8px; margin:8px 0; font-size:13px; font-weight:600; color:var(--ink-2); }
 .ar-check input { flex-shrink:0; }
 .cf-sel { width:18px; height:18px; }
+.ar-inc { width:18px; height:18px; } /* OPD setup, all registers: include a register that has no cases yet */
 .ar-file-map, .ar-file-pick { margin:4px 0 4px 8px; vertical-align:middle; } /* OPD setup: map or pick the template of one file */
 
 /* BILL detail: share bar (width is set inline from a clamped number) */

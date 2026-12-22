@@ -11,7 +11,6 @@ export const AR_REGS = {
 };
 
 export const OPD_REGS = ['OPD_UC', 'OPD_OFC', 'OPD_LGO', 'OPD_SSS', 'OPD_OTH'];
-export const OPD_OTHER_REGS = ['OPD_OFC', 'OPD_LGO', 'OPD_SSS', 'OPD_OTH'];
 
 // A register key present in AR_REGS (exact match), else null.
 export const arRegOf = (params) => {
@@ -27,16 +26,20 @@ const LABELS = {
 // Labels of the high/low/accrued figures for a rule ('IPD' | 'OPD'); null means the column is not shown.
 export const figureLabels = (rule) => ({ ...(LABELS[rule] || LABELS.IPD) });
 
-const TAB_LABELS = { OPD_OFC: 'จ่ายตรง', OPD_LGO: 'อปท./กทม./ขสมก.', OPD_SSS: 'ประกันสังคม', OPD_OTH: 'อื่น ๆ' };
+const TAB_LABELS = { OPD_UC: 'UC', OPD_OFC: 'จ่ายตรง', OPD_LGO: 'อปท./กทม./ขสมก.', OPD_SSS: 'ประกันสังคม', OPD_OTH: 'อื่น ๆ' };
 const TAB_PAGES = ['cases', 'setup', 'rep', 'receipts', 'reports', 'settings'];
 
-// Link bar that switches between the four OPD other registers on the same page; empty on every other page.
+// Link bar that switches between the five OPD registers on the same page; setup pages lead with an all-registers
+// link (reg 'OPD' = that all-registers page itself). Empty on every other page.
 export function regTabsHtml(reg, page) {
-  if (!OPD_OTHER_REGS.includes(reg) || !TAB_PAGES.includes(page)) return '';
-  const links = OPD_OTHER_REGS.map((r) => (r === reg
-    ? html`<a class="btn btn-primary" href="#/ar/${r}/${page}" aria-current="page">${TAB_LABELS[r]}</a>`
-    : html`<a class="btn" href="#/ar/${r}/${page}">${TAB_LABELS[r]}</a>`));
-  return html`<nav class="filters ar-reg-tabs" aria-label="เลือกทะเบียน OPD สิทธิอื่น">${links}</nav>`;
+  const all = reg === 'OPD' && page === 'setup';
+  if (!(all || OPD_REGS.includes(reg)) || !TAB_PAGES.includes(page)) return '';
+  const link = (href, label, current) => (current
+    ? html`<a class="btn btn-primary" href="${href}" aria-current="page">${label}</a>`
+    : html`<a class="btn" href="${href}">${label}</a>`);
+  const links = OPD_REGS.map((r) => link(`#/ar/${r}/${page}`, TAB_LABELS[r], r === reg));
+  const lead = page === 'setup' ? link('#/ar/OPD/setup', 'ทุกกลุ่ม', all) : '';
+  return html`<nav class="filters ar-reg-tabs" aria-label="เลือกทะเบียน OPD">${lead}${links}</nav>`;
 }
 
 // A right name with runs of whitespace collapsed (same as arNormRight_ in gas).

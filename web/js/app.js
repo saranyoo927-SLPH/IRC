@@ -14,6 +14,7 @@ const ROUTES = [
   { pattern: 'tlm/patients', view: () => import('./views/tlm-patients.js') },
   { pattern: 'ar', view: () => import('./views/ar-dashboard.js') },
   { pattern: 'ar/:reg/cases', view: () => import('./views/ar-cases.js') },
+  { pattern: 'ar/OPD/setup', view: () => import('./views/ar-opd-setup-all.js') },
   { pattern: 'ar/:reg/setup', view: () => import('./views/ar-setup.js') },
   { pattern: 'ar/:reg/rep', view: () => import('./views/ar-rep.js') },
   { pattern: 'ar/:reg/receipts', view: () => import('./views/ar-receipts.js') },
