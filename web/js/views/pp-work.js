@@ -9,6 +9,7 @@ import { collectAllPages, loginBox, noteBox as note, pagerHtml } from '../dmis/v
 import { pageHead } from '../ui/page.js';
 import { currentFyBE } from './home.js';
 import { toCsv, downloadCsv } from '../pp/csv.js';
+import { asOfText, ppEmptyText } from '../pp/model.js';
 import { TYPE_LABEL, LEVEL_LABEL, STATE_LABEL, MANUAL_STATES, STATE_FILTER, verifyCheck, verifyLines, levelApplies, listParams,
   CSV_HEADERS, csvRows, csvFilename } from '../pp/work-model.js';
 
@@ -94,6 +95,7 @@ export async function mount(root) {
   root.innerHTML = html`${pageHead({ eyebrow: 'PP Claim', title: `ศูนย์งานที่ต้องดำเนินการ · ปีงบ ${fy}`,
     desc: 'งานที่ต้องตามจากผลตรวจ Statement รายบริการ กรองแล้วเปิดแถวเพื่อดูรายละเอียดและติดตามงาน' })}
     <div class="card">
+      <p id="w-asof" class="muted"></p>
       <form id="w-form" class="filters">
         <div class="field"><label for="w-type">ประเภท</label><select id="w-type"><option value="">ทั้งหมด</option>${opts(Object.entries(TYPE_LABEL))}</select></div>
         <div class="field"><label for="w-level">ระดับ</label><select id="w-level"><option value="">ทั้งหมด</option>${opts(Object.entries(LEVEL_LABEL))}</select></div>
@@ -149,6 +151,13 @@ export async function mount(root) {
     try {
       const data = await api('pp.work.list', { ...listParams(st.f, fy), page: st.page });
       if (seq !== loadSeq) return;
+      $('#w-asof').textContent = asOfText(data.syncedAt, data.syncedBy);
+      if (data.empty) {
+        st.total = 0; st.rows = []; st.selected.clear(); totalEl.textContent = ''; pagerEl.innerHTML = ''; bulkEl.hidden = true;
+        listEl.innerHTML = html`<p class="muted">${ppEmptyText(data.empty, fy)}</p>`.toString();
+        loading = false; updateButtons(); listEl.removeAttribute('aria-busy');
+        return;
+      }
       st.total = data.total || 0; st.pages = data.pages || 1; st.rows = data.rows || []; st.selected.clear();
       if (st.page > st.pages) { st.page = st.pages; loading = false; return load(); }
       const fa = data.facets || {};

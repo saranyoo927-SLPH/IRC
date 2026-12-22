@@ -123,7 +123,7 @@ test('pp services: EXECUTIVE gets masked name/cid/hn; CLAIM_STAFF sees HN (view.
   // Before a sync there is nothing to list.
   const bare = configured();
   const tok = loginAs(bare, G, 'EXECUTIVE');
-  assert.deepEqual(call(bare, G, tok, 'pp.services.list', { fy: 2569 }).data, { rows: [], total: 0, page: 1, pages: 1, funds: [], months: [] });
+  assert.deepEqual(call(bare, G, tok, 'pp.services.list', { fy: 2569 }).data, { rows: [], total: 0, page: 1, pages: 1, funds: [], months: [], pageSize: 100, empty: 'not-synced' });
 });
 
 test('pp services: search by HN works for EXECUTIVE but rows stay masked', () => {
@@ -236,4 +236,41 @@ test('pp dashboard: syncedBy is the trigger of the run behind the active slot', 
   assert.equal(call(f, G, null, 'pp.dashboard', { fy: 2569 }).data.syncedBy, 'nightly');
   row.run_id = 'gone';
   assert.equal(call(f, G, null, 'pp.dashboard', { fy: 2569 }).data.syncedBy, '');
+});
+
+test('pp services.list: rows carry refSource (not PII) and the list has the data-time meta', () => {
+  const f = synced();
+  const exec = loginAs(f, G, 'EXECUTIVE');
+  const d = call(f, G, exec, 'pp.services.list', { fy: 2569 }).data;
+  const byId = Object.fromEntries(slotRows(f, 'SVC').map((r) => [r.svc_id, r.ref_source]));
+  assert.ok(d.rows.length > 0);
+  d.rows.forEach((r) => assert.equal(r.refSource, byId[r.id]));
+  assert.equal(d.syncedAt, G.ppActiveSlot_(f.svc, 2569).syncedAt);
+  assert.equal(d.syncedBy, 'manual');
+  assert.equal(d.pageSize, 100);
+  assert.ok(!('empty' in d));
+  assert.ok(!JSON.stringify(d).includes('svc_key') && !JSON.stringify(d).includes('stm_key'));
+});
+
+test('pp lists: never-synced says not-synced, never-configured says not-configured (services and work)', () => {
+  const bare = makeFakeSvc({ gas: G, props: { PIN_PEPPER: 'pep' } });
+  const t1 = loginAs(bare, G, 'EXECUTIVE');
+  for (const a of ['pp.services.list', 'pp.work.list']) {
+    const d = call(bare, G, t1, a, { fy: 2569 }).data;
+    assert.equal(d.empty, 'not-configured', a);
+    assert.equal(d.pageSize, 100);
+    assert.ok(!('syncedAt' in d));
+  }
+  const cfg = configured();
+  const t2 = loginAs(cfg, G, 'EXECUTIVE');
+  for (const a of ['pp.services.list', 'pp.work.list']) assert.equal(call(cfg, G, t2, a, { fy: 2569 }).data.empty, 'not-synced', a);
+  const f = synced();
+  const t3 = loginAs(f, G, 'EXECUTIVE');
+  const at = G.ppActiveSlot_(f.svc, 2569).syncedAt;
+  for (const a of ['pp.services.list', 'pp.work.list']) {
+    const d = call(f, G, t3, a, { fy: 2569 }).data;
+    assert.equal(d.syncedAt, at, a);
+    assert.equal(d.syncedBy, 'manual', a);
+    assert.ok(!('empty' in d), a);
+  }
 });

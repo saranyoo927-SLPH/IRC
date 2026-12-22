@@ -130,6 +130,17 @@ function ppMonthDashboard_(svcRows, stmRows, excRows) {
   return { cards: cards, funds: fundOut, services: serviceOut };
 }
 
+// The data-time line every list page shows: when the active slot was synced and by whom, the page size, and
+// why there is nothing to show when no slot is active (decided as in ppDashboard_).
+function ppListMeta_(svc, fy) {
+  const active = ppActiveSlot_(svc, fy);
+  if (!active) {
+    const s = ppSettings_(svc);
+    return { pageSize: CONFIG.PP_PAGE_SIZE, empty: ppSetIdsOf_(s, fy, 'service').length ? 'not-synced' : 'not-configured' };
+  }
+  return { syncedAt: active.syncedAt, syncedBy: ppSyncedBy_(svc, active.runId), pageSize: CONFIG.PP_PAGE_SIZE };
+}
+
 // pp.dashboard {fy, month?} (view.summary): totals only. A month recomputes cards, funds and services from that month's rows.
 function ppDashboard_(params, ctx, svc) {
   const p = params || {};
@@ -162,7 +173,7 @@ const PP_PERSON_FIELDS = { name: 'name', cid: 'cid', hn: 'hn' };
 function ppServiceOut_(r, ctx) {
   return maskPerson_({
     id: r.svc_id, case_id: r.case_id, date: r.date, month: r.month, fund: r.fund, service: r.service,
-    hn: r.hn, cid: r.cid, name: r.name, rep: r.rep, seq: r.seq,
+    hn: r.hn, cid: r.cid, name: r.name, rep: r.rep, seq: r.seq, refSource: r.ref_source,
     expected: r.expected === '' ? null : ppNum_(r.expected), paid: ppNum_(r.paid), status: r.status,
   }, PP_PERSON_FIELDS, ctx);
 }
@@ -201,11 +212,11 @@ function ppServicesList_(params, ctx, svc) {
   });
   const start = (page - 1) * size;
   audit_(svc, ctx, 'view.individual', 'pp.services', String(fy), { page: page, hasQuery: q !== '' });
-  return {
+  return Object.assign({
     rows: rows.slice(start, start + size).map(function (r) { return ppServiceOut_(r, ctx); }),
     total: rows.length, page: page, pages: Math.max(1, Math.ceil(rows.length / size)),
     funds: Object.keys(funds).sort(), months: Object.keys(months).sort(),
-  };
+  }, ppListMeta_(svc, fy));
 }
 
 // pp.services.get {fy, id} (view.individual): one service with the Statement rows that paid it.

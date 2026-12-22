@@ -98,14 +98,14 @@ function ppWorkList_(params, ctx, svc) {
   });
   const start = (page - 1) * size;
   audit_(svc, ctx, 'view.individual', 'pp.work', String(fy), { page: page });
-  return {
+  return Object.assign({
     rows: rows.slice(start, start + size).map(function (x) { return ppWorkRowOut_(x.c, x.e, ctx); }),
     total: rows.length, page: page, pages: Math.max(1, Math.ceil(rows.length / size)),
     facets: {
       types: Object.keys(facet.types).sort(), funds: Object.keys(facet.funds).sort(),
       months: Object.keys(facet.months).sort(), assignees: Object.keys(facet.assignees).sort(),
     },
-  };
+  }, ppListMeta_(svc, fy));
 }
 
 function ppWorkFindCase_(cases, id) {
