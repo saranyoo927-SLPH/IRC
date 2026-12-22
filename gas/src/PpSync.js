@@ -116,8 +116,12 @@ function ppSyncRun_(svc, run) {
     ppSyncTakeParsed_(run, parsed, services);
   });
   if (!services.length) throw apiError_('INVALID_INPUT', 'ไม่พบแถวบริการในไฟล์ทะเบียน ตรวจว่าใส่ไฟล์ถูกฝั่ง');
+  // A Statement file with no detail tab is on the wrong side, emptied, or its PP column was renamed: refuse it, so
+  // its missing rows never count as "paid by nobody" or make verifications stale.
   stmIds.forEach(function (id, i) {
-    ppSyncTakeParsed_(run, ppParseStatementTabs_(P, ppSyncReadFile_(svc, id, 'AP', 'ไฟล์ Statement', i)), statements);
+    const parsed = ppParseStatementTabs_(P, ppSyncReadFile_(svc, id, 'AP', 'ไฟล์ Statement', i));
+    ppSyncTakeParsed_(run, parsed, statements);
+    if (!parsed.tabsRead) throw apiError_('INVALID_INPUT', 'ไฟล์ Statement ลำดับที่ ' + (i + 1) + ' ไม่มีแท็บรายละเอียด ตรวจว่าใส่ไฟล์ถูกฝั่ง');
   });
 
   // 3. The engine runs on every row read, so matching across the FY boundary works as it does mid-year.
@@ -158,11 +162,17 @@ function ppSyncRun_(svc, run) {
     raw.writeAll(name, rows[kind]);
   });
 
-  // 7–9 under one lock: CASES, stale verifications, then the pointer and the log.
+  // 8 is judged only when both sides gave rows: an empty read says nothing about a verification, and stale is final.
+  // Service keys are the engine's after recompute, so a verification may name a derived row (a split half).
+  const judgeStale = services.length > 0 && statements.length > 0;
+  if (!judgeStale) run.warnings.push('ไม่พบแถว Statement จึงไม่ตรวจการยืนยัน ' + inputs.active + ' รายการว่าหมดผล');
   const stmKeys = new Set(out.statements.map(function (x) { return E.statementNaturalKey(x); }));
+  const svcKeys = new Set(E.state.services.map(function (s) { return s._key; }).filter(Boolean));
+
+  // 7–9 under one lock: CASES, stale verifications, then the pointer and the log.
   return svc.lock.withLock(function () {
     ppSyncUpdateCases_(svc, run, cases);
-    ppSyncMarkStale_(svc, fy, stmKeys);
+    if (judgeStale) ppSyncMarkStale_(svc, fy, stmKeys, svcKeys);
     ppSetSettings_(svc, {
       ['fy.' + fy + '.slot']: run.slot, ['fy.' + fy + '.run_id']: run.runId, ['fy.' + fy + '.synced_at']: svc.clock.nowIso(),
     }, run.by);
@@ -190,13 +200,15 @@ function ppSyncJson_(text) {
   try { return JSON.parse(text); } catch (e) { return null; }
 }
 
-// This FY's active verifications and active patterns, as the engine takes them. Rows that do not parse are counted.
+// This FY's active verifications and active patterns, as the engine takes them. Rows that do not parse are counted;
+// active = every active verification of the FY, readable or not.
 function ppSyncEngineInputs_(svc, run) {
   const store = svc.store('pp'), fy = String(run.fy);
   const verifications = [], patterns = [];
-  let badV = 0, badP = 0;
+  let badV = 0, badP = 0, active = 0;
   store.read('VERIFY').forEach(function (r) {
     if (String(r.fy) !== fy || r.status !== 'active') return;
+    active++;
     const alloc = ppSyncJson_(r.alloc_json);
     if (!Array.isArray(alloc)) { badV++; return; }
     verifications.push({ stmKey: r.stm_key, alloc: alloc, note: r.note || '' });
@@ -209,7 +221,7 @@ function ppSyncEngineInputs_(svc, run) {
   });
   if (badV) run.warnings.push('การยืนยัน ' + badV + ' รายการอ่านไม่ได้');
   if (badP) run.warnings.push('ตะกร้า ' + badP + ' รายการอ่านไม่ได้');
-  return { verifications: verifications, patterns: patterns };
+  return { verifications: verifications, patterns: patterns, active: active };
 }
 
 // The Statement row a job anchors to (the same choice ppExceptionAnchor_ makes), or null for a service job.
@@ -402,18 +414,28 @@ function ppSyncUpdateCases_(svc, run, cases) {
   if (logs.length) store.append('CASE_LOG', logs);
 }
 
-// Called under the lock: this FY's active verifications whose Statement row was not read this run become stale.
-function ppSyncMarkStale_(svc, fy, stmKeys) {
+// Called under the lock. An active verification of this FY becomes stale ('หมดผล') when its Statement row was not
+// read this run, or when a service it allocates to is not among the engine's service keys after recompute.
+function ppSyncMarkStale_(svc, fy, stmKeys, svcKeys) {
   const store = svc.store('pp');
   const patches = Object.create(null);
   let n = 0;
   store.read('VERIFY').forEach(function (v) {
-    if (String(v.fy) !== String(fy) || v.status !== 'active' || stmKeys.has(v.stm_key) || patches[v.verify_id]) return;
+    if (String(v.fy) !== String(fy) || v.status !== 'active' || patches[v.verify_id]) return;
+    if (stmKeys.has(v.stm_key) && ppSyncAllocServicesPresent_(v.alloc_json, svcKeys)) return;
     patches[v.verify_id] = { status: 'stale' };
     n++;
   });
   if (n) store.patchMany('VERIFY', 'verify_id', patches);
   return n;
+}
+
+// Every alloc[].svcKey is a service of this run. An alloc that does not parse is judged by its Statement row alone
+// (the run already counts it as unreadable).
+function ppSyncAllocServicesPresent_(allocJson, svcKeys) {
+  const alloc = ppSyncJson_(allocJson);
+  if (!Array.isArray(alloc)) return true;
+  return alloc.every(function (a) { return !!a && svcKeys.has(String(a.svcKey)); });
 }
 
 function ppSyncResult_(svc, run, status, message) {

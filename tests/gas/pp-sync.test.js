@@ -38,8 +38,15 @@ const lastLog = (f) => f.sheets.pp.SYNC_LOG[f.sheets.pp.SYNC_LOG.length - 1];
 const warningsOf = (row) => JSON.parse(row.warnings);
 const parseE = () => G.ppEngineBuild_({ fy: 2569, nowMs: 0, prices: [] });
 
-function setup({ services = [...ALL_SVC, SVC_70, SVC_68], statements = [...ALL_STM, STM_70], now } = {}) {
-  const sources = { [SVC_FILE]: toTabs(services, 'service'), [STM_FILE]: toTabs(statements, 'statement') };
+// A Statement export that still has its detail tab but no data row (the header and a blank line).
+function emptyStatementFile() {
+  const file = toTabs([STM_A], 'statement');
+  file.tabs[0].values[1] = file.tabs[0].values[1].map(() => '');
+  return file;
+}
+
+function setup({ services = [...ALL_SVC, SVC_70, SVC_68], statements = [...ALL_STM, STM_70], stmFile, now } = {}) {
+  const sources = { [SVC_FILE]: toTabs(services, 'service'), [STM_FILE]: stmFile || toTabs(statements, 'statement') };
   const f = makeFakeSvc({ gas: G, sources, props: { PIN_PEPPER: 'pep' }, ...(now ? { now } : {}) });
   f.sources = sources;
   f.svc.store('pp').append('PRICES', G.ppSeedPriceRows_(2569));
@@ -385,7 +392,7 @@ test('pp sync: never overwrites manual_state, assignee or note', () => {
 test('pp sync: type change unpaid→partial keeps the case and logs it; vanished case closes; reappearing reopens', () => {
   const anc = fx('pa-anc', scenario('partial').services);
   const pays = (pp) => [shift(fx('pa-stm', scenario('partial').stm), { pp_paid: pp, total_paid: pp })];
-  const f = setup({ services: [anc], statements: [] });
+  const f = setup({ services: [anc], stmFile: emptyStatementFile() });
   f.sheets.pp.CASES.push({ case_key: 'PPC-' + 'f'.repeat(32), case_id: 'bbbbbbbbbbbbbbbb', fy: '2570', anchor_kind: 'SVC', exc_type: 'unpaid', open: 'TRUE', manual_state: 'TODO' });
   const r1 = sync(f);
   const mine = () => f.sheets.pp.CASES.filter((c) => c.fy === '2569');
@@ -417,7 +424,7 @@ test('pp sync: type change unpaid→partial keeps the case and logs it; vanished
   sync(f);
   assert.equal(logsOf().length, 2);
 
-  f.sources[STM_FILE] = toTabs([], 'statement');
+  f.sources[STM_FILE] = emptyStatementFile();
   const r5 = sync(f);
   assert.equal(mine().length, 1);
   assert.deepEqual([mine()[0].case_id, mine()[0].open, mine()[0].exc_type, mine()[0].last_seen_run, mine()[0].first_seen_run],
@@ -494,13 +501,82 @@ test('pp sync: active verification whose statement disappeared becomes stale', (
   assert.ok(warningsOf(lastLog(f)).includes('การยืนยัน 1 รายการอ่านไม่ได้'));
 });
 
+test('pp sync: a Statement file without a detail tab fails and keeps the previous slot and VERIFY', () => {
+  const f = setup();
+  const admin = loginAs(f, G, 'ADMIN');
+  const r1 = sync(f);
+  f.sheets.pp.VERIFY.push({ verify_id: 'v1', fy: '2569', stm_key: 'gone|x', alloc_json: '[]', note: '', status: 'active' });
+  const refused = (n) => ({ code: 'INVALID_INPUT', message: 'ไฟล์ Statement ลำดับที่ ' + n + ' ไม่มีแท็บรายละเอียด ตรวจว่าใส่ไฟล์ถูกฝั่ง' });
+  // The registry put on the Statement side.
+  configure(f, 2569, [SVC_FILE], [SVC_FILE]);
+  assert.deepEqual(call(f, G, admin, 'pp.sync.run', { fy: 2569 }).error, refused(1));
+  const log = lastLog(f);
+  assert.deepEqual([log.status, log.slot], ['failed', '']);
+  assert.equal(warningsOf(log)[0], refused(1).message);
+  assert.ok(JSON.parse(log.tabs_skipped).includes('ฝากครรภ์'), 'the skipped registry tabs are named');
+  // Each file is checked: a good file first does not cover a wrong one after it; an emptied file is refused too.
+  configure(f, 2569, [SVC_FILE], [STM_FILE, SVC_FILE]);
+  assert.deepEqual(call(f, G, admin, 'pp.sync.run', { fy: 2569 }).error, refused(2));
+  f.sources[STM_FILE_70] = { title: 'ว่าง', tabs: [] };
+  configure(f, 2569, [SVC_FILE], [STM_FILE_70]);
+  assert.deepEqual(call(f, G, admin, 'pp.sync.run', { fy: 2569 }).error, refused(1));
+  assert.equal(setting(f, 'fy.2569.slot'), 'A');
+  assert.equal(setting(f, 'fy.2569.run_id'), r1.runId);
+  assert.equal(f.sheets.pp.VERIFY[0].status, 'active');
+  f.sheets.pp.CASES.forEach((c) => assert.equal(c.last_seen_run, r1.runId));
+  assert.equal(slotSheet(f, 'SVC', 'B'), undefined);
+  assert.equal(f.propsMap.has('PP_SYNC_LEASE'), false);
+});
+
+test('pp sync: a Statement detail tab without data rows syncs ok, leaves VERIFY alone and warns', () => {
+  const f = setup({ stmFile: emptyStatementFile() });
+  const V = (id, o) => ({ verify_id: id, fy: '2569', stm_key: 'gone|x', alloc_json: '[]', note: '', status: 'active', ...o });
+  f.sheets.pp.VERIFY.push(V('v1'), V('v2', { alloc_json: JSON.stringify([{ svcKey: 'missing', qty: 1, amount: 80 }]) }), V('v3', { fy: '2570' }));
+  const r = sync(f);
+  assert.deepEqual([r.status, r.stmRows], ['ok', 0]);
+  assert.equal(setting(f, 'fy.2569.slot'), 'A');
+  assert.deepEqual(f.sheets.pp.VERIFY.map((v) => v.status), ['active', 'active', 'active']);
+  const log = lastLog(f);
+  assert.equal(log.tabs_read, String(f.sources[SVC_FILE].tabs.length + 1));
+  assert.ok(warningsOf(log).includes('ไม่พบแถว Statement จึงไม่ตรวจการยืนยัน 2 รายการว่าหมดผล'), log.warnings);
+  assertNoPpPii(warningsOf(log));
+  assert.ok(!f.appendLog.some((a) => a.sheet === 'VERIFY'));
+});
+
+test('pp sync: a verification whose service row left the registry becomes stale; one naming a derived split half stays active', () => {
+  const bi = scenario('basket-implant-2500'), pa = scenario('partial');
+  const f = setup({ services: [...bi.services, ...pa.services], statements: [...bi.stm, ...pa.stm] });
+  sync(f);
+  const SVC = slotSheet(f, 'SVC', 'A'), STM = slotSheet(f, 'STM', 'A');
+  const halves = SVC.filter((x) => x.svc_key.includes('>'));
+  assert.equal(halves.length, 2, 'the implant row is split into two derived rows');
+  assert.ok(halves.every((h) => !parsedServices(f).some((r) => r._key === h.svc_key)), 'derived keys are not registry keys');
+  const anc = SVC.find((x) => x.service === 'ฝากครรภ์');
+  const stmOn = (d) => STM.find((x) => x.date === d).stm_key;
+  f.sheets.pp.VERIFY.push(
+    { verify_id: 'vHalf', fy: '2569', stm_key: stmOn('2025-10-20'), status: 'active', note: '',
+      alloc_json: JSON.stringify(halves.map((h) => ({ svcKey: h.svc_key, qty: 1, amount: Number(h.paid) }))) },
+    { verify_id: 'vAnc', fy: '2569', stm_key: stmOn('2026-01-12'), status: 'active', note: '',
+      alloc_json: JSON.stringify([{ svcKey: anc.svc_key, qty: 1, amount: 300 }]) },
+  );
+  // Both still hold after a sync of the same files.
+  sync(f);
+  assert.deepEqual(f.sheets.pp.VERIFY.map((v) => v.status), ['active', 'active']);
+  // The ANC row leaves the registry while its Statement row stays.
+  f.sources[SVC_FILE] = toTabs(bi.services, 'service');
+  const r = sync(f);
+  assert.equal(r.status, 'ok');
+  assert.ok(slotSheet(f, 'STM', 'A').some((x) => x.stm_key === stmOn('2026-01-12')), 'the Statement row is still read');
+  assert.deepEqual(f.sheets.pp.VERIFY.map((v) => [v.verify_id, v.status]), [['vHalf', 'active'], ['vAnc', 'stale']]);
+});
+
 test('pp sync: SYNC_LOG, CASE_LOG and AUDIT carry no PII or sheet ids', () => {
   const f = setup();
   const admin = loginAs(f, G, 'ADMIN');
   const responses = [];
   const run = (fy = 2569) => { const r = call(f, G, admin, 'pp.sync.run', { fy }); responses.push(r); return r; };
   assert.equal(run().data.status, 'ok');
-  f.sources[STM_FILE] = toTabs([], 'statement'); // types change and Statement-only cases close
+  f.sources[STM_FILE] = emptyStatementFile(); // types change and Statement-only cases close
   assert.equal(run().data.status, 'ok');
   f.failSource.add(SVC_FILE);
   assert.equal(run().error.code, 'UPSTREAM_FAILED');
