@@ -79,6 +79,11 @@ function actionTable_() {
     'dmis.settings.saveFund': { fn: dmisSettingsSaveFund_, cap: 'admin' },
     'dmis.settings.saveCode': { fn: dmisSettingsSaveCode_, cap: 'admin' },
     'dmis.settings.saveHcode': { fn: dmisSettingsSaveHcode_, cap: 'admin' },
+    'pp.settings.get': { fn: ppSettingsGet_, cap: 'admin' },
+    'pp.settings.saveFiles': { fn: ppSettingsSaveFiles_, cap: 'admin' },
+    'pp.sources.check': { fn: ppSourcesCheck_, cap: 'admin' },
+    'pp.prices.save': { fn: ppPricesSave_, cap: 'admin' },
+    'pp.prices.copyFrom': { fn: ppPricesCopyFrom_, cap: 'admin' },
   };
 }
 
