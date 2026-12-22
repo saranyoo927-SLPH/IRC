@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { PP_SCENARIOS } from '../fixtures/pp/scenarios.js';
 import { PP_HELPER_CASES } from '../fixtures/pp/helper-cases.js';
 import { PP_PII, assertNoPpPii } from '../helpers/pp.js';
+import { ppExpectMisses } from '../helpers/pp-snapshot.js';
 
 const FIX = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../fixtures/pp');
 const EXPECTED = path.join(FIX, 'expected');
@@ -37,18 +38,27 @@ test('pp fixtures: unique ids, HN 99…, no 13-digit numbers, one expected file 
   assert.deepEqual(fs.readdirSync(EXPECTED).sort(), [...ids.map((id) => id + '.json'), 'helpers.json'].sort());
 });
 
-test('pp fixtures: each scenario hits its declared status and exception type', () => {
-  for (const s of PP_SCENARIOS) {
-    const snap = readExpected(s.id);
-    for (const [fx, status] of Object.entries(s.expect.status || {})) {
-      const row = snap.services.find((r) => r.fx === fx);
-      assert.ok(row, `${s.id}: service ${fx} in snapshot`);
-      assert.equal(row.status, status, `${s.id}: status of ${fx}`);
-    }
-    for (const [fx, type] of Object.entries(s.expect.exceptionTypes || {})) {
-      assert.ok(snap.exceptions.some((e) => e.fx === fx && e.type === type), `${s.id}: ${type} on ${fx}`);
-    }
+test('pp fixtures: each scenario hits its declared status, path and exception type', () => {
+  for (const s of PP_SCENARIOS) assert.deepEqual(ppExpectMisses(s, readExpected(s.id)), [], s.id);
+});
+
+test('pp fixtures: scenarios named for a rule family pin its path', () => {
+  const families = ['composite-anc-1435', 'basket-implant-2500', 'basket-crossdate-375', 'repeatable-pills', 'rep-first', 'claimref-backfill', 'human-verified'];
+  for (const id of families) {
+    const s = PP_SCENARIOS.find((x) => x.id === id);
+    const paid = Object.keys(s.expect.status).filter((fx) => s.expect.status[fx] === 'paid');
+    assert.deepEqual(Object.keys(s.expect.path || {}).sort(), paid.sort(), id + ': a path for every paid service');
   }
+});
+
+test('pp fixtures: a payout through another allocator misses the declared path', () => {
+  const s = PP_SCENARIOS.find((x) => x.id === 'composite-anc-1435');
+  const snap = readExpected(s.id);
+  const viaBasket = { ...snap, services: snap.services.map((r) => ({ ...r, alloc: r.alloc.map(([fx, amount]) => [fx, amount, 'validated-basket', 'BASKET_ANC_CORE_1435']) })) };
+  assert.equal(ppExpectMisses(s, viaBasket).length, 4);
+  assert.match(ppExpectMisses(s, viaBasket)[0], /path validated-basket\/BASKET_ANC_CORE_1435, expected bundle-split\/ANC_CORE_1435/);
+  const unpaid = { ...snap, services: snap.services.map((r) => ({ ...r, alloc: [] })) };
+  assert.equal(ppExpectMisses(s, unpaid).filter((m) => m.includes('path (none)')).length, 4);
 });
 
 test('pp fixtures: snapshots are sorted and rounded', () => {
@@ -60,7 +70,12 @@ test('pp fixtures: snapshots are sorted and rounded', () => {
     assert.deepEqual(keys, [...keys].sort(), `${s.id}: exceptions by fx, type`);
     for (const r of services) {
       assert.ok(cents(r.expected) && cents(r.paid), `${s.id}/${r.fx}: money to 2 places`);
-      for (const [, amount] of r.alloc) assert.ok(cents(amount), `${s.id}/${r.fx}: alloc to 2 places`);
+      for (const a of r.alloc) {
+        assert.equal(a.length, 4, `${s.id}/${r.fx}: alloc is [stmFx, amount, method, rule]`);
+        const [stmFx, amount, method, rule] = a;
+        assert.ok(typeof stmFx === 'string' && method && typeof method === 'string' && typeof rule === 'string', `${s.id}/${r.fx}: alloc fields`);
+        assert.ok(cents(amount), `${s.id}/${r.fx}: alloc to 2 places`);
+      }
     }
     for (const e of exceptions) {
       assert.deepEqual(Object.keys(e), ['fx', 'type', 'score', 'level', 'risk', 'review'], `${s.id}/${e.fx}: exception fields`);

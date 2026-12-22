@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { PP_SCENARIOS } from '../../tests/fixtures/pp/scenarios.js';
 import { PP_HELPER_CASES } from '../../tests/fixtures/pp/helper-cases.js';
 import { PP_FIXED_NOW_ISO } from '../../tests/helpers/pp.js';
-import { ppSnapshot } from '../../tests/helpers/pp-snapshot.js';
+import { ppSnapshot, ppExpectMisses } from '../../tests/helpers/pp-snapshot.js';
 
 // exceptionDaysOpen reads dates as local midnight; Apps Script runs in the hospital's time zone.
 process.env.TZ = 'Asia/Bangkok';
@@ -62,20 +62,6 @@ function runScenario(sc) {
   return ppSnapshot(E, exceptions);
 }
 
-function misses(sc, snap) {
-  const out = [];
-  for (const [fx, status] of Object.entries(sc.expect.status || {})) {
-    const got = snap.services.find((r) => r.fx === fx)?.status;
-    if (got !== status) out.push(`${fx}: status ${got ?? '(no row)'}, expected ${status}`);
-  }
-  for (const [fx, type] of Object.entries(sc.expect.exceptionTypes || {})) {
-    if (snap.exceptions.some((e) => e.fx === fx && e.type === type)) continue;
-    const has = snap.exceptions.filter((e) => e.fx === fx).map((e) => e.type);
-    out.push(`${fx}: no ${type} exception (has ${has.join(', ') || 'none'})`);
-  }
-  return out;
-}
-
 // One row per line so a diff points at the row that changed.
 const lines = (rows) => (rows.length ? '[\n' + rows.map((r) => '    ' + JSON.stringify(r)).join(',\n') + '\n  ]' : '[]');
 const formatSnapshot = (s) => `{\n  "services": ${lines(s.services)},\n  "exceptions": ${lines(s.exceptions)}\n}\n`;
@@ -92,7 +78,7 @@ for (const sc of PP_SCENARIOS) {
   const snap = runScenario(sc);
   fs.writeFileSync(path.join(OUT, sc.id + '.json'), formatSnapshot(snap));
   written.add(sc.id + '.json');
-  const miss = misses(sc, snap);
+  const miss = ppExpectMisses(sc, snap);
   console.log((miss.length ? 'MISS ' : 'ok   ') + sc.id + miss.map((m) => '\n       ' + m).join(''));
   if (miss.length) failed.push(sc.id);
 }

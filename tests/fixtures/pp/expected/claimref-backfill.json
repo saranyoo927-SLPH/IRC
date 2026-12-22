@@ -1,7 +1,7 @@
 {
   "services": [
-    {"fx":"cb-anc","status":"paid","expected":360,"paid":360,"rep":"690000012","seq":"5012","alloc":[["cb-stm",360]]},
-    {"fx":"cb-ferro","status":"paid","expected":80,"paid":80,"rep":"690000012","seq":"5012","alloc":[["cb-stm",80]]}
+    {"fx":"cb-anc","status":"paid","expected":360,"paid":360,"rep":"690000012","seq":"5012","alloc":[["cb-stm",360,"rep-aggregate",""]]},
+    {"fx":"cb-ferro","status":"paid","expected":80,"paid":80,"rep":"690000012","seq":"5012","alloc":[["cb-stm",80,"rep-aggregate",""]]}
   ],
   "exceptions": []
 }

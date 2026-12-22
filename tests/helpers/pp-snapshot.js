@@ -27,7 +27,8 @@ export function ppSnapshot(E, exceptions) {
     paid: money(r.paid),
     rep: String(E.effectiveClaimREP(r) || ''),
     seq: String(E.effectiveClaimSEQ(r) || ''),
-    alloc: (r.claims || []).map((c) => [c._fx, money(c.allocatedPP)]),
+    // [Statement fx, amount, method (allocationStatus), rule (basketRule of a basket, bundleRule of a package, else '')]
+    alloc: (r.claims || []).map((c) => [c._fx, money(c.allocatedPP), String(c.allocationStatus || ''), String(c.basketRule || c.bundleRule || '')]),
   }));
   const excs = (exceptions || []).map((e) => ({
     fx: STATEMENT_OF[e.type] ? STATEMENT_OF[e.type](e.source)._fx : serviceFx(e.source),
@@ -40,4 +41,27 @@ export function ppSnapshot(E, exceptions) {
   services.sort((a, b) => byKey(a.fx, b.fx));
   excs.sort((a, b) => byKey(a.fx, b.fx) || byKey(a.type, b.type));
   return JSON.parse(JSON.stringify({ services, exceptions: excs }));
+}
+
+// Path of one alloc entry: its method, then '/rule' when a basket or package rule drove it.
+const allocPath = ([, , method, rule]) => (rule ? `${method}/${rule}` : String(method));
+
+// What a snapshot misses of a scenario's expect: { status?, path?, exceptionTypes? }. [] when it meets all of it.
+export function ppExpectMisses(sc, snap) {
+  const out = [];
+  const row = (fx) => snap.services.find((r) => r.fx === fx);
+  for (const [fx, status] of Object.entries(sc.expect.status || {})) {
+    const got = row(fx)?.status;
+    if (got !== status) out.push(`${fx}: status ${got ?? '(no row)'}, expected ${status}`);
+  }
+  for (const [fx, want] of Object.entries(sc.expect.path || {})) {
+    const got = (row(fx)?.alloc || []).map(allocPath);
+    if (!got.length || got.some((p) => p !== want)) out.push(`${fx}: path ${got.join(', ') || '(none)'}, expected ${want}`);
+  }
+  for (const [fx, type] of Object.entries(sc.expect.exceptionTypes || {})) {
+    if (snap.exceptions.some((e) => e.fx === fx && e.type === type)) continue;
+    const has = snap.exceptions.filter((e) => e.fx === fx).map((e) => e.type);
+    out.push(`${fx}: no ${type} exception (has ${has.join(', ') || 'none'})`);
+  }
+  return out;
 }

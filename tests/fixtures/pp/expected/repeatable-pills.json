@@ -1,6 +1,6 @@
 {
   "services": [
-    {"fx":"rp-coc","status":"paid","expected":120,"paid":120,"rep":"690000008","seq":"","alloc":[["rp-stm",120]]}
+    {"fx":"rp-coc","status":"paid","expected":120,"paid":120,"rep":"690000008","seq":"","alloc":[["rp-stm",120,"validated-basket","REPEATABLE_QTY"]]}
   ],
   "exceptions": []
 }

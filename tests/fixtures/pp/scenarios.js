@@ -1,6 +1,8 @@
 // PP Claim engine scenarios: 100% synthetic rows (HN 99…, ID numbers ≤ 9 digits, names from PP_PII).
 // Each scenario holds only the rows its legacy path needs. Every service date is in fiscal year 2569.
 // expected/<id>.json is what the legacy engine produced for it (scripts/pp-legacy/golden.mjs).
+// expect.path pins the legacy path: every allocation of that service must carry this method (the claim's
+// allocationStatus), followed by '/' and the basket or package rule id when one drove it.
 import { PP_PII } from '../../helpers/pp.js';
 
 const [HN_A, HN_B, HN_C, CID_A, CID_B, NAME_A, NAME_B, NAME_C] = PP_PII;
@@ -46,7 +48,7 @@ export const PP_SCENARIOS = [
     note: 'ANC care with REP; the Statement row of that REP pays exactly the PPFS69 rate (REP-first, one service).',
     services: [anc('ps-anc', A, { row: 2, date: '2025-11-03', rep: '690000001', seq: '5001' })],
     stm: [stm('ps-stm', A, { date: '2025-11-03', rep: '690000001', tran: '710001', pp: 360, seq: '5001' })],
-    expect: { status: { 'ps-anc': 'paid' } },
+    expect: { status: { 'ps-anc': 'paid' }, path: { 'ps-anc': 'rep-exact' } },
   },
   {
     id: 'unpaid',
@@ -63,7 +65,7 @@ export const PP_SCENARIOS = [
     note: 'ANC care with REP; the Statement pays 300 of the 360 rate (one preferred service, no residual).',
     services: [anc('pa-anc', A, { row: 5, date: '2026-01-12', rep: '690000004' })],
     stm: [stm('pa-stm', A, { date: '2026-01-12', rep: '690000004', tran: '710004', pp: 300 })],
-    expect: { status: { 'pa-anc': 'partial' }, exceptionTypes: { 'pa-anc': 'partial' } },
+    expect: { status: { 'pa-anc': 'partial' }, path: { 'pa-anc': 'partial-explained' }, exceptionTypes: { 'pa-anc': 'partial' } },
   },
   {
     id: 'basket-implant-2500',
@@ -72,7 +74,10 @@ export const PP_SCENARIOS = [
       row: 6, date: '2025-10-20', sheet: 'วางแผนครอบครัว', detail: 'FP002 NOR plant (Implanon), Off Norplan', rep: '690000005', amount: 2500,
     })],
     stm: [stm('bi-stm', B, { date: '2025-10-20', rep: '690000005', tran: '710005', pp: 2500 })],
-    expect: { status: { 'bi-fp>FP002': 'paid', 'bi-fp>FP002_2': 'paid' } },
+    expect: {
+      status: { 'bi-fp>FP002': 'paid', 'bi-fp>FP002_2': 'paid' },
+      path: { 'bi-fp>FP002': 'validated-basket/BASKET_FP_IMPLANT_REMOVE_2500', 'bi-fp>FP002_2': 'validated-basket/BASKET_FP_IMPLANT_REMOVE_2500' },
+    },
   },
   {
     id: 'basket-crossdate-375',
@@ -82,7 +87,10 @@ export const PP_SCENARIOS = [
       svc('bc-trif', B, { row: 8, date: '2026-01-20', sheet: 'Triferdine', type: 'Triferdine / ยาเสริมหลังคลอด', detail: '30016 ค่ายา Triferdine' }),
     ],
     stm: [stm('bc-stm', B, { date: '2026-01-20', rep: '690000006', tran: '710006', pp: 375 })],
-    expect: { status: { 'bc-pill': 'paid', 'bc-trif': 'paid' } },
+    expect: {
+      status: { 'bc-pill': 'paid', 'bc-trif': 'paid' },
+      path: { 'bc-pill': 'validated-cross-date-basket/BASKET_FP_SINGLE3_TRIFERDINE_375', 'bc-trif': 'validated-cross-date-basket/BASKET_FP_SINGLE3_TRIFERDINE_375' },
+    },
   },
   {
     id: 'composite-anc-1435',
@@ -94,14 +102,17 @@ export const PP_SCENARIOS = [
       anc('ca-anc', C, { row: 12, date: '2026-03-03', rep: '690000007' }),
     ],
     stm: [stm('ca-stm', C, { date: '2026-03-03', rep: '690000007', tran: '710007', pp: 1435 })],
-    expect: { status: { 'ca-preg': 'paid', 'ca-lab1': 'paid', 'ca-us': 'paid', 'ca-anc': 'paid' } },
+    expect: {
+      status: { 'ca-preg': 'paid', 'ca-lab1': 'paid', 'ca-us': 'paid', 'ca-anc': 'paid' },
+      path: { 'ca-preg': 'bundle-split/ANC_CORE_1435', 'ca-lab1': 'bundle-split/ANC_CORE_1435', 'ca-us': 'bundle-split/ANC_CORE_1435', 'ca-anc': 'bundle-split/ANC_CORE_1435' },
+    },
   },
   {
     id: 'repeatable-pills',
     note: 'Combined pill (40 a pack) with REP; the Statement pays 120 = 3 packs (repeatable-quantity basket).',
     services: [svc('rp-coc', C, { row: 13, date: '2026-04-07', sheet: 'วางแผนครอบครัว', detail: 'FP003_1 PILL ANNA', rep: '690000008' })],
     stm: [stm('rp-stm', C, { date: '2026-04-07', rep: '690000008', tran: '710008', pp: 120 })],
-    expect: { status: { 'rp-coc': 'paid' } },
+    expect: { status: { 'rp-coc': 'paid' }, path: { 'rp-coc': 'validated-basket/REPEATABLE_QTY' } },
   },
   {
     id: 'rep-first',
@@ -118,6 +129,7 @@ export const PP_SCENARIOS = [
     ],
     expect: {
       status: { 'rf-anc': 'paid', 'rf-ferro': 'paid', 'rf-anc2': 'rep-confirmed', 'rf-ferro2': 'rep-confirmed' },
+      path: { 'rf-anc': 'rep-aggregate', 'rf-ferro': 'rep-aggregate' },
       exceptionTypes: { 'rf-stm2': 'rep-confirmed' },
     },
   },
@@ -129,7 +141,7 @@ export const PP_SCENARIOS = [
       ferro('cb-ferro', B, { row: 19, date: '2026-04-20' }),
     ],
     stm: [stm('cb-stm', B, { date: '2026-05-04', rep: '690000012', tran: '710012', pp: 440, seq: '5012' })],
-    expect: { status: { 'cb-anc': 'paid', 'cb-ferro': 'paid' } },
+    expect: { status: { 'cb-anc': 'paid', 'cb-ferro': 'paid' }, path: { 'cb-anc': 'rep-aggregate', 'cb-ferro': 'rep-aggregate' } },
   },
   {
     id: 'ambiguous',
@@ -150,7 +162,7 @@ export const PP_SCENARIOS = [
     note: 'Ferrofolic 80 with REP; the Statement of that REP pays 100: 80 is explained, 20 is residual.',
     services: [ferro('rs-ferro', C, { row: 20, date: '2026-07-08', rep: '690000014' })],
     stm: [stm('rs-stm', C, { date: '2026-07-08', rep: '690000014', tran: '710014', pp: 100 })],
-    expect: { status: { 'rs-ferro': 'paid' }, exceptionTypes: { 'rs-stm': 'residual' } },
+    expect: { status: { 'rs-ferro': 'paid' }, path: { 'rs-ferro': 'partial-explained' }, exceptionTypes: { 'rs-stm': 'residual' } },
   },
   {
     id: 'human-verified',
@@ -165,7 +177,7 @@ export const PP_SCENARIOS = [
         excludedServiceKeys: [], note: 'ตรวจเวชระเบียนแล้ว: จ่ายยาเม็ดคุมกำเนิด 3 แผง', verifiedBy: 'reviewer', verifiedAt: '2026-12-10T09:00:00+07:00',
       },
     },
-    expect: { status: { 'am-pnc': 'paid', 'am-pill': 'paid' } },
+    expect: { status: { 'am-pnc': 'paid', 'am-pill': 'paid' }, path: { 'am-pnc': 'human-verified', 'am-pill': 'human-verified' } },
   },
   {
     id: 'duplicates',
@@ -178,13 +190,13 @@ export const PP_SCENARIOS = [
       stm('du-stm', A, { date: '2026-08-03', rep: '690000015', tran: '710015', pp: 360 }),
       stm('du-stm-copy', A, { date: '2026-08-03', rep: '690000015', tran: '710015', pp: 360, sheet: 'REP (2)' }),
     ],
-    expect: { status: { 'du-anc': 'paid' } },
+    expect: { status: { 'du-anc': 'paid' }, path: { 'du-anc': 'rep-exact' } },
   },
   {
     id: 'price-mismatch',
     note: 'HBsAg screening charged 70 in the registry; PPFS69 pays 50 and the Statement pays 50: paid, but the price needs review.',
     services: [svc('pm-hbs', A, { row: 23, date: '2026-09-14', sheet: 'HepB', type: 'ไวรัสตับอักเสบบี', detail: 'ค่าบริการตรวจด้วย HBsAg', rep: '690000016', amount: 70 })],
     stm: [stm('pm-stm', A, { date: '2026-09-14', rep: '690000016', tran: '710016', pp: 50 })],
-    expect: { status: { 'pm-hbs': 'paid' }, exceptionTypes: { 'pm-hbs': 'price-mismatch' } },
+    expect: { status: { 'pm-hbs': 'paid' }, path: { 'pm-hbs': 'rep-exact' }, exceptionTypes: { 'pm-hbs': 'price-mismatch' } },
   },
 ];
