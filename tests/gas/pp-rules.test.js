@@ -48,12 +48,21 @@ test('pp rules: a deleted price row disables the rule and everything built on it
     assert.deepEqual(d(id), { id, kind: 'basket', reason: 'component-disabled' });
   });
   assert.equal(d('FP_IMPLANT_INSERT_REMOVE_2500').kind, 'composite');
-  assert.equal(b.disabled.length, 5);
+  assert.equal(b.disabled.length, 6);
   assert.equal(b.alias.length, 18);
   assert.equal(b.basket.length, 16);
   assert.equal(b.composite.length, 6);
   assert.ok(!b.aux.some((r) => r.id === 'FP_IMPLANT_REMOVE_350'));
   assert.ok(!b.alias.some((r) => r.id === 'FP_IMPLANT_REMOVE_350'));
+});
+
+test('pp rules: an aux rule left out with its alias is reported, not dropped silently', () => {
+  const b = plain(G.ppBindRules_(seed().filter((r) => r.code !== 'PPFS-035')));
+  assert.ok(!b.aux.some((r) => r.id === 'FP_IMPLANT_REMOVE_350'));
+  assert.deepEqual(b.disabled.filter((x) => x.kind === 'aux'), [{ id: 'FP_IMPLANT_REMOVE_350', kind: 'aux', reason: 'missing-price' }]);
+  const z = seed();
+  z.find((r) => r.code === 'PPFS-035').rate = 0;
+  assert.equal(plain(G.ppBindRules_(z)).disabled.find((x) => x.kind === 'aux').reason, 'zero-rate');
 });
 
 test('pp rules: renaming a price row keeps the binding; a zero rate disables it', () => {
@@ -100,5 +109,5 @@ test('pp rules: the engine exposes the bound tables under the legacy names', () 
   assert.deepEqual(X.RULE_HEALTH.disabled, []);
   const none = plain(G.ppEngineBuild_({ fy: 2569, nowMs: 0, prices: [] }));
   assert.equal(none.OFFICIAL_SERVICE_ALIAS_RULES.length, 0);
-  assert.equal(none.RULE_HEALTH.disabled.length, 45);
+  assert.equal(none.RULE_HEALTH.disabled.length, 53);
 });

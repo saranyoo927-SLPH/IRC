@@ -374,9 +374,10 @@ function ppBindRules_(prices) {
   };
   const alias = [];
   const aliasRate = {};
+  const aliasReason = {};
   PP_ALIAS_RULE_DEFS_.forEach(function (d) {
     const r = rateOf(d.priceCode);
-    if (r.reason) { disabled.push({ id: d.id, kind: 'alias', reason: r.reason }); return; }
+    if (r.reason) { aliasReason[d.id] = r.reason; disabled.push({ id: d.id, kind: 'alias', reason: r.reason }); return; }
     aliasRate[d.id] = r.rate;
     alias.push(Object.assign({}, d, { rate: r.rate }));
   });
@@ -393,7 +394,7 @@ function ppBindRules_(prices) {
   });
   const aux = [];
   PP_AUX_RULE_DEFS_.forEach(function (d) {
-    if (aliasRate[d.id] === undefined) return;
+    if (aliasRate[d.id] === undefined) { disabled.push({ id: d.id, kind: 'aux', reason: aliasReason[d.id] || 'missing-price' }); return; }
     aux.push(Object.assign({}, d, { rate: aliasRate[d.id] }));
   });
   const composite = [];
