@@ -543,3 +543,10 @@ td.cell-wrap { white-space:normal; min-width:14em; line-height:1.5; overflow-wra
 .help-page ul { margin:6px 0 10px; padding-left:1.4em; }
 .help-nav { display:flex; flex-wrap:wrap; gap:8px 20px; justify-content:space-between; margin:16px 0; }
 .help-chip { display:inline-block; margin:2px 8px 2px 0; }
+/* BILL detail: number-only tables shrink font and padding (14px down to 11px) so they fit the card; --fit = width needed in em (billTableFit). Below 11px they scroll. */
+.table-wrap.bill-fit { container-type:inline-size; }
+.bill-fit table { font-size:clamp(11px, calc(100cqi / var(--fit)), 14px); }
+.bill-fit th, .bill-fit td { padding-inline:.5em; }
+.bill-fit :is(th, td):first-child { padding-left:1em; }
+.bill-fit :is(th, td):last-child { padding-right:1em; }
+.bill-fit th { font-size:.93em; }

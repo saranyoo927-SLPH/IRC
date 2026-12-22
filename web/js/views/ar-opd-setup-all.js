@@ -13,7 +13,7 @@ import { NO_ROWS_MSG } from '../ar/view-util.js';
 import { skippedRightsHtml, opdSetupWarnings, crUnplacedHtml } from '../ar/opd-forms.js';
 import { rightOwnership, splitOpdSetup } from '../ar/opd-split.js';
 import {
-  planEntries, stageEntries, commitEntries, cancelEntries, setInclude, retryRegs, missingEntries, countsAfterCommit,
+  planEntries, stageEntries, commitEntries, cancelEntries, setInclude, retryRegs, missingEntries, countsAfterCommit, anyImported,
 } from '../ar/opd-all-run.js';
 import { mountSetupFiles, packSetupFiles } from '../ar/setup-files.js';
 import { previewHtml } from './ar-opd-setup.js';
@@ -39,8 +39,9 @@ function stateHtml(e) {
 }
 
 // A register with no cases yet is imported only when ticked (its one-time migration needs it empty). Once its import
-// is done the box stays, ticked and disabled. Its accessible name carries the register: every row's box reads the same.
-const includeHtml = (e) => html`<label class="ar-check"><input type="checkbox" aria-label="รวมทะเบียน ${short(e.reg)} ด้วย" class="ar-inc" data-reg="${e.reg}" ${e.include ? raw('checked') : ''}${e.state === 'done' ? raw(' disabled') : ''}> รวมทะเบียนนี้ด้วย</label>
+// is done the box stays, ticked and disabled. Every row's box reads the same, so its accessible name adds the register
+// after that visible text (which it starts with, for voice control: WCAG 2.5.3).
+const includeHtml = (e) => html`<label class="ar-check"><input type="checkbox" aria-label="รวมทะเบียนนี้ด้วย: ${short(e.reg)}" class="ar-inc" data-reg="${e.reg}" ${e.include ? raw('checked') : ''}${e.state === 'done' ? raw(' disabled') : ''}> รวมทะเบียนนี้ด้วย</label>
   <div class="imp-warn">หลังนำเข้า จะย้ายทะเบียนเดิมเข้าทะเบียนนี้ไม่ได้อีก</div>`;
 
 // One row per register: the visits are the rows split for it until its preview counts them; the other figures wait
@@ -325,12 +326,15 @@ export async function mount(root) {
 
   checkBtn.addEventListener('click', () => run(check));
   goBtn.addEventListener('click', () => run(commit));
-  // Cancel drops the plan as the per-register page does: the table, warnings, progress and result go, the files stay,
-  // and run() draws the page again with "ตรวจสอบไฟล์" back.
+  // Cancel drops the plan as the per-register page does: the table, warnings and progress go, the files stay, and run()
+  // draws the page again with "ตรวจสอบไฟล์" back. A round that already imported some registers (a retry after a
+  // partial import) keeps its result, so the clerk still sees what went in and what did not.
   cancelBtn.addEventListener('click', () => run(async () => {
     await cancelEntries(api, entries);
+    const imported = anyImported(entries);
     entries = []; hasCr = false; fileNames = [];
-    combineEl.innerHTML = ''; regsEl.innerHTML = ''; sumEl.innerHTML = ''; hideProgress();
+    combineEl.innerHTML = ''; regsEl.innerHTML = ''; hideProgress();
+    if (!imported) sumEl.innerHTML = '';
     toast('ยกเลิกแล้ว');
   }));
   retryBtn.addEventListener('click', () => run(async () => { const regs = retryRegs(entries); if (regs.length) await stage(regs); }));
