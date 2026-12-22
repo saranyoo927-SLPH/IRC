@@ -24,7 +24,7 @@ function ppInFy_(ymd, fy) {
 
 // Engine parts in build order. Later tasks append their factories (Rules, Basket, Refs, Alloc, Recon, Exc, Summary).
 function ppEngineParts_() {
-  return [ppEngUtil_, ppEngRules_, ppEngBasket_];
+  return [ppEngUtil_, ppEngRules_, ppEngBasket_, ppEngRefs_];
 }
 
 // opts: { fy, nowMs, prices, verifications?, patterns? }. Returns X = { state, opts, ...part functions }.

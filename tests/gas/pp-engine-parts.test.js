@@ -58,3 +58,34 @@ test('pp basket: deterministic price of an ANC care service comes from the bound
 test('pp basket: buildInferredPrices is empty', () => {
   assert.deepEqual(plain(build(seedWith({})).buildInferredPrices()), []);
 });
+
+// Synthetic StatementRow for the same patient and service date as ANC_CARE_ROW.
+const STM_ROW = { file: 'f', sheet: 's', type: 'OP', rep: '690000001', tran: '1', hn: '990000301', cid: '99003011', name: 'สมปอง ทดสอบ', date: '2025-10-01', maininscl: 'UCS', pp_paid: 360, total_paid: 360, source: 'x', seq: '' };
+
+test('pp refs: a service without REP gets the unique statement REP (backfill)', () => {
+  const E = build(seedWith({}));
+  E.state.services = [{ ...ANC_CARE_ROW }];
+  E.state.stm = [{ ...STM_ROW, _fx: 't1' }];
+  const stats = E.enrichAllClaimReferences();
+  assert.equal(E.state.services[0].claim_rep_ref, '690000001');
+  assert.equal(E.state.services[0].rep_ref, '');
+  assert.equal(stats.recoveredRep, 1);
+});
+
+test('pp refs: two possible statements leave the REP empty', () => {
+  const E = build(seedWith({}));
+  E.state.services = [{ ...ANC_CARE_ROW }];
+  E.state.stm = [{ ...STM_ROW, _fx: 't1' }, { ...STM_ROW, _fx: 't2', rep: '690000002', tran: '2' }];
+  const stats = E.enrichAllClaimReferences();
+  assert.equal(E.state.services[0].claim_rep_ref, '');
+  assert.equal(E.state.services[0].claim_ref_ambiguous, true);
+  assert.equal(stats.ambiguous, 1);
+});
+
+test('pp refs: a registry REP is never replaced by the statement', () => {
+  const E = build(seedWith({}));
+  E.state.services = [{ ...ANC_CARE_ROW, rep_ref: '690000009' }];
+  E.state.stm = [{ ...STM_ROW, _fx: 't1' }];
+  E.enrichAllClaimReferences();
+  assert.equal(E.serviceMatchREP(E.state.services[0]), '690000009');
+});
