@@ -96,3 +96,19 @@ test('I3 username rule mirrors the server: admin-users validation and login norm
   assert.equal(normalizeUsername('  Admin.1 '), 'admin.1');
   assert.equal(normalizeUsername(undefined), '');
 });
+
+test('userSaveParams: a new username is lowercased like the login box, so capitals do not block saving', async () => {
+  const { userSaveParams, USERNAME_MESSAGE } = await import('../../web/js/views/admin-users.js');
+  const f = { username: ' Buakaew ', displayName: ' Buakaew ', role: 'INSURANCE', active: true, pin: '123456' };
+  assert.deepEqual(userSaveParams(f, null), {
+    params: { username: 'buakaew', displayName: 'Buakaew', role: 'INSURANCE', active: true, pin: '123456' },
+  });
+  assert.deepEqual(userSaveParams({ ...f, username: 'Bua kaew' }, null), { error: USERNAME_MESSAGE });
+  assert.deepEqual(userSaveParams({ ...f, displayName: '  ' }, null), { error: 'กรุณากรอกชื่อที่แสดง' });
+  assert.deepEqual(userSaveParams({ ...f, pin: '12' }, null), { error: 'PIN ต้องเป็นตัวเลข 6–12 หลัก' });
+  // Editing keeps the stored username and sends no PIN.
+  const existing = { username: 'buakaew', displayName: 'B', role: 'VIEWER', active: true };
+  assert.deepEqual(userSaveParams({ ...f, username: 'IGNORED', pin: undefined, active: false }, existing), {
+    params: { username: 'buakaew', displayName: 'Buakaew', role: 'INSURANCE', active: false },
+  });
+});

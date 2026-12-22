@@ -4,13 +4,31 @@ import { openModal } from '../ui/modal.js';
 import { toast } from '../ui/toast.js';
 import { pageHead } from '../ui/page.js';
 import { ROLES, roleLabel, adminGate, skeletonRows } from '../auth-ui.js';
-import { validatePinInput, USERNAME_RE } from './login.js';
+import { validatePinInput, USERNAME_RE, normalizeUsername } from './login.js';
 
 export const USERNAME_MESSAGE = 'ชื่อผู้ใช้ต้องขึ้นต้นด้วย a-z หรือ 0-9 และมีได้เฉพาะ a-z 0-9 . _ - ยาว 3–32 ตัว';
 const MISMATCH = 'PIN ทั้งสองช่องไม่ตรงกัน';
 
 export function validateUsernameInput(u) {
   return typeof u === 'string' && USERNAME_RE.test(u) ? null : USERNAME_MESSAGE;
+}
+
+// Builds admin.users.save params from the form's fields, or returns { error }.
+// A new username is normalised the way the login box does it, so "Buakaew" is saved as "buakaew".
+export function userSaveParams(f, existing) {
+  const create = !existing;
+  const username = create ? normalizeUsername(f.username) : existing.username;
+  const displayName = String(f.displayName ?? '').trim();
+  const badName = validateUsernameInput(username);
+  if (badName) return { error: badName };
+  if (!displayName) return { error: 'กรุณากรอกชื่อที่แสดง' };
+  const params = { username, displayName, role: f.role, active: f.active };
+  if (create) {
+    const bad = validatePinInput(f.pin);
+    if (bad) return { error: bad };
+    params.pin = f.pin;
+  }
+  return { params };
 }
 
 function statusBadge(u) {
@@ -108,18 +126,15 @@ export async function mount(root) {
       title: create ? 'เพิ่มผู้ใช้' : 'แก้ไขผู้ใช้',
       bodyHtml: userForm(u).toString(),
       onMount: (box, close) => wire(box, close, async (form) => {
-        const username = create ? form.username.value.trim() : u.username;
-        const displayName = form.displayName.value.trim();
-        const badName = validateUsernameInput(username);
-        if (badName) return badName;
-        if (!displayName) return 'กรุณากรอกชื่อที่แสดง';
-        const params = { username, displayName, role: form.role.value, active: form.active.checked };
-        if (create) {
-          const bad = validatePinInput(form.pin.value);
-          if (bad) return bad;
-          params.pin = form.pin.value;
-        }
-        await api('admin.users.save', params);
+        const r = userSaveParams({
+          username: create ? form.username.value : '',
+          displayName: form.displayName.value,
+          role: form.role.value,
+          active: form.active.checked,
+          pin: create ? form.pin.value : undefined,
+        }, u);
+        if (r.error) return r.error;
+        await api('admin.users.save', r.params);
         return null;
       }, async () => { toast('บันทึกผู้ใช้เรียบร้อย'); await load(); }),
     });
