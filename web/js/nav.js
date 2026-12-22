@@ -1,7 +1,8 @@
 import { LEGACY_URLS } from './config.js';
+import { HELP_PARENT, HELP_GROUP, HELP_HUB, HELP_TOPICS, helpTopic } from './help/menu.js';
 
 export const NAV_GROUPS = ['หน้าหลัก', 'ภาพรวม', 'รายได้-การเงิน', 'ทะเบียนลูกหนี้ค่ารักษาพยาบาล', 'ระบบติดตาม Chart IP',
-  'ระบบงานอุปกรณ์และอวัยวะเทียม', 'ยุทธศาสตร์', 'ผู้ดูแลระบบ'];
+  'ระบบงานอุปกรณ์และอวัยวะเทียม', 'ยุทธศาสตร์', 'ผู้ดูแลระบบ', HELP_GROUP];
 
 // The AR group: three parent rows (IPD, one OPD block shared by all five OPD registers, settings).
 const AR_SUB_IPD = { label: 'ลูกหนี้ IPD', icon: 'bed' };
@@ -136,6 +137,10 @@ export function navFor(caps, legacyUrls = LEGACY_URLS, modules = MODULES) {
       { label: 'ประวัติการใช้งาน', href: '#/admin/audit', locked: false, icon: 'history' },
     );
   }
+  // The manual: the hub, then one entry per topic, all under one parent row.
+  const helpItem = { parent: HELP_PARENT.label, parentIcon: HELP_PARENT.icon };
+  byGroup.get(HELP_GROUP).push({ label: HELP_HUB.title, short: HELP_HUB.title, href: HELP_HUB.href, locked: false, icon: HELP_HUB.icon, ...helpItem },
+    ...HELP_TOPICS.map((t) => ({ label: 'คู่มือ ' + t.title, short: t.title, href: t.href, locked: !has(caps, t.cap), icon: t.icon, ...helpItem })));
   return NAV_GROUPS.filter((g) => byGroup.get(g).length).map((g) => ({ group: g, items: byGroup.get(g) }));
 }
 
@@ -167,7 +172,26 @@ export function searchIndex(caps, legacyUrls = LEGACY_URLS, modules = MODULES) {
     out.push({ label: 'จัดการผู้ใช้', href: '#/admin/users', keywords: ['admin', 'users'] });
     out.push({ label: 'ประวัติการใช้งาน', href: '#/admin/audit', keywords: ['admin', 'audit'] });
   }
+  out.push({ label: HELP_HUB.title, href: HELP_HUB.href, keywords: ['คู่มือ', 'วิธีใช้', HELP_HUB.title], locked: false });
+  for (const t of HELP_TOPICS) out.push({ label: 'คู่มือ ' + t.title, href: t.href, keywords: ['คู่มือ', 'วิธีใช้', t.title], locked: !has(caps, t.cap) });
   return out;
+}
+
+// Capability a menu page needs, by its hash (query ignored); null when the page is not in the menu.
+export function capOf(href, modules = MODULES) {
+  if (typeof href !== 'string') return null;
+  const path = href.split('?')[0];
+  if (path === '#/' || path === '#/login' || path === HELP_HUB.href) return 'view.summary';
+  if (path === '#/account') return 'account';
+  if (path === '#/admin' || path.startsWith('#/admin/')) return 'admin';
+  if (path.startsWith('#/help/')) return helpTopic(path.slice('#/help/'.length))?.cap ?? null;
+  for (const m of modules) {
+    if (!m.live) continue;
+    for (const [key, cap] of ROUTE_KINDS) if (m.routes[key] === path) return cap;
+    const x = (m.extra || []).find((e) => e.href === path);
+    if (x) return x.cap;
+  }
+  return null;
 }
 
 // Pages that exist but have no menu entry.
