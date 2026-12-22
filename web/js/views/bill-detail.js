@@ -17,7 +17,8 @@ function cellHtml(col, v) {
     return html`<td><div class="bill-bar" role="img" aria-label="${w}%"><span style="width:${w}%"></span></div></td>`;
   }
   const text = col.kind === 'int' || col.kind === 'baht' ? fmtNum(v) : col.kind === 'pct' ? fmtPct(v) : (v === null || v === undefined || v === '' ? '' : v);
-  return col.num ? html`<td class="num">${text}</td>` : html`<td>${text}</td>`;
+  if (col.num) return html`<td class="num">${text}</td>`;
+  return col.wrap ? html`<td class="cell-wrap">${text}</td>` : html`<td>${text}</td>`;
 }
 
 export function billTableHtml(t) {

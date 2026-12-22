@@ -5,6 +5,8 @@ import { billIsTotalMonth, isNum, arr, clampPct, n0 } from './model.js';
 
 // kind: text | int | baht | pct | bar (bar = 0-100 share drawn as a CSS width)
 const T = (key, label) => ({ key, label, num: false, kind: 'text' });
+// Long free text (item names, notes): may break lines so the table fits its card instead of scrolling sideways.
+const W = (key, label) => ({ ...T(key, label), wrap: true });
 const I = (key, label) => ({ key, label, num: true, kind: 'int' });
 const B = (key, label) => ({ key, label, num: true, kind: 'baht' });
 const P = (key, label) => ({ key, label, num: true, kind: 'pct' });
@@ -43,7 +45,7 @@ function claim(id, title, section, withBar) {
   const s = section.summary;
   const totalComp = pick(s, 'totalComp', sum(items, 'comp'));
   const max = Math.max(0, ...items.map((r) => (isNum(r.comp) ? r.comp : 0)));
-  const cols = [T('code', 'รหัส'), T('name', 'รายการ'), I('count', 'ครั้ง'), B('comp', 'ชดเชย (บาท)')];
+  const cols = [T('code', 'รหัส'), W('name', 'รายการ'), I('count', 'ครั้ง'), B('comp', 'ชดเชย (บาท)')];
   let rows = items;
   if (withBar) {
     cols.push({ key: 'share', label: 'สัดส่วน', num: false, kind: 'bar' });
@@ -93,7 +95,7 @@ function kidney(d) {
   if (m) return m;
   const items = arr(k && k.items).filter((r) => r && typeof r === 'object');
   if (!items.length) return null;
-  const cols = [T('code', 'รหัส'), T('name', 'รายการ (ชีตไต)'), I('count', 'ครั้ง'), B('comp', 'ชดเชย (บาท)')];
+  const cols = [T('code', 'รหัส'), W('name', 'รายการ (ชีตไต)'), I('count', 'ครั้ง'), B('comp', 'ชดเชย (บาท)')];
   return { id: 'kidney', title: 'ไตวาย', columns: cols, rows: items, total: { ...totalOf(items, cols, { summary: k.summary, sumMap: map }), name: '' } };
 }
 
@@ -102,7 +104,7 @@ function opFixed(d) {
   const items = arr(f && f.items).filter((r) => r && typeof r === 'object');
   if (!items.length) return null;
   const rows = items.map((r) => ({ ...r, month: r.month || '—', item: r.item || '—', note: r.note || '—' }));
-  const cols = [MONTH, T('item', 'รายการ'), B('amount', 'ยอดเงิน (บาท)'), T('note', 'หมายเหตุ')];
+  const cols = [MONTH, W('item', 'รายการ'), B('amount', 'ยอดเงิน (บาท)'), W('note', 'หมายเหตุ')];
   return {
     id: 'opFixed', title: 'OP เหมาจ่ายรายหัว', columns: cols, rows,
     total: { month: 'ยอดสุทธิ', item: '', amount: isNum(f.net) ? f.net : null, note: '' },
@@ -136,7 +138,7 @@ function smt(d) {
 function pivotMap(d) {
   const rows = arr(d && d.pivotMap && d.pivotMap.mappings).filter((r) => r && typeof r === 'object');
   if (!rows.length) return null;
-  return { id: 'pivotMap', title: 'ตารางเทียบรหัสกองทุน', columns: [T('subFund', 'กองทุนย่อยเฉพาะด้าน'), T('shortCode', 'ชื่อย่อ'), T('mainFund', 'กองทุนหลัก')], rows, total: null };
+  return { id: 'pivotMap', title: 'ตารางเทียบรหัสกองทุน', columns: [W('subFund', 'กองทุนย่อยเฉพาะด้าน'), T('shortCode', 'ชื่อย่อ'), W('mainFund', 'กองทุนหลัก')], rows, total: null };
 }
 
 export function billTables(d) {
