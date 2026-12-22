@@ -198,8 +198,8 @@ export async function mount(root) {
   const files = mountSetupFiles($('#s-box'), {
     api, reg: 'OPD_UC', msgEl, onChange: refresh,
     hint: 'ไฟล์ละไม่เกิน 25 MB ระบบอ่านไฟล์ในเบราว์เซอร์ แล้วแบ่งแถวเข้าทะเบียน OPD ตามสิทธิใน MAPPING ของแต่ละทะเบียน ไฟล์แถว CR ใช้กับทะเบียน UC เท่านั้น',
-    // New files or a new template: every staged register is cancelled and the plan dropped. It must never reject
-    // (mountSetupFiles awaits it outside a try), and the page stays busy while the cancels run.
+    // New files or a new template: every staged register is cancelled and the plan dropped. It should never reject
+    // (mountSetupFiles would then change nothing and say so), and the page stays busy while the cancels run.
     beforeChange: async (kind) => {
       try {
         setBusy(true);
@@ -210,8 +210,6 @@ export async function mount(root) {
       try { pageBusy = false; files.lock(false); render(); } catch { /* never reject */ }
     },
   });
-  // the message line stays under the drop box, as on the per-register page (the box is drawn once, at mount)
-  $('#s-drop').after(msgEl);
 
   // One page operation at a time: busy (the file list locked) until it ends, then the page is drawn again.
   async function run(op) {

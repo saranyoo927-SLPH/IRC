@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
+import { installDom, fire, flush, xlsxFile } from '../helpers/fake-dom.js';
 
 globalThis.location = { hash: '#/', hostname: 'example.org' };
 
@@ -323,13 +324,34 @@ test('the setup file list lives in setup-files.js; the setup page re-exports it 
   assert.ok(src.includes('mountSetupFiles(') && src.includes('packSetupFiles('));
   assert.ok(!src.includes('function handleFiles') && !src.includes('function renderMap'));
 });
-test('the setup page message line stays under the drop box, above the file list', () => {
-  const src = readFileSync(new URL('../../web/js/views/ar-opd-setup.js', import.meta.url), 'utf8');
-  const at = src.indexOf("$('#s-drop').after(msgEl)");
-  assert.ok(at > src.indexOf('mountSetupFiles('), 'msgEl is placed after #s-drop once the file list is mounted');
-  // the move survives only while the file list draws its box once, at mount
-  const files = readFileSync(new URL('../../web/js/ar/setup-files.js', import.meta.url), 'utf8');
-  assert.equal(files.match(/box\.innerHTML\s*=/g).length, 1);
+test('both setup pages keep the message line under the drop box, above the file list, before and after a file is read', async () => {
+  const { mount } = await import('../../web/js/views/ar-opd-setup.js');
+  const { mount: mountAll } = await import('../../web/js/views/ar-opd-setup-all.js');
+  const ORDER = ['s-drop', 's-msg', 's-files', 's-mapbox'];
+  const spec = { type: 'SETUP', key: { hn: 'HN', date: 'วันที่', time: 'เวลา' }, right: 'สิทธิ', amount: { col: 'ภาระหนี้' } };
+  const rows = [['HN', 'วันที่', 'เวลา', 'สิทธิ', 'ภาระหนี้'], ['990001', '2026-11-05', '08:30', 'UC ใน จังหวัด', 100]];
+  const answers = (p) => ({
+    'ar.meta': { mapping: [{ right_name: 'UC ใน จังหวัด' }], counts: { cases: 1, unmapped: 0 } },
+    'ar.mappings': { regs: { OPD_UC: ['UC ใน จังหวัด'] } },
+    'ar.imports.list': { imports: [] },
+    'ar.templates.list': { templates: p.reg === 'OPD_UC' ? [{ name: 'T', payer: '', spec }] : [] },
+  });
+  const api = async (action, p) => answers(p)[action];
+  for (const open of [(root) => mount(root, { params: { reg: 'OPD_UC' } }), (root) => mountAll(root)]) {
+    const dom = installDom({ api });
+    try {
+      await open(dom.root); await flush();
+      const order = () => dom.root.querySelectorAll('[id]').map((e) => e.id).filter((id) => ORDER.includes(id));
+      assert.deepEqual(order(), ORDER);
+      assert.equal(dom.root.querySelector('#s-drop').nextElementSibling?.id, 's-msg');
+      const input = dom.root.querySelector('#s-file');
+      input.files = [xlsxFile('setup.xlsx', rows)];
+      fire(input, 'change'); await flush();
+      assert.match(dom.root.querySelector('#s-files').textContent, /setup\.xlsx/);
+      assert.equal(dom.root.querySelector('#s-act').hidden, false);
+      assert.deepEqual(order(), ORDER);
+    } finally { dom.uninstall(); }
+  }
 });
 test('previewHtml: default ids and heading as before; a prefix and no heading for the all-registers page', async () => {
   const { previewHtml } = await import('../../web/js/views/ar-opd-setup.js');

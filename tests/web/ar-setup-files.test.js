@@ -1,0 +1,127 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { installDom, fire, flush, xlsxFile } from '../helpers/fake-dom.js';
+
+const { mountSetupFiles } = await import('../../web/js/ar/setup-files.js');
+
+// Synthetic visits only: HN starts with 99, no 13-digit numbers.
+const ROWS = [['HN', 'วันที่', 'เวลา', 'สิทธิ', 'ภาระหนี้', 'ยอดสุทธิ'], ['990001', '2026-11-05', '08:30', 'UC ใน จังหวัด', 100, 90]];
+const spec = (col) => ({ type: 'SETUP', key: { hn: 'HN', date: 'วันที่', time: 'เวลา' }, right: 'สิทธิ', amount: { col } });
+const GROSS = { name: 'ภาระหนี้', payer: '', spec: spec('ภาระหนี้') };
+const NET = { name: 'ยอดสุทธิ', payer: '', spec: spec('ยอดสุทธิ') };
+const FAILED = 'ทำรายการไม่สำเร็จ';
+
+// The file list of OPD_UC mounted in a page: `own` are its templates, `others` those of the other OPD registers.
+// beforeChange rejects while `s.fail` is set.
+function mountList(t, { own = [GROSS], others = {}, msg = true } = {}) {
+  const dom = installDom();
+  t.after(() => dom.uninstall());
+  dom.root.innerHTML = '<div id="s-box"></div><p id="s-msg"></p>';
+  const templates = { OPD_UC: [...own], ...others };
+  const api = async (action, p) => {
+    if (action === 'ar.templates.list') return { templates: templates[p.reg] || [] };
+    if (action === 'ar.templates.save') { templates[p.reg] = [...(templates[p.reg] || []), { name: p.name, payer: p.payer, spec: p.spec }]; return {}; }
+    throw new Error(`unexpected ${action}`);
+  };
+  const box = dom.root.querySelector('#s-box'), msgEl = msg ? dom.root.querySelector('#s-msg') : undefined;
+  const s = { dom, box, msgEl, fail: false };
+  s.list = mountSetupFiles(box, {
+    api, reg: 'OPD_UC', hint: 'คำแนะนำ', msgEl,
+    beforeChange: async () => { if (s.fail) throw new Error('ยกเลิกการนำเข้าไม่สำเร็จ'); },
+  });
+  s.drop = (...files) => { fire(box.querySelector('#s-drop'), 'drop', { dataTransfer: { files } }); return flush(); };
+  s.names = () => s.list.files().map((f) => f.name);
+  return s;
+}
+
+// The rejections nobody handled while `fn` ran and the page settled.
+async function unhandled(fn) {
+  const seen = [];
+  const on = (e) => seen.push(e);
+  process.on('unhandledRejection', on);
+  try { await fn(); await flush(); } finally { process.off('unhandledRejection', on); }
+  return seen;
+}
+
+test('mountSetupFiles puts the message line right under the drop box, above the file list', (t) => {
+  const s = mountList(t);
+  assert.equal(s.box.querySelector('#s-drop').nextElementSibling?.id, 's-msg');
+  assert.deepEqual(s.box.children.map((e) => e.id), ['s-drop', 's-msg', 's-files', 's-mapbox']);
+});
+
+test('mountSetupFiles without a message line places none and still reads files', async (t) => {
+  const s = mountList(t, { msg: false });
+  assert.deepEqual(s.box.children.map((e) => e.id), ['s-drop', 's-files', 's-mapbox']);
+  assert.deepEqual(await unhandled(() => s.drop(xlsxFile('a.xlsx', ROWS))), []);
+  assert.deepEqual(s.names(), ['a.xlsx']);
+});
+
+test('files() returns a copy: changing it leaves the file list as it was', async (t) => {
+  const s = mountList(t);
+  await s.drop(xlsxFile('a.xlsx', ROWS));
+  const got = s.list.files();
+  got.length = 0; got.push({ name: 'x.xlsx' });
+  assert.deepEqual(s.names(), ['a.xlsx']);
+  assert.equal(s.list.ready().length, 1);
+});
+
+test('a failing beforeChange on dropped files: nothing changes, the list is not left busy, the line says so', async (t) => {
+  const s = mountList(t);
+  await s.drop(xlsxFile('a.xlsx', ROWS));
+  s.fail = true;
+  assert.deepEqual(await unhandled(() => s.drop(xlsxFile('b.xlsx', ROWS))), []);
+  assert.equal(s.list.busy(), false);
+  assert.equal(s.msgEl.textContent, FAILED);
+  assert.deepEqual(s.names(), ['a.xlsx']);
+  assert.match(s.box.querySelector('#s-files').textContent, /a\.xlsx/);
+  // the list takes files again
+  s.fail = false;
+  await s.drop(xlsxFile('b.xlsx', ROWS));
+  assert.deepEqual(s.names(), ['b.xlsx']);
+  assert.equal(s.msgEl.textContent, '');
+});
+
+test('a failing beforeChange on a picked template: the file keeps no template and the select shows that', async (t) => {
+  const s = mountList(t, { own: [GROSS, NET] }); // two templates fit: the clerk picks
+  await s.drop(xlsxFile('a.xlsx', ROWS));
+  const sel = () => s.box.querySelector('.ar-file-pick');
+  assert.equal(s.list.files()[0].use, undefined);
+  s.fail = true;
+  sel().value = '0';
+  assert.deepEqual(await unhandled(() => fire(sel(), 'change')), []);
+  assert.equal(s.list.files()[0].use, undefined);
+  assert.equal(sel().value, '');
+  assert.equal(s.msgEl.textContent, FAILED);
+  assert.equal(s.list.busy(), false);
+  // a pick that goes through still uses the template
+  s.fail = false;
+  sel().value = '1';
+  fire(sel(), 'change'); await flush();
+  assert.equal(s.list.files()[0].use.name, NET.name);
+});
+
+test('a failing beforeChange on a borrowed template: the file keeps no template, the list is not left busy', async (t) => {
+  const s = mountList(t, { own: [], others: { OPD_OFC: [GROSS] } });
+  await s.drop(xlsxFile('a.xlsx', ROWS));
+  const sel = s.box.querySelector('.ar-file-pick');
+  assert.match(sel.textContent, /จากทะเบียน OPD จ่ายตรง/);
+  s.fail = true;
+  sel.value = '0';
+  assert.deepEqual(await unhandled(() => fire(sel, 'change')), []);
+  assert.equal(s.list.files()[0].use, undefined);
+  assert.equal(s.msgEl.textContent, FAILED);
+  assert.equal(s.list.busy(), false);
+});
+
+test('a failing beforeChange on the column form: the error is shown and the list is not left busy', async (t) => {
+  const s = mountList(t);
+  await s.drop(xlsxFile('a.xlsx', ROWS));
+  s.box.querySelector('.ar-file-map').click();
+  const form = s.box.querySelector('#t-form');
+  assert.ok(form, 'the column form is open');
+  s.fail = true;
+  assert.deepEqual(await unhandled(() => fire(form, 'submit')), []);
+  assert.equal(s.list.busy(), false);
+  assert.deepEqual(s.dom.toasts(), ['ยกเลิกการนำเข้าไม่สำเร็จ']);
+  assert.equal(s.list.files()[0].use.name, GROSS.name);
+});
