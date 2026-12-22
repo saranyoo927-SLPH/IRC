@@ -18,7 +18,7 @@ const STM_TAB = { title: 'รายละเอียด', values: [STM_HEAD, ['
 const JUNK_TAB = { title: 'สรุป', values: [['a'], ['b']], rowCount: 2, colCount: 2 };
 
 function setup(opts = {}) {
-  const f = makeFakeSvc({ props: { PIN_PEPPER: 'pep' }, sources: { [ID_A]: { title: 'ไฟล์ทดสอบ', tabs: [SVC_TAB, STM_TAB, JUNK_TAB] } }, ...opts });
+  const f = makeFakeSvc({ props: { PIN_PEPPER: 'pep' }, gas: G, sources: { [ID_A]: { title: 'ไฟล์ทดสอบ', tabs: [SVC_TAB, STM_TAB, JUNK_TAB] } }, ...opts });
   return { f, admin: loginAs(f, G, 'ADMIN') };
 }
 const setting = (f, key) => (f.sheets.pp.SETTINGS.find((r) => r.key === key) || {}).value;

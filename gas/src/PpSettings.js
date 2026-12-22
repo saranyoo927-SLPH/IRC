@@ -109,11 +109,11 @@ function ppSourcesCheck_(params, ctx, svc) {
   const id = ppParseSheetId_(params && params.id);
   const E = ppEngineBuild_({ fy: 2569, nowMs: svc.clock.nowMs(), prices: [] });
   const svcFile = svc.source.tabs(id, 'AZ');
-  const stmFile = svc.source.tabs(id, 'AP');
-  const tabs = svcFile.tabs.map(function (t, i) {
+  // One read: the statement parser slices A:AP itself and its skip branches use the tab's rowCount/colCount.
+  const tabs = svcFile.tabs.map(function (t) {
     const asSvc = ppParseServiceTabs_(E, { title: svcFile.title, tabs: [t] });
     if (asSvc.tabsRead) return { title: t.title, rows: asSvc.rows.length, kind: 'service' };
-    const asStm = ppParseStatementTabs_(E, { title: stmFile.title, tabs: [stmFile.tabs[i]] });
+    const asStm = ppParseStatementTabs_(E, { title: svcFile.title, tabs: [t] });
     if (asStm.tabsRead) return { title: t.title, rows: asStm.rows.length, kind: 'statement' };
     return { title: t.title, rows: 0, kind: 'skip' };
   });
