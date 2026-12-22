@@ -67,6 +67,8 @@ function basketLogicalService(rule,x,anchor,qty,basketRule,idx){
    claims:[],paid:0,matchStatus:'unpaid',priceHints:[],repPaymentEvidence:x?[x]:[]
  };
  service._id=['BASKET',X.statementNaturalKey(x||{}),rule.id,idx,X.servicePatientKey(service),service.date].join('|');
+ // IRC: a logical row gets its own stable key (anchor key + its row label); legacy told rows apart by row label.
+ if(base._key)service._key=base._key+'>'+service.row;
  return service
 }
 function applyRepeatableQuantityBasket(x,b){

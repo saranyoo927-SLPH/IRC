@@ -88,6 +88,8 @@ function materializeKnownCompositeVirtualServices(bundle,stm){
      _derivedEvidence:'PP(AI) ตรงกฎ Composite ที่ยืนยันแล้ว และองค์ประกอบมีอยู่ในตารางราคา PPFS69',
      _id:id,claims:[],paid:0,matchStatus:'unpaid',priceHints:[],repPaymentEvidence:[stm]
    };
+   // IRC: a virtual component gets its own stable key (anchor key + its row label, which holds the PPFS code).
+   if(anchor._key)s._key=anchor._key+'>'+s.row;
    derived.push(s);allocations.push({service:s,amount:X.num(v.amount),label:v.label,derived:true})
  });
  return {

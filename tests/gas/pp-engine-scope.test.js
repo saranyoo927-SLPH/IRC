@@ -10,7 +10,7 @@ const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../ga
 const files = () => fs.readdirSync(SRC).filter((f) => /^PpEngine.*\.js$/.test(f)).sort();
 const toks = (f) => tokenize(fs.readFileSync(path.join(SRC, f), 'utf8'));
 
-const BUILTINS = new Set(['Math', 'Number', 'String', 'Object', 'Array', 'Set', 'Map', 'JSON', 'Date', 'RegExp', 'Boolean', 'parseInt', 'parseFloat', 'isNaN', 'isFinite', 'Symbol', 'Error',
+const BUILTINS = new Set(['Math', 'Number', 'String', 'Object', 'Array', 'Set', 'Map', 'WeakMap', 'JSON', 'Date', 'RegExp', 'Boolean', 'parseInt', 'parseFloat', 'isNaN', 'isFinite', 'Symbol', 'Error',
   'if', 'for', 'while', 'switch', 'catch', 'return', 'typeof', 'function', 'new', 'else', 'do', 'void', 'delete', 'in', 'of', 'throw', 'case', 'await', 'yield']);
 const FORBIDDEN = ['document', 'window', 'localStorage', 'structuredClone', 'setTimeout'];
 

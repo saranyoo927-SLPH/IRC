@@ -272,7 +272,9 @@ function familyPlanningSplitRow(s,kind,packageCharge,idx){
    _officialServiceCode:code,
    _directServiceEvidence:original,
    _sourceRows:refs,
-   _duplicateCount:1
+   _duplicateCount:1,
+   // IRC: each half gets its own stable key (source key + PPFS code); legacy told them apart by row number.
+   ...(s?._key?{_key:s._key+'>'+code}:{})
  };
 }
 function normalizeKnownServiceBundles(rows){
