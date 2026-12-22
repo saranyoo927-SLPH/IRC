@@ -294,6 +294,27 @@ test('ticking an empty register stages it; unticking cancels that stage and it r
   assert.equal(pg.$('#s-go').textContent, 'นำเข้า 1 ทะเบียน (ข้าม OPD จ่ายตรง)');
 });
 
+for (const step of ['chunk', 'preview']) {
+  test(`unticking an empty register whose stage failed after its begin (at its ${step}) cancels that stage`, async (t) => {
+    const pg = openPage(t, ucAndEmptyOfc({ fail: { [`ar.import.${step}`]: { OPD_OFC: refused('ส่งข้อมูลไม่สำเร็จ') } } }));
+    await pg.open();
+    await pg.pick(visitsFile('UC ใน จังหวัด', 'ข้าราชการ'));
+    await pg.click('#s-check');
+    await pg.click(pg.box('OPD_OFC'));
+    assert.deepEqual(pg.begins(), ['OPD_UC:1', 'OPD_OFC:1']);
+    assert.ok(pg.state('OPD_OFC').startsWith('ส่งข้อมูลไม่สำเร็จ'), pg.state('OPD_OFC'));
+    assert.equal(pg.box('OPD_OFC').checked, true);
+    assert.equal(pg.$('#s-retry').hidden, false);
+    const from = pg.dom.calls.length;
+    await pg.click(pg.box('OPD_OFC'));
+    // the stage its begin left on the backend is dropped, by the importId of that begin
+    assert.deepEqual(pg.dom.calls.slice(from), [['ar.import.cancel', { reg: 'OPD_OFC', importId: pg.issued('OPD_OFC')[0] }]]);
+    assert.ok(pg.state('OPD_OFC').startsWith(STATE_TEXT.empty), pg.state('OPD_OFC'));
+    assert.equal(pg.box('OPD_OFC').checked, false);
+    assert.equal(pg.$('#s-retry').hidden, true);
+  });
+}
+
 // OPD_UC, OPD_OFC and OPD_SSS have cases: a check stages the three. A fourth right, no register's, gets the no-owner box.
 async function threeStaged(t, b = {}) {
   const pg = openPage(t, {

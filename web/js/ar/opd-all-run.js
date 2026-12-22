@@ -86,7 +86,8 @@ export async function cancelEntries(api, entries, regs = null) {
   return entries;
 }
 
-// For registers with no cases yet: ticking one lets it be imported. A ready entry is cancelled by the caller.
+// For registers with no cases yet: ticking one lets it be imported. Unticking drops the importId, so the caller cancels
+// the entry's stage (ready, or failed after its begin) first.
 export function setInclude(entry, on) {
   entry.include = on;
   if (on && entry.state === 'empty') entry.state = 'pending';

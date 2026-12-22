@@ -382,13 +382,14 @@ export async function mount(root) {
     loadHistory();
   }
 
-  // Ticking an empty register stages it; unticking cancels its stage.
+  // Ticking an empty register stages it; unticking cancels its stage (ready, or failed after its begin) while the entry
+  // still holds that stage's importId, and only then marks it empty, which drops the importId.
   async function toggleInclude(reg, on) {
     const e = entries.find((x) => x.reg === reg);
     if (!e || !e.empty || e.state === 'done') return; // run() draws the box again from the entry
-    setInclude(e, on);
-    if (on) await stage([reg]);
-    else await cancelEntries(api, entries, [reg]);
+    if (on) { setInclude(e, true); await stage([reg]); return; }
+    await cancelEntries(api, entries, [reg]);
+    setInclude(e, false);
   }
 
   checkBtn.addEventListener('click', () => run(check));
