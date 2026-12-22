@@ -1,0 +1,92 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+globalThis.location = { hash: '#/', hostname: 'example.org' };
+const store = new Map();
+globalThis.sessionStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
+
+const { loadGas, plain } = await import('../helpers/gas.js');
+const { ROLE_CAPS, whoCanOpen } = await import('../../web/js/help/access.js');
+const { loadTopic } = await import('../../web/js/help/content.js');
+const { HELP_TOPICS, ROLE_START, helpTopic } = await import('../../web/js/help/menu.js');
+const { ROLES, roleLabel } = await import('../../web/js/auth-ui.js');
+const { renderTopic, renderHub, mount } = await import('../../web/js/views/help.js');
+
+const META = helpTopic('dmis');
+const T = { intro: 'นำ <b> & "x"', pages: [
+  { title: 'นำเข้าไฟล์ REP', href: '#/dmis/import', what: 'ยอด < 0', steps: ['ขั้น 1', 'ขั้น 2'], notes: ['ระวัง'] },
+  { title: 'งานประจำ', href: null, what: 'ทั่วไป', steps: ['ทำ'] }] };
+
+test('ROLE_CAPS copy matches the backend', () => {
+  const { ev } = loadGas();
+  for (const r of ['PUBLIC', ...ROLES]) assert.deepEqual(ROLE_CAPS[r], plain(ev('capsOf_')(r)), r);
+});
+test('whoCanOpen', () => {
+  assert.equal(whoCanOpen('view.summary'), 'ทุกคน ไม่ต้องเข้าสู่ระบบ');
+  assert.equal(whoCanOpen('dmis.import'), 'เจ้าหน้าที่ประกัน, ผู้ดูแลระบบ');
+  assert.equal(whoCanOpen('admin'), 'ผู้ดูแลระบบ');
+  assert.equal(whoCanOpen(null), '');
+  assert.equal(whoCanOpen('no.such'), '');
+});
+test('renderTopic escapes text, shows who can open and the open button only for real pages', () => {
+  const s = renderTopic(META, T, ['view.summary']).toString();
+  assert.ok(!s.includes('<b>') && s.includes('&lt;b&gt;') && s.includes('ยอด &lt; 0'));
+  assert.match(s, /เปิดได้: เจ้าหน้าที่ประกัน, ผู้ดูแลระบบ/);
+  assert.equal((s.match(/>เปิดหน้านี้</g) || []).length, 1);
+  assert.match(s, /href="#\/dmis\/import"/);
+  assert.match(s, /ข้อควรระวัง/);
+  assert.match(s, /<ol>.*ขั้น 1.*ขั้น 2.*<\/ol>/s);
+  assert.match(s, /href="#\/help"/);
+  assert.match(s, /href="#\/help\/bill"/);   // previous topic
+  assert.match(s, /href="#\/help\/fin"/);    // next topic
+});
+test('renderHub lists every topic, the role table, and marks the admin topic for non-admins', () => {
+  const s = renderHub(['view.summary']).toString();
+  for (const t of HELP_TOPICS) assert.ok(s.includes('href="#/help/' + t.key + '"'), t.key);
+  for (const r of Object.keys(ROLE_START)) assert.ok(s.includes(roleLabel(r)), r);
+  assert.equal((s.match(/เฉพาะผู้ดูแลระบบ/g) || []).length, 1);
+  assert.equal((renderHub(ROLE_CAPS.ADMIN).toString().match(/เฉพาะผู้ดูแลระบบ/g) || []).length, 0);
+});
+test('mount: hub, missing topic, prototype keys never load', async () => {
+  const load = async () => { throw new Error('must not load'); };
+  for (const topic of ['xyz', 'constructor', '__proto__', '../x']) {
+    const root = { innerHTML: '' };
+    await mount(root, { params: { topic } }, { load, caps: () => ['view.summary'], signedIn: () => true });
+    assert.match(root.innerHTML, /ไม่พบหัวข้อนี้/, topic);
+  }
+  const root = { innerHTML: '' };
+  await mount(root, { params: {} }, { load });
+  assert.match(root.innerHTML, /สารบัญคู่มือ/);
+});
+test('mount: admin topic sends signed-out users to login and shows a lock to other roles', async () => {
+  let went = '';
+  const root = { innerHTML: '' };
+  await mount(root, { params: { topic: 'admin' } }, { caps: () => ['view.summary'], signedIn: () => false, go: (h) => { went = h; }, load: async () => T });
+  assert.equal(went, '#/login?returnTo=' + encodeURIComponent('#/help/admin'));
+  const r2 = { innerHTML: '' };
+  await mount(r2, { params: { topic: 'admin' } }, { caps: () => ROLE_CAPS.VIEWER, signedIn: () => true, load: async () => T });
+  assert.match(r2.innerHTML, /หัวข้อนี้สำหรับ ผู้ดูแลระบบ/);
+});
+test('mount: a slower earlier load never overwrites a later topic; a failed load shows an error', async () => {
+  let release;
+  const slow = new Promise((r) => { release = r; });
+  const root = { innerHTML: '' };
+  const first = mount(root, { params: { topic: 'dmis' } }, { load: () => slow.then(() => ({ intro: 'เก่า', pages: [] })), caps: () => ['view.summary'] });
+  await mount(root, { params: { topic: 'bill' } }, { load: async () => ({ intro: 'ใหม่', pages: [] }), caps: () => ['view.summary'] });
+  release(); await first;
+  assert.match(root.innerHTML, /ใหม่/);
+  assert.doesNotMatch(root.innerHTML, /เก่า/);
+  const r3 = { innerHTML: '' };
+  await mount(r3, { params: { topic: 'bill' } }, { load: async () => { throw new Error('x'); }, caps: () => ['view.summary'] });
+  assert.match(r3.innerHTML, /โหลดคู่มือไม่สำเร็จ/);
+});
+test('loadTopic returns null for unknown keys', async () => {
+  assert.equal(await loadTopic('constructor'), null);
+  assert.equal(await loadTopic('../views/home'), null);
+});
+test('app.js routes #/help and #/help/:topic to the help view', () => {
+  const src = readFileSync(new URL('../../web/js/app.js', import.meta.url), 'utf8');
+  assert.match(src, /pattern: 'help', view: \(\) => import\('\.\/views\/help\.js'\)/);
+  assert.match(src, /pattern: 'help\/:topic', view: \(\) => import\('\.\/views\/help\.js'\)/);
+});
