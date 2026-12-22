@@ -1,0 +1,239 @@
+// PP Claim read side: the live result slot (cached), the dashboard, the per-person service list and the home card.
+// Result sheets are written by PpSync.js; rows here are display strings or numbers, so every amount goes through Number().
+// Per-person fields (name, cid, hn) leave only through maskPerson_; the dashboard never carries them.
+
+const PP_MATCHED_STATUSES = ['paid', 'partial', 'rep-confirmed', 'evidence-only'];
+const PP_READ_TTL_SEC = 21600;
+const PP_NO_MONTH = 'ไม่ทราบเดือน';
+
+// Latest run ids of the configured fiscal years, so a cache key changes after any sync. Short: at most four years.
+function ppVersion_(svc) {
+  const s = ppSettings_(svc);
+  const parts = [];
+  Object.keys(s).forEach(function (k) {
+    const m = /^fy\.(\d{4})\.run_id$/.exec(k);
+    if (m && s[k]) parts.push({ fy: Number(m[1]), run: s[k] });
+  });
+  parts.sort(function (a, b) { return a.fy - b.fy; });
+  return parts.slice(-4).map(function (p) { return p.fy + '=' + p.run; }).join(',') || '0';
+}
+
+// Rows of one result sheet kind ('SVC' | 'STM' | 'EXC' | 'AGG') of the live slot of a FY, cached under the run id.
+function ppReadSlot_(svc, fy, kind) {
+  const active = ppActiveSlot_(svc, fy);
+  if (!active) return [];
+  const key = 'pp:' + kind + ':' + fy + ':' + active.runId;
+  const hit = cacheGetJson_(svc, key);
+  if (hit) return hit;
+  const rows = svc.store('pp:raw').read(kind + '_' + fy + '_' + active.slot);
+  cachePutJson_(svc, key, rows, PP_READ_TTL_SEC);
+  return rows;
+}
+
+function ppNum_(v) {
+  const n = Number(v);
+  return v === '' || v === null || v === undefined || !isFinite(n) ? 0 : n;
+}
+
+function ppRound2_(n) {
+  return Math.round(n * 100) / 100;
+}
+
+// The AGG row of a kind parsed, or `fallback`.
+function ppAggOf_(agg, kind, fallback) {
+  const row = agg.filter(function (r) { return r.kind === kind; })[0];
+  if (!row) return fallback;
+  try { return JSON.parse(row.value_json); } catch (e) { return fallback; }
+}
+
+// Same rule as the engine's normHN (digits, left-padded to 9); rows hold HNs already normalised that way.
+function ppNormHn_(v) {
+  const d = String(v === null || v === undefined ? '' : v).replace(/\D/g, '');
+  return d ? ('000000000' + d).slice(-Math.max(9, d.length)) : '';
+}
+
+function ppParseMonth_(v) {
+  if (v === undefined || v === null || v === '') return '';
+  if (typeof v !== 'string' || !(/^\d{4}-\d{2}$/.test(v) || v === PP_NO_MONTH)) throw apiError_('INVALID_INPUT', 'เดือนไม่ถูกต้อง');
+  return v;
+}
+
+function ppParseText_(v, max) {
+  if (v === undefined || v === null || v === '') return '';
+  if (typeof v !== 'string' || v.length > max) throw apiError_('INVALID_INPUT');
+  return v;
+}
+
+// { status, finished_at } of the FY's latest SYNC_LOG row that is not 'busy' (a refused run is not a run).
+function ppLastRun_(svc, fy) {
+  const rows = svc.store('pp').read('SYNC_LOG').filter(function (r) { return String(r.fy) === String(fy) && r.status !== 'busy'; });
+  const last = rows[rows.length - 1];
+  return last ? { status: last.status, finished_at: last.finished_at } : { status: '', finished_at: '' };
+}
+
+// Dashboard numbers of one month from the slot's rows. Same fields as the FY summary; fund alerts exist only per FY.
+function ppMonthDashboard_(svcRows, stmRows, excRows) {
+  const matched = svcRows.filter(function (r) { return PP_MATCHED_STATUSES.indexOf(r.status) !== -1; }).length;
+  const cards = {
+    expected: ppRound2_(svcRows.reduce(function (a, r) { return a + (r.expected === '' ? 0 : ppNum_(r.expected)); }, 0)),
+    paid: ppRound2_(stmRows.reduce(function (a, r) { return a + ppNum_(r.pp); }, 0)),
+    atRisk: ppRound2_(excRows.reduce(function (a, r) { return a + ppNum_(r.risk); }, 0)),
+    matchRate: svcRows.length ? matched / svcRows.length * 100 : 0,
+    critical: excRows.filter(function (r) { return r.level === 'critical'; }).length,
+  };
+
+  const funds = new Map();
+  svcRows.forEach(function (r) {
+    if (r.status === 'evidence-only') return;
+    const key = r.fund || 'ไม่ระบุ';
+    if (!funds.has(key)) funds.set(key, { fund: key, count: 0, people: new Set(), registered: 0, expected: 0, expectedN: 0, paid: 0 });
+    const o = funds.get(key);
+    o.count++;
+    if (r.cid || r.hn) o.people.add(r.cid || r.hn);
+    const exp = r.expected === '' ? null : ppNum_(r.expected);
+    if (exp !== null && exp > 0) { o.registered += exp; o.expected += exp; o.expectedN++; }
+    o.paid += ppNum_(r.paid);
+  });
+  const fundOut = [];
+  funds.forEach(function (o) {
+    fundOut.push({
+      fund: o.fund, count: o.count, people: o.people.size, registered: ppRound2_(o.registered), expected: ppRound2_(o.expected),
+      paid: ppRound2_(o.paid), outstanding: o.expectedN ? ppRound2_(Math.max(0, o.expected - o.paid)) : 0,
+      recovery: o.expectedN && o.expected > 0 ? o.paid / o.expected * 100 : null, alert: null,
+    });
+  });
+
+  const services = new Map();
+  svcRows.forEach(function (r) {
+    const key = r.service || 'ไม่ระบุรายการ';
+    if (!services.has(key)) services.set(key, { service: key, count: 0, matched: 0, expected: 0, paid: 0, status: new Map() });
+    const o = services.get(key);
+    o.count++;
+    if (PP_MATCHED_STATUSES.indexOf(r.status) !== -1) o.matched++;
+    if (r.expected !== '') o.expected += ppNum_(r.expected);
+    o.paid += ppNum_(r.paid);
+    o.status.set(r.status || '', (o.status.get(r.status || '') || 0) + 1);
+  });
+  const serviceOut = [];
+  services.forEach(function (o) {
+    let top = '', n = 0;
+    o.status.forEach(function (v, s) { if (v > n) { n = v; top = s; } });
+    serviceOut.push({ service: o.service, rate: o.count ? o.matched / o.count * 100 : 0, count: o.count, expected: ppRound2_(o.expected), paid: ppRound2_(o.paid), topStatus: top });
+  });
+  return { cards: cards, funds: fundOut, services: serviceOut };
+}
+
+// pp.dashboard {fy, month?} (view.summary): totals only. A month recomputes cards, funds and services from that month's rows.
+function ppDashboard_(params, ctx, svc) {
+  const p = params || {};
+  const fy = ppSetFy_(p.fy);
+  const month = ppParseMonth_(p.month);
+  const active = ppActiveSlot_(svc, fy);
+  if (!active) {
+    const s = ppSettings_(svc);
+    return { fy: fy, empty: ppSetIdsOf_(s, fy, 'service').length ? 'not-synced' : 'not-configured' };
+  }
+  const agg = ppReadSlot_(svc, fy, 'AGG');
+  const out = {
+    fy: fy, syncedAt: active.syncedAt, lastRun: ppLastRun_(svc, fy),
+    cards: ppAggOf_(agg, 'cards', {}), months: ppAggOf_(agg, 'months', []),
+    funds: ppAggOf_(agg, 'funds', []), services: ppAggOf_(agg, 'services', []),
+  };
+  if (month) {
+    const inMonth = function (r) { return r.month === month; };
+    const part = ppMonthDashboard_(ppReadSlot_(svc, fy, 'SVC').filter(inMonth), ppReadSlot_(svc, fy, 'STM').filter(inMonth), ppReadSlot_(svc, fy, 'EXC').filter(inMonth));
+    out.cards = part.cards;
+    out.funds = part.funds;
+    out.services = part.services;
+  }
+  return out;
+}
+
+const PP_PERSON_FIELDS = { name: 'name', cid: 'cid', hn: 'hn' };
+
+// One SVC row as the browser gets it: numbers as numbers, the person fields masked.
+function ppServiceOut_(r, ctx) {
+  return maskPerson_({
+    id: r.svc_id, case_id: r.case_id, date: r.date, month: r.month, fund: r.fund, service: r.service,
+    hn: r.hn, cid: r.cid, name: r.name, rep: r.rep, seq: r.seq,
+    expected: r.expected === '' ? null : ppNum_(r.expected), paid: ppNum_(r.paid), status: r.status,
+  }, PP_PERSON_FIELDS, ctx);
+}
+
+// pp.services.list {fy, fund?, month?, status?, q?, page} (view.individual). q keeps its digits: up to 9 are an HN
+// (compared after normHN), exactly 13 an ID number; any other length matches nothing.
+function ppServicesList_(params, ctx, svc) {
+  const p = params || {};
+  const fy = ppSetFy_(p.fy);
+  const fund = ppParseText_(p.fund, 200), month = ppParseMonth_(p.month), status = ppParseText_(p.status, 40);
+  const q = ppParseText_(p.q, 100);
+  const page = p.page === undefined ? 1 : p.page;
+  if (typeof page !== 'number' || !Number.isInteger(page) || page < 1) throw apiError_('INVALID_INPUT');
+  const size = CONFIG.PP_PAGE_SIZE;
+
+  const all = ppReadSlot_(svc, fy, 'SVC');
+  const funds = {}, months = {};
+  all.forEach(function (r) { funds[r.fund] = true; months[r.month] = true; });
+
+  const digits = q.replace(/\D/g, '');
+  let match = function () { return true; };
+  if (q !== '') {
+    if (digits.length >= 1 && digits.length <= 9) {
+      const hn = ppNormHn_(digits);
+      match = function (r) { return ppNormHn_(r.hn) === hn; };
+    } else if (digits.length === 13) {
+      match = function (r) { return String(r.cid) === digits; };
+    } else {
+      match = function () { return false; };
+    }
+  }
+  const rows = all.filter(function (r) {
+    return (!fund || r.fund === fund) && (!month || r.month === month) && (!status || r.status === status) && match(r);
+  }).sort(function (a, b) {
+    return a.date < b.date ? 1 : a.date > b.date ? -1 : a.svc_id < b.svc_id ? -1 : a.svc_id > b.svc_id ? 1 : 0;
+  });
+  const start = (page - 1) * size;
+  audit_(svc, ctx, 'view.individual', 'pp.services', String(fy), { page: page, hasQuery: q !== '' });
+  return {
+    rows: rows.slice(start, start + size).map(function (r) { return ppServiceOut_(r, ctx); }),
+    total: rows.length, page: page, pages: Math.max(1, Math.ceil(rows.length / size)),
+    funds: Object.keys(funds).sort(), months: Object.keys(months).sort(),
+  };
+}
+
+// pp.services.get {fy, id} (view.individual): one service with the Statement rows that paid it.
+// A statement's `amount` is what the service received when exactly one statement paid it, else null: the result
+// sheets do not keep the split between services of one statement.
+function ppServicesGet_(params, ctx, svc) {
+  const p = params || {};
+  const fy = ppSetFy_(p.fy);
+  if (typeof p.id !== 'string' || !p.id || p.id.length > 64) throw apiError_('INVALID_INPUT');
+  const row = ppReadSlot_(svc, fy, 'SVC').filter(function (r) { return r.svc_id === p.id; })[0];
+  if (!row) throw apiError_('INVALID_INPUT', 'ไม่พบรายการนี้');
+  const want = String(row.stm_ids || '').split(',').filter(function (x) { return x; });
+  const byId = {};
+  ppReadSlot_(svc, fy, 'STM').forEach(function (r) { byId[r.stm_id] = r; });
+  const statements = want.filter(function (id) { return byId[id]; }).map(function (id) {
+    const s = byId[id];
+    return { rep: s.rep, date: s.date, pp: ppNum_(s.pp), amount: want.length === 1 ? ppNum_(row.paid) : null };
+  });
+  audit_(svc, ctx, 'view.individual', 'pp.services', String(fy), { get: true });
+  const out = ppServiceOut_(row, ctx);
+  out.statements = statements;
+  out.rule = row.rule;
+  out.refSource = row.ref_source;
+  return out;
+}
+
+// Home card: PP(AI) received against the year's expected entitlement. 'nodata' before the FY's first sync.
+function ppHomeCard_(svc, fy) {
+  if (typeof fy !== 'number' || !ppActiveSlot_(svc, fy)) return { state: 'nodata' };
+  const cards = ppAggOf_(ppReadSlot_(svc, fy, 'AGG'), 'cards', null);
+  if (!cards) return { state: 'nodata' };
+  const expected = ppNum_(cards.expected), paid = ppNum_(cards.paid);
+  const pct = expected > 0 ? Math.round(paid / expected * 1000) / 10 : 0;
+  return {
+    state: 'ok', badge: { label: 'ได้รับ', value: pct, unit: '%' },
+    metrics: [{ label: 'PP(AI) ที่ได้รับ', value: paid, unit: 'บาท' }, { label: 'Revenue at Risk', value: ppNum_(cards.atRisk), unit: 'บาท' }],
+  };
+}

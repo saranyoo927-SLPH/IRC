@@ -61,7 +61,33 @@ test('home.summary validates fy like tlm.summary', () => {
   assert.equal(call({ fy: 'all' }).data.fy, 'all');
   assert.equal(call({ fy: '2570' }).data.fy, 2570);
 });
-test('homeProviders_ is fresh each call and has EXEC, TLM, DMIS, CHART, AR, INST, BILL, FIN, FKPI and STRAT', () => {
+test('homeProviders_ is fresh each call and has EXEC, TLM, DMIS, CHART, AR, INST, BILL, FIN, FKPI, STRAT and PP', () => {
   const a = G.homeProviders_(); a.X = 1;
-  assert.deepEqual(Array.from(Object.keys(G.homeProviders_())), ['EXEC', 'TLM', 'DMIS', 'CHART', 'AR', 'INST', 'BILL', 'FIN', 'FKPI', 'STRAT']);
+  assert.deepEqual(Array.from(Object.keys(G.homeProviders_())), ['EXEC', 'TLM', 'DMIS', 'CHART', 'AR', 'INST', 'BILL', 'FIN', 'FKPI', 'STRAT', 'PP']);
+});
+
+test('home: PP card ok/nodata and home cache key includes the PP version', () => {
+  assert.deepEqual(plain(call({ fy: 2570 }).data.cards.PP), { state: 'nodata' });
+  // A synced slot: settings point at slot A, whose AGG row holds the cards.
+  const agg = (cards) => [{ run_id: 'r1', kind: 'cards', key: '', value_json: JSON.stringify(cards) }];
+  svc.store('pp').ensureSheet('AGG_2570_A', ['run_id', 'kind', 'key', 'value_json']);
+  G.ppSetSettings_(svc, { 'fy.2570.slot': 'A', 'fy.2570.run_id': 'r1', 'fy.2570.synced_at': '2026-12-15T02:00:00+07:00' }, 'system');
+  svc.store('pp:raw').writeAll('AGG_2570_A', agg({ expected: 2000, paid: 1500, atRisk: 300, matchRate: 80, critical: 1 }));
+  let r = call({ fy: 2570 });
+  assert.deepEqual(plain(r.data.cards.PP), {
+    state: 'ok', badge: { label: 'ได้รับ', value: 75, unit: '%' },
+    metrics: [{ label: 'PP(AI) ที่ได้รับ', value: 1500, unit: 'บาท' }, { label: 'Revenue at Risk', value: 300, unit: 'บาท' }],
+  });
+  // The cached home result is dropped once a new sync changes the PP version.
+  svc.store('pp:raw').writeAll('AGG_2570_A', agg({ expected: 3, paid: 1, atRisk: 0, matchRate: 0, critical: 0 }));
+  assert.equal(call({ fy: 2570 }).data.cards.PP.badge.value, 75, 'same version: cached');
+  G.ppSetSettings_(svc, { 'fy.2570.run_id': 'r2' }, 'system');
+  r = call({ fy: 2570 });
+  assert.equal(r.data.cards.PP.badge.value, 33.3);
+  // No expected amount: 0, not NaN.
+  svc.store('pp:raw').writeAll('AGG_2570_A', agg({ expected: 0, paid: 5, atRisk: 0, matchRate: 0, critical: 0 }));
+  G.ppSetSettings_(svc, { 'fy.2570.run_id': 'r3' }, 'system');
+  assert.equal(call({ fy: 2570 }).data.cards.PP.badge.value, 0);
+  // A PP failure never blanks the page.
+  assert.equal(plain(call({ fy: 'all' }).data.cards.PP).state, 'nodata');
 });
