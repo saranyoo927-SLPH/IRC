@@ -91,6 +91,16 @@ test('a stage that fails after begin keeps its importId and cancelEntries drops 
   assert.equal(e[1].state, 'ready');
 });
 
+test('cancelEntries with an empty register list cancels nothing: a ready entry stays ready', async () => {
+  const api = fakeApi();
+  const e = planEntries(split, data, { ...cases, OPD_OFC: 3 });
+  await stageEntries(api, e, { fileNames: [] });
+  await cancelEntries(api, e, []);
+  assert.deepEqual(api.calls.filter((c) => c[0] === 'ar.import.cancel'), []);
+  assert.deepEqual(e.slice(0, 2).map((x) => x.state), ['ready', 'ready']);
+  assert.equal(e[0].importId, 'I-OPD_UC');
+});
+
 test('a failed entry without an importId (begin failed) is not cancelled', async () => {
   const api = fakeApi({ failBegin: { OPD_UC: err('CONFLICT', 'busy') } });
   const e = planEntries(split, data, cases);

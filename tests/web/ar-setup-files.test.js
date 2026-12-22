@@ -126,6 +126,10 @@ test('a borrowed template copied before a failed change is this register\'s own:
   assert.equal(f.use, undefined);
   assert.deepEqual(f.borrowed, []);
   assert.deepEqual(f.candidates.map((c) => c.name), [GROSS.name]);
+  // the copy is an ordinary template that fits, not a fixed-amount one: the waiting text does not say so
+  const li = s.box.querySelector('#s-files').textContent;
+  assert.match(li, /เลือกแม่แบบ/);
+  assert.doesNotMatch(li, /ยอดคงที่/);
   s.fail = false;
   const sel2 = s.box.querySelector('.ar-file-pick');
   assert.doesNotMatch(sel2.textContent, /จากทะเบียน/);
@@ -133,6 +137,24 @@ test('a borrowed template copied before a failed change is this register\'s own:
   assert.deepEqual(await unhandled(() => fire(sel2, 'change')), []);
   assert.equal(s.saves.length, 1);
   assert.equal(s.list.files()[0].use.name, GROSS.name);
+});
+
+test('a borrowed template copied before a failed change is offered to no other file either: still one copy', async (t) => {
+  const s = mountList(t, { own: [], others: { OPD_OFC: [GROSS] } });
+  await s.drop(xlsxFile('a.xlsx', ROWS), xlsxFile('b.xlsx', ROWS));
+  const selOf = (i) => s.box.querySelectorAll('.ar-file-pick')[i];
+  assert.match(selOf(1).textContent, /จากทะเบียน/);
+  s.fail = true;
+  selOf(0).value = '0';
+  assert.deepEqual(await unhandled(() => fire(selOf(0), 'change')), []);
+  assert.equal(s.saves.length, 1);
+  assert.doesNotMatch(selOf(1).textContent, /จากทะเบียน/);
+  assert.deepEqual(s.list.files()[1].borrowed, []);
+  s.fail = false;
+  selOf(1).value = '0';
+  assert.deepEqual(await unhandled(() => fire(selOf(1), 'change')), []);
+  assert.equal(s.saves.length, 1);
+  assert.equal(s.list.files()[1].use.name, GROSS.name);
 });
 
 test('the fake DOM: the root element has no element siblings and asking does not throw', (t) => {

@@ -447,6 +447,28 @@ test('a register that failed while staged, with others ready: a retry cancels on
   assert.equal(pg.state('OPD_OFC'), STATE_TEXT.ready);
 });
 
+test('a register whose begin failed (no importId): a retry cancels no ready register and stages only that one', async (t) => {
+  const pg = openPage(t, {
+    mappings: { regs: { OPD_UC: ['UC ใน จังหวัด'], OPD_OFC: ['ข้าราชการ'], OPD_SSS: ['ประกันสังคม'] } },
+    metas: { OPD_UC: cases(5), OPD_OFC: cases(3), OPD_SSS: cases(2) },
+    fail: { 'ar.import.begin': { OPD_OFC: refused('เริ่มนำเข้าไม่สำเร็จ') } },
+  });
+  await pg.open();
+  await pg.pick(visitsFile('UC ใน จังหวัด', 'ข้าราชการ', 'ประกันสังคม', 'ต่างด้าว'));
+  await pg.click('#s-check');
+  assert.equal(pg.state('OPD_UC'), STATE_TEXT.ready);
+  assert.equal(pg.state('OPD_OFC'), 'เริ่มนำเข้าไม่สำเร็จ');
+  assert.equal(pg.state('OPD_SSS'), STATE_TEXT.ready);
+  assert.equal(pg.$('#s-retry').hidden, false);
+  pg.back.fail = {};
+  const from = pg.dom.calls.length;
+  await pg.click('#s-again');
+  assert.deepEqual(pg.imports(from), ['begin OPD_OFC', 'chunk OPD_OFC', 'preview OPD_OFC']);
+  assert.equal(pg.state('OPD_UC'), STATE_TEXT.ready);
+  assert.equal(pg.state('OPD_OFC'), STATE_TEXT.ready);
+  assert.equal(pg.state('OPD_SSS'), STATE_TEXT.ready);
+});
+
 test('cancel after a retry keeps the result of the round, which already imported some registers', async (t) => {
   const pg = await threeStaged(t, { fail: { 'ar.import.commit': { OPD_OFC: refused(NOT_FOUND) } } });
   await pg.click('#s-go');
