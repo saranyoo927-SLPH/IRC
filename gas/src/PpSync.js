@@ -441,7 +441,7 @@ function ppSyncSlotRows_(svc, E, run, svcRows, stmRows, cases, summary, ruleHeal
     else status = stmJob.get(stmKeys[i]) || (a.allocated > 0 ? 'partial' : 'unallocated');
     if (money(pp) === 0 && !named.has(stmIds[i])) { zeroLeft++; return; }
     STM.push({
-      run_id: runId, stm_id: stmIds[i], stm_key: stmKeys[i], rep: x.rep || '', date: x.date || '', month: E.monthKey(x.date),
+      run_id: runId, stm_id: stmIds[i], stm_key: stmKeys[i], hn: x.hn || '', cid: x.cid || '', rep: x.rep || '', date: x.date || '', month: E.monthKey(x.date),
       pp: money(pp), status: status, svc_ids: ids(Array.from(a.serviceIds), svcIdOf),
     });
   });

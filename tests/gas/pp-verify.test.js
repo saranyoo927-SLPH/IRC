@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { loadGas, plain } from '../helpers/gas.js';
 import { makeFakeSvc } from '../helpers/fakes.js';
 import { loginAs, call } from '../helpers/dmis.js';
-import { PP_PII, toTabs } from '../helpers/pp.js';
+import { PP_PII, assertNoPpPii, toTabs } from '../helpers/pp.js';
 import { PP_SCENARIOS } from '../fixtures/pp/scenarios.js';
 
 const { ctx: G } = loadGas();
@@ -113,6 +113,42 @@ test('pp verify: input checks are INVALID_INPUT and say nothing about keys or pa
   // 101 days is inside the window.
   const r = save(f, claim, { stmId: stm.stm_id, alloc: [{ svcId: nearId, qty: 1, amount: 390 }], note: 'ตรวจแล้ว' });
   assert.equal(r.ok, true);
+});
+
+test('pp verify: the patient check is the engine\'s: an HN-only Statement row takes services that also carry an ID number', () => {
+  const f = setup({ statements: [{ ...STM, cid: '' }] });
+  assert.equal(sync(f).status, 'ok');
+  const claim = loginAs(f, G, 'CLAIM_STAFF');
+  const stm = stmOf(f, '710010');
+  assert.ok(stm.stm_key.includes('|HN:'), 'the Statement row names its patient by HN');
+  assert.ok(slot(f, 'SVC').every((r) => r.cid), 'the registry rows carry an ID number');
+  const r = save(f, claim, good(f, stm.stm_id));
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(f.sheets.pp.VERIFY.length, 1);
+});
+
+test('pp verify: mixed sides: a Statement row with an ID number takes HN-only services of the same HN, and refuses another HN', () => {
+  const other = { ...PNC, _fx: 'x-pnc', row: 120, cid: '', hn: '990000777', name: 'ผู้ป่วยสมมติ 7' };
+  const f = setup({ services: [{ ...PNC, cid: '' }, { ...PILL, cid: '' }, other], statements: AMB.stm });
+  assert.equal(sync(f).status, 'ok');
+  const claim = loginAs(f, G, 'CLAIM_STAFF');
+  const stm = stmOf(f, '710010');
+  assert.ok(stm.stm_key.includes('|CID:'), 'the Statement row names its patient by ID number');
+  const bad = save(f, claim, { stmId: stm.stm_id, alloc: [{ svcId: pncId(f, other.hn), qty: 1, amount: 150 }, { svcId: pillId(f), qty: 3, amount: 240 }] });
+  assert.deepEqual(bad.error, { code: 'INVALID_INPUT', message: 'บริการไม่ใช่ของผู้ป่วยคนเดียวกับ Statement' });
+  const r = save(f, claim, good(f, stm.stm_id));
+  assert.equal(r.ok, true, JSON.stringify(r));
+  // The Statement rows' patient columns stay in the backend (the case before, the service after the verification syncs).
+  const caseId = slot(f, 'EXC').find((x) => x.stm_ids.includes(stm.stm_id)).case_id;
+  const work = call(f, G, claim, 'pp.work.get', { fy: 2569, id: caseId });
+  assert.equal(sync(f).status, 'ok');
+  assert.ok(slot(f, 'STM').every((x) => 'hn' in x && 'cid' in x));
+  const svcGet = call(f, G, claim, 'pp.services.get', { fy: 2569, id: pncId(f) });
+  assert.ok(work.data.statements.length > 0 && svcGet.data.statements.length > 0);
+  work.data.statements.forEach((s) => assert.deepEqual(Object.keys(s).sort(), ['date', 'id', 'pp', 'rep', 'status']));
+  svcGet.data.statements.forEach((s) => assert.deepEqual(Object.keys(s).sort(), ['amount', 'date', 'pp', 'rep']));
+  // The service rows themselves show their (unmasked) HN; the Statement lines carry no patient value at all.
+  assertNoPpPii([bad, work.data.statements, svcGet.data.statements, f.sheets.core.AUDIT]);
 });
 
 test('pp verify: AUDITOR is FORBIDDEN; CLAIM_STAFF saves; second save supersedes the first', () => {

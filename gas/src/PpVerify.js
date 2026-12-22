@@ -23,12 +23,6 @@ function ppVerifyNote_(v) {
   return note;
 }
 
-// 'CID:…' or 'HN:…' the way the engine builds the patient part of a Statement key.
-function ppVerifyPatient_(E, hn, cid) {
-  const c = E.normCID(cid || '');
-  return c ? 'CID:' + c : 'HN:' + E.normHN(hn || '');
-}
-
 function ppVerifyDayNo_(ymd) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(ymd || ''));
   return m ? Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) / 86400000 : NaN;
@@ -51,7 +45,7 @@ function ppVerifySave_(params, ctx, svc) {
   if (!stm) throw apiError_('INVALID_INPUT', 'ไม่พบแถว Statement');
   const svcRows = ppReadSlot_(svc, fy, 'SVC');
   const E = ppEngineBuild_({ fy: fy, nowMs: svc.clock.nowMs(), prices: [] });
-  const stmPatient = String(stm.stm_key).split('|')[2] || '';
+  const stmPatient = { hn: stm.hn, cid: stm.cid };
   const stmDay = ppVerifyDayNo_(stm.date);
   const ppSatang = Math.round(ppNum_(stm.pp) * 100);
 
@@ -66,7 +60,8 @@ function ppVerifySave_(params, ctx, svc) {
     if (!row) throw apiError_('INVALID_INPUT', 'ไม่พบบริการ');
     if (typeof a.qty !== 'number' || !Number.isInteger(a.qty) || a.qty < 1) throw apiError_('INVALID_INPUT', 'จำนวนต้องเป็นจำนวนเต็มตั้งแต่ 1 ขึ้นไป');
     if (typeof a.amount !== 'number' || !isFinite(a.amount) || !(a.amount > 0)) throw apiError_('INVALID_INPUT', 'ยอดจัดสรรต้องมากกว่า 0');
-    if (ppVerifyPatient_(E, row.hn, row.cid) !== stmPatient) throw apiError_('INVALID_INPUT', 'บริการไม่ใช่ของผู้ป่วยคนเดียวกับ Statement');
+    // The engine's own rule: ID numbers when both sides have one, else HNs.
+    if (!E.sameStatementPatient({ hn: row.hn, cid: row.cid }, stmPatient)) throw apiError_('INVALID_INPUT', 'บริการไม่ใช่ของผู้ป่วยคนเดียวกับ Statement');
     const gap = Math.abs(ppVerifyDayNo_(row.date) - stmDay);
     if (!isFinite(gap) || gap > PP_VERIFY_WINDOW_DAYS) throw apiError_('INVALID_INPUT', 'บริการอยู่นอกช่วง ' + PP_VERIFY_WINDOW_DAYS + ' วันจากวันที่ Statement');
     const amountSatang = Math.round(a.amount * 100);
