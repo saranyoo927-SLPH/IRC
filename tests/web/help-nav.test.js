@@ -11,14 +11,16 @@ const PUBLIC = ['view.summary'];
 const ADMIN = ['view.summary','account','view.reports','view.individual','unmask','view.hn','dmis.cases.edit','dmis.import','inst.price.edit','dmis.dnap.individual','ar.import','ar.edit','admin'];
 const items = (g) => g.flatMap((x) => x.items);
 
-test('help group is last and holds the hub then 12 topics under one parent', () => {
+test('help group sits just above the admin group and holds the hub then 12 topics under one parent', () => {
   for (const caps of [PUBLIC, ADMIN]) {
     const g = navFor(caps);
-    assert.equal(g.at(-1).group, 'คู่มือการใช้งาน');
-    assert.deepEqual(g.at(-1).items.map((i) => i.href), ['#/help', ...HELP_TOPICS.map((t) => '#/help/' + t.key)]);
-    assert.ok(g.at(-1).items.every((i) => i.parent === 'คู่มือการใช้งาน' && i.parentIcon === 'book-open'));
+    // Admin is the bottom group; accounts without it see the manual last.
+    const help = caps === ADMIN ? g.at(-2) : g.at(-1);
+    assert.equal(help.group, 'คู่มือการใช้งาน');
+    assert.deepEqual(help.items.map((i) => i.href), ['#/help', ...HELP_TOPICS.map((t) => '#/help/' + t.key)]);
+    assert.ok(help.items.every((i) => i.parent === 'คู่มือการใช้งาน' && i.parentIcon === 'book-open'));
   }
-  assert.equal(NAV_GROUPS.at(-1), 'คู่มือการใช้งาน');
+  assert.deepEqual(NAV_GROUPS.slice(-2), ['คู่มือการใช้งาน', 'ผู้ดูแลระบบ']);
   assert.deepEqual(HELP_TOPICS.map((t) => t.key), ['start','exec','bill','dmis','fin','ar-ipd','ar-opd','ar-settings','chart','inst','strat','admin']);
 });
 test('help items: full label for crumb and search, short title in the menu', () => {
