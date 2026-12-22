@@ -89,6 +89,11 @@ function actionTable_() {
     'pp.prices.copyFrom': { fn: ppPricesCopyFrom_, cap: 'admin' },
     'pp.sync.run': { fn: ppSyncRunAction_, cap: 'admin' },
     'pp.sync.log': { fn: ppSyncLogAction_, cap: 'admin' },
+    'pp.work.list': { fn: ppWorkList_, cap: 'view.individual' },
+    'pp.work.get': { fn: ppWorkGet_, cap: 'view.individual' },
+    'pp.work.update': { fn: ppWorkUpdate_, cap: 'pp.cases.edit' },
+    'pp.work.bulkUpdate': { fn: ppWorkBulkUpdate_, cap: 'pp.cases.edit' },
+    'pp.work.assignees': { fn: ppWorkAssignees_, cap: 'pp.cases.edit' },
   };
 }
 
