@@ -9,7 +9,7 @@ const CURRENT_FISCAL_YEAR_START = X.opts.fyStart;
 function recomputeAll(){
  let idxSeq=new Map(),idxCD=new Map(),idxHD=new Map(),idxRepCID=new Map(),idxRepHN=new Map(),stmRepCID=new Map(),stmRepHN=new Map();state.autoAllocated=0;state.auxMaterialized=0;state.statementComponentMaterialized=0;state.validatedBasketMaterialized=0;state.validatedBasketAnalyses=0;state.crossDateRepAnalyses=0;state.sourceConflicts=[];state.humanDecisionIssues=[];
  state._officialPriceRowsCache=(state.prices||[]).filter(p=>p.source==='official'&&X.num(p.rate)>0);
- state._deterministicPriceCache=new WeakMap();state._bestOfficialPriceCache=new WeakMap();state._statementAllocationIndex=null;
+ state._deterministicPriceCache=new WeakMap();state._bestOfficialPriceCache=new WeakMap();state._statementAllocationIndex=null;state._patientIndexCache=new WeakMap();state._priceScoreMemo=new WeakMap();
  state.services=(state.services||[]).filter(s=>!s._derivedFromCompositeClaim&&!s._derivedFromAuxEvidence&&!s._derivedFromStatementComponent&&!s._derivedFromValidatedBasket);
  state.services.forEach(s=>{delete s._supersededByCompositeClaim;delete s._supersededReason;delete s._validatedQuantityExpected;delete s._validatedQuantity;delete s._validatedQuantityRule;delete s._nonFinancialEvidenceOnly});
  X.applySourceDuplicateGuard();

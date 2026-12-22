@@ -125,9 +125,10 @@ function serviceHasStatementKey(r,key){
  let ev=[...(r.priceHints||[]),...(r.claim_ref_evidence||[]),...(r.repPaymentEvidence||[])];
  return ev.some(x=>X.statementNaturalKey(x)===key)
 }
+// IRC (speed): both scans need sameStatementPatient(r,x), so they read only the patient's rows (same order).
 function humanCandidateServicesForStatement(x){
- let key=X.statementNaturalKey(x),direct=[];
- for(const r of state.recon||[]){
+ let key=X.statementNaturalKey(x),direct=[],near=X.statementPatientCandidates(state.recon||[],x);
+ for(const r of near){
    if(!r||r._supersededByCompositeClaim||X.num(r.paid)>.009)continue;
    if(!X.sameStatementPatient(r,x))continue;
    let linked=serviceHasStatementKey(r,key);
@@ -137,13 +138,13 @@ function humanCandidateServicesForStatement(x){
    if(linked||(sameDate&&(repMatch||seqMatch||r.matchStatus==='ambiguous')))direct.push(r)
  }
  if(!direct.length){
-   direct=(state.recon||[]).filter(r=>r&&X.num(r.paid)<=.009&&X.sameStatementPatient(r,x)&&x.date&&r.date===x.date&&['ambiguous','rep-confirmed','unpaid'].includes(r.matchStatus))
+   direct=near.filter(r=>r&&X.num(r.paid)<=.009&&X.sameStatementPatient(r,x)&&x.date&&r.date===x.date&&['ambiguous','rep-confirmed','unpaid'].includes(r.matchStatus))
  }
  return X.uniqServices(direct).filter(r=>X.num(exceptionExpectedAmount(r))>0).sort((a,b)=>X.num(exceptionExpectedAmount(b))-X.num(exceptionExpectedAmount(a)))
 }
 function ambiguityExceptionGroups(){
  return ambiguityStatementRows().map(x=>{
-   let services=humanCandidateServicesForStatement(x),labels=[...new Set(services.map(r=>X.allocationServiceLabel(r)).filter(Boolean))];
+   let services=X.humanCandidateServicesForStatement(x),labels=[...new Set(services.map(r=>X.allocationServiceLabel(r)).filter(Boolean))];
    let base=services[0]||{};
    return {...base,
      _id:'AMB-GROUP|'+X.humanStatementId(x),_ambiguityCaseId:X.humanStatementId(x),_ambiguityStatement:x,
@@ -158,7 +159,7 @@ function ambiguityExceptionGroups(){
 function statementForHumanCase(caseId){return (state.stm||[]).find(x=>X.humanStatementId(x)===caseId)||ambiguityStatementRows().find(x=>X.humanStatementId(x)===caseId)||null}
 function candidatesForHumanCase(caseId){
  let x=statementForHumanCase(caseId);if(!x)return [];
- let rows=humanCandidateServicesForStatement(x),d=state.humanAllocationLedger?.[caseId];
+ let rows=X.humanCandidateServicesForStatement(x),d=state.humanAllocationLedger?.[caseId];
  if(d){
    let keys=new Set([...(d.allocations||[]).map(a=>a.serviceKey),...(d.excludedServiceKeys||[])]);
    for(const s of state.services||[])if(keys.has(X.humanServiceKey(s)))rows.push(s)

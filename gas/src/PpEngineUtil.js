@@ -380,7 +380,17 @@ function serviceDomain(s){
  if(/ไทรอยด์|tsh|metabolic|tandem mass/.test(t))return 'childscreen';
  return ''
 }
+// IRC (speed): the score reads only these service fields and the price row's name and category,
+// so it is remembered per price row and per exact text of those fields (same score, computed once).
 function servicePriceScore(s,p){
+ if(!p||typeof p!=='object')return servicePriceScoreRaw(s,p);
+ let memo=state._priceScoreMemo||(state._priceScoreMemo=new WeakMap()),e=memo.get(p);
+ if(!e||e.name!==p.name||e.category!==p.category){e={name:p.name,category:p.category,scores:new Map()};memo.set(p,e)}
+ let key=JSON.stringify([s.service_type,s.source_sheet,s.fund_sub,s.item_detail,s.ppfs,...(s.items||[])].map(v=>v?String(v):0));
+ if(e.scores.has(key))return e.scores.get(key);
+ let score=servicePriceScoreRaw(s,p);e.scores.set(key,score);return score
+}
+function servicePriceScoreRaw(s,p){
  let sf=[s.service_type,s.source_sheet,s.fund_sub,s.item_detail,s.ppfs,...(s.items||[])].filter(Boolean),pn=normalizePriceText(p.name),pc=normalizePriceText(p.category),score=0;
  for(const f0 of sf){let f=normalizePriceText(f0);if(!f)continue;if(f===pn)score=Math.max(score,120);else if((f.includes(pn)||pn.includes(f))&&Math.min(f.length,pn.length)>=5)score=Math.max(score,95);if(pc&&(f.includes(pc)||pc.includes(f))&&Math.min(f.length,pc.length)>=5)score=Math.max(score,score+20)}
  let joined=normText(sf.join(' | ')).toLowerCase(),name=normText(p.name).toLowerCase();
@@ -467,6 +477,7 @@ return {
   getPriceForItem,
   normalizePriceText,
   serviceDomain,
-  servicePriceScore
+  servicePriceScore,
+  servicePriceScoreRaw
 };
 }

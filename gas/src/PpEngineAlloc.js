@@ -180,7 +180,7 @@ function statementRowsForExactService(s,idx){
  return rows
 }
 function exactStatementReconciliationGuard(){
- let idx=buildPaidStatementPatientIndex(),count=0,amountCorrected=0,rowsFixed=[];
+ let idx=buildPaidStatementPatientIndex(),count=0,amountCorrected=0,rowsFixed=[],removed=new Set();
  let services=(state.services||[]).filter(s=>!s._supersededByCompositeClaim);
 
  let allocIdx=buildStatementAllocationIndexMap(services);
@@ -213,10 +213,15 @@ function exactStatementReconciliationGuard(){
    amountCorrected+=Math.max(0,s.paid-before);count++;rowsFixed.push({serviceId:s._id,statementKey:key,expected,before,after:s.paid,rep:x.rep,tran:x.tran})
    let ai=allocIdx.get(key)||{allocated:0,serviceIds:new Set()};ai.allocated=Math.max(ai.allocated,expected);if(s._id)ai.serviceIds.add(s._id);allocIdx.set(key,ai);
 
-   state.residualSTM=(state.residualSTM||[]).filter(z=>X.statementNaturalKey(z)!==key);
-   state.ambiguousSTM=(state.ambiguousSTM||[]).filter(z=>X.statementNaturalKey(z)!==key);
-   state.unmatchedSTM=(state.unmatchedSTM||[]).filter(z=>X.statementNaturalKey(z)!==key);
-   state.priceSuggestions=(state.priceSuggestions||[]).filter(z=>X.statementNaturalKey(z)!==key)
+   removed.add(key)
+ }
+ // IRC (speed): drop every corrected statement in one pass (nothing in the loop reads these lists; same rows, same order).
+ if(removed.size){
+   let keep=z=>!removed.has(X.statementNaturalKey(z));
+   state.residualSTM=(state.residualSTM||[]).filter(keep);
+   state.ambiguousSTM=(state.ambiguousSTM||[]).filter(keep);
+   state.unmatchedSTM=(state.unmatchedSTM||[]).filter(keep);
+   state.priceSuggestions=(state.priceSuggestions||[]).filter(keep)
  }
  state.exactStatementCorrections={count,amountCorrected:Math.round(amountCorrected*100)/100,rows:rowsFixed};
  return state.exactStatementCorrections
@@ -328,9 +333,42 @@ function pruneExhaustedDerivedClaimReferences(){
    }
  }
 }
+// IRC (speed): rows by patient, built once per array. sameStatementPatient(r,p) is true only when r's ID number
+// or HN equals p's, so the rows of p's ID number and HN, in array order, hold every row the full scan would keep.
+// Cached per array object and length: a replaced array or pushed rows rebuild it; ID number and HN never change.
+function statementPatientIndex(rows){
+ let cache=state._patientIndexCache||(state._patientIndexCache=new WeakMap()),idx=cache.get(rows);
+ if(idx&&idx.n===rows.length)return idx;
+ idx={n:rows.length,byCID:new Map(),byHN:new Map()};
+ rows.forEach((r,i)=>{
+   if(!r)return;
+   X.pushMapArray(idx.byCID,X.normCID(r.cid||''),i);
+   X.pushMapArray(idx.byHN,X.normHN(r.hn||''),i);
+ });
+ cache.set(rows,idx);
+ return idx
+}
+function statementPatientCandidateIndexes(rows,p){
+ let idx=statementPatientIndex(rows),c=X.normCID(p?.cid||''),h=X.normHN(p?.hn||'');
+ let a=(c&&idx.byCID.get(c))||[],b=(h&&idx.byHN.get(h))||[],out=[],i=0,j=0;
+ while(i<a.length||j<b.length){
+   if(j>=b.length||(i<a.length&&a[i]<b[j]))out.push(a[i++]);
+   else if(i>=a.length||b[j]<a[i])out.push(b[j++]);
+   else{out.push(a[i]);i++;j++}
+ }
+ return out
+}
+function statementPatientCandidates(rows,p){return statementPatientCandidateIndexes(rows,p).map(i=>rows[i])}
+// IRC (speed): which rows uniqServices(rows) keeps (the first row of each id), worked out once per array.
+// A row's _id is set before it joins state.services and never changes, so the flags stay right.
+function firstServiceRowFlags(rows){
+ let idx=statementPatientIndex(rows);
+ if(!idx.first){let seen=new Set();idx.first=rows.map((s,i)=>{if(!s)return false;let k=s._id||X.serviceId(s,i);if(seen.has(k))return false;seen.add(k);return true})}
+ return idx.first
+}
 function repEvidenceClusterForStatement(s,x){
  let rep=X.normREP(x?.rep||''),seq=X.normText(x?.seq||'').replace(/\.0$/,''),date=s?.date||x?.date||'';
- let pool=(state.services||[]).filter(z=>{
+ let pool=statementPatientCandidates(state.services||[],s||x).filter(z=>{
    if(!z||z._supersededByCompositeClaim||X.num(z.paid)>0.009)return false;
    if(date&&z.date&&z.date!==date)return false;
    if(!sameStatementPatient(z,s||x))return false;
@@ -343,7 +381,7 @@ function repEvidenceClusterForStatement(s,x){
 }
 function repEvidenceRowPlausibleForService(s,x){
 
- let cluster=repEvidenceClusterForStatement(s,x);
+ let cluster=X.repEvidenceClusterForStatement(s,x);
  if(!cluster.length)return false;
  let amounts=[],hasUnknown=false;
  for(const z of cluster){
@@ -410,6 +448,10 @@ return {
   statementAllocationForRow,
   statementEvidenceAvailableForService,
   pruneExhaustedDerivedClaimReferences,
+  statementPatientIndex,
+  statementPatientCandidateIndexes,
+  statementPatientCandidates,
+  firstServiceRowFlags,
   repEvidenceClusterForStatement,
   repEvidenceRowPlausibleForService,
   repEvidenceRowsForService

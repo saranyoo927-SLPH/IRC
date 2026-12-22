@@ -193,10 +193,13 @@ function serviceDateHasOtherPaidStatement(s,x){
    return statementPatientMatchesService(y,s)
  })
 }
+// IRC (speed): a row can match the statement's patient only if its ID number or HN equals the statement's,
+// so the patient's rows that uniqServices would keep give the same rows in the same order as the full scan.
 function validatedCrossDateComponentCandidates(x,br,comp){
  let stmtDay=X.isoDayNumber(x?.date||''),span=Math.max(1,X.num(br?.maxSpanDays)||60),rep=X.normREP(x?.rep||'');
  if(stmtDay==null)return [];
- return uniqServices(state.services||[]).filter(s=>{
+ let rows=state.services||[],first=X.firstServiceRowFlags(rows);
+ return X.statementPatientCandidateIndexes(rows,x).filter(i=>first[i]).map(i=>rows[i]).filter(s=>{
    if(!s||s._supersededByCompositeClaim||X.num(s.paid)>.009||!s.date)return false;
    if(!statementPatientMatchesService(x,s))return false;
    if(serviceDeterministicRuleId(s)!==comp.rule)return false;
@@ -217,7 +220,7 @@ function applyValidatedCrossDateStatementBasket(x,b){
      let qty=Math.max(1,Math.round(X.num(comp.qty)||1)),rule=aliasRuleById(comp.rule);
      if(!rule){ok=false;break}
      if(qty>1&&(!rule.repeatableQty||qty>(X.num(rule.maxQty)||12))){ok=false;break}
-     let hits=validatedCrossDateComponentCandidates(x,br,comp).filter(s=>!used.has(s._id));
+     let hits=X.validatedCrossDateComponentCandidates(x,br,comp).filter(s=>!used.has(s._id));
      if(hits.length!==1){ok=false;break}
      let svc=hits[0],amount=Math.round(X.num(rule.rate)*qty*100)/100;
      used.add(svc._id);selected.push({service:svc,rule,qty,amount});
