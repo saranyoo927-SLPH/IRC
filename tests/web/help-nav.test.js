@@ -72,3 +72,18 @@ test('topic descriptions are one short line and avoid the admin-only badge phras
     assert.ok(!t.desc.includes('เฉพาะผู้ดูแลระบบ'), t.key);
   }
 });
+test('search finds a topic by a page name inside it', () => {
+  const hits = searchItems(searchIndex(PUBLIC), 'นำเข้าไฟล์ REP').map((i) => i.href);
+  assert.ok(hits.includes('#/help/dmis'));
+});
+test('menu markup: the manual submenu is open on a help page and the topic link is current', async () => {
+  globalThis.sessionStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
+  const { menuHtmlFor } = await import('../../web/js/shell.js');
+  const groups = navFor(PUBLIC);
+  const head = /<div class="sub open"><button type="button" class="tab sub-head [^"]*" data-sub="คู่มือการใช้งาน" aria-expanded="true"/;
+  const s = menuHtmlFor(groups, '#/help/dmis', '').toString();
+  assert.match(s, head);
+  assert.match(s, /<a class="tab active "[^>]*href="#\/help\/dmis"[^>]*aria-current="page"/);
+  assert.equal((s.match(/aria-current="page"/g) || []).length, 1);
+  assert.match(menuHtmlFor(groups, '#/help/xyz', '').toString(), head);
+});

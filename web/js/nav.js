@@ -173,7 +173,7 @@ export function searchIndex(caps, legacyUrls = LEGACY_URLS, modules = MODULES) {
     out.push({ label: 'ประวัติการใช้งาน', href: '#/admin/audit', keywords: ['admin', 'audit'] });
   }
   out.push({ label: HELP_HUB.title, href: HELP_HUB.href, keywords: ['คู่มือ', 'วิธีใช้', HELP_HUB.title], locked: false });
-  for (const t of HELP_TOPICS) out.push({ label: 'คู่มือ ' + t.title, href: t.href, keywords: ['คู่มือ', 'วิธีใช้', t.title], locked: !has(caps, t.cap) });
+  for (const t of HELP_TOPICS) out.push({ label: 'คู่มือ ' + t.title, href: t.href, keywords: ['คู่มือ', 'วิธีใช้', t.title, ...t.pages], locked: !has(caps, t.cap) });
   return out;
 }
 

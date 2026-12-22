@@ -1,3 +1,4 @@
+// Public static file (GitHub Pages): never put PINs, URLs, keys or personal data in this file.
 // Manual topic: administrator pages (users, audit log, DMIS settings)
 export default {
   intro: 'หัวข้อนี้สำหรับผู้ดูแลระบบ ใช้เพิ่มและจัดการผู้ใช้ ดูประวัติการใช้งาน และตั้งค่า Seamless For DMIS',

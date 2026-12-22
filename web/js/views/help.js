@@ -18,7 +18,7 @@ export function renderHub(caps) {
     <div class="card"><h2>เริ่มอ่านตามบทบาท</h2><div class="table-wrap"><table>
       <thead><tr><th>บทบาท</th><th>หัวข้อที่ควรอ่าน</th></tr></thead><tbody>${roleRows}</tbody></table></div></div>
     <div class="home-grid">${HELP_TOPICS.map((t) => html`<div class="card home-card">
-      <div class="home-card-head"><i data-lucide="${t.icon}"></i><div><h2 class="home-card-title">${t.title}</h2>${has(caps, t.cap) ? '' : html`<span class="badge badge-muted">เฉพาะผู้ดูแลระบบ</span>`}</div></div>
+      <div class="home-card-head"><i data-lucide="${t.icon}"></i><div><h2 class="home-card-title">${t.title}</h2>${has(caps, t.cap) ? '' : html`<span class="badge badge-muted">${'เฉพาะ' + whoCanOpen(t.cap)}</span>`}</div></div>
       <p class="muted">${t.desc}</p><p><a class="btn" href="${t.href}">อ่านคู่มือ</a></p></div>`)}</div>`;
 }
 
