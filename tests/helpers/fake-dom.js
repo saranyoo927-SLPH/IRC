@@ -101,8 +101,8 @@ class FakeElement extends FakeNode {
   get tagName() { return this.localName.toUpperCase(); }
   get children() { return this.childNodes.filter((n) => n instanceof FakeElement); }
   get firstElementChild() { return this.children[0] || null; }
-  get nextElementSibling() { const s = this.parentNode ? this.parentNode.children : []; return s[s.indexOf(this) + 1] || null; }
-  get previousElementSibling() { const s = this.parentNode ? this.parentNode.children : []; return s[s.indexOf(this) - 1] || null; }
+  get nextElementSibling() { const s = this.parentNode?.children ?? []; return s[s.indexOf(this) + 1] || null; }
+  get previousElementSibling() { const s = this.parentNode?.children ?? []; return s[s.indexOf(this) - 1] || null; }
 
   getAttribute(n) { const v = this.attrs.get(String(n).toLowerCase()); return v === undefined ? null : v; }
   setAttribute(n, v) { this.attrs.set(String(n).toLowerCase(), String(v)); }

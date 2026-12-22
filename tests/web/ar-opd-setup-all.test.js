@@ -180,12 +180,14 @@ test('allHistoryHtml shares the result words and the row cells of importHistoryH
   const perReg = trs(importHistoryHtml(list.map((r) => ({ ...r, kind: 'SETUP' })), 'SETUP'));
   // a row here is the per-register row with the register's cell after the date
   assert.deepEqual(trs(allHistoryHtml(list)).map((t, i) => t.replace(`<td>${AR_REGS[list[i].reg].short}</td>`, '')), perReg);
-  // one map of words: a change there shows in both tables
-  const was = IMPORT_STATE_TEXT.done;
-  try {
-    IMPORT_STATE_TEXT.done = 'สำเร็จแล้ว';
-    assert.ok(allHistoryHtml(list).includes('<td>สำเร็จแล้ว</td>') && importHistoryHtml([{ ...list[2], kind: 'SETUP' }], 'SETUP').includes('<td>สำเร็จแล้ว</td>'));
-  } finally { IMPORT_STATE_TEXT.done = was; }
+  // one frozen map of words: both tables say the same word for each state
+  assert.ok(Object.isFrozen(IMPORT_STATE_TEXT));
+  const wordOf = (h) => h.match(/<td>([^<]*)<\/td>\s*<\/tr>$/)[1];
+  list.forEach((r, i) => {
+    const one = trs(allHistoryHtml([r]))[0], per = trs(importHistoryHtml([{ ...r, kind: 'SETUP' }], 'SETUP'))[0];
+    assert.equal(wordOf(one), wordOf(per));
+    assert.equal(wordOf(one), ['ยกเลิก', 'ยังไม่เสร็จ', 'สำเร็จ'][i]);
+  });
 });
 
 test('skippedRightsHtml and crUnplacedHtml take a title and a reason, defaults unchanged', () => {

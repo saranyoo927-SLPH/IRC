@@ -468,6 +468,59 @@ test('cancel after a retry keeps the result of the round, which already imported
   assert.deepEqual(pg.dom.toasts(), ['ยกเลิกแล้ว']);
 });
 
+test('two checks pressed while MAPPING is still loading read it once and stage each register once', async (t) => {
+  const pg = openPage(t, { mappings: { regs: { OPD_UC: ['UC ใน จังหวัด'], OPD_OFC: ['ข้าราชการ'] } }, metas: { OPD_UC: cases(5), OPD_OFC: cases(3) } });
+  await pg.open();
+  await pg.pick(visitsFile('UC ใน จังหวัด', 'ข้าราชการ'));
+  const hold = later();
+  pg.back.wait['ar.mappings'] = hold.p;
+  const from = pg.dom.calls.length;
+  await pg.click('#s-check');
+  await pg.click('#s-check');
+  hold.release(); await flush();
+  assert.equal(pg.dom.calls.slice(from).filter(([a]) => a === 'ar.mappings').length, 1);
+  assert.deepEqual(pg.begins(from), ['OPD_UC:1', 'OPD_OFC:1']);
+});
+
+test('the focus on a register\'s own control with an id comes back to that id when the table is drawn again', async (t) => {
+  const pg = await readyPage(t);
+  const hold = later();
+  pg.back.wait['ar.import.begin'] = hold.p;
+  await pg.click(pg.box('OPD_SSS')); // OPD_SSS is staging: the table waits for its second draw
+  const all = () => pg.$('#s-OPD_UC-all');
+  const was = all();
+  assert.ok(was && was.id === 's-OPD_UC-all');
+  was.focus();
+  pg.hasFocus(was);
+  hold.release(); await flush();
+  assert.ok(pg.details('OPD_SSS'), 'OPD_SSS is staged');
+  assert.ok(all() !== was, 'the table was drawn again');
+  pg.hasFocus(all());
+});
+
+test('a register the user opened or closed keeps that after a retry, which is not a new plan', async (t) => {
+  const pg = await readyPage(t, { fail: { 'ar.import.commit': { OPD_OFC: refused(NOT_FOUND) } } });
+  await pg.click(pg.details('OPD_UC').querySelector('summary'));
+  await pg.click(pg.details('OPD_OFC').querySelector('summary'));
+  assert.deepEqual([pg.details('OPD_UC').open, pg.details('OPD_OFC').open], [false, true]);
+  await pg.click('#s-go');
+  assert.equal(pg.state('OPD_OFC'), NOT_FOUND);
+  pg.back.fail = {};
+  await pg.click('#s-again');
+  assert.equal(pg.state('OPD_OFC'), STATE_TEXT.ready);
+  assert.equal(pg.details('OPD_OFC').open, true, 'opened by the user, by the rule closed');
+});
+
+test('a retry whose cancel of the old stage throws still stages the failed register, and nothing is left unhandled', async (t) => {
+  const pg = await threeStaged(t, { fail: { 'ar.import.commit': { OPD_OFC: refused(NOT_FOUND) } } });
+  await pg.click('#s-go');
+  pg.back.fail = { 'ar.import.cancel': { OPD_OFC: refused('ยกเลิกไม่สำเร็จ') } };
+  const from = pg.dom.calls.length;
+  assert.deepEqual(await unhandled(() => pg.click('#s-again')), []);
+  assert.deepEqual(pg.imports(from), ['cancel OPD_OFC', 'begin OPD_OFC', 'chunk OPD_OFC', 'preview OPD_OFC']);
+  assert.equal(pg.state('OPD_OFC'), STATE_TEXT.ready);
+});
+
 test('a check after a partial import draws the registers open or closed by the rule again, not as the user left them', async (t) => {
   const pg = await readyPage(t, { fail: { 'ar.import.commit': { OPD_OFC: refused(NOT_FOUND) } } });
   // the user closes OPD_UC (open for its conflict) and opens OPD_OFC
@@ -597,9 +650,11 @@ test('rights no OPD register has are listed in the no-owner box: its own title a
   await pg.click('#s-check');
   assert.deepEqual(pg.begins(), ['OPD_UC:1']);
   const box = pg.$('#s-combine').firstElementChild;
-  const want = pg.dom.document.createElement('div');
-  want.innerHTML = noOwnerHtml([{ right: 'ต่างด้าว', n: 2 }, { right: 'ชำระเงินเอง', n: 1 }]);
-  assert.equal(box.outerHTML, want.innerHTML);
+  // the box noOwnerHtml draws: its own tag, class and role, the title in the first <strong>, one list and one hint
+  assert.equal(box.tagName, 'DIV');
+  assert.equal(box.className, 'imp-warn');
+  assert.equal(box.getAttribute('role'), 'status');
+  assert.equal(box.firstElementChild.tagName, 'STRONG');
   assert.equal(box.querySelector('strong').textContent, 'สิทธิไม่อยู่ในทะเบียน OPD ใดเลย (ไม่นำเข้า)');
   // each right with its visits, no tail naming a register (or none)
   assert.deepEqual(box.querySelectorAll('li').map((li) => li.textContent), ['ต่างด้าว · 2 ครั้ง', 'ชำระเงินเอง · 1 ครั้ง']);

@@ -212,8 +212,9 @@ export function mountSetupFiles(box, { api, reg, hint, msgEl, onChange = () => {
       let r;
       try { r = await adoptFresh(api, reg, c); } catch (e) { toast(msgOf(e, 'บันทึกแม่แบบไม่สำเร็จ'), 'error'); return; }
       st.templates = r.templates;
+      // the copy is this register's own template now, used or not: no borrowed options left, so no second copy
+      refreshAdopted(f, st.templates, TYPES);
       if (!(await mayChange('template'))) return;
-      refreshAdopted(f, st.templates, TYPES); // the copy is this file's own template now: no borrowed options left
       useFile(f, useOf({ ...c, name: r.template.name })); closeMap();
       for (const g of st.files) if (g !== f && !g.error && !g.use) matchFile(g);
       try { await offerBorrowed(); } catch { /* own templates still work */ }

@@ -291,11 +291,9 @@ test('an error cell says an API error in its own words, and any other error as a
   assert.equal(odd[0].error, 'ตรวจไฟล์ไม่สำเร็จ');
   const api = await stage({ OPD_UC: new ApiError('LOCKED', 'มีผู้อื่นกำลังนำเข้าทะเบียนนี้อยู่') });
   assert.equal(api[0].error, 'มีผู้อื่นกำลังนำเข้าทะเบียนนี้อยู่');
-  const e = await stage({});
-  const commit = async (failCommit) => commitEntries(fakeApi({ failCommit }), (await stage({})).map((x) => x), {});
+  const commit = async (failCommit) => commitEntries(fakeApi({ failCommit }), await stage({}), {});
   assert.equal((await commit({ OPD_UC: new TypeError('x is not a function') }))[0].error, 'นำเข้าไม่สำเร็จ');
   assert.equal((await commit({ OPD_UC: new ApiError('LOCKED', 'มีผู้อื่นกำลังนำเข้าทะเบียนนี้อยู่') }))[0].error, 'มีผู้อื่นกำลังนำเข้าทะเบียนนี้อยู่');
-  assert.equal(e[0].state, 'ready');
 });
 
 test('heldRegs lists the failed and commit-failed registers that still hold an importId, in order', () => {

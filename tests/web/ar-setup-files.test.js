@@ -18,13 +18,14 @@ function mountList(t, { own = [GROSS], others = {}, msg = true } = {}) {
   t.after(() => dom.uninstall());
   dom.root.innerHTML = '<div id="s-box"></div><p id="s-msg"></p>';
   const templates = { OPD_UC: [...own], ...others };
+  const saves = [];
   const api = async (action, p) => {
     if (action === 'ar.templates.list') return { templates: templates[p.reg] || [] };
-    if (action === 'ar.templates.save') { templates[p.reg] = [...(templates[p.reg] || []), { name: p.name, payer: p.payer, spec: p.spec }]; return {}; }
+    if (action === 'ar.templates.save') { saves.push(p); templates[p.reg] = [...(templates[p.reg] || []), { name: p.name, payer: p.payer, spec: p.spec }]; return {}; }
     throw new Error(`unexpected ${action}`);
   };
   const box = dom.root.querySelector('#s-box'), msgEl = msg ? dom.root.querySelector('#s-msg') : undefined;
-  const s = { dom, box, msgEl, fail: false };
+  const s = { dom, box, msgEl, fail: false, saves };
   s.list = mountSetupFiles(box, {
     api, reg: 'OPD_UC', hint: 'คำแนะนำ', msgEl,
     beforeChange: async () => { if (s.fail) throw new Error('ยกเลิกการนำเข้าไม่สำเร็จ'); },
@@ -111,6 +112,34 @@ test('a failing beforeChange on a borrowed template: the file keeps no template,
   assert.equal(s.list.files()[0].use, undefined);
   assert.equal(s.msgEl.textContent, FAILED);
   assert.equal(s.list.busy(), false);
+});
+
+test('a borrowed template copied before a failed change is this register\'s own: no second copy', async (t) => {
+  const s = mountList(t, { own: [], others: { OPD_OFC: [GROSS] } });
+  await s.drop(xlsxFile('a.xlsx', ROWS));
+  const sel = s.box.querySelector('.ar-file-pick');
+  s.fail = true;
+  sel.value = '0';
+  assert.deepEqual(await unhandled(() => fire(sel, 'change')), []);
+  assert.equal(s.saves.length, 1);
+  const f = s.list.files()[0];
+  assert.equal(f.use, undefined);
+  assert.deepEqual(f.borrowed, []);
+  assert.deepEqual(f.candidates.map((c) => c.name), [GROSS.name]);
+  s.fail = false;
+  const sel2 = s.box.querySelector('.ar-file-pick');
+  assert.doesNotMatch(sel2.textContent, /จากทะเบียน/);
+  sel2.value = '0';
+  assert.deepEqual(await unhandled(() => fire(sel2, 'change')), []);
+  assert.equal(s.saves.length, 1);
+  assert.equal(s.list.files()[0].use.name, GROSS.name);
+});
+
+test('the fake DOM: the root element has no element siblings and asking does not throw', (t) => {
+  const dom = installDom();
+  t.after(() => dom.uninstall());
+  assert.equal(document.documentElement.nextElementSibling, null);
+  assert.equal(document.documentElement.previousElementSibling, null);
 });
 
 test('a failing beforeChange on the column form: the error is shown and the list is not left busy', async (t) => {
