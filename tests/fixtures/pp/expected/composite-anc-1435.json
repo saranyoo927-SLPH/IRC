@@ -1,0 +1,9 @@
+{
+  "services": [
+    {"fx":"ca-anc","status":"paid","expected":360,"paid":360,"rep":"690000007","seq":"","alloc":[["ca-stm",360]]},
+    {"fx":"ca-lab1","status":"paid","expected":600,"paid":600,"rep":"690000007","seq":"","alloc":[["ca-stm",600]]},
+    {"fx":"ca-preg","status":"paid","expected":75,"paid":75,"rep":"690000007","seq":"","alloc":[["ca-stm",75]]},
+    {"fx":"ca-us","status":"paid","expected":360,"paid":400,"rep":"690000007","seq":"","alloc":[["ca-stm",400]]}
+  ],
+  "exceptions": []
+}

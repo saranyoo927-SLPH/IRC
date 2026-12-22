@@ -1,0 +1,9 @@
+{
+  "services": [
+    {"fx":"am-pill","status":"ambiguous","expected":80,"paid":0,"rep":"690000010","seq":"","alloc":[]},
+    {"fx":"am-pnc","status":"ambiguous","expected":150,"paid":0,"rep":"690000010","seq":"","alloc":[]}
+  ],
+  "exceptions": [
+    {"fx":"am-stm","type":"ambiguous","score":85,"level":"high","risk":0}
+  ]
+}

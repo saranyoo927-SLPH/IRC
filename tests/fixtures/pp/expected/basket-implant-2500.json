@@ -1,0 +1,7 @@
+{
+  "services": [
+    {"fx":"bi-fp>FP002","status":"paid","expected":2150,"paid":2150,"rep":"690000005","seq":"","alloc":[["bi-stm",2150]]},
+    {"fx":"bi-fp>FP002_2","status":"paid","expected":350,"paid":350,"rep":"690000005","seq":"","alloc":[["bi-stm",350]]}
+  ],
+  "exceptions": []
+}

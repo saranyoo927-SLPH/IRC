@@ -1,0 +1,7 @@
+{
+  "services": [
+    {"fx":"bc-pill","status":"paid","expected":240,"paid":240,"rep":"690000006","seq":"","alloc":[["bc-stm",240]]},
+    {"fx":"bc-trif","status":"paid","expected":135,"paid":135,"rep":"690000006","seq":"","alloc":[["bc-stm",135]]}
+  ],
+  "exceptions": []
+}

@@ -1,0 +1,9 @@
+{
+  "services": [
+    {"fx":"up-ferro","status":"unpaid","expected":80,"paid":0,"rep":"690000002","seq":"","alloc":[]},
+    {"fx":"up-oral","status":"evidence-only","expected":500,"paid":0,"rep":"690000003","seq":"","alloc":[]}
+  ],
+  "exceptions": [
+    {"fx":"up-ferro","type":"unpaid","score":95,"level":"critical","risk":80}
+  ]
+}

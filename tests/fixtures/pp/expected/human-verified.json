@@ -1,0 +1,7 @@
+{
+  "services": [
+    {"fx":"am-pill","status":"paid","expected":240,"paid":240,"rep":"690000010","seq":"","alloc":[["am-stm",240]]},
+    {"fx":"am-pnc","status":"paid","expected":150,"paid":150,"rep":"690000010","seq":"","alloc":[["am-stm",150]]}
+  ],
+  "exceptions": []
+}

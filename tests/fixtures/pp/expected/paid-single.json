@@ -1,0 +1,6 @@
+{
+  "services": [
+    {"fx":"ps-anc","status":"paid","expected":360,"paid":360,"rep":"690000001","seq":"5001","alloc":[["ps-stm",360]]}
+  ],
+  "exceptions": []
+}

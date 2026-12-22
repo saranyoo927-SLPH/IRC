@@ -1,0 +1,8 @@
+{
+  "services": [
+    {"fx":"rs-ferro","status":"paid","expected":80,"paid":80,"rep":"690000014","seq":"","alloc":[["rs-stm",80]]}
+  ],
+  "exceptions": [
+    {"fx":"rs-stm","type":"residual","score":90,"level":"high","risk":0}
+  ]
+}

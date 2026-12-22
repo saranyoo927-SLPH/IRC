@@ -1,0 +1,8 @@
+{
+  "services": [
+    {"fx":"pa-anc","status":"partial","expected":360,"paid":300,"rep":"690000004","seq":"","alloc":[["pa-stm",300]]}
+  ],
+  "exceptions": [
+    {"fx":"pa-anc","type":"partial","score":92,"level":"high","risk":60}
+  ]
+}
