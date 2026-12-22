@@ -11,6 +11,7 @@ globalThis.sessionStorage ??= { getItem: () => null, setItem() {}, removeItem() 
 globalThis.location ??= { hash: '#/bill', hostname: 'example.org' };
 
 const M = await import('../../web/js/bill/model.js');
+const { billFundSummary } = await import('../../web/js/bill/summary.js');
 const V = await import('../../web/js/views/bill-dashboard.js');
 const { MODULES, navFor } = await import('../../web/js/nav.js');
 
@@ -67,15 +68,17 @@ test('billFundCards: names from pivotMap, pct sums to 100', () => {
 
 test('billFundMonthly: per-code sources', () => {
   const d = clone(billBody);
-  assert.deepEqual(M.billFundMonthly(d, 'OP').values, [37, 37, 37]);
+  assert.deepEqual(M.billFundMonthly(d, 'OP'), { labels: ['ต.ค. 69'], values: [-100], source: 'fund' }); // OP เหมาจ่ายรายหัว items
   assert.deepEqual(M.billFundMonthly(d, 'IP'), { labels: ['ต.ค. 69', 'พ.ย. 69', 'ธ.ค. 69'], values: [90, 90, 90], source: 'fund' });
-  assert.deepEqual(M.billFundMonthly(d, 'TTM'), { labels: ['ต.ค. 69'], values: [50], source: 'fund' });
+  assert.equal(M.billFundMonthly(d, 'TTM'), null); // TTM = แพทย์แผนไทย, never the Telemedicine table; fixture has no SMT TTM
   assert.deepEqual(M.billFundMonthly(d, 'RH'), { labels: ['ต.ค. 69'], values: [70], source: 'fund' });
   assert.deepEqual(M.billFundMonthly(d, 'LGO'), { labels: ['ต.ค. 69'], values: [6], source: 'fund' });
   assert.equal(M.billFundMonthly(d, 'HD'), null); // kidney.months empty, no byFund.HD
   assert.deepEqual(M.billFundMonthly(d, 'ZZ'), null);
   d.smt.byMonth.forEach((m) => { m.byFund.PP = 5; });
   assert.deepEqual(M.billFundMonthly(d, 'PP'), { labels: ['ต.ค. 69', 'พ.ย. 69'], values: [5, 5], source: 'smt' });
+  d.smt.byMonth[0].byFund.TTM = 12;
+  assert.deepEqual(M.billFundMonthly(d, 'TTM'), { labels: ['ต.ค. 69', 'พ.ย. 69'], values: [12, 0], source: 'smt' });
 });
 
 test('billFundMonthly: IP falls back to compBeforeCut; all-zero SMT series is null', () => {
@@ -97,8 +100,8 @@ test('billFundMonthly: never estimates by proportion', () => {
   const d = clone(billBody);
   d.smt.byMonth.forEach((m) => { delete m.byFund; });
   assert.equal(M.billFundMonthly(d, 'PP'), null);
-  assert.equal(M.billFundMonthly(d, 'OP').values.length, 3);
-  d.op = null;
+  assert.equal(M.billFundMonthly(d, 'OP').values.length, 1); // OP เหมาจ่ายรายหัว: one dated row in the fixture
+  d.opFixed = null;
   assert.equal(M.billFundMonthly(d, 'OP'), null);
   assert.equal(M.billFundMonthly({}, 'IP'), null);
 });
@@ -133,7 +136,7 @@ test('html: hostile fund names are escaped in tiles, cards and modal', () => {
   d.pivot.funds[0].name = XSS;
   d.smt.byFund[0].name = XSS;
   d.smt.byFund[0].code = XSS;
-  noRaw(V.billFundCardsHtml(M.billFundCards(d)).toString());
+  noRaw(V.billFundSummaryHtml(billFundSummary(d)).toString());
   assert.ok(!V.billTilesHtml(M.billHeroTiles(d)).toString().includes('<img')); // tiles carry no upstream text
   noRaw(V.billFundModalHtml({ code: 'OP', name: XSS, monthly: { labels: [XSS], values: [1] } }).toString());
 });
@@ -157,7 +160,7 @@ test('modal without data says so', () => {
 });
 
 test('fund cards: data-code, no inline handlers', () => {
-  const s = V.billFundCardsHtml(M.billFundCards(clone(billBody))).toString();
+  const s = V.billFundSummaryHtml(billFundSummary(clone(billBody))).toString();
   assert.match(s, /data-code="OP"/);
   assert.ok(!/onclick|onerror=|javascript:/i.test(s));
   const src = readFileSync(new URL('../../web/js/views/bill-dashboard.js', import.meta.url), 'utf8');
@@ -212,4 +215,20 @@ test('views: no back link to the dashboard on the report page; fund modal has a 
   const det = readFileSync(new URL('../../web/js/views/bill-detail.js', import.meta.url), 'utf8');
   const catchPart = det.slice(det.indexOf('} catch (err) {'));
   assert.match(catchPart, /removeAttribute\('aria-busy'\)/);
+});
+
+test('billFundMonthly: OP sums OP เหมาจ่ายรายหัว by month, so the chart adds up to the card and its linked table', () => {
+  const d = clone(billBody);
+  d.opFixed.items = [
+    { month: 'ต.ค. 69', item: 'รับโอน', amount: 500, note: '' },
+    { month: '', item: 'ไม่มีเดือน', amount: 7, note: '' },
+    { month: 'ต.ค. 69', item: 'หักคืน', amount: -100, note: '' },
+    { month: 'พ.ย. 69', item: 'รับโอน', amount: 300, note: '' },
+  ];
+  // undated rows are kept in their own bar, last, so the bars still add up to the table's net
+  assert.deepEqual(M.billFundMonthly(d, 'OP'), { labels: ['ต.ค. 69', 'พ.ย. 69', 'ไม่ระบุเดือน'], values: [400, 300, 7], source: 'fund' });
+  d.opFixed.items = [];
+  assert.deepEqual(M.billFundMonthly(d, 'OP'), { labels: ['ต.ค. 69', 'พ.ย. 69'], values: [300, 400], source: 'smt' }); // no rows: SMT byFund.OP
+  d.opFixed = null;
+  assert.equal(M.billFundMonthly(d, 'OP').source, 'smt');
 });

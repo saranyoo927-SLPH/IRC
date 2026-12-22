@@ -118,11 +118,24 @@ export function menuHtmlFor(groups, activeHash, filter, subs = {}) {
     const on = isActive(i);
     return html`<a class="tab ${on ? 'active' : ''} ${i.locked ? 'locked' : ''}" href="${i.href}" title="${i.label}" data-locked="${i.locked ? '1' : ''}" ${i.external ? html`target="_blank" rel="noopener"` : ''} ${on ? html`aria-current="page"` : ''}>${icon(i)}<span class="lbl">${text}</span>${i.locked ? html`<i data-lucide="lock"></i>` : ''}${i.external ? html`<i data-lucide="external-link"></i>` : ''}</a>`;
   };
+  // Neighbouring children with the same `section` sit together under its heading; children without one stay bare.
+  const sectionsOf = (items) => {
+    const out = [];
+    for (const i of items) {
+      const last = out[out.length - 1];
+      if (last && last.name === (i.section || '')) last.items.push(i);
+      else out.push({ name: i.section || '', items: [i] });
+    }
+    return out;
+  };
   const submenu = (r) => {
     const current = r.items.some((i) => isActive(i) || i === owner);
     const open = Object.hasOwn(subs, r.parent) ? !!subs[r.parent] : current;
+    const kids = (items) => items.map((i) => item(i, i.short || i.label));
     return html`<div class="sub ${open ? 'open' : ''}"><button type="button" class="tab sub-head ${current ? 'has-active' : ''}" data-sub="${r.parent}" aria-expanded="${open ? 'true' : 'false'}" title="${r.parent}"><i class="ic" data-lucide="${r.icon || 'circle'}"></i><span class="lbl">${r.parent}</span><span class="caret" aria-hidden="true"></span></button>
-      <div class="sub-items" ${open ? '' : html`hidden`}>${r.items.map((i) => item(i, i.short || i.label))}</div></div>`;
+      <div class="sub-items" ${open ? '' : html`hidden`}>${sectionsOf(r.items).map((s) => (s.name
+    ? html`<div class="sub-sec" role="group" aria-label="${s.name}"><div class="sub-sec-h" aria-hidden="true">${s.name}</div>${kids(s.items)}</div>`
+    : kids(s.items)))}</div></div>`;
   };
   // Search results stay a flat list with full labels.
   const rowsOf = (items) => {

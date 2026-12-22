@@ -46,7 +46,7 @@ export function tpsBodyHtml(t, tab, fy) {
 
 export function mount(root, { query } = {}) {
   return mountFkpi(root, query, {
-    section: 'tps', route: 'fkpi', eyebrow: 'ตัวชี้วัดการเงิน', title: 'Total Performance Score (TPS)', desc: 'คะแนนประเมินผลการดำเนินงานทางการเงิน',
+    section: 'tps', route: 'fkpi', eyebrow: 'รายได้-การเงิน', title: 'Total Performance Score (TPS)', desc: 'คะแนนประเมินผลการดำเนินงานทางการเงิน',
     tabOf: tpsTabOf,
     bodyHtml: tpsBodyHtml,
     specsOf: tpsChartSpecs,

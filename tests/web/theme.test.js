@@ -90,3 +90,9 @@ test('AR checkbox labels have their own class; .sel-all keeps the one DMIS rule 
     assert.doesNotMatch(readFileSync(f, 'utf8'), /sel-all/, f);
   }
 });
+test('submenu children sit behind a guide line; collapsed, the line goes and section headings become dividers', () => {
+  assert.match(css, /\.side \.sub-items\s*\{[^}]*border-left:\s*1\.5px solid/);
+  assert.match(css, /\.side \.sub-sec-h\s*\{[^}]*color:\s*#fff/);
+  assert.match(css, /body\.collapsed \.side \.sub-items\s*\{[^}]*border-left:\s*0/);
+  assert.match(css, /body\.collapsed \.side \.sub-sec-h\s*\{[^}]*color:\s*transparent/);
+});

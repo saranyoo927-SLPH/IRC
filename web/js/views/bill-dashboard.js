@@ -8,7 +8,7 @@ import { openModal } from '../ui/modal.js';
 import { createIcons } from '../icons.js';
 import { tlmKpiTileHtml } from './tlm-dashboard.js';
 import { billHeroTiles, billFundCards, billFundMonthly, billFundStats, billSmtSeries, billDqNote, billFyNote } from '../bill/model.js';
-import { billTables, billTableCards } from '../bill/tables.js';
+import { billFundSummary, billFundTable, billFundIcon, BILL_GROUP_LABEL } from '../bill/summary.js';
 
 const charts = chartRegistry();
 const modalCharts = chartRegistry();
@@ -19,27 +19,32 @@ const skeleton = () => html`<div aria-busy="true"><div class="kpi-grid bill-kpi"
 
 export const billTilesHtml = (tiles) => html`<div class="kpi-grid bill-kpi">${tiles.map(tlmKpiTileHtml)}</div>`;
 
-// Card order = reading order: code, fund name, the remaining amount (the figure that matters, largest),
-// then its share of all funds as a bar + %. The amount sits at the bottom so a row's amounts line up.
+// "สรุปการชดเชยตามรายกองทุน": one card per fund (billFundSummary). Reading order: code with the fund's icon after it
+// (billFundIcon, decorative), fund name, the amount (largest), where the figure comes from, then its share of all cards
+// as a bar + %. The amount sits low so a row's amounts line up.
+// An SMT card is a button that opens the monthly chart (data-code); a table card links to its tab on the fund-table page.
+// Colour follows the fund group (.g-*); the group is also read out, so colour never carries it alone.
 const shareW = (pct) => (pct > 0 ? Math.max(1, Math.min(100, pct)).toFixed(2) : '0');
-export const billFundCardsHtml = (cards) => html`<div class="kpi-grid bill-funds">${cards.map((c) =>
-  html`<button type="button" class="card bill-fund" data-code="${c.code}" title="คลิกเพื่อดูกราฟรายเดือน">
-    <span class="code">${c.code}</span>${c.name === c.code ? '' : html`<span class="name">${c.name}</span>`}
-    <strong class="amt">${c.remain === null ? '—' : fmtBaht(c.remain)}</strong>
-    <span class="share"><span class="bar" aria-hidden="true"><i style="width:${shareW(c.pct)}%"></i></span><span class="pct">${c.pct === null ? '—' : c.pct.toFixed(2) + '%'}<span class="sr-only"> ของยอดคงเหลือทั้งหมด</span></span></span>
-  </button>`)}</div>`;
+const GROUPS = ['uc', 'nhso', 'other'];
 
-// Fund cards from the fund-table totals (billTableCards). Same look as the SMT cards, but each card is a link to its
-// tab on the fund-table page, so it has no data-code and never opens the SMT chart window. No cards: no section.
-export function billTableSectionHtml(cards) {
-  if (!cards.length) return '';
-  return html`<div class="card"><h2>ยอดชดเชยตามตารางรายกองทุน</h2><p class="muted">คลิกการ์ดเพื่อเปิดตารางของกองทุนนั้น</p>
-    <div class="kpi-grid bill-funds">${cards.map((c) =>
-    html`<a class="card bill-fund" href="#/bill/detail?t=${encodeURIComponent(c.id)}" title="เปิดตาราง ${c.group}">
-      <span class="code">${c.group}</span>${c.name === null ? '' : html`<span class="name">${c.name}</span>`}
+function fundCardBody(c) {
+  const src = c.source === 'smt' ? 'ยอด SMT คงเหลือ' : `ตามตาราง${c.months === null ? '' : ` · ${c.months} เดือน`}`;
+  return html`<span class="head"><span class="code">${c.label}</span><i data-lucide="${billFundIcon(c)}" class="fund-ic"></i></span>${c.name === null ? '' : html`<span class="name">${c.name}</span>`}
       <strong class="amt">${fmtBaht(c.amount)}</strong>
-      <span class="share"><span class="bar" aria-hidden="true"><i style="width:${shareW(c.pct)}%"></i></span><span class="pct">${c.pct === null ? '—' : c.pct.toFixed(2) + '%'}<span class="sr-only"> ของยอดรวมทุกกองทุนในตาราง</span>${c.months === null ? '' : ` · ${c.months} เดือน`}</span></span>
-    </a>`)}</div></div>`;
+      <span class="src">${src}</span>
+      <span class="share"><span class="bar" aria-hidden="true"><i style="width:${shareW(c.pct)}%"></i></span><span class="pct">${c.pct === null ? '—' : c.pct.toFixed(2) + '%'}<span class="sr-only"> ของยอดรวมทุกกองทุน</span></span></span>
+      <span class="sr-only">กลุ่ม ${BILL_GROUP_LABEL[c.group]}</span>`;
+}
+
+export function billFundSummaryHtml(cards) {
+  const head = html`<h2>สรุปการชดเชยตามรายกองทุน</h2>`;
+  if (!cards.length) return html`<div class="card">${head}<p class="muted">ยังไม่มีข้อมูล</p></div>`;
+  return html`<div class="card">${head}
+    <p class="muted">คลิกการ์ดเพื่อดูกราฟรายเดือนหรือเปิดตาราง · กองทุนที่มีทั้งยอด SMT และตาราง แสดงยอด SMT คงเหลือ · % คือสัดส่วนต่อยอดรวมของทุกการ์ดในหัวข้อนี้ จึงต่างจาก % ในไทล์ด้านบน</p>
+    <ul class="bill-legend" aria-label="สีของกลุ่มกองทุน">${GROUPS.map((g) => html`<li class="g-${g}">${BILL_GROUP_LABEL[g]}</li>`)}</ul>
+    <div class="kpi-grid bill-funds">${cards.map((c) => (c.source === 'smt'
+    ? html`<button type="button" class="card bill-fund g-${c.group}" data-code="${c.code}" title="คลิกเพื่อดูกราฟรายเดือน">${fundCardBody(c)}</button>`
+    : html`<a class="card bill-fund g-${c.group}" href="#/bill/detail?t=${encodeURIComponent(c.tableId)}" title="เปิดตาราง ${c.label}">${fundCardBody(c)}</a>`))}</div></div>`;
 }
 
 export function billFundModalHtml({ code, monthly }) {
@@ -55,6 +60,16 @@ export function billFundModalHtml({ code, monthly }) {
     </div>`;
 }
 
+// The chart window's buttons: "เปิดตาราง <title>" (only when the fund has a table on the fund-table page; named, because
+// the table can differ from the chart's own source) and "ปิด". table: { id, title } from billFundTable, or null.
+export const billModalActionsHtml = (table) => html`<div class="modal-actions">${table
+  ? html`<a class="btn" data-table href="#/bill/detail?t=${encodeURIComponent(table.id)}">เปิดตาราง ${table.title}</a>`
+  : ''}<button type="button" class="btn btn-ghost" data-close>ปิด</button></div>`;
+
+// "เปิดตาราง" changes the route, so a plain click closes the window with it. Ctrl/Cmd/Shift-click opens a new tab or
+// window instead: the chart stays open here.
+export const billTableLinkClick = (close) => (e) => { if (!(e.ctrlKey || e.metaKey || e.shiftKey)) close(); };
+
 function showFund(d, code) {
   const card = billFundCards(d).find((c) => c.code === code);
   if (!card) return;
@@ -63,9 +78,10 @@ function showFund(d, code) {
   openModal({
     title: card.name,
     focus: 'title',
-    bodyHtml: billFundModalHtml({ code, monthly }).toString() + '<div class="modal-actions"><button type="button" class="btn btn-ghost" data-close>ปิด</button></div>',
+    bodyHtml: billFundModalHtml({ code, monthly }).toString() + billModalActionsHtml(billFundTable(d, code)).toString(),
     onMount: (box, close) => {
       box.querySelector('[data-close]').addEventListener('click', close);
+      box.querySelector('[data-table]')?.addEventListener('click', billTableLinkClick(close));
       const canvas = box.querySelector('#bill-fund-canvas');
       if (!canvas || !monthly) return;
       const chart = modalCharts.track(barChart(canvas, { labels: monthly.labels, series: [{ label: card.name, data: monthly.values, color: CHART_COLORS[0] }] }));
@@ -82,13 +98,9 @@ const noteHtml = (notes) => html`${notes.filter(Boolean).map((n) => html`<p clas
 function drawBody(body, d, fyNote) {
   charts.destroyAll();
   const series = billSmtSeries(d);
-  const cards = billFundCards(d);
   body.innerHTML = html`${noteHtml([fyNote, billDqNote(d)])}
     ${billTilesHtml(billHeroTiles(d))}
-    <div class="card"><h2>กองทุน (ยอด SMT คงเหลือ)</h2>${cards.length
-      ? html`<p class="muted">คลิกที่กองทุนเพื่อดูกราฟรายเดือน</p>${billFundCardsHtml(cards)}`
-      : html`<p class="muted">ยังไม่มีข้อมูล</p>`}</div>
-    ${billTableSectionHtml(billTableCards(billTables(d)))}
+    ${billFundSummaryHtml(billFundSummary(d))}
     <div class="card"><h2>แนวโน้ม SMT รายเดือน</h2>
       <div class="chart-box" id="bill-smt-box"><canvas id="bill-smt" role="img" aria-label="กราฟเส้นยอด SMT รายเดือน"></canvas></div></div>`.toString();
   createIcons(body);

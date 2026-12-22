@@ -23,7 +23,7 @@ export function riskBodyHtml(r, tab, fy) {
 
 export function mount(root, { query } = {}) {
   return mountFkpi(root, query, {
-    section: 'risk', route: 'fkpi/risk', eyebrow: 'ตัวชี้วัดการเงิน', title: 'Risk Score', desc: 'ระดับความเสี่ยงทางการเงินและสภาพคล่องรายเดือน',
+    section: 'risk', route: 'fkpi/risk', eyebrow: 'รายได้-การเงิน', title: 'Risk Score', desc: 'ระดับความเสี่ยงทางการเงินและสภาพคล่องรายเดือน',
     tabOf: riskTabOf,
     bodyHtml: riskBodyHtml,
     specsOf: riskChartSpecs,
