@@ -9,6 +9,8 @@ import { billTables, billSelectTable, billHasData } from '../bill/tables.js';
 
 let loadSeq = 0;
 
+const cellText = (col, v) => (col.kind === 'int' || col.kind === 'baht' ? fmtNum(v) : col.kind === 'pct' ? fmtPct(v) : (v === null || v === undefined || v === '' ? '' : String(v)));
+
 // One cell. `bar` draws a 0-100 width computed here from a number, never copied from upstream text.
 function cellHtml(col, v) {
   if (col.kind === 'bar') {
@@ -16,15 +18,29 @@ function cellHtml(col, v) {
     const w = clampPct(v).toFixed(1);
     return html`<td><div class="bill-bar" role="img" aria-label="${w}%"><span style="width:${w}%"></span></div></td>`;
   }
-  const text = col.kind === 'int' || col.kind === 'baht' ? fmtNum(v) : col.kind === 'pct' ? fmtPct(v) : (v === null || v === undefined || v === '' ? '' : v);
+  const text = cellText(col, v);
   if (col.num) return html`<td class="num">${text}</td>`;
   return col.wrap ? html`<td class="cell-wrap">${text}</td>` : html`<td>${text}</td>`;
+}
+
+// Width a number-only table needs, in em of its font: 0.6em a character (the site fonts measure at most 0.56),
+// headers at 0.93em, 0.5em padding each side of a column but 1em at the table's outer edges (app.css .bill-fit),
+// which shrinks the font, 14px down to 11px, so this width fits the card. Tables with a wrapping column fit by wrapping instead: null.
+const CH_EM = 0.6, TH_EM = 0.93, PAD_EM = 0.5, EDGE_EM = 1, BAR_EM = 6;
+export function billTableFit(t) {
+  if (!t || !Array.isArray(t.columns) || t.columns.some((c) => c.wrap)) return null;
+  const cells = [...(t.rows || []), ...(t.total ? [t.total] : [])];
+  const em = t.columns.reduce((a, c) => a + 2 * PAD_EM + (c.kind === 'bar' ? BAR_EM
+    : CH_EM * Math.max(String(c.label).length * TH_EM, ...cells.map((r) => cellText(c, r[c.key]).length))), 2 * (EDGE_EM - PAD_EM));
+  return Math.round(em * 10) / 10;
 }
 
 export function billTableHtml(t) {
   const row = (r) => html`<tr>${t.columns.map((c) => cellHtml(c, r[c.key]))}</tr>`;
   const figs = (t.figures || []).map((f) => html`<span class="badge">${f.label} ${fmtNum(f.value)}</span> `);
-  return html`${figs.length ? html`<p>${figs}</p>` : ''}<div class="table-wrap"><table>
+  const fit = billTableFit(t);
+  const wrap = fit ? html`<div class="table-wrap bill-fit" style="--fit:${fit}">` : html`<div class="table-wrap">`;
+  return html`${figs.length ? html`<p>${figs}</p>` : ''}${wrap}<table>
     <thead><tr>${t.columns.map((c) => (c.num ? html`<th class="num">${c.label}</th>` : html`<th>${c.label}</th>`))}</tr></thead>
     <tbody>${t.rows.map(row)}</tbody>
     ${t.total ? html`<tfoot>${row(t.total)}</tfoot>` : ''}

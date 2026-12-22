@@ -537,3 +537,10 @@ tr.row-warn td { background:var(--amber-bg); }
 #bill-table { margin-top:12px; }
 /* BILL detail: long item names break lines so the table fits the card (no sideways scroll); codes and numbers stay on one line */
 td.cell-wrap { white-space:normal; min-width:14em; line-height:1.5; overflow-wrap:anywhere; }
+/* BILL detail: number-only tables shrink font and padding (14px down to 11px) so they fit the card; --fit = width needed in em (billTableFit). Below 11px they scroll. */
+.table-wrap.bill-fit { container-type:inline-size; }
+.bill-fit table { font-size:clamp(11px, calc(100cqi / var(--fit)), 14px); }
+.bill-fit th, .bill-fit td { padding-inline:.5em; }
+.bill-fit :is(th, td):first-child { padding-left:1em; }
+.bill-fit :is(th, td):last-child { padding-right:1em; }
+.bill-fit th { font-size:.93em; }
