@@ -238,9 +238,14 @@ export function makeArUpstream({ seed = 1, n = 180 } = {}) {
     const pd = st === 'ชำระครบ' ? cp : st === 'ชำระบางส่วน' ? Math.round(cp * rnd() * 0.8) : 0;
     const ag = i === 7 ? '#REF!' : AR_AGES[i % AR_AGES.length]; // every bucket, plus one broken formula
     const month = 1 + Math.floor(rnd() * 12);
+    // FY 2568, 2569 and (Oct-Dec only) 2570, like the real register; some months are CE date cells and two are
+    // empty date cells (Sheets' zero date), as the real เดือนตั้งหนี้ column has them.
+    const fy = i % 5 === 0 ? 2568 : i % 5 === 1 && month >= 10 ? 2570 : 2569;
+    const year = month >= 10 ? fy - 1 : fy;
+    const md = i % 41 === 13 ? '12/1899' : i % 9 === 4 ? `${pad(month, 2)}/${year - 543}` : `${month}/${year}`;
     rows.push([
       `${pick(PREFIXES)} ${pick(SURNAMES)} ลูกหนี้ที่${i}`, '99' + pad(i, 6), 'AN99' + pad(i, 6), pick(AR_FUNDS),
-      db, cp, pd, cp - pd, `${month}/${month >= 10 ? 2568 : 2569}`, st, ag, pick(AR_CLAIM),
+      db, cp, pd, cp - pd, md, st, ag, pick(AR_CLAIM),
     ]);
   }
   const sum = (c) => rows.reduce((a, r) => a + r[c], 0);
