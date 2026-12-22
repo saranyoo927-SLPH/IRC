@@ -56,7 +56,8 @@ export function packSetupFiles(ready) {
 }
 
 // Draws the drop box, the file list and the column form into `box` and runs them; templates are read from, saved to and
-// borrowed for `reg`. beforeChange(kind) is awaited before the files ('files') or a file's template ('template') change;
+// borrowed for `reg`. msgEl, the page's message line, is moved under the drop box. beforeChange(kind) is awaited before
+// the files ('files') or a file's template ('template') change; if it rejects, nothing changes and msgEl says so.
 // onChange() runs after the file list is drawn and whenever busy() changes. lock(true) while the page checks or imports.
 export function mountSetupFiles(box, { api, reg, hint, msgEl, onChange = () => {}, beforeChange = async () => {} }) {
   box.innerHTML = html`<div id="s-drop" class="imp-drop" tabindex="0" role="button" aria-label="ลากไฟล์ตั้งหนี้และไฟล์แถว CR มาวางที่นี่ หรือกดเพื่อเลือกไฟล์">
@@ -69,6 +70,9 @@ export function mountSetupFiles(box, { api, reg, hint, msgEl, onChange = () => {
       <div id="s-mapbox"></div>`.toString();
   const $ = (s) => box.querySelector(s);
   const filesEl = $('#s-files'), mapEl = $('#s-mapbox'), fileEl = $('#s-file'), dropEl = $('#s-drop');
+  // the message line sits under the drop box, above the file list (the box is drawn once, here)
+  if (msgEl) dropEl.after(msgEl);
+  const say = (text) => { if (msgEl) msgEl.textContent = text; };
   // busy: files are being read or a template saved or copied here; locked: the page is checking or importing (lock)
   const st = { files: [], templates: [], borrowedP: null, ownFailed: false, busy: false, locked: false, mapIdx: -1, src: null };
   const ready = () => st.files.filter((f) => f.read);
@@ -80,6 +84,10 @@ export function mountSetupFiles(box, { api, reg, hint, msgEl, onChange = () => {
     onChange();
   };
   const closeMap = () => { st.mapIdx = -1; st.src = null; mapEl.innerHTML = ''; };
+  // beforeChange should never reject (neither page's does); if it does, the line says so and the caller changes nothing
+  async function mayChange(kind) {
+    try { await beforeChange(kind); return true; } catch { say('ทำรายการไม่สำเร็จ'); return false; }
+  }
 
   function useFile(f, use) {
     const rows = f.model.sheets[use.sheet].rows;
@@ -108,23 +116,24 @@ export function mountSetupFiles(box, { api, reg, hint, msgEl, onChange = () => {
     const files = orderSetupFiles([...list]); // R19: the order the setup files apply in (file date, then name)
     if (!files.length) return;
     st.busy = true; onChange();
-    await beforeChange('files');
-    closeMap(); msgEl.textContent = 'กำลังอ่านไฟล์...';
-    st.ownFailed = false;
-    try { st.templates = (await api('ar.templates.list', { reg })).templates || []; } catch { st.templates = []; st.ownFailed = true; }
-    st.files = [];
-    for (const f of files) {
-      const x = { name: f.name, lastModified: f.lastModified };
-      try {
-        x.model = await readWorkbookModel(f);
-        if (!x.model.sheetNames.length) throw new Error('ไม่พบชีตในไฟล์นี้');
-        matchFile(x);
-      } catch (e) { x.error = msgOf(e, 'อ่านไฟล์ไม่ได้'); }
-      st.files.push(x);
-    }
-    try { await offerBorrowed(); } catch { /* the register's own templates still work */ }
-    msgEl.textContent = '';
-    st.busy = false; renderFiles();
+    try {
+      if (!(await mayChange('files'))) return;
+      closeMap(); say('กำลังอ่านไฟล์...');
+      st.ownFailed = false;
+      try { st.templates = (await api('ar.templates.list', { reg })).templates || []; } catch { st.templates = []; st.ownFailed = true; }
+      st.files = [];
+      for (const f of files) {
+        const x = { name: f.name, lastModified: f.lastModified };
+        try {
+          x.model = await readWorkbookModel(f);
+          if (!x.model.sheetNames.length) throw new Error('ไม่พบชีตในไฟล์นี้');
+          matchFile(x);
+        } catch (e) { x.error = msgOf(e, 'อ่านไฟล์ไม่ได้'); }
+        st.files.push(x);
+      }
+      try { await offerBorrowed(); } catch { /* the register's own templates still work */ }
+      say('');
+    } finally { st.busy = false; renderFiles(); }
   }
 
   // The column form of the file being mapped: sheet, header row and type above it; any change there re-renders it.
@@ -184,8 +193,7 @@ export function mountSetupFiles(box, { api, reg, hint, msgEl, onChange = () => {
       if (save) for (const g of st.files) if (g !== f && !g.error && !g.use) matchFile(g);
       closeMap();
       if (save) await offerBorrowed();
-    } catch (e) { toast(msgOf(e, 'บันทึกแม่แบบไม่สำเร็จ'), 'error'); }
-    st.busy = false; renderFiles();
+    } catch (e) { toast(msgOf(e, 'บันทึกแม่แบบไม่สำเร็จ'), 'error'); } finally { st.busy = false; renderFiles(); }
   }
 
   async function pickTemplate(sel) {
@@ -193,7 +201,10 @@ export function mountSetupFiles(box, { api, reg, hint, msgEl, onChange = () => {
     const c = sel.value === '' ? null : [...(f?.candidates || []), ...(f?.borrowed || [])][Number(sel.value)];
     // nothing picked, or busy: nothing changes, and the list is drawn again so the select shows the template in use
     if (!c || blocked()) { renderFiles(); return; }
-    if (!c.from) { await beforeChange('template'); useFile(f, useOf(c)); closeMap(); renderFiles(); return; }
+    if (!c.from) {
+      if (await mayChange('template')) { useFile(f, useOf(c)); closeMap(); }
+      renderFiles(); return;
+    }
     // a borrowed template is copied into this register first; no copy, nothing used. The page stays busy until the
     // pending import is dropped and the other files are matched again, so a second pick cannot save a duplicate copy.
     st.busy = true; onChange();
@@ -201,7 +212,7 @@ export function mountSetupFiles(box, { api, reg, hint, msgEl, onChange = () => {
       let r;
       try { r = await adoptFresh(api, reg, c); } catch (e) { toast(msgOf(e, 'บันทึกแม่แบบไม่สำเร็จ'), 'error'); return; }
       st.templates = r.templates;
-      await beforeChange('template');
+      if (!(await mayChange('template'))) return;
       refreshAdopted(f, st.templates, TYPES); // the copy is this file's own template now: no borrowed options left
       useFile(f, useOf({ ...c, name: r.template.name })); closeMap();
       for (const g of st.files) if (g !== f && !g.error && !g.use) matchFile(g);
@@ -218,10 +229,12 @@ export function mountSetupFiles(box, { api, reg, hint, msgEl, onChange = () => {
   dropEl.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileEl.click(); } });
 
   return {
-    files: () => st.files,
+    files: () => [...st.files],
     ready,
     idle: () => st.files.filter((f) => !f.error && !f.read).length,
     busy: () => st.busy,
+    // A loose guard: new files, template picks, the column-map buttons and the form's apply and save wait for unlock, but
+    // the open column form's own controls (sheet, header row, file type, close) still work, as they change no file.
     lock: (on) => { st.locked = !!on; },
     clear: () => { closeMap(); st.files = []; filesEl.innerHTML = ''; },
   };

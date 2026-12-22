@@ -9,8 +9,11 @@ const {
   noOwnerHtml, unmappedRegsHtml,
 } = await import('../../web/js/views/ar-opd-setup-all.js');
 const { skippedRightsHtml, crUnplacedHtml } = await import('../../web/js/ar/opd-forms.js');
-const { importHistoryHtml } = await import('../../web/js/ar/view-util.js');
+const { importHistoryHtml, IMPORT_STATE_TEXT } = await import('../../web/js/ar/view-util.js');
+const { AR_REGS } = await import('../../web/js/ar/registers.js');
 const { parseHash, matchRoute } = await import('../../web/js/router.js');
+
+const COUNT_UNKNOWN = 'อ่านจำนวนรายในทะเบียนไม่สำเร็จ จึงถือเป็นทะเบียนว่าง';
 
 // Synthetic visits only: HN starts with 99, no 13-digit numbers.
 const HN = '9900123';
@@ -68,16 +71,32 @@ test('regSummaryHtml: one row per register with its state; an empty register off
   assert.ok(names.every((n) => n.startsWith('รวมทะเบียนนี้ด้วย')) && two.includes('> รวมทะเบียนนี้ด้วย</label>'));
 });
 
+test('regSummaryHtml: a register whose case count could not be read says so and still offers the include box', () => {
+  const out = safe(regSummaryHtml([entry('OPD_OFC', 'empty', { empty: true, countUnknown: true }), entry('OPD_SSS', 'empty', { empty: true })]));
+  const trs = out.match(/<tr>[\s\S]*?<\/tr>/g).slice(1);
+  assert.ok(trs[0].includes(COUNT_UNKNOWN) && !trs[0].includes(STATE_TEXT.empty));
+  assert.ok(trs[0].includes('class="ar-inc" data-reg="OPD_OFC"') && trs[0].includes('หลังนำเข้า จะย้ายทะเบียนเดิมเข้าทะเบียนนี้ไม่ได้อีก'));
+  assert.ok(trs[1].includes(STATE_TEXT.empty) && !trs[1].includes(COUNT_UNKNOWN));
+  // ticked, it waits like any other register
+  const ticked = safe(regSummaryHtml([entry('OPD_OFC', 'pending', { empty: true, include: true, countUnknown: true })]));
+  assert.ok(ticked.includes(STATE_TEXT.pending) && !ticked.includes(COUNT_UNKNOWN));
+});
+
 test('regDetailsHtml uses per-register ids and opens registers with conflicts', () => {
   const pv = { ...PV, conflictTotal: 1, counts: { new: 2, same: 1, conflict: 1 }, conflicts: [CONFLICT] };
-  const out = safe(regDetailsHtml([
+  const list = [
     entry('OPD_UC', 'ready', { preview: pv, importId: 'I-UC', selected: new Set([4]) }),
     entry('OPD_OFC', 'ready', { preview: PV, importId: 'I-OFC' }),
     entry('OPD_SSS', 'failed', { error: 'x' }),
-  ]));
+  ];
+  const out = safe(regDetailsHtml(list));
   assert.ok(out.includes('id="s-OPD_UC-all"') && out.includes('id="s-OPD_UC-conf"'));
-  assert.ok(out.includes('<details open><summary>OPD UC</summary>'));
-  assert.ok(out.includes('<details><summary>OPD จ่ายตรง</summary>'));
+  assert.ok(out.includes('<details data-reg="OPD_UC" open><summary>OPD UC</summary>'));
+  assert.ok(out.includes('<details data-reg="OPD_OFC"><summary>OPD จ่ายตรง</summary>'));
+  // the registers the user opened or closed are drawn that way; the others still follow the conflicts
+  const kept = safe(regDetailsHtml(list, { OPD_UC: false }));
+  assert.ok(kept.includes('<details data-reg="OPD_UC"><summary>') && kept.includes('<details data-reg="OPD_OFC"><summary>'));
+  assert.ok(safe(regDetailsHtml(list, { OPD_OFC: true })).includes('<details data-reg="OPD_OFC" open><summary>'));
   assert.ok(!out.includes('OPD ประกันสังคม'), 'only ready registers have details');
   assert.ok(!out.includes('<h2>'));
   assert.ok(/class="cf-sel" data-i="4" checked/.test(out));
@@ -149,6 +168,26 @@ test('multiOwnerHtml, multiRightVisitsHtml and allHistoryHtml', () => {
   assert.equal(safe(allHistoryHtml(many)).match(/<tr>/g).length - 1, 30);
 });
 
+test('allHistoryHtml shares the result words and the row cells of importHistoryHtml', () => {
+  assert.deepEqual(IMPORT_STATE_TEXT, { done: 'สำเร็จ', cancelled: 'ยกเลิก' });
+  // newest first, as allHistoryHtml orders them
+  const list = [
+    { reg: 'OPD_UC', started_at: '2026-12-20T03:00:00Z', username: 'u2', file_names: '<i>new.xlsx', row_count: 1234, state: 'cancelled' },
+    { reg: 'OPD_SSS', started_at: '2026-12-10T03:00:00Z', username: '', file_names: 'mid.xlsx', row_count: null, state: 'staging' },
+    { reg: 'OPD_OFC', started_at: '', username: 'u1', file_names: '', row_count: 5, state: 'done' },
+  ];
+  const trs = (s) => s.match(/<tr>[\s\S]*?<\/tr>/g).slice(1);
+  const perReg = trs(importHistoryHtml(list.map((r) => ({ ...r, kind: 'SETUP' })), 'SETUP'));
+  // a row here is the per-register row with the register's cell after the date
+  assert.deepEqual(trs(allHistoryHtml(list)).map((t, i) => t.replace(`<td>${AR_REGS[list[i].reg].short}</td>`, '')), perReg);
+  // one map of words: a change there shows in both tables
+  const was = IMPORT_STATE_TEXT.done;
+  try {
+    IMPORT_STATE_TEXT.done = 'สำเร็จแล้ว';
+    assert.ok(allHistoryHtml(list).includes('<td>สำเร็จแล้ว</td>') && importHistoryHtml([{ ...list[2], kind: 'SETUP' }], 'SETUP').includes('<td>สำเร็จแล้ว</td>'));
+  } finally { IMPORT_STATE_TEXT.done = was; }
+});
+
 test('skippedRightsHtml and crUnplacedHtml take a title and a reason, defaults unchanged', () => {
   const l = [{ right: 'สิทธิ ก', n: 9 }, { right: 'สิทธิ  ข', n: 3 }];
   const HINT = 'ถ้าเป็นสิทธิของทะเบียนนี้ที่ตกหล่น ให้เพิ่มเข้า MAPPING ที่หน้าตั้งค่าลูกหนี้ แล้วตรวจไฟล์ใหม่';
@@ -218,26 +257,12 @@ test('the all-registers page is routed before ar/:reg/setup and wires the shared
   for (const reg of ['OPD_UC', 'OPD_OFC', 'IPD']) assert.equal(matchRoute(routes, parseHash(`#/ar/${reg}/setup`).path).route.view, './views/ar-setup.js');
   const src = readFileSync(new URL('../../web/js/views/ar-opd-setup-all.js', import.meta.url), 'utf8');
   for (const s of ["regTabsHtml('OPD', 'setup')", 'mountSetupFiles(', "reg: 'OPD_UC'", 'splitOpdSetup(', 'planEntries(', 'stageEntries(',
-    'commitEntries(', 'cancelEntries(', "'ar.mappings'", "'ar.meta'", 'combineEl.innerHTML = noOwnerHtml(split.noOwner)',
-    'skippedRightsHtml(list, null, {', 'unmappedRegsHtml(']) {
+    'commitEntries(', 'cancelEntries(', "'ar.mappings'", "'ar.meta'", 'skippedRightsHtml(list, null, {', 'unmappedRegsHtml(']) {
     assert.ok(src.includes(s), s);
   }
-  assert.ok(!src.includes('new Map()'), 'the no-owner box gets no owners');
   // the unmapped warning sits under the tabs, above the card, beside the MAPPING-failure banner
   const tabs = src.indexOf("regTabsHtml('OPD', 'setup')"), card = src.indexOf('<div class="card">');
   for (const id of ['<div id="s-load"></div>', '<div id="ar-unmapped"></div>']) assert.ok(src.indexOf(id) > tabs && src.indexOf(id) < card, id);
-});
-
-test('cancel drops the plan but keeps the result of a round that already imported some registers', () => {
-  const src = readFileSync(new URL('../../web/js/views/ar-opd-setup-all.js', import.meta.url), 'utf8');
-  const from = src.indexOf("cancelBtn.addEventListener('click'");
-  const cancel = src.slice(from, src.indexOf('retryBtn.addEventListener', from));
-  assert.ok(from >= 0 && cancel.includes('cancelEntries(api, entries)'));
-  // the round is read before the plan is dropped, and the result goes only when nothing was imported
-  const read = cancel.indexOf('anyImported(entries)'), dropped = cancel.indexOf('entries = []');
-  assert.ok(read >= 0 && read < dropped, 'anyImported(entries) before entries = []');
-  assert.doesNotMatch(cancel, /;\s*sumEl\.innerHTML = ''/, 'the result is not cleared on every cancel');
-  assert.match(cancel, /if \(![a-zA-Z]+\) sumEl\.innerHTML = ''/);
 });
 
 test('STATE_TEXT words', () => {

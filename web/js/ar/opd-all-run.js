@@ -6,6 +6,8 @@ const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const msgOf = (e, fallback) => (e && e.message) || fallback;
 
 // Entry state: not-installed | no-mapping | no-rows | empty | pending | ready | failed | done | commit-failed
+// caseCounts: { [reg]: counts.cases | null (its ar.meta failed) }. A register with no count read is empty by the rule
+// (spec 6.5); countUnknown lets the page say why.
 export function planEntries(split, data, caseCounts) {
   const regs = data && data.regs && typeof data.regs === 'object' ? data.regs : {};
   const byReg = (split && split.byReg) || {};
@@ -19,7 +21,10 @@ export function planEntries(split, data, caseCounts) {
     else if (!maps.length) state = 'no-mapping';
     else if (!rows.length) state = 'no-rows';
     else if (empty) state = 'empty';
-    return { reg, rows, state, empty, include: false, importId: null, preview: null, result: null, error: '', selected: new Set(), all: false };
+    return {
+      reg, rows, state, empty, countUnknown: counts[reg] === null, include: false, importId: null, preview: null, result: null, error: '',
+      selected: new Set(), all: false,
+    };
   });
 }
 
@@ -33,7 +38,7 @@ export async function stageEntries(api, entries, { fileNames, regs = null, onPro
         { onProgress: (p) => onProgress({ reg: e.reg, n, of: todo.length, sent: p.sent, total: p.total }) });
       Object.assign(e, { state: 'ready', importId: out.importId, preview: out.preview, selected: new Set(), all: false, error: '' });
     } catch (err) {
-      Object.assign(e, { state: 'failed', error: msgOf(err, 'ตรวจไฟล์ไม่สำเร็จ') });
+      Object.assign(e, { state: 'failed', error: msgOf(err, 'ตรวจไฟล์ไม่สำเร็จ'), importId: err?.importId ?? null });
     }
   }
   return entries;
@@ -69,17 +74,25 @@ export function countsAfterCommit(caseCounts, entries) {
   return out;
 }
 
+// Cancels the stage of each ready entry (of `regs`, or all), which then waits for a check again, and the stage a failed
+// or commit-failed entry still holds, which keeps its state and error. A failed entry holds an importId only when its
+// begin worked, a commit-failed one the stage its commit did not take: that stage (and no one else's) is dropped. The
+// backend refuses a cancel of an import that is no longer staging (a commit that landed but whose answer was lost), and
+// any refusal is swallowed: the backend clears stale stages itself.
 export async function cancelEntries(api, entries, regs = null) {
-  for (const e of entries.filter((x) => x.state === 'ready' && (!regs || regs.includes(x.reg)))) {
-    try { await api('ar.import.cancel', { reg: e.reg, importId: e.importId }); } catch { /* the backend clears stale stages itself */ }
+  const held = (x) => x.state === 'ready' || ((x.state === 'failed' || x.state === 'commit-failed') && x.importId);
+  for (const e of entries.filter((x) => held(x) && (!regs || regs.includes(x.reg)))) {
+    try { await api('ar.import.cancel', { reg: e.reg, importId: e.importId }); } catch { /* see above */ }
     e.importId = null;
+    if (e.state !== 'ready') continue;
     e.preview = null;
     e.state = e.empty && !e.include ? 'empty' : 'pending';
   }
   return entries;
 }
 
-// For registers with no cases yet: ticking one lets it be imported. A ready entry is cancelled by the caller.
+// For registers with no cases yet: ticking one lets it be imported. Unticking drops the importId, so the caller cancels
+// the entry's stage (ready, failed after its begin, or commit-failed) first.
 export function setInclude(entry, on) {
   entry.include = on;
   if (on && entry.state === 'empty') entry.state = 'pending';

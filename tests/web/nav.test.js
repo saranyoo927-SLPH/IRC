@@ -474,7 +474,7 @@ test('menuHashFor folds every OPD register onto the one OPD block', () => {
   assert.equal(menuHashFor(undefined), '');
 });
 
-test('an OPD other page names and marks its menu item', async () => {
+test('every OPD register page and the all-groups setup page get a title and mark their menu item', async () => {
   const { menuHtmlFor } = await import('../../web/js/shell.js');
   const groups = navFor(ADMIN);
   assert.equal(pageTitleFor(menuHashFor('#/ar/OPD_OTH/settings'), groups).title, 'ตั้งค่าลูกหนี้ OPD');

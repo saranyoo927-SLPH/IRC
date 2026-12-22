@@ -20,7 +20,9 @@ export function unmappedBannerHtml(meta) {
   return html`<div class="imp-warn" role="status">มี ${fmtNum(n)} รายที่สิทธิยังไม่จับคู่ ยอดอยู่ในกลุ่ม "ยังไม่จับคู่สิทธิ" — ผู้ดูแลระบบจับคู่สิทธิได้ที่หน้าตั้งค่าลูกหนี้</div>`.toString();
 }
 const KIND_TEXT = { SETUP: 'ตั้งหนี้', REP: 'REP/Statement', MIGRATE: 'ย้ายทะเบียนเดิม' };
-const STATE_TEXT = { done: 'สำเร็จ', cancelled: 'ยกเลิก' };
+// The result word of an import (ar.imports.list's state); any other state reads 'ยังไม่เสร็จ'. The all-registers OPD
+// setup page draws its history with these words too.
+export const IMPORT_STATE_TEXT = { done: 'สำเร็จ', cancelled: 'ยกเลิก' };
 
 // A picked Excel file -> the sheet model the AR parsers read. Throws an Error whose message is Thai and fit to show.
 // No cellDates: toYmd expects raw serials or text.
@@ -35,11 +37,15 @@ export async function readWorkbookModel(file) {
   }
 }
 
+// The cells of one import history row (an ar.imports.list import): when, then `lead` (cells a page adds there, as
+// html), who, the files, the rows and the result word.
+export const importHistoryCells = (r, lead = '') => html`<td>${r.started_at ? fmtDateTimeBE(r.started_at) : '-'}</td>
+    ${lead}<td>${r.username || '-'}</td><td>${r.file_names || '-'}</td><td class="num">${fmtNum(r.row_count)}</td>
+    <td>${Object.hasOwn(IMPORT_STATE_TEXT, r.state) ? IMPORT_STATE_TEXT[r.state] : 'ยังไม่เสร็จ'}</td>`;
+
 // Import history table for one kind, from ar.imports.list's `imports`.
 export function importHistoryHtml(imports, kind) {
-  const rows = (imports || []).filter((r) => r.kind === kind).map((r) => html`<tr><td>${r.started_at ? fmtDateTimeBE(r.started_at) : '-'}</td>
-    <td>${r.username || '-'}</td><td>${r.file_names || '-'}</td><td class="num">${fmtNum(r.row_count)}</td>
-    <td>${Object.hasOwn(STATE_TEXT, r.state) ? STATE_TEXT[r.state] : 'ยังไม่เสร็จ'}</td></tr>`);
+  const rows = (imports || []).filter((r) => r.kind === kind).map((r) => html`<tr>${importHistoryCells(r)}</tr>`);
   return html`<h2>ประวัติการนำเข้า${kind in KIND_TEXT ? ' ' + KIND_TEXT[kind] : ''}</h2>${rows.length
     ? html`<div class="table-wrap"><table><thead><tr><th>เมื่อ</th><th>ผู้นำเข้า</th><th>ไฟล์</th><th class="num">แถว</th><th>ผล</th></tr></thead><tbody>${rows}</tbody></table></div>`
     : html`<p class="muted">ยังไม่มีข้อมูล</p>`}`.toString();

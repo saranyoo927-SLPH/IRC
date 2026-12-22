@@ -928,7 +928,7 @@ export function arIpdDevModel(dev) {
 // columns follow the OPD rule (dec = REP ? max(due-comp,0) : 0, inc = REP ? max(comp-due,0) : 0, net = due-dec+inc,
 // received = net with a receipt), so the migration compare (arOpdDevSpec) checks IRC's own calculation.
 export const AR_OPD_DEV_REG_SHEET = 'ทะเบียน OPD UC';
-const AR_OPD_DEV_RIGHTS = [ // [right, group, ar_account, rev_account]
+export const AR_OPD_DEV_RIGHTS = [ // [right, group, ar_account, rev_account]
   ['UC ใน จังหวัด', 'UC', '1102050101.201', '4301020105.201'], ['UC นอก จังหวัด', 'UC', '1102050101.201', '4301020105.201'],
   ['UC ต่างด้าว', 'UC-ต่างด้าว', '1102050101.501', '4301020106.503'], [AR_DEV_CR_RIGHT, 'CR', '1102050101.216', '4301020105.244'],
 ];

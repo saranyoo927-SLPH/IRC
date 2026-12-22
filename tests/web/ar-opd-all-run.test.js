@@ -36,6 +36,18 @@ test('planEntries gives one entry per OPD register in order, with its first stat
   assert.equal(planEntries(split, { regs: { __proto__: null } }, {})[0].state, 'not-installed');
 });
 
+test('planEntries marks a register whose case count could not be read: still empty, its count unknown', () => {
+  const e = planEntries(split, data, cases); // OPD_OFC: null, its ar.meta failed
+  assert.equal(e[1].state, 'empty');
+  assert.equal(e[1].empty, true);
+  assert.deepEqual(e.map((x) => x.countUnknown), [false, true, false, false, false]);
+  // a count that was read, 0 included, is known; so is a register with no count at all (not installed)
+  const read = planEntries(split, data, { ...cases, OPD_OFC: 0 });
+  assert.equal(read[1].state, 'empty');
+  assert.equal(read[1].countUnknown, false);
+  assert.ok(planEntries(split, null, null).every((x) => x.countUnknown === false));
+});
+
 test('stageEntries stages pending entries in order and leaves the rest alone', async () => {
   const api = fakeApi();
   const e = planEntries(split, data, { ...cases, OPD_OFC: 3 });
@@ -43,7 +55,7 @@ test('stageEntries stages pending entries in order and leaves the rest alone', a
   await stageEntries(api, e, { fileNames: ['a.xls'], onProgress: (p) => prog.push(p) });
   assert.deepEqual(api.calls.filter((c) => c[0] === 'ar.import.begin').map((c) => c[1].reg), ['OPD_UC', 'OPD_OFC']);
   assert.equal(api.calls.find((c) => c[0] === 'ar.import.begin')[1].kind, 'SETUP');
-  assert.deepEqual(prog.map((p) => [p.reg, p.n, p.of]), [['OPD_UC', 1, 2], ['OPD_OFC', 2, 2]]);
+  assert.deepEqual(prog.map((p) => [p.reg, p.n, p.of, p.sent, p.total]), [['OPD_UC', 1, 2, 1, 1], ['OPD_OFC', 2, 2, 1, 1]]);
   assert.deepEqual(e.map((x) => x.state), ['ready', 'ready', 'no-mapping', 'no-rows', 'not-installed']);
   assert.equal(e[0].importId, 'I-OPD_UC');
   const e2 = planEntries(split, data, cases);
@@ -60,6 +72,55 @@ test('a register whose stage fails does not stop the others', async () => {
   assert.equal(e[1].state, 'failed');
   assert.equal(e[1].error, 'มีผู้อื่นกำลังนำเข้าทะเบียนนี้อยู่');
   assert.equal(e[3].state, 'ready');
+});
+
+test('a stage that fails after begin keeps its importId and cancelEntries drops it', async () => {
+  const api = fakeApi();
+  const inner = async (a, p) => { if (a === 'ar.import.chunk' && p.reg === 'OPD_UC') throw err('INVALID_INPUT', 'chunk'); return api(a, p); };
+  const e = planEntries(split, data, { ...cases, OPD_OFC: 3 });
+  await stageEntries(inner, e, { fileNames: [] });
+  assert.equal(e[0].state, 'failed');
+  assert.equal(e[0].importId, 'I-OPD_UC');
+  assert.equal(e[1].state, 'ready');
+  await cancelEntries(api, e, ['OPD_UC']);
+  assert.deepEqual(api.calls.filter((c) => c[0] === 'ar.import.cancel'), [['ar.import.cancel', { reg: 'OPD_UC', importId: 'I-OPD_UC' }]]);
+  assert.equal(e[0].importId, null);
+  assert.equal(e[0].state, 'failed');
+  assert.equal(e[1].state, 'ready');
+});
+
+test('a failed entry without an importId (begin failed) is not cancelled', async () => {
+  const api = fakeApi({ failBegin: { OPD_UC: err('CONFLICT', 'busy') } });
+  const e = planEntries(split, data, cases);
+  await stageEntries(api, e, { fileNames: [] });
+  assert.equal(e[0].state, 'failed');
+  assert.equal(e[0].importId, null);
+  await cancelEntries(api, e);
+  assert.equal(api.calls.some((c) => c[0] === 'ar.import.cancel'), false);
+  assert.equal(e[0].state, 'failed');
+});
+
+test('a commit that fails leaves its stage: cancelEntries drops it by its importId and the entry keeps its state', async () => {
+  const { api, e } = await staged({ OPD_OFC: err('INVALID_INPUT', 'gone') });
+  await commitEntries(api, e);
+  assert.equal(e[1].state, 'commit-failed');
+  assert.equal(e[1].importId, 'I-OPD_OFC');
+  const before = api.calls.length;
+  await cancelEntries(api, e);
+  // the imported registers get no call; the one whose commit failed is cancelled by its own importId
+  assert.deepEqual(api.calls.slice(before), [['ar.import.cancel', { reg: 'OPD_OFC', importId: 'I-OPD_OFC' }]]);
+  assert.equal(e[1].importId, null);
+  assert.deepEqual([e[1].state, e[1].error], ['commit-failed', 'gone']);
+  assert.deepEqual(e.map((x) => x.state), ['done', 'commit-failed', 'no-mapping', 'done', 'not-installed']);
+  // its importId is gone: a second cancel sends nothing
+  await cancelEntries(api, e);
+  assert.equal(api.calls.length, before + 1);
+  // a cancel the backend refuses (the commit landed but its answer was lost) is swallowed all the same
+  const s2 = await staged({ OPD_OFC: err('NETWORK', 'ติดต่อเซิร์ฟเวอร์ไม่ได้') });
+  await commitEntries(s2.api, s2.e);
+  const refusing = async (a) => { if (a === 'ar.import.cancel') throw err('INVALID_INPUT', 'ไม่พบการนำเข้านี้ กรุณานำเข้าใหม่'); return {}; };
+  await cancelEntries(refusing, s2.e);
+  assert.deepEqual([s2.e[1].state, s2.e[1].importId], ['commit-failed', null]);
 });
 
 test('no rows anywhere: no begin call at all', async () => {

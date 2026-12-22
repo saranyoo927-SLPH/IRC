@@ -104,8 +104,6 @@ export async function mount(root, { params = {} } = {}) {
     hint: 'ไฟล์ละไม่เกิน 25 MB ระบบอ่านไฟล์ในเบราว์เซอร์ แถวที่สิทธิไม่อยู่ใน MAPPING ของทะเบียนนี้จะไม่ถูกนำเข้า',
     beforeChange: async (kind) => { await dropPending(); if (kind === 'files') sumEl.innerHTML = ''; },
   });
-  // the message line stays where it was, under the drop box and above the file list (the box is drawn once, at mount)
-  $('#s-drop').after(msgEl);
 
   async function loadHistory() {
     try { histEl.innerHTML = importHistoryHtml((await api('ar.imports.list', { reg })).imports, 'SETUP'); } catch (e) { histEl.innerHTML = note(msgOf(e, 'โหลดประวัติการนำเข้าไม่สำเร็จ')); }

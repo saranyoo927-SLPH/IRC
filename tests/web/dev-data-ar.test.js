@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import crypto from 'node:crypto';
 import assert from 'node:assert/strict';
 import { loadGas } from '../helpers/gas.js';
-import { makeArIpdDev, arIpdDevModel, makeArOpdDev, arOpdDevModel, arOpdDevSpec, AR_DEV_CR_RIGHT, AR_OPD_OTHER_DEV_RIGHTS, makeArOpdSetupDev } from '../../scripts/dev-data.mjs';
+import { makeArIpdDev, arIpdDevModel, makeArOpdDev, arOpdDevModel, arOpdDevSpec, AR_DEV_CR_RIGHT, AR_OPD_DEV_RIGHTS, AR_OPD_OTHER_DEV_RIGHTS, makeArOpdSetupDev } from '../../scripts/dev-data.mjs';
 import { makeFakeSvc } from '../helpers/fakes.js';
 import { loginAs, call } from '../helpers/dmis.js';
 import { applyMigrateTemplate, findHeaderBySpec, specColumnsOf } from '../../web/js/ar/opd-map.js';
@@ -253,4 +253,27 @@ test('makeArOpdSetupDev: synthetic rows of every OPD register, one right no regi
   for (const r of body) { const k = `${r[0]}|${r[3]}|${r[4]}`; byVisit.set(k, [...(byVisit.get(k) || []), r[5]]); }
   assert.equal([...byVisit.values()].filter((v) => new Set(v).size > 1).length, 1);
   assert.equal(cr.length - 1, 4);
+});
+
+// the OPD UC dev rights less the CR right (CR rows come in their own file)
+const UC_DEV_RIGHTS = AR_OPD_DEV_RIGHTS.map((r) => r[0]).filter((name) => name !== AR_DEV_CR_RIGHT);
+
+test('makeArOpdSetupDev: every right has two visits at least, CR rows match visits, and the file is deterministic', () => {
+  const { setup, cr } = makeArOpdSetupDev();
+  const body = setup.slice(1);
+  const perRight = new Map();
+  for (const r of body) perRight.set(r[5], new Set([...(perRight.get(r[5]) || []), `${r[0]}|${r[3]}|${r[4]}`]));
+  const all = [...UC_DEV_RIGHTS, ...Object.values(AR_OPD_OTHER_DEV_RIGHTS).flatMap((l) => l.map((x) => x[0]))];
+  for (const name of all) assert.ok((perRight.get(name)?.size || 0) >= 2, name);
+  const rightOf = new Map();
+  for (const r of body) rightOf.set(`${r[0]}|${r[3]}|${r[4]}`, [...(rightOf.get(`${r[0]}|${r[3]}|${r[4]}`) || []), r[5]]);
+  const direct = AR_OPD_OTHER_DEV_RIGHTS.OPD_OFC.map((x) => x[0]);
+  const kinds = cr.slice(1).map((c) => {
+    const rs = rightOf.get(`${c[0]}|${c[1]}|${c[2]}`);
+    assert.ok(rs, `CR row ${c} matches a visit`);
+    return rs.some((x) => UC_DEV_RIGHTS.includes(x)) ? 'uc' : rs.some((x) => direct.includes(x)) ? 'direct' : 'other';
+  });
+  assert.deepEqual(kinds.slice().sort(), ['direct', 'uc', 'uc', 'uc']);
+  assert.deepEqual(makeArOpdSetupDev(), makeArOpdSetupDev());
+  assert.notDeepEqual(makeArOpdSetupDev({ seed: 7 }), makeArOpdSetupDev({ seed: 8 }));
 });

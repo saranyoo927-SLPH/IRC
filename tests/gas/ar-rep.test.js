@@ -27,6 +27,15 @@ const api = (f, tok, action, params = {}) => {
 };
 const ok = (r) => { assert.equal(r.ok, true, JSON.stringify(r.error)); return r.data; };
 const R = (an, ref, comp, cr = null) => ({ an, ref, comp, cr });
+// Router logs an unexpected failure with console.error('INTERNAL', action, name); keep it out of the suite output
+// and check it was logged.
+const quietly = (action, fn) => {
+  const orig = console.error;
+  const calls = [];
+  console.error = (...a) => { calls.push(a); };
+  try { fn(); } finally { console.error = orig; }
+  assert.ok(calls.some((a) => a[0] === 'INTERNAL' && a[1] === action), `logged INTERNAL ${action}`);
+};
 
 function stage(f, tok, rows, meta = { payer: 'UC', template: '' }) {
   const importId = ok(api(f, tok, 'ar.import.begin', { kind: 'REP', fileNames: ['rep.xlsx'], rowCount: rows.length, meta })).importId;
@@ -201,7 +210,8 @@ test('REP: a commit that fails after RESULTS is repaired by the retry (I1)', () 
   const t = loginAs(f, G, 'CLAIM_STAFF');
   const s = stage(f, t, [R('9900001', 'R1', 6000, 5000)]);
   f.failAppend.add('REFS');
-  const first = api(f, t, 'ar.import.commit', { importId: s.importId });
+  let first;
+  quietly('ar.import.commit', () => { first = api(f, t, 'ar.import.commit', { importId: s.importId }); });
   assert.equal(first.ok, false);
   f.failAppend.delete('REFS');
   assert.equal(db(f).RESULTS.length, 2);
@@ -230,7 +240,7 @@ test('REP: a refused CASES write is repaired by the retry too (I1)', () => {
     const st = store(name);
     return { ...st, patchMany: (sheet, ...a) => { if (sheet === 'CASES') throw new Error('patch failed'); return st.patchMany(sheet, ...a); } };
   };
-  assert.equal(api(f, t, 'ar.import.commit', { importId: s.importId }).ok, false);
+  quietly('ar.import.commit', () => { assert.equal(api(f, t, 'ar.import.commit', { importId: s.importId }).ok, false); });
   f.svc.store = store;
   assert.equal(db(f).REFS[0].n_cases, '1');
   ok(api(f, t, 'ar.import.commit', { importId: s.importId }));
