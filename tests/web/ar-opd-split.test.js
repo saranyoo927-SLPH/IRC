@@ -97,3 +97,39 @@ test('no OPD_UC: CR counts are zero', () => {
   assert.deepEqual(out.crAmbiguousRows, []);
   assert.deepEqual(out.crNotFoundRows, []);
 });
+
+const data2 = { regs: { OPD_UC: ['UC ใน จังหวัด', 'UC นอก จังหวัด'], OPD_OFC: ['จ่ายตรง', 'จ่ายตรง บำนาญ'] } };
+
+test('zero, dupWithin and negative are summed per register (a visit with two rights counts in each)', () => {
+  const rows = [
+    S('990001', '0830', 'UC ใน จังหวัด', 0), S('990001', '0830', 'จ่ายตรง', 0), // zero in both registers
+    S('990002', '0830', 'UC ใน จังหวัด', 10), S('990002', '0830', 'UC นอก จังหวัด', 5), // dupWithin in UC
+    S('990003', '0830', 'จ่ายตรง', 10), S('990003', '0830', 'จ่ายตรง บำนาญ', 5), // dupWithin in OFC
+    S('990004', '0830', 'UC ใน จังหวัด', -5), S('990004', '0830', 'จ่ายตรง', -5), // negative in both
+  ];
+  const out = splitOpdSetup({ setupFiles: [file('a', 1, rows)], crFiles: [] }, data2);
+  assert.equal(out.stats.zero, 2);
+  assert.equal(out.stats.dupWithin, 2);
+  assert.equal(out.stats.negative, 2);
+  const union = combineOpdSetup({ setupFiles: [file('a', 1, rows)], crFiles: [] }, data2.regs.OPD_UC.concat(data2.regs.OPD_OFC).map((right_name) => ({ right_name })));
+  assert.equal(union.stats.zero, 1); // the combined run would have said 1: the page sums per register
+});
+
+test('names that differ only in spacing across two registers are multi-register and not imported', () => {
+  const d = { regs: { OPD_UC: ['UC  ใน   จังหวัด'], OPD_OFC: ['UC ใน จังหวัด'] } };
+  const o = rightOwnership(d);
+  assert.equal(o.owner.size, 0);
+  assert.deepEqual([...o.multi.values()], [['OPD_UC', 'OPD_OFC']]);
+  const out = splitOpdSetup({ setupFiles: [file('a', 1, [S('990001', '0830', 'UC ใน จังหวัด', 10)])], crFiles: [] }, d);
+  assert.deepEqual(out.multiOwner.map((m) => [m.regs, m.n]), [[['OPD_UC', 'OPD_OFC'], 1]]);
+  for (const reg of Object.keys(out.byReg)) assert.deepEqual(out.byReg[reg], []);
+});
+
+test('with a CR file, no row of a register other than OPD_UC has a CR amount', () => {
+  const setupFiles = [file('a', 1, [S('990001', '0830', 'UC ใน จังหวัด', 1000), S('990002', '0830', 'จ่ายตรง', 300), S('990003', '0830', 'ประกันสังคม', 50)])];
+  const crFiles = [{ name: 'c', lastModified: 1, template: 'A', rows: [C('990001', '0830', 100, 2), C('990002', '0830', 100, 3), C('990003', '0830', 20, 4)] }];
+  const out = splitOpdSetup({ setupFiles, crFiles }, data);
+  assert.equal(out.byReg.OPD_UC[0].cr, 100);
+  for (const reg of ['OPD_OFC', 'OPD_LGO', 'OPD_SSS']) for (const r of out.byReg[reg]) assert.equal(r.cr, 0, reg);
+  assert.ok(out.byReg.OPD_OFC.length && out.byReg.OPD_SSS.length);
+});

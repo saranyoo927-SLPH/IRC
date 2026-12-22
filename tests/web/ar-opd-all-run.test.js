@@ -43,7 +43,7 @@ test('stageEntries stages pending entries in order and leaves the rest alone', a
   await stageEntries(api, e, { fileNames: ['a.xls'], onProgress: (p) => prog.push(p) });
   assert.deepEqual(api.calls.filter((c) => c[0] === 'ar.import.begin').map((c) => c[1].reg), ['OPD_UC', 'OPD_OFC']);
   assert.equal(api.calls.find((c) => c[0] === 'ar.import.begin')[1].kind, 'SETUP');
-  assert.deepEqual(prog.map((p) => [p.reg, p.n, p.of]), [['OPD_UC', 1, 2], ['OPD_OFC', 2, 2]]);
+  assert.deepEqual(prog.map((p) => [p.reg, p.n, p.of, p.sent, p.total]), [['OPD_UC', 1, 2, 1, 1], ['OPD_OFC', 2, 2, 1, 1]]);
   assert.deepEqual(e.map((x) => x.state), ['ready', 'ready', 'no-mapping', 'no-rows', 'not-installed']);
   assert.equal(e[0].importId, 'I-OPD_UC');
   const e2 = planEntries(split, data, cases);
@@ -60,6 +60,32 @@ test('a register whose stage fails does not stop the others', async () => {
   assert.equal(e[1].state, 'failed');
   assert.equal(e[1].error, 'มีผู้อื่นกำลังนำเข้าทะเบียนนี้อยู่');
   assert.equal(e[3].state, 'ready');
+});
+
+test('a stage that fails after begin keeps its importId and cancelEntries drops it', async () => {
+  const api = fakeApi();
+  const inner = async (a, p) => { if (a === 'ar.import.chunk' && p.reg === 'OPD_UC') throw err('INVALID_INPUT', 'chunk'); return api(a, p); };
+  const e = planEntries(split, data, { ...cases, OPD_OFC: 3 });
+  await stageEntries(inner, e, { fileNames: [] });
+  assert.equal(e[0].state, 'failed');
+  assert.equal(e[0].importId, 'I-OPD_UC');
+  assert.equal(e[1].state, 'ready');
+  await cancelEntries(api, e, ['OPD_UC']);
+  assert.deepEqual(api.calls.filter((c) => c[0] === 'ar.import.cancel'), [['ar.import.cancel', { reg: 'OPD_UC', importId: 'I-OPD_UC' }]]);
+  assert.equal(e[0].importId, null);
+  assert.equal(e[0].state, 'failed');
+  assert.equal(e[1].state, 'ready');
+});
+
+test('a failed entry without an importId (begin failed) is not cancelled', async () => {
+  const api = fakeApi({ failBegin: { OPD_UC: err('CONFLICT', 'busy') } });
+  const e = planEntries(split, data, cases);
+  await stageEntries(api, e, { fileNames: [] });
+  assert.equal(e[0].state, 'failed');
+  assert.equal(e[0].importId, null);
+  await cancelEntries(api, e);
+  assert.equal(api.calls.some((c) => c[0] === 'ar.import.cancel'), false);
+  assert.equal(e[0].state, 'failed');
 });
 
 test('no rows anywhere: no begin call at all', async () => {

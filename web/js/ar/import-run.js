@@ -21,15 +21,21 @@ export async function runArImport(apiFn, { reg, kind, fileNames, rows, meta }, {
   const opts = { retries, sleep };
   const began = await apiFn('ar.import.begin', { reg, kind, fileNames, rowCount: rows.length, meta });
   const importId = typeof began === 'string' ? began : began.importId;
-  const chunks = chunkRows(rows);
-  let sent = 0;
-  for (let seq = 0; seq < chunks.length; seq++) {
-    await withRetry(() => apiFn('ar.import.chunk', { reg, importId, seq, rows: chunks[seq] }), opts);
-    sent += chunks[seq].length;
-    onProgress({ sent, total: rows.length });
+  // a failure after begin leaves a stage on the backend: the same error goes out with the importId so the caller can cancel it
+  try {
+    const chunks = chunkRows(rows);
+    let sent = 0;
+    for (let seq = 0; seq < chunks.length; seq++) {
+      await withRetry(() => apiFn('ar.import.chunk', { reg, importId, seq, rows: chunks[seq] }), opts);
+      sent += chunks[seq].length;
+      onProgress({ sent, total: rows.length });
+    }
+    const preview = await withRetry(() => apiFn('ar.import.preview', { reg, importId }), opts);
+    return { importId, preview };
+  } catch (e) {
+    if (e && typeof e === 'object') e.importId = importId;
+    throw e;
   }
-  const preview = await withRetry(() => apiFn('ar.import.preview', { reg, importId }), opts);
-  return { importId, preview };
 }
 
 // commit changes data and is not retried here: the caller decides after a failure.

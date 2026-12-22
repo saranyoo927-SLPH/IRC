@@ -33,7 +33,7 @@ export async function stageEntries(api, entries, { fileNames, regs = null, onPro
         { onProgress: (p) => onProgress({ reg: e.reg, n, of: todo.length, sent: p.sent, total: p.total }) });
       Object.assign(e, { state: 'ready', importId: out.importId, preview: out.preview, selected: new Set(), all: false, error: '' });
     } catch (err) {
-      Object.assign(e, { state: 'failed', error: msgOf(err, 'ตรวจไฟล์ไม่สำเร็จ') });
+      Object.assign(e, { state: 'failed', error: msgOf(err, 'ตรวจไฟล์ไม่สำเร็จ'), importId: err?.importId ?? null });
     }
   }
   return entries;
@@ -70,9 +70,11 @@ export function countsAfterCommit(caseCounts, entries) {
 }
 
 export async function cancelEntries(api, entries, regs = null) {
-  for (const e of entries.filter((x) => x.state === 'ready' && (!regs || regs.includes(x.reg)))) {
+  // a failed entry holds an importId only when its begin worked: that stage (and no one else's) is dropped too
+  for (const e of entries.filter((x) => (x.state === 'ready' || (x.state === 'failed' && x.importId)) && (!regs || regs.includes(x.reg)))) {
     try { await api('ar.import.cancel', { reg: e.reg, importId: e.importId }); } catch { /* the backend clears stale stages itself */ }
     e.importId = null;
+    if (e.state === 'failed') continue;
     e.preview = null;
     e.state = e.empty && !e.include ? 'empty' : 'pending';
   }
