@@ -29,17 +29,28 @@ function rowsToValues_(head, rows) {
 }
 
 // Adds a sheet with header, '@' text format on the whole grid and frozen row 1.
-// A new sheet has 26 columns, so it is widened first when the schema is wider.
-function createSheetWithHeader_(ss, name, columns) {
+// A new sheet has 26 columns, so it is widened first when the schema is wider. fit: the grid is cut to the schema
+// width and to the header plus one row (Sheets keeps at least one row below the frozen one).
+function createSheetWithHeader_(ss, name, columns, fit) {
   const sh = ss.insertSheet(name);
   if (columns.length > sh.getMaxColumns()) sh.insertColumnsAfter(sh.getMaxColumns(), columns.length - sh.getMaxColumns());
+  if (fit) fitSheet_(sh, columns.length, 2);
   sh.getRange(1, 1, sh.getMaxRows(), sh.getMaxColumns()).setNumberFormat('@');
   sh.getRange(1, 1, 1, columns.length).setValues([columns]);
   sh.setFrozenRows(1);
   return sh;
 }
 
-function makeSheetStore_(spreadsheetId) {
+// Deletes the rows below `rows` and the columns right of `cols` (both at least 1).
+function fitSheet_(sh, cols, rows) {
+  if (sh.getMaxColumns() > cols) sh.deleteColumns(cols + 1, sh.getMaxColumns() - cols);
+  if (sh.getMaxRows() > rows) sh.deleteRows(rows + 1, sh.getMaxRows() - rows);
+}
+
+// opts.fit (opt-in, the PP result slots): sheets are kept at their schema width and writeAll deletes the rows below
+// the data, so sheets rewritten on every run hold no empty grid against the file's cell limit.
+function makeSheetStore_(spreadsheetId, opts) {
+  const fit = !!(opts && opts.fit);
   const ss = SpreadsheetApp.openById(spreadsheetId);
   function sheet_(name) {
     const sh = ss.getSheetByName(name);
@@ -93,10 +104,11 @@ function makeSheetStore_(spreadsheetId) {
       }
       const from = 2 + data.length;
       if (oldLast >= from) sh.getRange(from, 1, oldLast - from + 1, head.length).clearContent();
+      if (fit) fitSheet_(sh, head.length, Math.max(2, 1 + data.length));
     },
     ensureSheet: function (name, columns) {
       if (ss.getSheetByName(name)) return false;
-      createSheetWithHeader_(ss, name, columns);
+      createSheetWithHeader_(ss, name, columns, fit);
       return true;
     },
     cellCount: function () {

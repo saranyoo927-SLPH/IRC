@@ -31,6 +31,7 @@ const CONFIG = {
   PP_SYNC_BUDGET_MS: 240000,
   PP_PAGE_SIZE: 100,
   PP_CACHE_MAX_CHARS: 1000000, // a result sheet bigger than this as JSON (about 34 cache chunks) is not cached
+  PP_CELL_LIMIT: 10000000, // a spreadsheet's cell limit: a sync slot that would pass it is refused
   PP_NOTE_MAX: 500,
   PP_BULK_MAX: 5000,
   PP_PATTERN_MIN_CASES: 3,

@@ -76,7 +76,7 @@ function makeServices_() {
         if (!stores[db]) {
           const ppId = props.getProperty('PP_SPREADSHEET_ID');
           if (!ppId) throw apiError_('INTERNAL', 'ยังไม่ได้ติดตั้งส่วน PP Claim กรุณารัน setup อีกครั้ง');
-          stores[db] = db === 'pp' ? lockedStore_(makeSheetStore_(ppId), lock) : makeSheetStore_(ppId);
+          stores[db] = db === 'pp' ? lockedStore_(makeSheetStore_(ppId), lock) : makeSheetStore_(ppId, { fit: true });
         }
         return stores[db];
       }

@@ -47,9 +47,9 @@ function emptyStatementFile() {
   return file;
 }
 
-function setup({ services = [...ALL_SVC, SVC_70, SVC_68], statements = [...ALL_STM, STM_70], stmFile, now } = {}) {
+function setup({ services = [...ALL_SVC, SVC_70, SVC_68], statements = [...ALL_STM, STM_70], stmFile, now, cellCountOverride } = {}) {
   const sources = { [SVC_FILE]: toTabs(services, 'service'), [STM_FILE]: stmFile || toTabs(statements, 'statement') };
-  const f = makeFakeSvc({ gas: G, sources, props: { PIN_PEPPER: 'pep' }, ...(now ? { now } : {}) });
+  const f = makeFakeSvc({ gas: G, sources, props: { PIN_PEPPER: 'pep' }, ...(now ? { now } : {}), ...(cellCountOverride !== undefined ? { cellCountOverride } : {}) });
   f.sources = sources;
   f.svc.store('pp').append('PRICES', G.ppSeedPriceRows_(2569));
   configure(f, 2569, [SVC_FILE], [STM_FILE]);
@@ -146,7 +146,9 @@ test('pp sync: writes slot A, flips pointer, logs ok, rows only in FY', () => {
 
   const SVC = slotSheet(f, 'SVC', 'A'), STM = slotSheet(f, 'STM', 'A'), EXC = slotSheet(f, 'EXC', 'A'), AGG = slotSheet(f, 'AGG', 'A');
   assert.equal(SVC.length, r.svcRows);
-  assert.equal(STM.length, r.stmRows);
+  // stm_rows counts the FY's Statement rows; the PP(AI) 0 row nobody names (up-stm0) stays out of the slot.
+  assert.equal(STM.length, r.stmRows - 1);
+  assert.ok(warningsOf(lastLog(f)).includes('ไม่เก็บแถว Statement ที่ PP(AI) เป็น 0 และไม่มีบริการหรืองานอ้างถึง 1 แถว'));
   assert.ok(SVC.length > 10 && STM.length > 10);
   [SVC, STM, EXC, AGG].forEach((rows) => rows.forEach((x) => assert.equal(x.run_id, r.runId)));
   SVC.forEach((x) => { assert.ok(inFy69(x.date), x.date); assert.match(x.svc_id, /^[0-9a-f]{16}$/); });
@@ -339,6 +341,52 @@ test('pp nightly: an FY counts as configured only when both sides have files', (
   assert.equal(setting(f, 'fy.2570.nightly_on'), undefined);
   configure(f, 2570, [], [SVC_FILE_70]);
   assert.equal(G.ppNightly_(f.svc), null);
+});
+
+test('pp sync: Statement rows with PP(AI) 0 that no service or case names are left out of the slot and counted', () => {
+  const z = (n, date) => shift(STM_A, { _fx: 'z' + n, hn: '990000398', cid: '', date, rep: '69000030' + n, tran: '71900' + n, pp_paid: 0, total_paid: 0, seq: '' });
+  const f = setup({ statements: [...ALL_STM, STM_70, z(1, '2026-03-03'), z(2, '2026-04-04')] });
+  const r = sync(f);
+  const STM = slotSheet(f, 'STM', 'A'), SVC = slotSheet(f, 'SVC', 'A'), EXC = slotSheet(f, 'EXC', 'A');
+  const named = new Set([...SVC, ...EXC].flatMap((x) => x.stm_ids.split(',').filter(Boolean)));
+  STM.forEach((x) => assert.ok(Number(x.pp) !== 0 || named.has(x.stm_id), 'a zero row is kept only when a row names it'));
+  assert.ok(!STM.some((x) => x.rep === '690000301' || x.rep === '690000302'));
+  const m = warningsOf(lastLog(f)).map((w) => /^ไม่เก็บแถว Statement ที่ PP\(AI\) เป็น 0 และไม่มีบริการหรืองานอ้างถึง (\d+) แถว$/.exec(w)).find(Boolean);
+  assert.ok(m, 'the dropped rows are counted in SYNC_LOG');
+  assert.ok(Number(m[1]) >= 2);
+  assert.equal(r.stmRows, STM.length + Number(m[1]), 'stm_rows still counts every Statement row of the FY');
+  const cards = JSON.parse(slotSheet(f, 'AGG', 'A').find((x) => x.kind === 'cards').value_json);
+  assert.equal(cards.paid, STM.reduce((a, x) => a + Number(x.pp), 0));
+});
+
+test('pp sync: a slot that would take IRC-PP past its cell limit fails cleanly; the previous slot stays live', () => {
+  const near = /^ไฟล์ IRC-PP ใกล้เต็ม/;
+  // As the AR and DMIS imports do, through the fake's cellCountOverride.
+  const f = setup({ cellCountOverride: 10000000 - 100 });
+  const admin = loginAs(f, G, 'ADMIN');
+  const res = call(f, G, admin, 'pp.sync.run', { fy: 2569 });
+  assert.equal(res.error.code, 'CONFLICT');
+  assert.match(res.error.message, near);
+  assertNoPpPii(res);
+  assert.deepEqual([lastLog(f).status, lastLog(f).slot], ['failed', '']);
+  assert.match(warningsOf(lastLog(f))[0], near);
+  assert.deepEqual(['SVC', 'STM', 'EXC', 'AGG'].map((k) => slotSheet(f, k, 'A')), [undefined, undefined, undefined, undefined]);
+  assert.deepEqual([f.sheets.pp.CASES.length, active(f).slot], [0, undefined]);
+
+  // After a good sync, a run that does not fit leaves slot A live and CASES as they were; other FYs' slots stay.
+  const g = setup();
+  const r1 = sync(g);
+  const cases = plain(g.sheets.pp.CASES);
+  const restore = hookStore(g, 'pp:raw', { cellCount: () => 10000000 - 100 });
+  const n = plain(G.ppSync_(g.svc, 2569, { trigger: 'nightly', username: 'system' }));
+  assert.equal(n.status, 'failed');
+  assert.match(n.message, near);
+  assert.deepEqual([active(g).slot, active(g).run_id], ['A', r1.runId]);
+  assert.equal(slotSheet(g, 'SVC', 'B'), undefined);
+  assert.deepEqual(plain(g.sheets.pp.CASES), cases);
+  restore();
+  assert.equal(sync(g).status, 'ok');
+  assert.equal(active(g).slot, 'B');
 });
 
 test('pp sync: budgetMs 0 ends with timeout and writes nothing', () => {

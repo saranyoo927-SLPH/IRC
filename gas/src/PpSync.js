@@ -158,10 +158,12 @@ function ppSyncRun_(svc, run) {
   // 5. Nothing has been written yet.
   if (svc.clock.nowMs() - run.t0 >= run.budgetMs) return ppSyncFinish_(svc, run, 'timeout', 'ข้อมูลใหญ่เกินเวลาที่ Apps Script อนุญาต');
 
-  // 6. The slot the pointer does not name (A before the first sync).
+  // 6. The slot the pointer does not name (A before the first sync). Every FY keeps its two slots (none is ever
+  // deleted), so a slot the file has no room for is refused here and the live slot stays.
   const live = ppActiveOf_(settings, fy);
   run.slot = live && live.slot === 'A' ? 'B' : 'A';
   const raw = svc.store('pp:raw');
+  ppSyncCheckRoom_(raw, rows);
   ['SVC', 'STM', 'EXC', 'AGG'].forEach(function (kind) {
     const name = kind + '_' + fy + '_' + run.slot;
     raw.ensureSheet(name, PP_RESULT_COLUMNS[kind]);
@@ -191,6 +193,18 @@ function ppSyncRun_(svc, run) {
     try { svc.props.set('PP_VER', run.runId); } catch (e) { /* the home cache expires on its own */ }
     return ppSyncFinish_(svc, run, 'ok');
   });
+}
+
+// Refuses a slot that would take IRC-PP past CONFIG.PP_CELL_LIMIT. Its sheets are sized to their rows and columns
+// ('pp:raw' fits them); the inactive slot they replace is not read, so the cells are counted as if all were added.
+function ppSyncCheckRoom_(raw, rows) {
+  let need = 0;
+  Object.keys(PP_RESULT_COLUMNS).forEach(function (kind) {
+    need += (Math.max(1, rows[kind].length) + 1) * PP_RESULT_COLUMNS[kind].length;
+  });
+  if (raw.cellCount() + need > CONFIG.PP_CELL_LIMIT) {
+    throw apiError_('CONFLICT', 'ไฟล์ IRC-PP ใกล้เต็ม ไม่มีที่พอสำหรับผลซิงก์รอบนี้ (ราว ' + need + ' เซลล์) จึงยังแสดงผลรอบก่อน แจ้งผู้ดูแลระบบ');
+  }
 }
 
 // A source file by its place in the list; the message names the side and the place, never the sheet id.
@@ -384,19 +398,6 @@ function ppSyncSlotRows_(svc, E, run, svcRows, stmRows, cases, summary, ruleHeal
     };
   });
 
-  E.rebuildStatementAllocationIndex();
-  const STM = stmRows.map(function (x, i) {
-    const a = E.statementAllocationForRow(x), pp = E.num(x.pp_paid);
-    let status;
-    if (pp === 0) status = 'zero';
-    else if (pp > 0 && a.allocated + 0.009 >= pp) status = 'allocated';
-    else status = stmJob.get(stmKeys[i]) || (a.allocated > 0 ? 'partial' : 'unallocated');
-    return {
-      run_id: runId, stm_id: stmIds[i], stm_key: stmKeys[i], rep: x.rep || '', date: x.date || '', month: E.monthKey(x.date),
-      pp: money(pp), status: status, svc_ids: ids(Array.from(a.serviceIds), svcIdOf),
-    };
-  });
-
   const EXC = cases.map(function (c) {
     const t = c.top;
     return {
@@ -405,6 +406,26 @@ function ppSyncSlotRows_(svc, E, run, svcRows, stmRows, cases, summary, ruleHeal
       hn: t.hn || '', cid: t.cid || '', name: t.name || '', svc_ids: ids(c.svcKeys, svcIdOf), stm_ids: ids(c.stmKeys, stmIdOf),
     };
   });
+
+  // A Statement row with PP(AI) 0 that no service or case names adds nothing to any total: it stays out of the slot.
+  const named = new Set();
+  SVC.concat(EXC).forEach(function (r) { r.stm_ids.split(',').forEach(function (id) { if (id) named.add(id); }); });
+  let zeroLeft = 0;
+  E.rebuildStatementAllocationIndex();
+  const STM = [];
+  stmRows.forEach(function (x, i) {
+    const a = E.statementAllocationForRow(x), pp = E.num(x.pp_paid);
+    let status;
+    if (pp === 0) status = 'zero';
+    else if (pp > 0 && a.allocated + 0.009 >= pp) status = 'allocated';
+    else status = stmJob.get(stmKeys[i]) || (a.allocated > 0 ? 'partial' : 'unallocated');
+    if (money(pp) === 0 && !named.has(stmIds[i])) { zeroLeft++; return; }
+    STM.push({
+      run_id: runId, stm_id: stmIds[i], stm_key: stmKeys[i], rep: x.rep || '', date: x.date || '', month: E.monthKey(x.date),
+      pp: money(pp), status: status, svc_ids: ids(Array.from(a.serviceIds), svcIdOf),
+    });
+  });
+  if (zeroLeft) run.warnings.push('ไม่เก็บแถว Statement ที่ PP(AI) เป็น 0 และไม่มีบริการหรืองานอ้างถึง ' + zeroLeft + ' แถว');
 
   const AGG = ['cards', 'months', 'funds', 'services', 'refs'].map(function (kind) {
     return { run_id: runId, kind: kind, key: '', value_json: JSON.stringify(summary[kind]) };

@@ -173,6 +173,25 @@ test('services: store pp without PP_SPREADSHEET_ID says to run setup; pp is lock
   assert.deepEqual(opened, ['pp1', 'pp1']);
 });
 
+test('services: only the pp:raw store sizes its sheets to the schema', async () => {
+  const { makeSheetsStub } = await import('../helpers/sheets-stub.js');
+  const stub = makeSheetsStub();
+  const book = stub.SpreadsheetApp.create('IRC-PP');
+  const propsObj = { CORE_SPREADSHEET_ID: 'core1', PP_SPREADSHEET_ID: book.getId() };
+  const { ctx: GG } = loadGas({
+    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => propsObj[k] || null }) },
+    CacheService: { getScriptCache: () => ({}) },
+    LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock: () => {} }) },
+    SpreadsheetApp: stub.SpreadsheetApp,
+  });
+  const svc = GG.makeServices_();
+  svc.store('pp:raw').ensureSheet('AGG_2569_A', ['run_id', 'kind', 'key', 'value_json']);
+  svc.store('pp').ensureSheet('OTHER', ['run_id', 'kind', 'key', 'value_json']);
+  const size = (n) => [book.getSheetByName(n).getMaxRows(), book.getSheetByName(n).getMaxColumns()];
+  assert.deepEqual(size('AGG_2569_A'), [2, 4]);
+  assert.deepEqual(size('OTHER'), [1000, 26]);
+});
+
 test('services: source.tabs reads display values A1:endCol with grid sizes; unreadable file gives a generic error', () => {
   const calls = [];
   const sheet = {

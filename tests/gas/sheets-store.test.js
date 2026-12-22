@@ -75,6 +75,39 @@ test('makeSheetStore_ writeAll grows, shrinks (tail cleared) and clears', () => 
   assert.ok(!stub.calls.some((c) => c.op === 'setValues'));
 });
 
+test('makeSheetStore_ fit (opt-in): a new sheet is sized to its schema; writeAll drops surplus rows and columns', () => {
+  const { stub, G, ev } = boot();
+  const ss = bookWith(stub, G, { A: ['x'] });
+  const st = G.makeSheetStore_(ss.getId(), { fit: true });
+  const cols = plain(ev('PP_RESULT_COLUMNS.STM'));
+  const size = (n) => { const sh = ss.getSheetByName(n); return [sh.getMaxRows(), sh.getMaxColumns()]; };
+  const rows = (n) => Array.from({ length: n }, (_, i) => ({ run_id: 'r', stm_id: 's' + i, pp: '=1' }));
+  assert.equal(st.ensureSheet('STM_2569_A', cols), true);
+  assert.deepEqual(size('STM_2569_A'), [2, cols.length]);
+  assert.deepEqual(ss.getSheetByName('STM_2569_A').getRange(1, 1, 1, cols.length).getDisplayValues()[0], cols);
+  assert.equal(ss.getSheetByName('STM_2569_A').frozen, 1);
+  st.writeAll('STM_2569_A', rows(3));
+  assert.deepEqual(size('STM_2569_A'), [4, cols.length]);
+  assert.deepEqual(plain(st.read('STM_2569_A')).map((r) => [r.stm_id, r.pp]), [['s0', '=1'], ['s1', '=1'], ['s2', '=1']]);
+  st.writeAll('STM_2569_A', rows(1));
+  assert.deepEqual(size('STM_2569_A'), [2, cols.length]);
+  assert.equal(st.read('STM_2569_A').length, 1);
+  st.writeAll('STM_2569_A', []);
+  assert.deepEqual(size('STM_2569_A'), [2, cols.length]);
+  assert.deepEqual(plain(st.read('STM_2569_A')), []);
+  // A slot sheet made before (1000 x 26) is trimmed by its next writeAll.
+  G.createSheetWithHeader_(ss, 'STM_2569_B', cols);
+  assert.deepEqual(size('STM_2569_B'), [1000, 26]);
+  st.writeAll('STM_2569_B', rows(2));
+  assert.deepEqual(size('STM_2569_B'), [3, cols.length]);
+  assert.equal(st.read('STM_2569_B').length, 2);
+  // Without the option a store behaves as before.
+  const other = G.makeSheetStore_(ss.getId());
+  other.ensureSheet('X', ['a', 'b']);
+  other.writeAll('X', [{ a: '1' }]);
+  assert.deepEqual(size('X'), [1000, 26]);
+});
+
 test('makeSheetStore_ cellCount sums maxRows x maxColumns over sheets', () => {
   const { stub, G } = boot();
   const ss = bookWith(stub, G, { A: ['x'], B: Array.from({ length: 30 }, (_, i) => 'c' + i) });
