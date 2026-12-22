@@ -104,6 +104,20 @@ test('fakes: pp and pp:raw share rows; pp:raw writes do not take the lock', asyn
   assert.throws(() => f.svc.store('pp:raw').writeAll('SETTINGS', []), /writeAll failed/);
 });
 
+test('fakes: a sheet pp:raw creates keeps its header, so writeAll cuts rows to it for both pp stores', async () => {
+  const { makeFakeSvc: mk } = await import('../helpers/fakes.js');
+  const f = mk();
+  const raw = f.svc.store('pp:raw');
+  assert.equal(raw.ensureSheet('AGG_2569_A', ['run_id', 'kind']), true);
+  raw.writeAll('AGG_2569_A', [{ run_id: 'r1', kind: 'cards', extra: 'x' }, { kind: 'refs' }]);
+  const want = [{ run_id: 'r1', kind: 'cards' }, { run_id: '', kind: 'refs' }];
+  assert.deepEqual(raw.read('AGG_2569_A'), want);
+  assert.deepEqual(f.svc.store('pp').read('AGG_2569_A'), want);
+  assert.equal(raw.ensureSheet('AGG_2569_A', ['other']), false);
+  raw.writeAll('AGG_2569_A', [{ run_id: 'r2', kind: 'months', other: 'y' }]);
+  assert.deepEqual(f.svc.store('pp').read('AGG_2569_A'), [{ run_id: 'r2', kind: 'months' }]);
+});
+
 test('fakes: source.tabs/meta serve sources by id and honour failSource', async () => {
   const { makeFakeSvc: mk } = await import('../helpers/fakes.js');
   const file = { title: 'F', tabs: [{ title: 'T', values: [['a', 'b']], rowCount: 10, colCount: 5 }] };

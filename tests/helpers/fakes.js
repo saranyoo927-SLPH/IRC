@@ -84,7 +84,8 @@ export function makeFakeSvc({ now = '2026-12-15T10:00:00+07:00', props = {}, fet
           appendLog.push({ sheet, depth: lock.depth(), held: lockHeld });
           if (db_[sheet]) return false;
           db_[sheet] = [];
-          extraColumns[db + '.' + sheet] = columns.slice();
+          // 'pp' and 'pp:raw' are one spreadsheet: record the header where sheetColumns looks for both.
+          extraColumns[(raw ? 'pp' : db) + '.' + sheet] = columns.slice();
           return true;
         },
         cellCount: () => {

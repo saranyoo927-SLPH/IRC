@@ -28,12 +28,14 @@ function ppSyncLease_(svc) {
   }
 }
 
+// true when this run now holds the lease; false while another run's lease has not expired.
 function ppSyncTakeLease_(svc, fy, runId) {
-  svc.lock.withLock(function () {
+  return svc.lock.withLock(function () {
     const now = svc.clock.nowMs();
     const cur = ppSyncLease_(svc);
-    if (cur && Number(cur.exp) > now) throw apiError_('CONFLICT', 'กำลังซิงก์อยู่');
+    if (cur && Number(cur.exp) > now) return false;
     svc.props.set('PP_SYNC_LEASE', JSON.stringify({ fy: fy, runId: runId, exp: now + CONFIG.PP_SYNC_LEASE_MS }));
+    return true;
   });
 }
 
@@ -47,8 +49,10 @@ function ppSyncReleaseLease_(svc, runId) {
   } catch (e) { /* expires on its own */ }
 }
 
-// opts: { trigger: 'manual'|'nightly', username, budgetMs? }. Returns { runId, status, svcRows, stmRows, ms, message? }.
-// Every outcome is logged in SYNC_LOG. On an error a manual run throws it on; a nightly run returns status 'failed'.
+// opts: { trigger: 'manual'|'nightly', username, budgetMs? }.
+// Returns { runId, status: 'ok'|'failed'|'timeout'|'busy', svcRows, stmRows, ms, message? }. Every outcome is logged
+// in SYNC_LOG. 'busy': another run holds the lease, so this one never started; a manual run throws CONFLICT
+// (flagged ppSyncBusy). On an error a manual run throws it on; a nightly run returns status 'failed'.
 function ppSync_(svc, fy, opts) {
   const o = opts || {};
   const run = {
@@ -57,19 +61,41 @@ function ppSync_(svc, fy, opts) {
     budgetMs: typeof o.budgetMs === 'number' ? o.budgetMs : CONFIG.PP_SYNC_BUDGET_MS,
     slot: '', svcRows: 0, stmRows: 0, tabsRead: 0, tabsSkipped: [], warnings: [],
   };
-  let leased = false;
+  let leased;
   try {
-    ppSyncTakeLease_(svc, fy, run.runId);
-    leased = true;
+    leased = ppSyncTakeLease_(svc, fy, run.runId);
+  } catch (e) {
+    return ppSyncFailed_(svc, run, e);
+  }
+  if (!leased) {
+    const res = ppSyncFinishQuiet_(svc, run, 'busy', 'กำลังซิงก์อยู่');
+    if (run.trigger === 'nightly') return res;
+    const busy = apiError_('CONFLICT', 'กำลังซิงก์อยู่');
+    busy.ppSyncBusy = true;
+    throw busy;
+  }
+  try {
     return ppSyncRun_(svc, run);
   } catch (e) {
-    const message = isApiError_(e) ? e.apiMessage : 'เกิดข้อผิดพลาดระหว่างซิงก์';
-    let res;
-    try { res = ppSyncFinish_(svc, run, 'failed', message); } catch (logError) { res = ppSyncResult_(svc, run, 'failed', message); }
-    if (run.trigger !== 'nightly') throw e;
-    return res;
+    return ppSyncFailed_(svc, run, e);
   } finally {
-    if (leased) ppSyncReleaseLease_(svc, run.runId);
+    ppSyncReleaseLease_(svc, run.runId);
+  }
+}
+
+// Logs a failed run with a generic message; throws the error on for a manual run, returns the result for a nightly one.
+function ppSyncFailed_(svc, run, e) {
+  const res = ppSyncFinishQuiet_(svc, run, 'failed', isApiError_(e) ? e.apiMessage : 'เกิดข้อผิดพลาดระหว่างซิงก์');
+  if (run.trigger !== 'nightly') throw e;
+  return res;
+}
+
+// ppSyncFinish_ for runs that already went wrong: a log row that cannot be written does not hide the outcome.
+function ppSyncFinishQuiet_(svc, run, status, message) {
+  try {
+    return ppSyncFinish_(svc, run, status, message);
+  } catch (logError) {
+    return ppSyncResult_(svc, run, status, message);
   }
 }
 
@@ -415,7 +441,8 @@ function ppSyncRunAction_(params, ctx, svc) {
   try {
     r = ppSync_(svc, fy, { trigger: 'manual', username: ctx.user.username });
   } catch (e) {
-    try { audit_(svc, ctx, 'pp.sync', 'pp', String(fy), { fy: fy, status: 'failed', svcRows: 0, stmRows: 0 }); } catch (auditError) { /* the sync error matters more */ }
+    const status = e && e.ppSyncBusy ? 'busy' : 'failed';
+    try { audit_(svc, ctx, 'pp.sync', 'pp', String(fy), { fy: fy, status: status, svcRows: 0, stmRows: 0 }); } catch (auditError) { /* the sync error matters more */ }
     throw e;
   }
   audit_(svc, ctx, 'pp.sync', 'pp', String(fy), { fy: fy, status: r.status, svcRows: r.svcRows, stmRows: r.stmRows });
@@ -441,7 +468,8 @@ function ppNightlyFys_(today, configured) {
 }
 
 // One FY per trigger run: the first of ppNightlyFys_ not yet synced today. FYs with no registry file are skipped.
-// nightly_on is set after the run whatever its outcome, so a failing FY does not hold up the next one.
+// nightly_on is set after a run that started, whatever its outcome, so a failing FY does not hold up the next one.
+// A busy run (another sync holds the lease) leaves it unset, so the next trigger hour tries that FY again.
 function ppNightly_(svc) {
   const today = svc.clock.today();
   const settings = ppSettings_(svc);
@@ -453,7 +481,7 @@ function ppNightly_(svc) {
   const fy = ppNightlyFys_(today, configured).filter(function (y) { return settings['fy.' + y + '.nightly_on'] !== today; })[0];
   if (!fy) return null;
   const res = ppSync_(svc, fy, { trigger: 'nightly', username: 'system' });
-  ppSetSettings_(svc, { ['fy.' + fy + '.nightly_on']: today }, 'system');
+  if (res.status !== 'busy') ppSetSettings_(svc, { ['fy.' + fy + '.nightly_on']: today }, 'system');
   return Object.assign({ fy: fy }, res);
 }
 

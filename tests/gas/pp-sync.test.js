@@ -146,7 +146,14 @@ test('pp sync: writes slot A, flips pointer, logs ok, rows only in FY', () => {
   assert.equal(new Set(STM.map((x) => x.stm_id)).size, STM.length);
   assert.ok(!SVC.some((x) => x.date === '2026-10-05' || x.date === '2025-09-20'));
   assert.ok(!STM.some((x) => x.date === '2026-10-05'));
-  assert.deepEqual(Object.keys(SVC[0]), plain(ev('PP_RESULT_COLUMNS.SVC')));
+  // A reader of the slot (through either pp store) gets exactly the declared columns of each result sheet.
+  ['SVC', 'STM', 'EXC', 'AGG'].forEach((kind) => {
+    const cols = plain(ev('PP_RESULT_COLUMNS.' + kind));
+    const read = plain(f.svc.store('pp').read(kind + '_2569_A'));
+    assert.ok(read.length > 0, kind);
+    read.forEach((x) => assert.deepEqual(Object.keys(x), cols, kind));
+    assert.deepEqual(plain(f.svc.store('pp:raw').read(kind + '_2569_A')), read);
+  });
 
   // One EXC row per case; every case of this run is open in CASES.
   const CASES = f.sheets.pp.CASES;
@@ -299,9 +306,16 @@ test('pp sync: concurrent run is CONFLICT; an expired lease is taken over; lease
   const held = JSON.stringify({ fy: 2570, runId: 'other', exp: now + 60000 });
   f.svc.props.set('PP_SYNC_LEASE', held);
   assert.throws(() => G.ppSync_(f.svc, 2569, { trigger: 'manual', username: 'admin1' }), (e) => e.apiCode === 'CONFLICT' && e.apiMessage === 'กำลังซิงก์อยู่');
+  // A refused run is logged as busy, not as a failure.
+  const busy = lastLog(f);
+  assert.deepEqual([busy.fy, busy.trigger, busy.by, busy.status, busy.slot, busy.svc_rows], ['2569', 'manual', 'admin1', 'busy', '', '0']);
+  assert.deepEqual(warningsOf(busy), ['กำลังซิงก์อยู่']);
   assert.deepEqual(call(f, G, admin, 'pp.sync.run', { fy: 2569 }).error, { code: 'CONFLICT', message: 'กำลังซิงก์อยู่' });
+  assert.equal(JSON.parse(f.sheets.core.AUDIT.filter((a) => a.action === 'pp.sync').at(-1).detail).status, 'busy');
   const n = plain(G.ppSync_(f.svc, 2569, { trigger: 'nightly', username: 'system' }));
-  assert.deepEqual([n.status, n.message], ['failed', 'กำลังซิงก์อยู่']);
+  assert.deepEqual([n.status, n.message, n.svcRows, n.stmRows], ['busy', 'กำลังซิงก์อยู่', 0, 0]);
+  assert.deepEqual(f.sheets.pp.SYNC_LOG.map((x) => x.status), ['busy', 'busy', 'busy']);
+  assert.ok(!f.sheets.pp.SYNC_LOG.some((x) => x.status === 'failed'));
   assert.equal(f.propsMap.get('PP_SYNC_LEASE'), held, 'a lease that is not ours stays');
   assert.equal(f.sourceCalls.length, 0, 'nothing read while another sync runs');
   assert.equal(setting(f, 'fy.2569.slot'), undefined);
@@ -504,7 +518,8 @@ test('pp sync: SYNC_LOG, CASE_LOG and AUDIT carry no PII or sheet ids', () => {
   assert.ok(CASE_LOG.length > 0);
   assert.equal(AUDIT.length, 5);
   assert.deepEqual(JSON.parse(AUDIT[0].detail), { fy: 2569, status: 'ok', svcRows: Number(SYNC_LOG[0].svc_rows), stmRows: Number(SYNC_LOG[0].stm_rows) });
-  assert.deepEqual(AUDIT.map((a) => JSON.parse(a.detail).status), ['ok', 'ok', 'failed', 'failed', 'failed']);
+  assert.deepEqual(AUDIT.map((a) => JSON.parse(a.detail).status), ['ok', 'ok', 'failed', 'busy', 'failed']);
+  assert.deepEqual(SYNC_LOG.map((x) => x.status), ['ok', 'ok', 'failed', 'busy', 'failed']);
   assert.ok(AUDIT.every((a) => a.module === 'pp' && a.target === '2569'));
   const logs = { SYNC_LOG, CASE_LOG, AUDIT, caseKeys: CASES.map((c) => c.case_key), responses };
   assertNoPpPii(logs);
@@ -555,9 +570,17 @@ test('pp nightly: picks current FY then previous until 03-31; one FY per run; sk
   assert.equal(G.ppNightly_(f.svc), null, 'both FYs done today');
   assert.deepEqual(f.sheets.pp.SYNC_LOG.map((x) => [x.fy, x.trigger, x.by, x.status]), [['2570', 'nightly', 'system', 'failed'], ['2569', 'nightly', 'system', 'ok']]);
 
-  // Next day, through the trigger's global: FY 2570 first again.
+  // Next day FY 2570 comes first again. At 02:00 another sync holds the lease: the run is busy and nightly_on stays,
+  // so the 03:00 trigger, after the lease has expired, syncs FY 2570 (through the trigger's global).
   f.svc.store('pp').append('PRICES', G.ppSeedPriceRows_(2570));
   f.setNow('2026-12-16T02:00:00+07:00');
+  f.svc.props.set('PP_SYNC_LEASE', JSON.stringify({ fy: 2569, runId: 'manual-run', exp: f.svc.clock.nowMs() + 480000 }));
+  const nb = plain(G.ppNightly_(f.svc));
+  assert.deepEqual([nb.fy, nb.status, nb.message], [2570, 'busy', 'กำลังซิงก์อยู่']);
+  assert.equal(setting(f, 'fy.2570.nightly_on'), '2026-12-15');
+  assert.deepEqual([lastLog(f).fy, lastLog(f).trigger, lastLog(f).status], ['2570', 'nightly', 'busy']);
+  assert.equal(setting(f, 'fy.2570.slot'), undefined);
+  f.setNow('2026-12-16T03:00:00+07:00');
   const makeServices = G.makeServices_;
   G.makeServices_ = () => f.svc;
   try { assert.equal(G.ppNightlySync(), undefined); } finally { G.makeServices_ = makeServices; }
