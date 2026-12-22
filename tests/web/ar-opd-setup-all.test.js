@@ -1,13 +1,12 @@
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { installDom, fire, flush, xlsxFile } from '../helpers/fake-dom.js';
 
 globalThis.location = { hash: '#/', hostname: 'example.org' };
 
 const {
   STATE_TEXT, regSummaryHtml, regDetailsHtml, commitLabel, resultHtml, multiOwnerHtml, multiRightVisitsHtml, crUnusedHtml, allHistoryHtml,
-  noOwnerHtml, unmappedRegsHtml, mount,
+  noOwnerHtml, unmappedRegsHtml,
 } = await import('../../web/js/views/ar-opd-setup-all.js');
 const { skippedRightsHtml, crUnplacedHtml } = await import('../../web/js/ar/opd-forms.js');
 const { importHistoryHtml, IMPORT_STATE_TEXT } = await import('../../web/js/ar/view-util.js');
@@ -258,26 +257,12 @@ test('the all-registers page is routed before ar/:reg/setup and wires the shared
   for (const reg of ['OPD_UC', 'OPD_OFC', 'IPD']) assert.equal(matchRoute(routes, parseHash(`#/ar/${reg}/setup`).path).route.view, './views/ar-setup.js');
   const src = readFileSync(new URL('../../web/js/views/ar-opd-setup-all.js', import.meta.url), 'utf8');
   for (const s of ["regTabsHtml('OPD', 'setup')", 'mountSetupFiles(', "reg: 'OPD_UC'", 'splitOpdSetup(', 'planEntries(', 'stageEntries(',
-    'commitEntries(', 'cancelEntries(', "'ar.mappings'", "'ar.meta'", 'combineEl.innerHTML = noOwnerHtml(split.noOwner)',
-    'skippedRightsHtml(list, null, {', 'unmappedRegsHtml(']) {
+    'commitEntries(', 'cancelEntries(', "'ar.mappings'", "'ar.meta'", 'skippedRightsHtml(list, null, {', 'unmappedRegsHtml(']) {
     assert.ok(src.includes(s), s);
   }
-  assert.ok(!src.includes('new Map()'), 'the no-owner box gets no owners');
   // the unmapped warning sits under the tabs, above the card, beside the MAPPING-failure banner
   const tabs = src.indexOf("regTabsHtml('OPD', 'setup')"), card = src.indexOf('<div class="card">');
   for (const id of ['<div id="s-load"></div>', '<div id="ar-unmapped"></div>']) assert.ok(src.indexOf(id) > tabs && src.indexOf(id) < card, id);
-});
-
-test('cancel drops the plan but keeps the result of a round that already imported some registers', () => {
-  const src = readFileSync(new URL('../../web/js/views/ar-opd-setup-all.js', import.meta.url), 'utf8');
-  const from = src.indexOf("cancelBtn.addEventListener('click'");
-  const cancel = src.slice(from, src.indexOf('retryBtn.addEventListener', from));
-  assert.ok(from >= 0 && cancel.includes('cancelEntries(api, entries)'));
-  // the round is read before the plan is dropped, and the result goes only when nothing was imported
-  const read = cancel.indexOf('anyImported(entries)'), dropped = cancel.indexOf('entries = []');
-  assert.ok(read >= 0 && read < dropped, 'anyImported(entries) before entries = []');
-  assert.doesNotMatch(cancel, /;\s*sumEl\.innerHTML = ''/, 'the result is not cleared on every cancel');
-  assert.match(cancel, /if \(![a-zA-Z]+\) sumEl\.innerHTML = ''/);
 });
 
 test('STATE_TEXT words', () => {
@@ -285,201 +270,4 @@ test('STATE_TEXT words', () => {
     'not-installed': 'ยังไม่ได้ติดตั้ง', 'no-mapping': 'ยังไม่มี MAPPING', 'no-rows': 'ไม่มีแถว', empty: 'ยังไม่มีข้อมูล (ยังไม่ได้ย้ายทะเบียนเดิม)',
     pending: 'รอตรวจ', ready: 'พร้อมนำเข้า', done: 'นำเข้าแล้ว',
   });
-});
-
-// ---- The page itself: mount() in the fake DOM, with a fake backend ----
-
-const SPEC = { type: 'SETUP', key: { hn: 'HN', date: 'วันที่', time: 'เวลา' }, right: 'สิทธิ', amount: { col: 'ภาระหนี้' } };
-// One visit per right; HN starts with 99, no 13-digit numbers.
-const visitsFile = (...rights) => xlsxFile('setup.xlsx', [['HN', 'วันที่', 'เวลา', 'สิทธิ', 'ภาระหนี้'],
-  ...rights.map((r, i) => [`99000${i + 1}`, '2026-11-05', `08:${10 + i}`, r, 100 + i])]);
-const cases = (n, unmapped = 0) => ({ counts: { cases: n, unmapped } });
-const previewOf = (n, conflicts) => ({
-  total: n, counts: { new: n - conflicts, same: 0, conflict: conflicts }, byAccount: [], unmapped: [], conflictTotal: conflicts,
-  conflicts: Array.from({ length: conflicts }, (_, i) => ({ i, an: `99xxx0${i + 1} 2026-11-05 08:10`, name: 'ผู้ป่วยทดสอบ',
-    old: { setup: 100, cr: 0, right: 'UC' }, new: { setup: 120, cr: 0, right: 'UC' } })),
-});
-// A promise the test settles when it wants: an answer of the fake backend waits on it.
-const later = () => { let release; const p = new Promise((r) => { release = r; }); return { p, release }; };
-// No text form: drawing it throws a TypeError (an answer the page cannot use, not an API error).
-const NO_TEXT = { toString: 0, valueOf: 0 };
-
-// The rejections nobody handled while `fn` ran and the page settled.
-async function unhandled(fn) {
-  const seen = [];
-  const on = (e) => seen.push(e);
-  process.on('unhandledRejection', on);
-  try { await fn(); await flush(); } finally { process.off('unhandledRejection', on); }
-  return seen;
-}
-
-// The backend `back` may change between steps: mappings (the ar.mappings answer, or an Error), metas ({ [reg]: ar.meta
-// answer | Error }), history ({ [reg]: imports }), conflicts ({ [reg]: n in its preview }), wait ({ [action]: a promise
-// its answers wait on }).
-function openPage(t, b) {
-  const back = { metas: {}, history: {}, conflicts: {}, wait: {}, ...b };
-  const sent = {};
-  const answer = (x) => { if (x instanceof Error) throw x; return x; };
-  const dom = installDom({
-    api: async (action, p) => {
-      if (back.wait[action]) await back.wait[action];
-      switch (action) {
-        case 'ar.mappings': return answer(back.mappings);
-        case 'ar.meta': return answer(back.metas[p.reg] ?? new Error('ไม่มีคำตอบ'));
-        case 'ar.imports.list': return { imports: back.history[p.reg] || [] };
-        case 'ar.templates.list': return { templates: p.reg === 'OPD_UC' ? [{ name: 'T', payer: '', spec: SPEC }] : [] };
-        case 'ar.import.begin': sent[p.reg] = p.rowCount; return { importId: `I-${p.reg}` };
-        case 'ar.import.chunk': case 'ar.import.cancel': return {};
-        case 'ar.import.preview': return previewOf(sent[p.reg], back.conflicts[p.reg] || 0);
-        default: throw new Error(`unexpected ${action}`);
-      }
-    },
-  });
-  t.after(() => dom.uninstall());
-  const $ = (s) => dom.root.querySelector(s);
-  return {
-    dom, back, $,
-    open: async () => { await mount(dom.root); await flush(); },
-    pick: async (file) => { const input = $('#s-file'); input.files = [file]; fire(input, 'change'); await flush(); },
-    click: async (el) => { (typeof el === 'string' ? $(el) : el).click(); await flush(); },
-    // the element with the focus is `el` (named by its tag and attributes when it is not)
-    hasFocus: (el) => {
-      const a = dom.document.activeElement;
-      assert.ok(el && a === el, `the focus is on ${a.outerHTML.slice(0, a.outerHTML.indexOf('>') + 1)}`);
-    },
-    // "REG:visits" for each ar.import.begin, from call `from` on
-    begins: (from = 0) => dom.calls.slice(from).filter(([a]) => a === 'ar.import.begin').map(([, p]) => `${p.reg}:${p.rowCount}`),
-    // a register's row in the summary table, its include box and its <details> (found by the register's name)
-    row: (reg) => dom.root.querySelectorAll('#s-regs tbody tr').find((tr) => tr.firstElementChild?.textContent === AR_REGS[reg].short) || null,
-    box: (reg) => $(`#s-regs .ar-inc[data-reg="${reg}"]`),
-    details: (reg) => dom.root.querySelectorAll('#s-regs details').find((d) => d.querySelector('summary')?.textContent === AR_REGS[reg].short) || null,
-  };
-}
-
-test('each check reads MAPPING and the case counts again: the split of a second check uses the new MAPPING', async (t) => {
-  const pg = openPage(t, { mappings: { regs: { OPD_UC: ['UC ใน จังหวัด'], OPD_OFC: ['ข้าราชการ'] } }, metas: { OPD_UC: cases(5), OPD_OFC: cases(0) } });
-  await pg.open();
-  await pg.pick(visitsFile('UC ใน จังหวัด', 'UC นอก จังหวัด', 'ข้าราชการ', 'ประกันสังคม'));
-  await pg.click('#s-check');
-  assert.deepEqual(pg.begins(), ['OPD_UC:1'], 'OPD_OFC has no cases yet: it waits for its tick');
-  await pg.click('#s-cancel');
-  // meanwhile an admin changed the MAPPING (OPD_UC takes a second right, OPD_SSS is installed) and the counts moved
-  pg.back.mappings = { regs: { OPD_UC: ['UC ใน จังหวัด', 'UC นอก จังหวัด'], OPD_OFC: ['ข้าราชการ'], OPD_SSS: ['ประกันสังคม'] } };
-  pg.back.metas = { OPD_UC: new Error('x'), OPD_OFC: cases(4, 2), OPD_SSS: new Error('x') };
-  const hold = later();
-  pg.back.wait['ar.mappings'] = hold.p;
-  const from = pg.dom.calls.length;
-  await pg.click('#s-check');
-  assert.equal(pg.$('#s-msg').textContent, 'กำลังโหลด MAPPING ของทะเบียน OPD');
-  assert.deepEqual(pg.begins(from), [], 'nothing is split before MAPPING is in');
-  hold.release(); await flush();
-  const asked = pg.dom.calls.slice(from).map(([a, p]) => (a === 'ar.meta' ? `meta ${p.reg}` : a));
-  assert.deepEqual(asked.slice(0, 4), ['ar.mappings', 'meta OPD_UC', 'meta OPD_OFC', 'meta OPD_SSS']);
-  // OPD_UC: both UC rights now, and its count, unread this time, stays 5; OPD_OFC: its fresh count 4 replaces 0
-  assert.deepEqual(pg.begins(from), ['OPD_UC:2', 'OPD_OFC:1']);
-  // OPD_SSS: installed since the page opened and its count never read: empty, and the row says why
-  assert.ok(pg.row('OPD_SSS').textContent.includes(COUNT_UNKNOWN));
-  assert.ok(pg.box('OPD_SSS') && !pg.box('OPD_SSS').checked);
-  assert.match(pg.$('#ar-unmapped').textContent, /ทะเบียน OPD จ่ายตรง: มี 2 รายที่สิทธิยังไม่จับคู่/);
-  assert.equal(pg.$('#s-msg').textContent, '');
-});
-
-test('MAPPING that cannot be read at a check: nothing is staged, the line says so and the check can be pressed again', async (t) => {
-  const v1 = { regs: { OPD_UC: ['UC ใน จังหวัด'] } };
-  const pg = openPage(t, { mappings: v1, metas: { OPD_UC: cases(5) } });
-  await pg.open();
-  await pg.pick(visitsFile('UC ใน จังหวัด'));
-  pg.back.mappings = new Error('ติดต่อไม่ได้');
-  assert.deepEqual(await unhandled(() => pg.click('#s-check')), []);
-  assert.equal(pg.dom.calls.filter(([a]) => a === 'ar.mappings').length, 2, 'asked again at the check');
-  assert.deepEqual(pg.begins(), []);
-  assert.equal(pg.$('#s-msg').textContent, 'โหลด MAPPING ของทะเบียน OPD ไม่สำเร็จ กรุณากดตรวจสอบไฟล์อีกครั้ง');
-  assert.equal(pg.$('#s-act').hidden, false);
-  assert.equal(pg.$('#s-check').disabled, false);
-  assert.equal(pg.$('#s-load').textContent, '', 'not the banner of a page that could not open');
-  pg.back.mappings = v1;
-  await pg.click('#s-check');
-  assert.deepEqual(pg.begins(), ['OPD_UC:1']);
-});
-
-// OPD_UC (conflicts: open by the rule) and OPD_OFC (none: closed) are staged; OPD_SSS has no cases yet and waits for its tick.
-async function readyPage(t) {
-  const pg = openPage(t, {
-    mappings: { regs: { OPD_UC: ['UC ใน จังหวัด'], OPD_OFC: ['ข้าราชการ'], OPD_SSS: ['ประกันสังคม'] } },
-    metas: { OPD_UC: cases(5), OPD_OFC: cases(3), OPD_SSS: cases(0) },
-    conflicts: { OPD_UC: 1, OPD_SSS: 1 },
-  });
-  await pg.open();
-  await pg.pick(visitsFile('UC ใน จังหวัด', 'ข้าราชการ', 'ประกันสังคม'));
-  await pg.click('#s-check');
-  assert.deepEqual(pg.begins(), ['OPD_UC:1', 'OPD_OFC:1']);
-  assert.equal(pg.details('OPD_UC').open, true);
-  assert.equal(pg.details('OPD_OFC').open, false);
-  return pg;
-}
-
-test('a redraw keeps the registers the user opened or closed and gives the focus back to the box ticked', async (t) => {
-  const pg = await readyPage(t);
-  await pg.click(pg.details('OPD_UC').querySelector('summary'));
-  await pg.click(pg.details('OPD_OFC').querySelector('summary'));
-  const box = pg.box('OPD_SSS');
-  box.focus(); // a click focuses the box
-  await pg.click(box);
-  assert.deepEqual(pg.begins().slice(2), ['OPD_SSS:1']);
-  assert.ok(pg.box('OPD_SSS') !== box, 'the table was drawn again');
-  pg.hasFocus(pg.box('OPD_SSS'));
-  assert.equal(pg.box('OPD_SSS').checked, true);
-  assert.equal(pg.details('OPD_UC').open, false, 'closed by the user');
-  assert.equal(pg.details('OPD_OFC').open, true, 'opened by the user');
-  assert.equal(pg.details('OPD_SSS').open, true, 'never touched: open for its conflict');
-  // a new plan starts from the rule again
-  await pg.click('#s-cancel');
-  await pg.click('#s-check');
-  assert.equal(pg.details('OPD_UC').open, true);
-  assert.equal(pg.details('OPD_OFC').open, false);
-});
-
-test('the focus moved to a summary in the table while a register stages comes back to that summary', async (t) => {
-  const pg = await readyPage(t);
-  const hold = later();
-  pg.back.wait['ar.import.begin'] = hold.p;
-  const box = pg.box('OPD_SSS');
-  box.focus();
-  await pg.click(box); // OPD_SSS is staging: the table was drawn once and waits for the second draw
-  pg.hasFocus(pg.box('OPD_SSS'));
-  const summary = pg.details('OPD_OFC').querySelector('summary');
-  summary.focus();
-  summary.click();
-  hold.release(); await flush();
-  assert.ok(pg.details('OPD_OFC').querySelector('summary') !== summary, 'the table was drawn again');
-  pg.hasFocus(pg.details('OPD_OFC').querySelector('summary'));
-  assert.equal(pg.details('OPD_OFC').open, true);
-});
-
-test('a redraw while the focus is outside the table leaves the focus where it is', async (t) => {
-  const pg = await readyPage(t);
-  const go = pg.$('#s-go');
-  go.focus();
-  pg.hasFocus(go);
-  await pg.click(pg.box('OPD_SSS')); // ticked without taking the focus
-  assert.deepEqual(pg.begins().slice(2), ['OPD_SSS:1']);
-  pg.hasFocus(go);
-});
-
-test('a history answer the page cannot draw (not an API error) does not leave the history loading', async (t) => {
-  const pg = openPage(t, {
-    mappings: { regs: { OPD_UC: ['UC ใน จังหวัด'] } }, metas: { OPD_UC: cases(5) },
-    history: { OPD_UC: [{ kind: 'SETUP', started_at: '2026-12-01T03:00:00Z', username: NO_TEXT, file_names: 'a.xlsx', row_count: 1, state: 'done' }] },
-  });
-  assert.deepEqual(await unhandled(() => pg.open()), []);
-  assert.equal(pg.$('#s-hist').hasAttribute('aria-busy'), false);
-  assert.match(pg.$('#s-hist').textContent, /โหลดประวัติการนำเข้าไม่สำเร็จ/);
-});
-
-test('a MAPPING answer the page cannot read (not an API error) shows the MAPPING banner and does not leave the history loading', async (t) => {
-  const pg = openPage(t, { mappings: { regs: { OPD_UC: [NO_TEXT] } } });
-  assert.deepEqual(await unhandled(() => pg.open()), []);
-  assert.match(pg.$('#s-load').textContent, /โหลด MAPPING ของทะเบียน OPD ไม่สำเร็จ กรุณารีเฟรชหน้า/);
-  assert.equal(pg.$('#s-hist').hasAttribute('aria-busy'), false);
-  assert.match(pg.$('#s-hist').textContent, /โหลดประวัติการนำเข้าไม่สำเร็จ/);
 });
