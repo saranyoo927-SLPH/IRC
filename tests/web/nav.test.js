@@ -57,8 +57,8 @@ test('navFor admin shows admin items', () => {
   const g = navFor(ADMIN);
   assert.equal(find(g, '#/admin/users').locked, false);
   assert.equal(find(g, '#/admin/audit').locked, false);
-  assert.equal(g.at(-2).group, 'ผู้ดูแลระบบ');
-  assert.equal(g.at(-1).group, 'คู่มือการใช้งาน');
+  assert.equal(g.at(-2).group, 'คู่มือการใช้งาน');
+  assert.equal(g.at(-1).group, 'ผู้ดูแลระบบ');
 });
 test('navFor executive: patients open, no admin', () => {
   const g = navFor(EXEC);
@@ -306,7 +306,7 @@ test('menu markup: submenus open around the current page, follow the user choice
 test('navFor: AR, CHART and INST each have a group of their own; AR splits into IPD, OPD and settings rows', () => {
   const g = navFor(ADMIN);
   assert.deepEqual(g.map((x) => x.group), ['หน้าหลัก', 'ภาพรวม', 'รายได้-การเงิน', 'ทะเบียนลูกหนี้ค่ารักษาพยาบาล', 'ระบบติดตาม Chart IP',
-    'ระบบงานอุปกรณ์และอวัยวะเทียม', 'ยุทธศาสตร์', 'ผู้ดูแลระบบ', 'คู่มือการใช้งาน']);
+    'ระบบงานอุปกรณ์และอวัยวะเทียม', 'ยุทธศาสตร์', 'คู่มือการใช้งาน', 'ผู้ดูแลระบบ']);
   assert.ok(!NAV_GROUPS.includes('เรียกเก็บ/ลูกหนี้'));
   assert.ok(!NAV_GROUPS.includes('Seamless DMIS'));
   assert.ok(!NAV_GROUPS.includes('ตัวชี้วัดการเงิน'));

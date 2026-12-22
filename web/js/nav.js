@@ -1,8 +1,9 @@
 import { LEGACY_URLS } from './config.js';
 import { HELP_PARENT, HELP_GROUP, HELP_HUB, HELP_TOPICS, helpTopic } from './help/menu.js';
 
+// Admin is the bottom group (admins only), below the manual.
 export const NAV_GROUPS = ['หน้าหลัก', 'ภาพรวม', 'รายได้-การเงิน', 'ทะเบียนลูกหนี้ค่ารักษาพยาบาล', 'ระบบติดตาม Chart IP',
-  'ระบบงานอุปกรณ์และอวัยวะเทียม', 'ยุทธศาสตร์', 'ผู้ดูแลระบบ', HELP_GROUP];
+  'ระบบงานอุปกรณ์และอวัยวะเทียม', 'ยุทธศาสตร์', HELP_GROUP, 'ผู้ดูแลระบบ'];
 
 // The AR group: three parent rows (IPD, one OPD block shared by all five OPD registers, settings).
 const AR_SUB_IPD = { label: 'ลูกหนี้ IPD', icon: 'bed' };
