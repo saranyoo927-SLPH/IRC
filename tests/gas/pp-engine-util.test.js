@@ -16,8 +16,8 @@ const ROW = { date: '2025-10-01', hn: '990000301', service_type: 'ฝากค�
 // Legacy serviceRegistryREP (a later engine part); serviceId calls it through X.
 const withRep = (E) => { E.serviceRegistryREP = (s) => E.normREPList(s.registry_rep_ref !== undefined ? s.registry_rep_ref : s.rep_ref).join(','); return E; };
 
-// Cases whose legacy function sits outside the util range (Alloc / Source tasks add them).
-const LATER = ['isoDayNumber', 'serviceNameFromSheet', 'extractTime'];
+// Cases whose legacy function sits outside the util and alloc ranges (Source task adds them).
+const LATER = ['serviceNameFromSheet', 'extractTime'];
 
 test('pp util: helpers match legacy outputs', () => {
   const E = build();

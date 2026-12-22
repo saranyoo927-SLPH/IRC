@@ -72,3 +72,25 @@ test('pp engine files call only names they declare, import from X, take as param
     assert.deepEqual([...bad], [], f + ' calls undeclared names');
   });
 });
+
+// Inner functions of one factory are not visible in another: they must be reached as X.name, or through a const alias.
+test('pp engine files never reference by bare name a function that another factory declares', () => {
+  const inner = new Map();
+  files().forEach((f) => {
+    const t = toks(f);
+    t.forEach((x, i) => {
+      if (x.text === 'function' && t[i + 1]?.kind === 'word' && !/^pp\w*_$/.test(t[i + 1].text)) inner.set(t[i + 1].text, new Set([...(inner.get(t[i + 1].text) || []), f]));
+    });
+  });
+  assert.ok(inner.size > 100);
+  files().forEach((f) => {
+    const t = toks(f), ok = declared(t), bad = new Set();
+    t.forEach((x, i) => {
+      if (x.kind !== 'word' || !inner.has(x.text) || ok.has(x.text)) return;
+      if (t[i - 1]?.text === '.' || t[i - 1]?.text === 'function') return;
+      if (t[i + 1]?.text === ':' && ['{', ','].includes(t[i - 1]?.text)) return;
+      bad.add(x.text);
+    });
+    assert.deepEqual([...bad], [], f + ' references names declared in another factory');
+  });
+});

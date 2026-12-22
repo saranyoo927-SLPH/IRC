@@ -22,9 +22,9 @@ function ppInFy_(ymd, fy) {
   return r.start <= ymd && ymd <= r.end;
 }
 
-// Engine parts in build order. Later tasks append their factories (Rules, Basket, Refs, Alloc, Recon, Exc, Summary).
+// Engine parts in build order. Later tasks append their factories (Recon, Exc, Summary).
 function ppEngineParts_() {
-  return [ppEngUtil_, ppEngRules_, ppEngBasket_, ppEngRefs_];
+  return [ppEngUtil_, ppEngRules_, ppEngBasket_, ppEngRefs_, ppEngAlloc_];
 }
 
 // opts: { fy, nowMs, prices, verifications?, patterns? }. Returns X = { state, opts, ...part functions }.
