@@ -84,6 +84,7 @@ return {
 
 // Dashboard numbers of one engine run for fiscal year fy: rows and jobs dated outside the year are left out.
 // E.state.recon is restored afterwards. Summary = { cards, months, funds, services, refs } (spec 6).
+// A service carries its topStatus and its PPFS price (renderServiceReport has no price column; IRC adds one).
 // Card formulas follow renderOverview: expected is the entitlement of the year's priced rows, paid the PP(AI) of the
 // year's Statement rows (matched or not), matchRate the share of rows with a matched status, atRisk the jobs' financial risk, critical their
 // critical count.
@@ -117,20 +118,28 @@ function ppSummarize_(E, exceptions, fy) {
       paid: o.paid, outstanding: o.outstanding, recovery: o.recovery, alert: alertOf.get(o.key)
     }));
     // topStatus: the match status most rows of the service have (first seen wins a tie). Same grouping key as aggregateServices.
-    const statusOf = new Map();
+    // price: the PPFS rate of the rule the service's rows bind to; null when the rows bind to several rates or a row to none.
+    const statusOf = new Map(), ratesOf = new Map();
     rows.forEach(function (r) {
       const key = r.service_type || r.source_sheet || r.fund_sub || (r.items && r.items[0]) || 'ไม่ระบุรายการ';
-      if (!statusOf.has(key)) statusOf.set(key, new Map());
+      if (!statusOf.has(key)) { statusOf.set(key, new Map()); ratesOf.set(key, new Set()); }
       const c = statusOf.get(key), s = r.matchStatus || '';
       c.set(s, (c.get(s) || 0) + 1);
+      const p = E.deterministicOfficialPriceForService(r);
+      ratesOf.get(key).add(p ? Math.round(E.num(p.rate) * 100) / 100 : null);
     });
+    const priceOf = function (key) {
+      const set = ratesOf.get(key);
+      return set && set.size === 1 && !set.has(null) ? set.values().next().value : null;
+    };
     const topStatus = function (key) {
       let best = '', n = 0;
       (statusOf.get(key) || new Map()).forEach(function (v, s) { if (v > n) { n = v; best = s; } });
       return best;
     };
     const services = E.aggregateServices().map((o) => ({
-      service: o.key, rate: o.matchRate, count: o.count, expected: o.expected, paid: o.paid, topStatus: topStatus(o.key)
+      service: o.key, rate: o.matchRate, count: o.count, expected: o.expected, paid: o.paid, topStatus: topStatus(o.key),
+      price: priceOf(o.key)
     }));
     const summary = { cards: cards, months: months, funds: funds, services: services, refs: refSummary(E, rows) };
     return summary;

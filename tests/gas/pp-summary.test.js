@@ -115,3 +115,24 @@ test('pp summary: Statement PP(AI) with no matching service counts in cards.paid
   assert.equal(out.E.state.stm, stm);
   assert.equal(stm.length, before.length);
 });
+
+test('pp summary: each service carries the PPFS price its rows bind to; null when they bind to several prices or none', () => {
+  const services = [...new Set(PP_SCENARIOS.flatMap((sc) => sc.services))];
+  const stm = [...new Set(PP_SCENARIOS.flatMap((sc) => sc.stm))];
+  const out = run({ services, stm, ledger: undefined });
+  const s = plain(G.ppSummarize_(out.E, out.exceptions, 2569));
+  const price = Object.fromEntries(s.services.map((v) => [v.service, v.price]));
+  // One rule price for every row of the label.
+  assert.equal(price['ยาเม็ดเสริมธาตุเหล็ก'], 80);
+  assert.equal(price['ตรวจหลังคลอด'], 150);
+  // ANC rows bind to 360 and to the 600 visit; no rule binds a dental row.
+  assert.equal(price['ฝากครรภ์'], null);
+  assert.equal(price['ทันตกรรมในเขต'], null);
+  // The same answer the engine gives row by row.
+  for (const v of s.services) {
+    const rows = out.recon.filter((r) => (r.service_type || r.source_sheet || r.fund_sub || (r.items && r.items[0]) || 'ไม่ระบุรายการ') === v.service);
+    const rates = new Set(rows.map((r) => { const p = out.E.deterministicOfficialPriceForService(r); return p ? p.rate : null; }));
+    assert.equal(v.price, rates.size === 1 && !rates.has(null) ? [...rates][0] : null, v.service);
+  }
+  assertNoPpPii(s);
+});

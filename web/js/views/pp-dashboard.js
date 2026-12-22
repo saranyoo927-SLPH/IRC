@@ -7,7 +7,7 @@ import { barChart, CHART_COLORS } from '../ui/charts.js';
 import { skeletonRows } from '../auth-ui.js';
 import { pageHead } from '../ui/page.js';
 import { fitStyle } from '../ui/fit.js';
-import { dashboardModel, PP_SYNC_FAILED_TEXT } from '../pp/model.js';
+import { dashboardModel, PP_SYNC_FAILED_TEXT, alertCell, priceText, statusText } from '../pp/model.js';
 
 const CARD_ICON = { expected: 'wallet', paid: 'banknote', atRisk: 'alert-triangle', matchRate: 'percent', critical: 'siren' };
 const CARD_ST = { expected: 'info', paid: 'ok', atRisk: 'bad', matchRate: 'ok', critical: 'warn' };
@@ -16,14 +16,19 @@ const tile = (c) => html`<div class="card kpi-tile" data-st="${CARD_ST[c.key] ||
 
 const table = (title, head, rows) => html`<div class="card"><h2>${title}</h2>${rows.length === 0 ? html`<p class="muted">ยังไม่มีข้อมูล</p>` : html`<div class="table-wrap"><table>${head}<tbody>${rows}</tbody></table></div>`}</div>`;
 
-function bodyHtml(m) {
-  const funds = m.funds.map((f) => html`<tr><td>${f.fund}</td><td>${fmtNum(f.count)}</td><td>${fmtNum(f.people)}</td><td>${fmtBaht(f.expected)}</td><td>${fmtBaht(f.paid)}</td><td>${fmtBaht(f.outstanding)}</td><td>${fmtPct(f.recovery)}</td></tr>`);
-  const services = m.services.map((s) => html`<tr><td>${s.service}</td><td>${fmtNum(s.count)}</td><td>${fmtPct(s.rate)}</td><td>${fmtBaht(s.expected)}</td><td>${fmtBaht(s.paid)}</td></tr>`);
+const alertHtml = (alert) => {
+  const a = alertCell(alert);
+  return a.badge ? html`<span class="badge ${a.badge}">${a.text}</span>${a.reasons ? html`<div class="muted">${a.reasons}</div>` : ''}` : a.text;
+};
+
+export function bodyHtml(m) {
+  const funds = m.funds.map((f) => html`<tr><td>${f.fund}</td><td>${fmtNum(f.count)}</td><td>${fmtNum(f.people)}</td><td>${fmtBaht(f.expected)}</td><td>${fmtBaht(f.paid)}</td><td>${fmtBaht(f.outstanding)}</td><td>${fmtPct(f.recovery)}</td><td>${alertHtml(f.alert)}</td></tr>`);
+  const services = m.services.map((s) => html`<tr><td>${s.service}</td><td>${priceText(s.price)}</td><td>${fmtNum(s.count)}</td><td>${fmtPct(s.rate)}</td><td>${fmtBaht(s.expected)}</td><td>${fmtBaht(s.paid)}</td><td>${statusText(s.topStatus)}</td></tr>`);
   return html`<div class="kpi-grid">${m.cards.map(tile)}</div>
     <div class="card"><h2>รายเดือน (มูลค่าตามสิทธิ / PP(AI) ที่ได้รับ)</h2>
       <div class="chart-box" id="pp-chart-box"><canvas id="pp-chart" role="img" aria-label="กราฟแท่งมูลค่าตามสิทธิและ PP(AI) ที่ได้รับรายเดือน"></canvas></div></div>
-    ${table('รายกองทุน', html`<thead><tr><th>กองทุน</th><th>รายการ</th><th>จำนวนคน</th><th>มูลค่าตามสิทธิ</th><th>PP(AI) ที่ได้รับ</th><th>ค้างรับ</th><th>% ได้รับ</th></tr></thead>`, funds)}
-    ${table('PP(AI) รายบริการ', html`<thead><tr><th>บริการ</th><th>รายการ</th><th>อัตราจับคู่</th><th>มูลค่าตามสิทธิ</th><th>PP(AI) ที่ได้รับ</th></tr></thead>`, services)}`;
+    ${table('รายกองทุน', html`<thead><tr><th>กองทุน</th><th>รายการ</th><th>จำนวนคน</th><th>มูลค่าตามสิทธิ</th><th>PP(AI) ที่ได้รับ</th><th>ค้างรับ</th><th>% ได้รับ</th><th>Executive Alert</th></tr></thead>`, funds)}
+    ${table('PP(AI) รายบริการ', html`<thead><tr><th>บริการ</th><th>ราคา PPFS</th><th>รายการ</th><th>อัตราจับคู่</th><th>มูลค่าตามสิทธิ</th><th>PP(AI) ที่ได้รับ</th><th>สถานะเด่น</th></tr></thead>`, services)}`;
 }
 
 const monthName = (k) => { const l = monthLabelBE(k); return l === '—' ? String(k) : l; };

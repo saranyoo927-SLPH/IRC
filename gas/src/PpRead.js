@@ -81,7 +81,8 @@ function ppSyncedBy_(svc, runId) {
 }
 
 // Dashboard numbers of one month from the slot's rows. Same fields as the FY summary; fund alerts exist only per FY.
-function ppMonthDashboard_(svcRows, stmRows, excRows) {
+// A service's PPFS price is the one the FY summary gives its label (fyServices = AGG services; null when absent).
+function ppMonthDashboard_(svcRows, stmRows, excRows, fyServices) {
   const matched = svcRows.filter(function (r) { return PP_MATCHED_STATUSES.indexOf(r.status) !== -1; }).length;
   const cards = {
     expected: ppRound2_(svcRows.reduce(function (a, r) { return a + (r.expected === '' ? 0 : ppNum_(r.expected)); }, 0)),
@@ -123,11 +124,16 @@ function ppMonthDashboard_(svcRows, stmRows, excRows) {
     o.paid += ppNum_(r.paid);
     o.status.set(r.status || '', (o.status.get(r.status || '') || 0) + 1);
   });
+  const priceOf = new Map();
+  (fyServices || []).forEach(function (s) { if (s && s.service !== undefined) priceOf.set(s.service, s.price === undefined ? null : s.price); });
   const serviceOut = [];
   services.forEach(function (o) {
     let top = '', n = 0;
     o.status.forEach(function (v, s) { if (v > n) { n = v; top = s; } });
-    serviceOut.push({ service: o.service, rate: o.count ? o.matched / o.count * 100 : 0, count: o.count, expected: ppRound2_(o.expected), paid: ppRound2_(o.paid), topStatus: top });
+    serviceOut.push({
+      service: o.service, rate: o.count ? o.matched / o.count * 100 : 0, count: o.count, expected: ppRound2_(o.expected), paid: ppRound2_(o.paid), topStatus: top,
+      price: priceOf.has(o.service) ? priceOf.get(o.service) : null,
+    });
   });
   return { cards: cards, funds: fundOut, services: serviceOut };
 }
@@ -157,7 +163,7 @@ function ppDashboard_(params, ctx, svc) {
   };
   if (month) {
     const inMonth = function (r) { return r.month === month; };
-    const part = ppMonthDashboard_(ppReadSlot_(svc, fy, 'SVC').filter(inMonth), ppReadSlot_(svc, fy, 'STM').filter(inMonth), ppReadSlot_(svc, fy, 'EXC').filter(inMonth));
+    const part = ppMonthDashboard_(ppReadSlot_(svc, fy, 'SVC').filter(inMonth), ppReadSlot_(svc, fy, 'STM').filter(inMonth), ppReadSlot_(svc, fy, 'EXC').filter(inMonth), out.services);
     out.cards = part.cards;
     out.funds = part.funds;
     out.services = part.services;

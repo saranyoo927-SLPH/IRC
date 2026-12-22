@@ -1,4 +1,5 @@
 import { fmtBaht, fmtNum, fmtPct } from '../format.js';
+import { STATUS_LABEL } from './audit-model.js';
 
 export const PP_EMPTY_TEXT = {
   'not-configured': 'ยังไม่ได้ตั้งค่าไฟล์ของปีงบ {fy}',
@@ -24,6 +25,23 @@ export function asOfText(syncedAt, syncedBy) {
   const at = ppDateTimeBE(syncedAt);
   return at ? `ข้อมูล ณ ${at}${BY_TEXT[syncedBy] || ''}` : '';
 }
+
+// Executive Alert levels: the texts of the legacy executiveAlertData.
+export const ALERT_LABEL = { critical: 'วิกฤต', high: 'ต้องติดตาม', watch: 'เฝ้าระวัง', normal: 'ปกติ' };
+const ALERT_BADGE = { critical: 'badge-error', high: 'badge-warn', watch: 'badge-warn', normal: 'badge-ok' };
+
+// A fund's alert as its table cell shows it; '—' when there is none (a month view has no alerts).
+export function alertCell(alert) {
+  if (!alert || !alert.level) return { text: '—', badge: '', reasons: '' };
+  return { text: ALERT_LABEL[alert.level] || String(alert.level), badge: ALERT_BADGE[alert.level] || 'badge-muted',
+    reasons: Array.isArray(alert.reasons) ? alert.reasons.join(' · ') : '' };
+}
+
+// A service's PPFS price; '—' when its rows bind to no single price.
+export const priceText = (v) => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? '—' : fmtBaht(Number(v)));
+
+// The match status most of a service's rows have, as the audit page names it.
+export const statusText = (s) => (s ? STATUS_LABEL[s] || String(s) : '—');
 
 export function ppEmptyText(empty, fy) {
   return (PP_EMPTY_TEXT[empty] || PP_EMPTY_TEXT['not-synced']).replace('{fy}', String(fy));

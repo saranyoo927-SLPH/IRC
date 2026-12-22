@@ -95,10 +95,15 @@ test('pp dashboard: month filter recomputes from the active slot rows of that mo
   assert.ok(d.funds.every((x) => x.alert === null));
   assert.equal(d.services.reduce((a, x) => a + x.count, 0), svcM.length);
   assert.deepEqual(Object.keys(d.funds[0]).sort(), ['alert', 'count', 'expected', 'fund', 'outstanding', 'paid', 'people', 'recovery', 'registered']);
-  assert.deepEqual(Object.keys(d.services[0]).sort(), ['count', 'expected', 'paid', 'rate', 'service', 'topStatus']);
+  assert.deepEqual(Object.keys(d.services[0]).sort(), ['count', 'expected', 'paid', 'price', 'rate', 'service', 'topStatus']);
   // The FY-level funds still carry alerts.
   const fy = call(f, G, null, 'pp.dashboard', { fy: 2569 }).data;
   assert.ok(fy.funds.some((x) => x.alert));
+  // A month's service shows the PPFS price the FY summary gives its label.
+  const fyPrice = new Map(fy.services.map((x) => [x.service, x.price]));
+  const monthServices = fy.months.flatMap((m) => call(f, G, null, 'pp.dashboard', { fy: 2569, month: m.month }).data.services);
+  assert.ok(monthServices.length > 0 && monthServices.every((x) => x.price === fyPrice.get(x.service)));
+  assert.ok(monthServices.some((x) => x.price !== null) && monthServices.some((x) => x.price === null));
   // A month with no rows gives zeros, not an error.
   const empty = call(f, G, null, 'pp.dashboard', { fy: 2569, month: '2024-01' }).data;
   assert.deepEqual(empty.cards, { expected: 0, paid: 0, atRisk: 0, matchRate: 0, critical: 0 });
