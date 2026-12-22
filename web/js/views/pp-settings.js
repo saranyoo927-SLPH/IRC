@@ -8,7 +8,7 @@ import { noteBox as note } from '../dmis/view-util.js';
 import { pageHead } from '../ui/page.js';
 import { currentFyBE } from './home.js';
 import { ppDateTimeBE } from '../pp/model.js';
-import { parseSheetId, priceRowsValid, syncRowLabel, syncWarnings, syncSkippedTabs, ruleKindLabel, REF_SOURCE_LABEL } from '../pp/settings-model.js';
+import { parseSheetId, priceRowsValid, syncRowLabel, syncWarnings, syncSkippedTabs, ruleKindLabel, REF_SOURCE_LABEL, mergeSettings, createGuard } from '../pp/settings-model.js';
 
 const SIDES = [['service', 'ไฟล์ทะเบียนบริการ'], ['statement', 'ไฟล์ Statement']];
 const TAB_KIND = { service: 'ทะเบียนบริการ', statement: 'Statement', skip: 'ข้าม' };
@@ -30,6 +30,7 @@ function filesHtml() {
         <button type="button" class="btn" data-act="remove" data-side="${side}" data-i="${i}">เอาออก</button>
         ${S.checks[id] ? checkHtml(S.checks[id]) : ''}</li>`)}</ul>`}
       <p><input data-add="${side}" size="50" placeholder="วางลิงก์หรือรหัสไฟล์" aria-label="เพิ่ม${label}"> <button type="button" class="btn" data-act="add" data-side="${side}">เพิ่ม</button></p>`)}
+    ${S.dirtyFiles ? html`<p class="muted" role="status">มีการแก้ไขรายการไฟล์ที่ยังไม่ได้บันทึก</p>` : ''}
     <p><button type="button" class="btn btn-primary" data-act="save-files">บันทึกไฟล์</button></p></div>`;
 }
 
@@ -51,6 +52,7 @@ function pricesHtml() {
   return html`<div class="card"><h2>2. ตารางราคา PPFS</h2>
     ${S.data.canCopyFrom && !S.prices.length ? html`<p><button type="button" class="btn btn-primary" data-act="copy-prices">คัดลอกจากปีงบก่อน</button> <span class="muted">ปีงบ ${S.data.canCopyFrom}</span></p>` : ''}
     ${S.priceErrors.length ? html`<p class="error-box" role="alert">แก้ ${S.priceErrors.length} จุดที่ทำเครื่องหมายก่อนบันทึก: ${S.priceErrors.slice(0, 3).map((e) => `แถว ${e.index + 1} ${e.message}`).join(' · ')}</p>` : ''}
+    <p class="muted" id="pp-dirty" role="status" ${S.dirtyPrices ? '' : raw('hidden')}>มีการแก้ไขตารางราคาที่ยังไม่ได้บันทึก</p>
     <div class="table-wrap"><table><thead><tr><th>รหัส</th><th>หมวด</th><th>ชื่อ</th><th>ราคา</th><th>หน่วย</th><th>หลักฐาน</th><th><span class="sr-only">ลบ</span></th></tr></thead>
       <tbody>${S.prices.map(priceRowHtml)}</tbody></table></div>
     <p><button type="button" class="btn" data-act="add-price">เพิ่มแถว</button> <button type="button" class="btn btn-primary" data-act="save-prices">บันทึกตารางราคา</button></p></div>`;
@@ -108,23 +110,26 @@ function render(root) {
   root.querySelector('#pp-set-body').innerHTML = html`${filesHtml()}${pricesHtml()}${healthHtml()}${syncHtml()}${refsHtml()}${basketsHtml()}`.toString();
 }
 
-function adopt(data) {
-  S.data = data;
-  S.files = { service: [...(data.files?.service || [])], statement: [...(data.files?.statement || [])] };
-  S.prices = (data.prices || []).map((p) => ({ ...p }));
-  S.priceErrors = [];
-}
-
-async function reload(root) {
-  try { adopt(await api('pp.settings.get', { fy: S.fy })); render(root); } catch (e) {
+// Refreshes the server data of this mount. Unsaved price rows / file lists stay unless the action replaced them.
+// A response that is not the newest, or that belongs to an older mount, is dropped.
+async function reload(root, st, keep = { keepPrices: true, keepFiles: true }) {
+  if (S !== st) return;
+  const token = st.guard.begin();
+  try {
+    const data = await api('pp.settings.get', { fy: st.fy });
+    if (S !== st || !st.guard.isCurrent(token)) return;
+    Object.assign(st, mergeSettings(st, data, keep));
+    render(root);
+  } catch (e) {
+    if (S !== st || !st.guard.isCurrent(token)) return;
     root.querySelector('#pp-set-body').innerHTML = html`<div class="card error-box" role="alert"><h2>โหลดข้อมูลไม่สำเร็จ</h2><p class="muted">${errMsg(e)}</p></div>`.toString();
   }
 }
 
-function readPrices(root) {
-  const rows = S.prices.map((r) => ({ ...r }));
-  root.querySelectorAll('#pp-set-body [data-f]').forEach((el) => { rows[Number(el.dataset.i)][el.dataset.f] = el.value; });
-  S.prices = rows;
+function readPrices(root, st = S) {
+  const rows = st.prices.map((r) => ({ ...r }));
+  root.querySelectorAll('#pp-set-body [data-f]').forEach((el) => { if (rows[Number(el.dataset.i)]) rows[Number(el.dataset.i)][el.dataset.f] = el.value; });
+  st.prices = rows;
   return rows;
 }
 
@@ -132,70 +137,75 @@ const run = async (root, fn, okMsg) => {
   try { await fn(); if (okMsg) toast(okMsg, 'ok'); } catch (e) { toast(errMsg(e), 'error'); }
 };
 
-async function saveFiles(root, files, msg) {
-  await run(root, async () => { await api('pp.settings.saveFiles', { fy: S.fy, service: files.service, statement: files.statement }); await reload(root); }, msg);
+async function saveFiles(root, st, files, msg) {
+  await run(root, async () => { await api('pp.settings.saveFiles', { fy: st.fy, service: files.service, statement: files.statement }); await reload(root, st, { keepPrices: true, keepFiles: false }); }, msg);
 }
 
 async function onClick(root, ev) {
   const b = ev.target.closest('[data-act]');
   if (!b) return;
+  const st = S; // state of this mount; a later mount must never be touched by this handler
+  if (!st) return;
   const { act, side } = b.dataset, i = Number(b.dataset.i);
   if (act === 'add') {
     const input = root.querySelector(`[data-add="${side}"]`);
     const id = parseSheetId(input.value);
     if (!id) return toast('ลิงก์หรือรหัสไฟล์ไม่ถูกต้อง', 'error');
-    if (!S.files[side].includes(id)) S.files[side].push(id);
-    readPrices(root); render(root);
+    if (!st.files[side].includes(id)) st.files[side].push(id);
+    st.dirtyFiles = true;
+    readPrices(root, st); render(root);
   } else if (act === 'remove') {
-    readPrices(root); S.files[side].splice(i, 1); render(root);
+    readPrices(root, st); st.files[side].splice(i, 1); st.dirtyFiles = true; render(root);
   } else if (act === 'save-files') {
-    await saveFiles(root, S.files, 'บันทึกไฟล์แล้ว');
+    await saveFiles(root, st, st.files, 'บันทึกไฟล์แล้ว');
   } else if (act === 'hint') {
-    const h = S.data.neighborHints[i];
-    const files = { service: [...S.files.service], statement: [...S.files.statement] };
+    const h = st.data.neighborHints[i];
+    const files = { service: [...st.files.service], statement: [...st.files.statement] };
     if (!files[h.side].includes(h.id)) files[h.side].push(h.id);
-    await saveFiles(root, files, 'เพิ่มไฟล์ให้ปีงบนี้แล้ว');
+    await saveFiles(root, st, files, 'เพิ่มไฟล์ให้ปีงบนี้แล้ว');
   } else if (act === 'check') {
-    const id = S.files[side][i];
+    const id = st.files[side][i];
     b.disabled = true;
-    try { const c = await api('pp.sources.check', { id }); S.checks[id] = { title: c.title, tabs: c.tabs }; } catch (e) { S.checks[id] = { error: errMsg(e) }; }
-    readPrices(root); render(root);
+    try { const c = await api('pp.sources.check', { id }); st.checks[id] = { title: c.title, tabs: c.tabs }; } catch (e) { st.checks[id] = { error: errMsg(e) }; }
+    if (S !== st) return;
+    readPrices(root, st); render(root);
   } else if (act === 'add-price') {
-    readPrices(root).push({ code: '', category: '', name: '', rate: '', unit: '', source: '', evidence: '' }); render(root);
+    readPrices(root, st).push({ code: '', category: '', name: '', rate: '', unit: '', source: '', evidence: '' }); st.dirtyPrices = true; render(root);
   } else if (act === 'del-price') {
-    readPrices(root).splice(i, 1); render(root);
+    readPrices(root, st).splice(i, 1); st.dirtyPrices = true; render(root);
   } else if (act === 'save-prices') {
-    const rows = readPrices(root);
+    const rows = readPrices(root, st);
     const v = priceRowsValid(rows);
-    S.priceErrors = v.errors;
+    st.priceErrors = v.errors;
     if (!v.ok) { render(root); return toast('ตารางราคามีจุดที่ต้องแก้', 'error'); }
-    await run(root, async () => { await api('pp.prices.save', { fy: S.fy, rows }); await reload(root); }, 'บันทึกตารางราคาแล้ว');
+    await run(root, async () => { await api('pp.prices.save', { fy: st.fy, rows }); await reload(root, st, { keepPrices: false, keepFiles: true }); }, 'บันทึกตารางราคาแล้ว');
   } else if (act === 'copy-prices') {
-    await run(root, async () => { await api('pp.prices.copyFrom', { fy: S.fy, fromFy: S.data.canCopyFrom }); await reload(root); }, 'คัดลอกตารางราคาแล้ว');
+    await run(root, async () => { await api('pp.prices.copyFrom', { fy: st.fy, fromFy: st.data.canCopyFrom }); await reload(root, st, { keepPrices: false, keepFiles: true }); }, 'คัดลอกตารางราคาแล้ว');
   } else if (act === 'sync') {
-    if (S.syncing) return;
-    S.syncing = true; readPrices(root); render(root);
+    if (st.syncing) return;
+    st.syncing = true; readPrices(root, st); render(root);
     try {
-      const r = await api('pp.sync.run', { fy: S.fy });
+      const r = await api('pp.sync.run', { fy: st.fy });
       if (r.status === 'busy') toast('มีการซิงก์อื่นทำงานอยู่ ลองใหม่ภายหลัง', 'error');
       else if (r.status === 'ok') toast('ซิงก์สำเร็จ', 'ok');
       else toast(syncRowLabel({ status: r.status, warnings: r.message ? [r.message] : [] }), 'error');
     } catch (e) { toast(e?.code === 'CONFLICT' ? 'มีการซิงก์อื่นทำงานอยู่ ลองใหม่ภายหลัง' : errMsg(e), 'error'); }
-    S.syncing = false;
-    await reload(root);
+    st.syncing = false;
+    if (S !== st) return;
+    await reload(root, st);
   } else if (act === 'toggle-pattern') {
-    const p = S.data.patterns[i];
+    const p = st.data.patterns[i];
     const on = p.active === true || String(p.active).toUpperCase() === 'TRUE';
-    await run(root, async () => { await api('pp.patterns.setActive', { patternId: p.pattern_id, active: !on, fy: S.fy }); await reload(root); }, on ? 'ปิดตะกร้าแล้ว' : 'เปิดตะกร้าแล้ว');
+    await run(root, async () => { await api('pp.patterns.setActive', { patternId: p.pattern_id, active: !on, fy: st.fy }); await reload(root, st); }, on ? 'ปิดตะกร้าแล้ว' : 'เปิดตะกร้าแล้ว');
   } else if (act === 'promote') {
-    const p = S.data.promotable[i];
-    await run(root, async () => { await api('pp.patterns.promote', { fy: S.fy, patternId: p.patternId }); await reload(root); }, 'ยกเป็นตะกร้าแล้ว');
+    const p = st.data.promotable[i];
+    await run(root, async () => { await api('pp.patterns.promote', { fy: st.fy, patternId: p.patternId }); await reload(root, st); }, 'ยกเป็นตะกร้าแล้ว');
   } else if (act === 'revoke') {
-    const v = S.data.staleVerifications[i];
+    const v = st.data.staleVerifications[i];
     const text = window.prompt('ระบุหมายเหตุที่ยกเลิกการยืนยันนี้');
     if (text === null) return;
     if (!text.trim()) return toast('ต้องระบุหมายเหตุ', 'error');
-    await run(root, async () => { await api('pp.verify.revoke', { verifyId: v.verifyId, note: text.trim() }); await reload(root); }, 'ยกเลิกการยืนยันแล้ว');
+    await run(root, async () => { await api('pp.verify.revoke', { verifyId: v.verifyId, note: text.trim() }); await reload(root, st); }, 'ยกเลิกการยืนยันแล้ว');
   }
 }
 
@@ -203,9 +213,16 @@ async function onClick(root, ev) {
 export async function mount(root) {
   if (!hasCap('admin')) { root.innerHTML = note('บัญชีนี้ไม่มีสิทธิ์เข้าหน้านี้'); return; }
   const fy = getFy() ?? currentFyBE();
-  S = { fy, data: {}, files: { service: [], statement: [] }, prices: [], priceErrors: [], checks: {}, syncing: false };
+  const st = { fy, data: {}, files: { service: [], statement: [] }, prices: [], priceErrors: [], checks: {}, syncing: false, dirtyPrices: false, dirtyFiles: false, guard: createGuard() };
+  S = st;
   root.innerHTML = html`${pageHead({ eyebrow: 'PP Claim', title: `ตั้งค่า PP Claim · ปีงบ ${fy}`, desc: 'ไฟล์ต้นทาง ตารางราคา PPFS สุขภาพของกฎ การซิงก์ และตะกร้า ของปีงบที่เลือก' })}
     <div id="pp-set-body">${skeletonRows(6)}</div>`.toString();
   root.addEventListener('click', (ev) => onClick(root, ev));
-  await reload(root);
+  root.addEventListener('input', (ev) => {
+    const el = ev.target.closest?.('[data-f]');
+    if (!el || S !== st || !st.prices[Number(el.dataset.i)]) return;
+    st.prices[Number(el.dataset.i)][el.dataset.f] = el.value;
+    if (!st.dirtyPrices) { st.dirtyPrices = true; root.querySelector('#pp-dirty')?.removeAttribute('hidden'); }
+  });
+  await reload(root, st, { keepPrices: false, keepFiles: false });
 }

@@ -61,3 +61,25 @@ export const RULE_KIND_LABEL = { alias: 'ชื่อเรียกแทน', 
 export const ruleKindLabel = (k) => RULE_KIND_LABEL[k] || String(k || '');
 
 export const REF_SOURCE_LABEL = [['raw', 'ทะเบียน'], ['sameDay', 'บริการวันเดียวกัน'], ['backfill', 'Statement'], ['none', 'ไม่มี']];
+
+// Merges a fresh pp.settings.get response into the page state without losing unsaved edits.
+// keepPrices / keepFiles: keep the typed price rows (and their errors) / file lists; otherwise the server copy replaces them.
+// Returns a new state object; the caller assigns it (Object.assign) so the page keeps one identity per mount.
+export function mergeSettings(state, data, { keepPrices = false, keepFiles = false } = {}) {
+  const d = data || {};
+  return {
+    ...state,
+    data: d,
+    files: keepFiles ? state.files : { service: [...(d.files?.service || [])], statement: [...(d.files?.statement || [])] },
+    prices: keepPrices ? state.prices : (d.prices || []).map((p) => ({ ...p })),
+    priceErrors: keepPrices ? state.priceErrors : [],
+    dirtyPrices: keepPrices ? !!state.dirtyPrices : false,
+    dirtyFiles: keepFiles ? !!state.dirtyFiles : false,
+  };
+}
+
+// Request token: begin() hands out a token; only the newest token is current, so a late response is dropped.
+export function createGuard() {
+  let n = 0;
+  return { begin: () => ++n, isCurrent: (t) => t === n };
+}
