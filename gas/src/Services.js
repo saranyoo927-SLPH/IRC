@@ -72,7 +72,19 @@ function makeServices_() {
         }
         return stores[db];
       }
+      if (db === 'pp' || db === 'pp:raw') {
+        if (!stores[db]) {
+          const ppId = props.getProperty('PP_SPREADSHEET_ID');
+          if (!ppId) throw apiError_('INTERNAL', 'ยังไม่ได้ติดตั้งส่วน PP Claim กรุณารัน setup อีกครั้ง');
+          stores[db] = db === 'pp' ? lockedStore_(makeSheetStore_(ppId), lock) : makeSheetStore_(ppId);
+        }
+        return stores[db];
+      }
       throw new Error('unknown db: ' + db);
+    },
+    source: {
+      tabs: function (id, endCol) { return ppReadSourceTabs_(id, endCol); },
+      meta: function (id) { return ppReadSourceMeta_(id); },
     },
     cache: {
       get: function (k) { return cache.get(k); },

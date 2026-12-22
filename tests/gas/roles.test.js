@@ -19,6 +19,8 @@ const MATRIX = {
   'dmis.dnap.individual': [0, 0, 0, 0, 1, 1],
   'ar.import': [0, 0, 0, 0, 1, 1],
   'ar.edit': [0, 0, 0, 0, 1, 1],
+  'pp.cases.edit': [0, 0, 0, 1, 1, 1],
+  'pp.verify': [0, 0, 0, 0, 1, 1],
   'admin': [0, 0, 0, 0, 0, 1],
 };
 
@@ -30,6 +32,13 @@ for (const [cap, row] of Object.entries(MATRIX)) {
     });
   });
 }
+
+test('roles: pp.cases.edit for AUDITOR/CLAIM_STAFF/ADMIN, pp.verify for CLAIM_STAFF/ADMIN only', () => {
+  for (const r of ['PUBLIC', 'VIEWER', 'EXECUTIVE']) { assert.equal(G2.can_(r, 'pp.cases.edit'), false); assert.equal(G2.can_(r, 'pp.verify'), false); }
+  assert.equal(G2.can_('AUDITOR', 'pp.cases.edit'), true);
+  assert.equal(G2.can_('AUDITOR', 'pp.verify'), false);
+  for (const r of ['CLAIM_STAFF', 'ADMIN']) { assert.equal(G2.can_(r, 'pp.cases.edit'), true); assert.equal(G2.can_(r, 'pp.verify'), true); }
+});
 
 test('ROLES list and unknown role', () => {
   assert.deepEqual(plain(ev('ROLES')), ['VIEWER', 'EXECUTIVE', 'AUDITOR', 'CLAIM_STAFF', 'ADMIN']);

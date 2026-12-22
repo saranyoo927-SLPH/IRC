@@ -149,3 +149,49 @@ test('makeServices_ store(ar:IPD) reads AR_IPD_SPREADSHEET_ID; unknown register 
   assert.throws(() => svc2.store('ar:IPD'), /setup/);
   assert.throws(() => svc2.store('ar:OPD_UC'), (e) => e.apiCode === 'INTERNAL' && /ผู้ป่วยนอก UC/.test(e.apiMessage));
 });
+
+test('services: store pp without PP_SPREADSHEET_ID says to run setup; pp is locked, pp:raw is not', () => {
+  const opened = [];
+  const propsObj = { CORE_SPREADSHEET_ID: 'core1' };
+  const { ctx: GG } = loadGas({
+    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => propsObj[k] || null }) },
+    CacheService: { getScriptCache: () => ({}) },
+    LockService: { getScriptLock: () => ({}) },
+    SpreadsheetApp: { openById: (id) => { opened.push(id); return {}; } },
+  });
+  for (const db of ['pp', 'pp:raw']) {
+    assert.throws(() => GG.makeServices_().store(db), (e) => e.apiCode === 'INTERNAL' && e.apiMessage === 'ยังไม่ได้ติดตั้งส่วน PP Claim กรุณารัน setup อีกครั้ง');
+  }
+  propsObj.PP_SPREADSHEET_ID = 'pp1';
+  const svc = GG.makeServices_();
+  const locked = svc.store('pp');
+  const raw = svc.store('pp:raw');
+  assert.equal(svc.store('pp'), locked);
+  assert.equal(typeof locked.patchMany, 'function');
+  assert.equal(typeof raw.patchMany, 'function');
+  assert.notEqual(locked, raw);
+  assert.deepEqual(opened, ['pp1', 'pp1']);
+});
+
+test('services: source.tabs reads display values A1:endCol with grid sizes; unreadable file gives a generic error', () => {
+  const calls = [];
+  const sheet = {
+    getName: () => 'T1', getLastRow: () => 3, getMaxRows: () => 1000, getMaxColumns: () => 40,
+    getRange: (r, c, nr, nc) => { calls.push([r, c, nr, nc]); return { getDisplayValues: () => [['a', 'b'], ['c', 'd'], ['e', 'f']] }; },
+  };
+  const { ctx: GG } = loadGas({
+    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => (k === 'CORE_SPREADSHEET_ID' ? 'core1' : null) }) },
+    CacheService: { getScriptCache: () => ({}) },
+    LockService: { getScriptLock: () => ({}) },
+    SpreadsheetApp: { openById: (id) => { if (id === 'bad') throw new Error('No access to ' + id); return { getName: () => 'F', getSheets: () => [sheet] }; } },
+  });
+  const svc = GG.makeServices_();
+  assert.deepEqual(plain(svc.source.tabs('ok', 'AZ')), { title: 'F', tabs: [{ title: 'T1', values: [['a', 'b'], ['c', 'd'], ['e', 'f']], rowCount: 1000, colCount: 40 }] });
+  assert.deepEqual(calls[0], [1, 1, 3, 40]); // AZ = 52 columns, clamped to the 40 the sheet has
+  svc.source.tabs('ok', 'AP');
+  assert.deepEqual(calls[1], [1, 1, 3, 40]);
+  assert.deepEqual(plain(svc.source.meta('ok')), { title: 'F', tabs: [{ title: 'T1', rowCount: 1000, colCount: 40 }] });
+  for (const f of [() => svc.source.tabs('bad', 'AZ'), () => svc.source.meta('bad')]) {
+    assert.throws(f, (e) => e.apiCode === 'UPSTREAM_FAILED' && e.apiMessage === 'เปิดไฟล์ต้นทางไม่ได้ ตรวจ ID และสิทธิ์การอ่าน' && !/bad/.test(e.apiMessage));
+  }
+});
