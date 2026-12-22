@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import crypto from 'node:crypto';
 import assert from 'node:assert/strict';
 import { loadGas } from '../helpers/gas.js';
-import { makeArIpdDev, arIpdDevModel, makeArOpdDev, arOpdDevModel, arOpdDevSpec, AR_DEV_CR_RIGHT, AR_OPD_OTHER_DEV_RIGHTS, makeArOpdSetupDev } from '../../scripts/dev-data.mjs';
+import { makeArIpdDev, arIpdDevModel, makeArOpdDev, arOpdDevModel, arOpdDevSpec, AR_DEV_CR_RIGHT, AR_OPD_DEV_RIGHTS, AR_OPD_OTHER_DEV_RIGHTS, makeArOpdSetupDev } from '../../scripts/dev-data.mjs';
 import { makeFakeSvc } from '../helpers/fakes.js';
 import { loginAs, call } from '../helpers/dmis.js';
 import { applyMigrateTemplate, findHeaderBySpec, specColumnsOf } from '../../web/js/ar/opd-map.js';
@@ -254,7 +254,8 @@ test('makeArOpdSetupDev: synthetic rows of every OPD register, one right no regi
   assert.equal(cr.length - 1, 4);
 });
 
-const UC_DEV_RIGHTS = ['UC ใน จังหวัด', 'UC นอก จังหวัด', 'UC ต่างด้าว'];
+// the OPD UC dev rights less the CR right (CR rows come in their own file)
+const UC_DEV_RIGHTS = AR_OPD_DEV_RIGHTS.map((r) => r[0]).filter((name) => name !== AR_DEV_CR_RIGHT);
 
 test('makeArOpdSetupDev: every right has two visits at least, CR rows match visits, and the file is deterministic', () => {
   const { setup, cr } = makeArOpdSetupDev();

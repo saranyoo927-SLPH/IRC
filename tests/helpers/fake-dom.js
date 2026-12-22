@@ -5,9 +5,10 @@
 // compounds, with descendant and child (>) combinators and comma lists; contains, after, append, remove; attributes,
 // dataset and classList; id, className, name, type, value (a select's is its selected option's) and the boolean
 // hidden, disabled, checked, selected and open, all kept in the attributes; addEventListener / dispatchEvent with
-// bubbling; click() (nothing when disabled; a checkbox toggles and fires input and change; a <summary> toggles its
+// bubbling; click() (a clerk's click: nothing when the element is disabled or not shown, i.e. it or an ancestor is
+// hidden, or it is in a closed <details>; a checkbox toggles and fires input and change; a <summary> toggles its
 // <details>); focus() / blur() and document.activeElement, which falls back to <body> when the focused element leaves
-// the tree. focus() does nothing on an element that cannot take focus or is not shown (hidden, or in a closed <details>).
+// the tree. focus() does nothing on an element that cannot take focus or is not shown.
 // Not supported: layout, CSS and style, capture listeners, focus/blur/toggle events, form submission (fire 'submit'
 // on the form), labels, radio groups, HTML's implied end tags, <script>/<textarea> content rules.
 //
@@ -169,8 +170,9 @@ class FakeElement extends FakeNode {
     if (doc && able && shown(this)) doc.focused = this;
   }
   blur() { const doc = docOf(this); if (doc && doc.focused === this) doc.focused = null; }
+  // A clerk's click: nothing on a control they cannot reach (disabled, or not shown).
   click() {
-    if (this.disabled) return;
+    if (this.disabled || !shown(this)) return;
     const box = this.localName === 'input' && this.type === 'checkbox', was = this.checked;
     if (box) this.checked = !was;
     if (fire(this, 'click').defaultPrevented) { if (box) this.checked = was; return; }

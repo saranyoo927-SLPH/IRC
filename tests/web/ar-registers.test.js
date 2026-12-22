@@ -3,8 +3,9 @@ import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import * as R from '../../web/js/ar/registers.js';
 import { loadGas, plain } from '../helpers/gas.js';
-const { AR_REGS, OPD_REGS, arRegOf, figureLabels, regTabsHtml, rightOwners } = R;
 import { arRegOf as viewArRegOf } from '../../web/js/ar/view-util.js';
+
+const { AR_REGS, OPD_REGS, arRegOf, figureLabels, regTabsHtml, rightOwners } = R;
 
 test('AR_REGS lists the six registers with their rule', () => {
   assert.deepEqual(AR_REGS, {

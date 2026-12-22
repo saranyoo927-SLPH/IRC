@@ -264,12 +264,13 @@ test('the focus on a conflict box while a register stages comes back to the same
 
 test('a redraw while the focus is outside the table leaves the focus where it is', async (t) => {
   const pg = await readyPage(t);
-  const go = pg.$('#s-go');
-  go.focus();
-  pg.hasFocus(go);
+  // the drop box: never disabled (a button the run disables would lose the focus in a browser whatever the page does)
+  const drop = pg.$('#s-drop');
+  drop.focus();
+  pg.hasFocus(drop);
   await pg.click(pg.box('OPD_SSS')); // ticked without taking the focus
   assert.deepEqual(pg.begins().slice(2), ['OPD_SSS:1']);
-  pg.hasFocus(go);
+  pg.hasFocus(drop);
 });
 
 test('a history answer the page cannot draw (not an API error) does not leave the history loading', async (t) => {
@@ -440,6 +441,25 @@ test('cancel after a retry keeps the result of the round, which already imported
   assert.equal(pg.$('#s-act').hidden, false);
   assert.equal(pg.$('#s-sum').innerHTML, result);
   assert.deepEqual(pg.dom.toasts(), ['ยกเลิกแล้ว']);
+});
+
+test('a check after a partial import draws the registers open or closed by the rule again, not as the user left them', async (t) => {
+  const pg = await readyPage(t, { fail: { 'ar.import.commit': { OPD_OFC: refused(NOT_FOUND) } } });
+  // the user closes OPD_UC (open for its conflict) and opens OPD_OFC
+  await pg.click(pg.details('OPD_UC').querySelector('summary'));
+  await pg.click(pg.details('OPD_OFC').querySelector('summary'));
+  assert.deepEqual([pg.details('OPD_UC').open, pg.details('OPD_OFC').open], [false, true]);
+  await pg.click('#s-go');
+  assert.equal(pg.state('OPD_UC'), STATE_TEXT.done);
+  assert.equal(pg.state('OPD_OFC'), NOT_FOUND);
+  // no register is ready: the page offers the check, not the cancel
+  assert.equal(pg.$('#s-commit').hidden, true);
+  assert.equal(pg.$('#s-act').hidden, false);
+  pg.back.fail = {};
+  await pg.click('#s-check');
+  assert.deepEqual(pg.begins().slice(2), ['OPD_UC:1', 'OPD_OFC:1']);
+  assert.equal(pg.details('OPD_UC').open, true, 'open for its conflict');
+  assert.equal(pg.details('OPD_OFC').open, false, 'no conflict: closed');
 });
 
 test('cancel when no register was imported this round clears the result', async (t) => {
