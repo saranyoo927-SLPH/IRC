@@ -252,6 +252,20 @@ test('pp sync: a failed slot write keeps the pointer on the previous slot', () =
   assert.equal(setting(f, 'fy.2569.slot'), 'A');
 });
 
+test('pp sync: PP_VER names the run of the last slot flip; a timed-out or failed run leaves it', () => {
+  const f = setup();
+  assert.equal(f.svc.props.get('PP_VER'), null);
+  const r1 = sync(f);
+  assert.equal(f.svc.props.get('PP_VER'), r1.runId);
+  assert.equal(sync(f, { budgetMs: 0 }).status, 'timeout');
+  f.failAppend.add('EXC_2569_B');
+  assert.throws(() => sync(f), /writeAll failed/);
+  assert.equal(f.svc.props.get('PP_VER'), r1.runId);
+  f.failAppend.delete('EXC_2569_B');
+  const r2 = sync(f);
+  assert.equal(f.svc.props.get('PP_VER'), r2.runId);
+});
+
 test('pp sync: registry with no service tab fails and keeps the previous slot', () => {
   const f = setup();
   const admin = loginAs(f, G, 'ADMIN');

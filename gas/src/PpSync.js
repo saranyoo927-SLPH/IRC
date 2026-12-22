@@ -177,6 +177,8 @@ function ppSyncRun_(svc, run) {
     ppSetSettings_(svc, {
       ['fy.' + fy + '.slot']: run.slot, ['fy.' + fy + '.run_id']: run.runId, ['fy.' + fy + '.synced_at']: svc.clock.nowIso(),
     }, run.by);
+    // The home card's cache key (ppVersion_). The slot has flipped: a property that cannot be set only delays the card.
+    try { svc.props.set('PP_VER', run.runId); } catch (e) { /* the home cache expires on its own */ }
     return ppSyncFinish_(svc, run, 'ok');
   });
 }

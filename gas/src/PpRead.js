@@ -6,16 +6,14 @@ const PP_MATCHED_STATUSES = ['paid', 'partial', 'rep-confirmed', 'evidence-only'
 const PP_READ_TTL_SEC = 21600;
 const PP_NO_MONTH = 'ไม่ทราบเดือน';
 
-// Latest run ids of the configured fiscal years, so a cache key changes after any sync. Short: at most four years.
+// The run id of the last slot flip of any FY (the PP_VER script property), so a cache key changes after any sync.
+// A property read never opens IRC-PP, so the home page works while that file is unavailable; '0' when unset or unreadable.
 function ppVersion_(svc) {
-  const s = ppSettings_(svc);
-  const parts = [];
-  Object.keys(s).forEach(function (k) {
-    const m = /^fy\.(\d{4})\.run_id$/.exec(k);
-    if (m && s[k]) parts.push({ fy: Number(m[1]), run: s[k] });
-  });
-  parts.sort(function (a, b) { return a.fy - b.fy; });
-  return parts.slice(-4).map(function (p) { return p.fy + '=' + p.run; }).join(',') || '0';
+  try {
+    return svc.props.get('PP_VER') || '0';
+  } catch (e) {
+    return '0';
+  }
 }
 
 // Rows of one result sheet kind ('SVC' | 'STM' | 'EXC' | 'AGG') of the live slot of a FY, cached under the run id.
