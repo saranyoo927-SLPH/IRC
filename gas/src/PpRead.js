@@ -71,6 +71,13 @@ function ppLastRun_(svc, fy) {
   return last ? { status: last.status, finished_at: last.finished_at } : { status: '', finished_at: '' };
 }
 
+// Trigger ('nightly' | 'manual') of the run that produced the live data; '' when its log row is gone.
+function ppSyncedBy_(svc, runId) {
+  if (!runId) return '';
+  const row = svc.store('pp').read('SYNC_LOG').filter(function (r) { return r.run_id === runId; })[0];
+  return row ? String(row.trigger || '') : '';
+}
+
 // Dashboard numbers of one month from the slot's rows. Same fields as the FY summary; fund alerts exist only per FY.
 function ppMonthDashboard_(svcRows, stmRows, excRows) {
   const matched = svcRows.filter(function (r) { return PP_MATCHED_STATUSES.indexOf(r.status) !== -1; }).length;
@@ -135,7 +142,7 @@ function ppDashboard_(params, ctx, svc) {
   }
   const agg = ppReadSlot_(svc, fy, 'AGG');
   const out = {
-    fy: fy, syncedAt: active.syncedAt, lastRun: ppLastRun_(svc, fy),
+    fy: fy, syncedAt: active.syncedAt, syncedBy: ppSyncedBy_(svc, active.runId), lastRun: ppLastRun_(svc, fy),
     cards: ppAggOf_(agg, 'cards', {}), months: ppAggOf_(agg, 'months', []),
     funds: ppAggOf_(agg, 'funds', []), services: ppAggOf_(agg, 'services', []),
   };

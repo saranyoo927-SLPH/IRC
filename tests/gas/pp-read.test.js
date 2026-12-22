@@ -90,7 +90,7 @@ test('pp dashboard: month filter recomputes from the active slot rows of that mo
   assert.equal(d.cards.matchRate, matched / svcM.length * 100);
   assert.equal(d.cards.atRisk, Math.round(sum(excM, 'risk') * 100) / 100);
   assert.equal(d.cards.critical, excM.filter((r) => r.level === 'critical').length);
-  assert.deepEqual(Object.keys(d).sort(), ['cards', 'funds', 'fy', 'lastRun', 'months', 'services', 'syncedAt']);
+  assert.deepEqual(Object.keys(d).sort(), ['cards', 'funds', 'fy', 'lastRun', 'months', 'services', 'syncedAt', 'syncedBy']);
   assert.equal(d.funds.reduce((a, x) => a + x.count, 0), svcM.filter((r) => r.status !== 'evidence-only').length);
   assert.ok(d.funds.every((x) => x.alert === null));
   assert.equal(d.services.reduce((a, x) => a + x.count, 0), svcM.length);
@@ -223,4 +223,17 @@ test('pp read: no PII reaches the audit trail', () => {
   const hit = call(f, G, exec, 'pp.services.list', { fy: 2569, q: PP_PII[0] });
   call(f, G, exec, 'pp.services.get', { fy: 2569, id: hit.data.rows[0].id });
   assertNoPpPii(f.sheets.core.AUDIT);
+});
+
+test('pp dashboard: syncedBy is the trigger of the run behind the active slot', () => {
+  const f = synced();
+  assert.equal(call(f, G, null, 'pp.dashboard', { fy: 2569 }).data.syncedBy, 'manual');
+  const row = f.sheets.pp.SYNC_LOG.find((r) => r.run_id === G.ppActiveSlot_(f.svc, 2569).runId);
+  row.trigger = 'nightly';
+  assert.equal(call(f, G, null, 'pp.dashboard', { fy: 2569 }).data.syncedBy, 'nightly');
+  // a later failed run does not change who produced the live data
+  f.sheets.pp.SYNC_LOG.push({ ...row, run_id: 'zz', trigger: 'manual', status: 'failed' });
+  assert.equal(call(f, G, null, 'pp.dashboard', { fy: 2569 }).data.syncedBy, 'nightly');
+  row.run_id = 'gone';
+  assert.equal(call(f, G, null, 'pp.dashboard', { fy: 2569 }).data.syncedBy, '');
 });

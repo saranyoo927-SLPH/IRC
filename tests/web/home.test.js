@@ -16,7 +16,7 @@ const build = (s = summary, urls = { ZZZ: 'https://old/fin' }, caps = ['view.sum
 
 test('counts and legacy/soon states', () => {
   const m = build();
-  assert.deepEqual(m.counts, { all: 11, has: 1, none: 0 });
+  assert.deepEqual(m.counts, { all: 12, has: 1, none: 0 });
   assert.equal(card(m, 'ZZZ').state, 'legacy');
   assert.deepEqual(card(m, 'ZZZ').actions, [{ label: 'ระบบเดิม ↗', href: 'https://old/fin', external: true, locked: false }]);
   const none = build(summary, {});
@@ -40,12 +40,12 @@ test('home sections: groups in order, INST last', () => {
   const m = build(summary, {}, [], {}, MODULES);
   assert.deepEqual(secs(m), [
     ['ภาพรวมและยุทธศาสตร์', ['EXEC', 'STRAT']],
-    ['การเรียกเก็บและเงินชดเชย', ['BILL', 'DMIS', 'TLM']],
+    ['การเรียกเก็บและเงินชดเชย', ['BILL', 'DMIS', 'PP', 'TLM']],
     ['การเงินการคลัง', ['FIN', 'FKPI']],
     ['ลูกหนี้และชาร์ตผู้ป่วยใน', ['AR', 'CHART']],
     ['อุปกรณ์และอวัยวะเทียม', ['INST']],
   ]);
-  assert.deepEqual(codes(m), ['EXEC', 'STRAT', 'BILL', 'DMIS', 'TLM', 'FIN', 'FKPI', 'AR', 'CHART', 'INST']);
+  assert.deepEqual(codes(m), ['EXEC', 'STRAT', 'BILL', 'DMIS', 'PP', 'TLM', 'FIN', 'FKPI', 'AR', 'CHART', 'INST']);
 });
 
 test('every module sits in exactly one home section', () => {
@@ -57,7 +57,7 @@ test('every module sits in exactly one home section', () => {
 test('unlisted modules go to อื่น ๆ at the end', () => {
   const m = build();
   assert.deepEqual(secs(m).at(-1), ['อื่น ๆ', ['ZZZ']]);
-  assert.equal(m.counts.all, 11);
+  assert.equal(m.counts.all, 12);
   const only = buildHomeModel([ZZZ], null, {}, [], {});
   assert.deepEqual(secs(only), [['อื่น ๆ', ['ZZZ']]]);
 });
@@ -199,4 +199,8 @@ test('signed metrics print a plus for positive percentages; unsigned ones do not
   assert.ok(m(-2.5, true).includes('-2.5%') && !m(-2.5, true).includes('+-'));
   assert.ok(m(null, true).includes('—'));
   const plain = m(4, undefined); assert.ok(plain.includes('4.0%') && !plain.includes('+4.0%'));
+});
+
+test('home: claim section is BILL, DMIS, PP, TLM', () => {
+  assert.deepEqual(HOME_SECTIONS.find((s) => s.key === 'claim').codes, ['BILL', 'DMIS', 'PP', 'TLM']);
 });

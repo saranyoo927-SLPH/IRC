@@ -41,7 +41,7 @@ function cardOf(m, summary, legacyUrls, caps, loadError) {
 // the sidebar groups modules by NAV_GROUPS and MODULES order instead. A module listed nowhere goes to "อื่น ๆ" last.
 export const HOME_SECTIONS = [
   { key: 'overview', title: 'ภาพรวมและยุทธศาสตร์', codes: ['EXEC', 'STRAT'] },
-  { key: 'claim', title: 'การเรียกเก็บและเงินชดเชย', codes: ['BILL', 'DMIS', 'TLM'] },
+  { key: 'claim', title: 'การเรียกเก็บและเงินชดเชย', codes: ['BILL', 'DMIS', 'PP', 'TLM'] },
   { key: 'finance', title: 'การเงินการคลัง', codes: ['FIN', 'FKPI'] },
   { key: 'ar', title: 'ลูกหนี้และชาร์ตผู้ป่วยใน', codes: ['AR', 'CHART'] },
   { key: 'inst', title: 'อุปกรณ์และอวัยวะเทียม', codes: ['INST'] },
