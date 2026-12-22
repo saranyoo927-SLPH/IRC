@@ -3,7 +3,7 @@
 // Per-person fields (name, cid, hn) leave only through maskPerson_; the dashboard never carries them.
 
 const PP_MATCHED_STATUSES = ['paid', 'partial', 'rep-confirmed', 'evidence-only'];
-const PP_READ_TTL_SEC = 21600;
+const PP_READ_TTL_SEC = 600;
 const PP_NO_MONTH = 'ไม่ทราบเดือน';
 
 // The run id of the last slot flip of any FY (the PP_VER script property), so a cache key changes after any sync.
@@ -17,6 +17,8 @@ function ppVersion_(svc) {
 }
 
 // Rows of one result sheet kind ('SVC' | 'STM' | 'EXC' | 'AGG') of the live slot of a FY, cached under the run id.
+// The script cache is shared with every module: a sheet whose JSON is over CONFIG.PP_CACHE_MAX_CHARS is read from the
+// sheet on each request instead, and a put that fails only costs the next request a read.
 function ppReadSlot_(svc, fy, kind) {
   const active = ppActiveSlot_(svc, fy);
   if (!active) return [];
@@ -24,7 +26,9 @@ function ppReadSlot_(svc, fy, kind) {
   const hit = cacheGetJson_(svc, key);
   if (hit) return hit;
   const rows = svc.store('pp:raw').read(kind + '_' + fy + '_' + active.slot);
-  cachePutJson_(svc, key, rows, PP_READ_TTL_SEC);
+  try {
+    if (JSON.stringify(rows).length <= CONFIG.PP_CACHE_MAX_CHARS) cachePutJson_(svc, key, rows, PP_READ_TTL_SEC);
+  } catch (e) { /* caching is best effort */ }
   return rows;
 }
 

@@ -6,7 +6,7 @@ import { loginAs, call } from '../helpers/dmis.js';
 import { PP_PII, assertNoPpPii, toTabs } from '../helpers/pp.js';
 import { PP_SCENARIOS } from '../fixtures/pp/scenarios.js';
 
-const { ctx: G } = loadGas();
+const { ctx: G, ev } = loadGas();
 
 const SVC_FILE = 'S1b2C3d4E5f6G7h8I9j0K1l2';
 const STM_FILE = 'T1b2C3d4E5f6G7h8I9j0K1l2';
@@ -216,6 +216,43 @@ test('pp read: cache key changes after a sync', () => {
   assert.equal(G.ppReadSlot_(bareSvc(), 2569, 'SVC').length, 0);
 });
 function bareSvc() { return makeFakeSvc({ gas: G, props: { PIN_PEPPER: 'pep' } }).svc; }
+
+test('pp read: the slot cache is best effort, lives 600 s and skips a sheet over PP_CACHE_MAX_CHARS', () => {
+  assert.equal(ev('CONFIG.PP_CACHE_MAX_CHARS'), 1000000);
+  const f = synced();
+  const exec = loginAs(f, G, 'EXECUTIVE');
+  const key = (kind) => 'pp:' + kind + ':2569:' + G.ppActiveSlot_(f.svc, 2569).runId;
+  assert.equal(call(f, G, exec, 'pp.services.list', { fy: 2569 }).ok, true);
+  assert.equal(f.cacheMap.get(key('SVC') + ':n').exp - f.svc.clock.nowMs(), 600 * 1000);
+
+  // A cache that refuses the put does not fail the read.
+  const g = synced();
+  const t = loginAs(g, G, 'EXECUTIVE');
+  g.svc.cache.putAll = () => { throw new Error('cache full'); };
+  const d = call(g, G, t, 'pp.services.list', { fy: 2569 });
+  assert.equal(d.ok, true);
+  assert.equal(d.data.total, slotRows(g, 'SVC').length);
+
+  // A sheet whose JSON is over the cap is not cached: each request reads it from the sheet.
+  const h = synced();
+  const u = loginAs(h, G, 'EXECUTIVE');
+  const big = slotRows(h, 'SVC');
+  big.push({ ...big[0], svc_id: 'f'.repeat(16), service: 'x'.repeat(1000001) });
+  let reads = 0;
+  const store = h.svc.store;
+  h.svc.store = (db) => {
+    const s = store.call(h.svc, db);
+    return db === 'pp:raw' ? { ...s, read: (name) => { if (name.startsWith('SVC_')) reads++; return s.read(name); } } : s;
+  };
+  const before = h.cacheMap.size;
+  const r1 = call(h, G, u, 'pp.services.list', { fy: 2569 });
+  const r2 = call(h, G, u, 'pp.services.list', { fy: 2569 });
+  assert.equal(r1.ok, true);
+  assert.equal(r2.data.total, big.length);
+  assert.equal(reads, 2);
+  assert.ok(![...h.cacheMap.keys()].some((k) => k.startsWith('pp:SVC:')), 'nothing of the big sheet in the cache');
+  assert.ok(h.cacheMap.size >= before);
+});
 
 test('pp read: no PII reaches the audit trail', () => {
   const f = synced();
