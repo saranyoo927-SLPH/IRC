@@ -6,6 +6,7 @@ import { installDom, fire, flush, xlsxFile } from '../helpers/fake-dom.js';
 
 globalThis.location = { hash: '#/', hostname: 'example.org' };
 
+const { ApiError } = await import('../../web/js/api.js');
 const { STATE_TEXT, noOwnerHtml, mount } = await import('../../web/js/views/ar-opd-setup-all.js');
 const { AR_REGS, OPD_REGS } = await import('../../web/js/ar/registers.js');
 const { NO_ROWS_MSG } = await import('../../web/js/ar/view-util.js');
@@ -25,7 +26,7 @@ const previewOf = (n, conflicts) => ({
 // A promise the test settles when it wants: an answer of the fake backend waits on it.
 const later = () => { let release; const p = new Promise((r) => { release = r; }); return { p, release }; };
 // An API error the backend sends for a call it turns down; its code is not one the stage retries.
-const refused = (message) => Object.assign(new Error(message), { code: 'INVALID_INPUT' });
+const refused = (message) => new ApiError('INVALID_INPUT', message);
 // No text form: drawing it throws a TypeError (an answer the page cannot use, not an API error).
 const NO_TEXT = { toString: 0, valueOf: 0 };
 
@@ -405,14 +406,14 @@ test('a commit that fails for some registers says the import is not complete; a 
   pg.back.fail = {};
   from = pg.dom.calls.length;
   await pg.click('#s-again');
-  assert.deepEqual(pg.imports(from), ['begin OPD_OFC', 'chunk OPD_OFC', 'preview OPD_OFC']);
+  assert.deepEqual(pg.imports(from), ['cancel OPD_OFC', 'begin OPD_OFC', 'chunk OPD_OFC', 'preview OPD_OFC']);
   assert.equal(pg.state('OPD_UC'), STATE_TEXT.done);
   assert.equal(pg.state('OPD_OFC'), STATE_TEXT.ready);
   assert.equal(pg.state('OPD_SSS'), STATE_TEXT.done);
   assert.equal(pg.$('#s-go').textContent, 'นำเข้า 1 ทะเบียน');
   await pg.click('#s-go');
   // the commit sends the new stage of OPD_OFC only; the imported registers get no call from the retry on
-  assert.deepEqual(pg.imports(from), ['begin OPD_OFC', 'chunk OPD_OFC', 'preview OPD_OFC', 'commit OPD_OFC']);
+  assert.deepEqual(pg.imports(from), ['cancel OPD_OFC', 'begin OPD_OFC', 'chunk OPD_OFC', 'preview OPD_OFC', 'commit OPD_OFC']);
   const commit = pg.dom.calls.filter(([a]) => a === 'ar.import.commit').at(-1)[1];
   assert.equal(commit.importId, pg.issued('OPD_OFC').at(-1));
   // every register is in now: the result lists the three, the plan and the files go
@@ -420,6 +421,30 @@ test('a commit that fails for some registers says the import is not complete; a 
   assert.deepEqual(sum.querySelectorAll('tbody tr').map((tr) => tr.firstElementChild.textContent), ['OPD UC', 'OPD จ่ายตรง', 'OPD ประกันสังคม']);
   assert.deepEqual(pg.dom.toasts(), ['นำเข้าแล้ว']);
   assert.equal(pg.$('#s-regs').innerHTML, '');
+});
+
+test('a retry cancels the stage of each failed register first, and no stage of an imported register', async (t) => {
+  const pg = await threeStaged(t, { fail: { 'ar.import.commit': { OPD_OFC: refused(NOT_FOUND) } } });
+  await pg.click('#s-go');
+  pg.back.fail = {};
+  const from = pg.dom.calls.length;
+  await pg.click('#s-again');
+  assert.deepEqual(pg.imports(from), ['cancel OPD_OFC', 'begin OPD_OFC', 'chunk OPD_OFC', 'preview OPD_OFC']);
+  assert.equal(pg.dom.calls.slice(from).find(([a]) => a === 'ar.import.cancel')[1].importId, pg.issued('OPD_OFC')[0]);
+});
+
+test('a register that failed while staged, with others ready: a retry cancels only the failed one', async (t) => {
+  const pg = await threeStaged(t, { fail: { 'ar.import.chunk': { OPD_OFC: refused('x') } } });
+  assert.equal(pg.state('OPD_UC'), STATE_TEXT.ready);
+  assert.equal(pg.state('OPD_OFC'), 'x');
+  assert.equal(pg.$('#s-retry').hidden, false);
+  pg.back.fail = {};
+  const from = pg.dom.calls.length;
+  await pg.click('#s-again');
+  assert.deepEqual(pg.imports(from), ['cancel OPD_OFC', 'begin OPD_OFC', 'chunk OPD_OFC', 'preview OPD_OFC']);
+  assert.equal(pg.dom.calls.slice(from).find(([a]) => a === 'ar.import.cancel')[1].importId, pg.issued('OPD_OFC')[0]);
+  assert.equal(pg.state('OPD_UC'), STATE_TEXT.ready);
+  assert.equal(pg.state('OPD_OFC'), STATE_TEXT.ready);
 });
 
 test('cancel after a retry keeps the result of the round, which already imported some registers', async (t) => {

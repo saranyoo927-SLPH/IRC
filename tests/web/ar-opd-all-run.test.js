@@ -3,9 +3,11 @@ import assert from 'node:assert/strict';
 import {
   planEntries, stageEntries, commitEntries, cancelEntries, setInclude, retryRegs, missingEntries, countsAfterCommit,
   anyImported,
+  heldRegs,
 } from '../../web/js/ar/opd-all-run.js';
+import { ApiError } from '../../web/js/api.js';
 
-const err = (code, msg) => Object.assign(new Error(msg), { code });
+const err = (code, msg) => new ApiError(code, msg);
 const row = (i) => ({ an: '99' + String(i).padStart(5, '0'), ref: 'REP_1', comp: 1, cr: null });
 const split = { byReg: { OPD_UC: [row(1)], OPD_OFC: [row(2)] } };
 const splitSss = { byReg: { ...split.byReg, OPD_SSS: [row(3)] } };
@@ -281,4 +283,23 @@ test('anyImported: true once a register of this round is done, whatever the othe
   assert.equal(anyImported([e('OPD_UC', 'ready'), e('OPD_OFC', 'pending'), e('OPD_LGO', 'failed'), e('OPD_SSS', 'commit-failed'), e('OPD_OTH', 'empty')]), false);
   assert.equal(anyImported([e('OPD_UC', 'done'), e('OPD_OFC', 'ready')]), true);
   assert.equal(anyImported([e('OPD_OFC', 'commit-failed'), e('OPD_UC', 'done')]), true);
+});
+
+test('an error cell says an API error in its own words, and any other error as a fixed Thai line', async () => {
+  const stage = async (failBegin) => (await stageEntries(fakeApi({ failBegin }), planEntries(split, data, { ...cases, OPD_OFC: 3 }), { fileNames: ['a'] }));
+  const odd = await stage({ OPD_UC: new TypeError('x is not a function') });
+  assert.equal(odd[0].error, 'ตรวจไฟล์ไม่สำเร็จ');
+  const api = await stage({ OPD_UC: new ApiError('LOCKED', 'มีผู้อื่นกำลังนำเข้าทะเบียนนี้อยู่') });
+  assert.equal(api[0].error, 'มีผู้อื่นกำลังนำเข้าทะเบียนนี้อยู่');
+  const e = await stage({});
+  const commit = async (failCommit) => commitEntries(fakeApi({ failCommit }), (await stage({})).map((x) => x), {});
+  assert.equal((await commit({ OPD_UC: new TypeError('x is not a function') }))[0].error, 'นำเข้าไม่สำเร็จ');
+  assert.equal((await commit({ OPD_UC: new ApiError('LOCKED', 'มีผู้อื่นกำลังนำเข้าทะเบียนนี้อยู่') }))[0].error, 'มีผู้อื่นกำลังนำเข้าทะเบียนนี้อยู่');
+  assert.equal(e[0].state, 'ready');
+});
+
+test('heldRegs lists the failed and commit-failed registers that still hold an importId, in order', () => {
+  const mk = (reg, state, importId) => ({ reg, state, importId });
+  assert.deepEqual(heldRegs([mk('OPD_UC', 'ready', 'A'), mk('OPD_OFC', 'failed', 'B'), mk('OPD_LGO', 'failed', null),
+    mk('OPD_SSS', 'commit-failed', 'C'), mk('OPD_OTH', 'done', 'D')]), ['OPD_OFC', 'OPD_SSS']);
 });
