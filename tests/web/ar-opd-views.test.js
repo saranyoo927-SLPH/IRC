@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
+import { installDom, fire, flush, xlsxFile } from '../helpers/fake-dom.js';
 
 globalThis.location = { hash: '#/', hostname: 'example.org' };
 
@@ -314,4 +315,56 @@ test('F1 a file that adopted a borrowed template offers no borrowed option and s
   const out = setupFilesHtml([f]);
   assert.ok(!out.includes('จากทะเบียน') && !out.includes('<option value="1"'));
   assert.ok(out.includes('OPD (OPD UC)'));
+});
+
+test('the setup file list lives in setup-files.js; the setup page re-exports it and mounts it', async () => {
+  const m = await import('../../web/js/ar/setup-files.js');
+  assert.equal(setupFilesHtml, m.setupFilesHtml); assert.equal(crTemplateOf, m.crTemplateOf); assert.equal(refreshAdopted, m.refreshAdopted);
+  const src = readFileSync(new URL('../../web/js/views/ar-opd-setup.js', import.meta.url), 'utf8');
+  assert.ok(src.includes('mountSetupFiles(') && src.includes('packSetupFiles('));
+  assert.ok(!src.includes('function handleFiles') && !src.includes('function renderMap'));
+});
+test('both setup pages keep the message line under the drop box, above the file list, before and after a file is read', async () => {
+  const { mount } = await import('../../web/js/views/ar-opd-setup.js');
+  const { mount: mountAll } = await import('../../web/js/views/ar-opd-setup-all.js');
+  const ORDER = ['s-drop', 's-msg', 's-files', 's-mapbox'];
+  const spec = { type: 'SETUP', key: { hn: 'HN', date: 'วันที่', time: 'เวลา' }, right: 'สิทธิ', amount: { col: 'ภาระหนี้' } };
+  const rows = [['HN', 'วันที่', 'เวลา', 'สิทธิ', 'ภาระหนี้'], ['990001', '2026-11-05', '08:30', 'UC ใน จังหวัด', 100]];
+  const answers = (p) => ({
+    'ar.meta': { mapping: [{ right_name: 'UC ใน จังหวัด' }], counts: { cases: 1, unmapped: 0 } },
+    'ar.mappings': { regs: { OPD_UC: ['UC ใน จังหวัด'] } },
+    'ar.imports.list': { imports: [] },
+    'ar.templates.list': { templates: p.reg === 'OPD_UC' ? [{ name: 'T', payer: '', spec }] : [] },
+  });
+  const api = async (action, p) => answers(p)[action];
+  for (const open of [(root) => mount(root, { params: { reg: 'OPD_UC' } }), (root) => mountAll(root)]) {
+    const dom = installDom({ api });
+    try {
+      await open(dom.root); await flush();
+      const order = () => dom.root.querySelectorAll('[id]').map((e) => e.id).filter((id) => ORDER.includes(id));
+      assert.deepEqual(order(), ORDER);
+      assert.equal(dom.root.querySelector('#s-drop').nextElementSibling?.id, 's-msg');
+      const input = dom.root.querySelector('#s-file');
+      input.files = [xlsxFile('setup.xlsx', rows)];
+      fire(input, 'change'); await flush();
+      assert.match(dom.root.querySelector('#s-files').textContent, /setup\.xlsx/);
+      assert.equal(dom.root.querySelector('#s-act').hidden, false);
+      assert.deepEqual(order(), ORDER);
+    } finally { dom.uninstall(); }
+  }
+});
+test('previewHtml: default ids and heading as before; a prefix and no heading for the all-registers page', async () => {
+  const { previewHtml } = await import('../../web/js/views/ar-opd-setup.js');
+  const pv = { total: 1, counts: { new: 1, same: 0, conflict: 1 }, byAccount: [], unmapped: [], conflicts: [{ i: 0, an: '2026-11-05 08:30', name: 'x', old: { setup: 1, cr: 0, right: 'A' }, new: { setup: 2, cr: 0, right: 'A' } }], conflictTotal: 1 };
+  const d = previewHtml(pv, new Set());
+  assert.match(d, /<h2>ตรวจก่อนนำเข้า<\/h2>/); assert.match(d, /id="s-all"/); assert.match(d, /id="s-conf"/);
+  const p = previewHtml(pv, new Set(), { idPrefix: 's-OPD_UC-', heading: false });
+  assert.doesNotMatch(p, /<h2>/); assert.match(p, /id="s-OPD_UC-all"/); assert.match(p, /id="s-OPD_UC-conf"/);
+});
+test('packSetupFiles splits ready files by type with the CR group', async () => {
+  const { packSetupFiles } = await import('../../web/js/ar/setup-files.js');
+  const f = (name, type, tplName) => ({ name, lastModified: 1, use: { type, name: tplName, spec: { a: 1 } }, read: { rows: [name] } });
+  const out = packSetupFiles([f('a', 'SETUP', 'T'), f('b', 'CR', 'C'), f('c', 'CR', '')]);
+  assert.deepEqual(out.setupFiles.map((x) => x.name), ['a']);
+  assert.deepEqual(out.crFiles.map((x) => x.template), ['name:C', 'spec:{"a":1}']);
 });

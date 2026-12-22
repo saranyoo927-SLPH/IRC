@@ -1,5 +1,5 @@
 // Icons by IconSaga · iconsaga.com (IconSaga Free License, https://iconsaga.com/license), duo style, release 1.3.12.
-// Kept in the project so the menu and KPI tiles never depend on a CDN. Markup still says
+// Kept in the project so the menu, KPI tiles and fund cards never depend on a CDN. Markup still says
 // <i data-lucide="name">; createIcons() swaps each one for the SVG below. A name that is not in
 // this set (a fund icon typed in DMIS settings) is left to the lucide script when it loaded.
 //
@@ -8,6 +8,7 @@
 
 const FILE = '<path %a d="M7 2.5h7l5 5v12a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-15a2 2 0 0 1 2-2z"/><path d="M14 2.5v4a1 1 0 0 0 1 1h4"/>';
 const RING = '<circle %a cx="12" cy="12" r="9"/>';
+const SHIELD = '<path %a d="M4 5.5l7.3-2.74q.7-.26 1.4 0L20 5.5V12c0 4.25-3.1 7.15-7.5 9.25q-.5.25-1 0C7.1 19.15 4 16.25 4 12z"/>';
 
 // IconSaga icon id -> shapes
 const SHAPES = {
@@ -60,10 +61,28 @@ const SHAPES = {
   calculator: '<rect x="5.5" y="2.5" width="13" height="19" rx="2"/><rect %a x="8" y="6" width="8" height="4.5" rx=".9"/><rect %f x="7.75" y="12.25" width="1.5" height="1.5" rx=".3"/><rect %f x="7.75" y="16.75" width="1.5" height="1.5" rx=".3"/><rect %f x="11.25" y="12.25" width="1.5" height="1.5" rx=".3"/><rect %f x="11.25" y="16.75" width="1.5" height="1.5" rx=".3"/><rect %f x="14.75" y="12.25" width="1.5" height="1.5" rx=".3"/><rect %f x="14.75" y="16.75" width="1.5" height="1.5" rx=".3"/>',
   'data-table': '<rect %n x="3" y="4" width="18" height="5" rx="2"/><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/><path d="M3 14.5h18M9 9v11M15 9v11"/>',
   'search-in-page': '<path d="M16 21.5H7a2 2 0 0 1-2-2v-15a2 2 0 0 1 2-2h7l5 5"/><path d="M14 2.5v4a1 1 0 0 0 1 1h4"/><path d="M8.5 10.5h3M8.5 14h2M8.5 17.5h3"/><circle %a cx="17.5" cy="14.5" r="4.3"/><path d="M20.6 17.6 22 19"/>',
-  'shield-check': '<path %a d="M4 5.5l7.3-2.74q.7-.26 1.4 0L20 5.5V12c0 4.25-3.1 7.15-7.5 9.25q-.5.25-1 0C7.1 19.15 4 16.25 4 12z"/><path d="M8 12.4l2.8 2.8 5.4-5.6"/>',
+  'shield-check': SHIELD + '<path d="M8 12.4l2.8 2.8 5.4-5.6"/>',
   'bar-chart': '<rect x="4" y="3.5" width="10" height="3.5" rx="1"/><rect %a x="4" y="10.25" width="16" height="3.5" rx="1"/><rect x="4" y="17" width="6" height="3.5" rx="1"/>',
   refresh: '<path d="M20 15.5a8.5 8.5 0 1 1-1-8"/><path d="M14.5 7.5H19V3"/>',
   bed: '<path d="M3 6v15M21 11v10"/><rect %a x="3" y="13" width="18" height="5" rx="1.2"/><rect x="6.5" y="9" width="5" height="4" rx="1"/>',
+  // BILL fund cards (billFundIcon in bill/summary.js)
+  kidneys: '<path %a d="M7 4C3 4 2 8 3 12c1 5 5 6 7 3 1-2-2-3-2-5s3-3 2-5C9.5 4 8 4 7 4z"/><path %a d="M17 4c4 0 5 4 4 8-1 5-5 6-7 3-1-2 2-3 2-5s-3-3-2-5c.5-1 2-1 3-1z"/><path d="M8 10q2 1 2 4v7M16 10q-2 1-2 4v7"/>',
+  refund: '<rect x="1" y="16.31" width="2.5" height="5.38"/><path d="M10.88 15.99L15.92 15.97A0.84 0.84 0 0 1 15.92 17.65H12.07V17.72H16.98A0.84 0.84 0 0 1 16.98 19.4H12.07V19.47H16.27A0.84 0.84 0 0 1 16.27 21.15H14.76C14.97 21.29 15.11 21.52 15.11 21.79C15.11 22.2 14.76 22.54 14.35 22.54H10.5C10.25 22.54 10.04 22.42 9.9 22.24H7.7C7.01 22.24 6.43 21.8 6.22 21.19L3.5 21.18L3.51 16.81H6.29L6.63 16.36C6.66 16.17 6.76 15.99 6.92 15.85L10.25 12.86A0.91 0.91 0 0 1 11.47 14.21L9.55 15.94H10.5Z"/><path d="M15.05 17.69H12.95M15.4 19.44H13.3M13.48 21.05H11.38"/><path d="M21.75 8.25V7Q21.75 4.5 19.25 4.5H4.5"/><path d="M7 2L4.5 4.5L7 7"/><circle %a cx="16.5" cy="10.25" r="3"/>',
+  'city-hall': '<rect %a x="6.5" y="4" width="11" height="3.5" rx="1"/><path d="M8.5 7.5v9M12 7.5v9M15.5 7.5v9"/><path d="M5 16.5H3V10h2"/><path d="M19 16.5h2V10h-2"/><path d="M2.5 21h19M5 17.5h14"/>',
+  wheelchair: '<path d="M9 12h7v3.5H9z"/><path d="M9 3.5V12h7l3 6h2"/><path d="M9 8h6"/><circle %a cx="8" cy="16" r="5"/><path d="M3 16h10M8 11v10"/><circle cx="20" cy="20" r="1.5"/>',
+  'blood-pressure-cuff': '<path %a d="M3 7q3.5-3 7 0v10q-3.5-3-7 0z"/><path d="M3 11q3.5-3 7 0"/><path d="M6.5 17v2a2 2 0 0 0 2 2h7a2 2 0 0 0 2-2v-7.5"/><circle cx="17.5" cy="7" r="4.5"/><path d="M17.5 7l2-1.5"/>',
+  'meeting-table': '<ellipse %a rx="9" ry="3.5" cx="12" cy="12"/><rect x="5" y="3" width="4" height="2.5" rx="0.8"/><rect x="15" y="3" width="4" height="2.5" rx="0.8"/><rect x="5" y="18.5" width="4" height="2.5" rx="0.8"/><rect x="15" y="18.5" width="4" height="2.5" rx="0.8"/>',
+  'public-health-clinic': '<path %n fill-rule="evenodd" d="M6 9.6 12 4.8l6 4.8V20H6zM10 20v-5h4v5z"/><path d="M6 9.4V20h12V9.4"/><path d="M10 20v-5h4v5"/><path d="M3.5 11 12 4.2l8.5 6.8"/><path d="M12 9.25V12.75M10.25 11H13.75"/>',
+  'pregnant-person': '<circle cx="12" cy="4.5" r="2.5"/><path %a d="M9.75 9.75H13.25L13.19 11.06C13.37 11.02 13.56 11 13.75 11C15.13 11 16.25 12.12 16.25 13.5C16.25 14.88 15.13 16 13.75 16C13.05 16 12.42 15.71 11.96 15.25H9.5Z"/><path d="M12.25 10.75L14.75 11.25M10.5 15.25L10.25 21.5M12 15.25L12.5 21.5"/>',
+  syringe: '<path d="M2 11.5h4"/><rect %a x="6" y="8" width="10" height="7" rx="1"/><path d="M16 6v11M9.5 8v2.5"/><path d="M16 11.5h5M21 8v7"/>',
+  'video-conference': '<rect %a x="3" y="6.5" width="18" height="11.5" rx="2"/><path d="M12 18v3M8 21h8"/><circle %f cx="12" cy="3.3" r="1.2"/><circle %f cx="7.5" cy="10.5" r="1.4"/><path d="M5.2 16a2.3 2.3 0 0 1 4.6 0z"/><circle %f cx="16.5" cy="10.5" r="1.4"/><path d="M14.2 16a2.3 2.3 0 0 1 4.6 0z"/>',
+  pill: '<path d="M3.5 10v4a8.5 5.5 0 0 0 17 0v-4"/><ellipse %a rx="8.5" ry="5.5" cx="12" cy="10"/><path d="M6.5 10h11"/>',
+  hospital: '<path %a d="M6 3.5h12a2 2 0 0 1 2 2V21h-5.5v-4.5h-5V21H4V5.5a2 2 0 0 1 2-2z"/><path d="M12 6.5v6M9 9.5h6"/>',
+  'health-insurance': SHIELD + '<path d="M10.5 9.5v-1a1.5 1.5 0 0 1 3 0v1h1a1.5 1.5 0 0 1 0 3h-1v1a1.5 1.5 0 0 1-3 0v-1h-1a1.5 1.5 0 0 1 0-3z"/>',
+  car: '<path %a d="M3 11.5h2l3.5-4h5.8l3.7 4 2 .5a1 1 0 0 1 1 1v3H3z"/><path d="M7 11.5h7"/><circle cx="6" cy="18" r="1.8"/><circle cx="18" cy="18" r="1.8"/>',
+  'city-bus': '<path %a d="M5 5.5h14a2 2 0 0 1 2 2v9H3v-9a2 2 0 0 1 2-2z"/><path d="M3 11h13M7.5 5.5V11M12 5.5V11M16.5 6v10"/><circle cx="6" cy="18.5" r="1.8"/><circle cx="18" cy="18.5" r="1.8"/>',
+  teacher: '<circle cx="5.5" cy="7" r="2.5"/><path d="M2 21v-4a3.5 3.5 0 0 1 7 0v4z"/><rect %a x="11.5" y="3.5" width="10" height="11.5" rx="1.2"/><rect x="15" y="7" width="3.5" height="4" rx="0.4"/><path d="M8.5 20 16.5 10"/>',
+  'passenger-train': '<path %a d="M3 7h6v9H3z"/><path d="M13 8h6.5a1.5 1.5 0 0 1 1.5 1.5V16h-8z"/><path d="M3 11h6M13 11.5h8M9 14h4"/><circle cx="5.5" cy="18.5" r="1.2"/><circle cx="17.5" cy="18.5" r="1.2"/><path d="M2 21h20M2 17.5h1M21 17.5h1"/>',
 };
 
 // Name used in the markup (lucide naming) -> IconSaga icon id, where the two differ.

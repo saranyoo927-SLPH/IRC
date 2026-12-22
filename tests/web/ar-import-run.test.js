@@ -39,6 +39,16 @@ test('runArImport: non-retryable error is thrown at once', async () => {
   assert.equal(n, 1);
 });
 
+test('runArImport: a failure after begin carries the importId on the same error; a failing begin has none', async () => {
+  const boom = err('INVALID_INPUT');
+  const apiFn = async (action) => { if (action === 'ar.import.begin') return { importId: 'IMP1' }; throw boom; };
+  await assert.rejects(runArImport(apiFn, { reg: 'IPD', kind: 'REP', fileNames: [], rows, meta: {} }, { sleep: async () => {} }),
+    (e) => e === boom && e.code === 'INVALID_INPUT' && e.importId === 'IMP1');
+  const failBegin = err('CONFLICT');
+  await assert.rejects(runArImport(async () => { throw failBegin; }, { reg: 'IPD', kind: 'REP', fileNames: [], rows, meta: {} }, { sleep: async () => {} }),
+    (e) => e === failBegin && !('importId' in e));
+});
+
 test('commitArImport passes the choices through', async () => {
   let seen;
   const res = await commitArImport(async (a, p) => { seen = [a, p]; return { ok: 1 }; }, { reg: 'IPD', importId: 'I1', applyRows: [2], applyAll: false });

@@ -93,16 +93,16 @@ test('view-util', () => {
 
 test('nav: AR extras', () => {
   const ar = MODULES.find((m) => m.code === 'AR');
-  assert.equal(ar.extra.length, 18);
+  assert.equal(ar.extra.length, 12);
   assert.equal(ar.extra.filter((x) => x.tail).length, 0); // settings sit in their own AR submenu, not below the group
   assert.deepEqual(ar.extra.slice(0, 5).map((x) => x.href), ['#/ar/IPD/cases', '#/ar/IPD/setup', '#/ar/IPD/rep', '#/ar/IPD/receipts', '#/ar/IPD/reports']);
-  assert.deepEqual(ar.extra.slice(-3).map((x) => x.href), ['#/ar/IPD/settings', '#/ar/OPD_UC/settings', '#/ar/OPD_OFC/settings']);
+  assert.deepEqual(ar.extra.slice(-2).map((x) => x.href), ['#/ar/IPD/settings', '#/ar/OPD_UC/settings']);
   const g = navFor(['view.summary']);
   const items = g.flatMap((x) => x.items);
   assert.equal(items.find((i) => i.href === '#/ar/IPD/cases').locked, true);
   assert.equal(items.find((i) => i.href === '#/ar/IPD/reports').locked, true);
   assert.equal(items.find((i) => i.href === '#/ar/IPD/settings').locked, true);
-  for (const h of ['#/ar/IPD/settings', '#/ar/OPD_UC/settings', '#/ar/OPD_OFC/settings']) assert.equal(items.find((i) => i.href === h).parent, 'การตั้งค่าลูกหนี้');
+  for (const h of ['#/ar/IPD/settings', '#/ar/OPD_UC/settings']) assert.equal(items.find((i) => i.href === h).parent, 'การตั้งค่าลูกหนี้');
   assert.equal(items.find((i) => i.href === '#/ar/IPD/cases').parent, 'ลูกหนี้ IPD');
   assert.equal(items.find((i) => i.href === '#/ar/OPD_UC/cases').parent, 'ลูกหนี้ OPD');
 });
@@ -156,6 +156,26 @@ test('importHistoryHtml: done, cancelled and still staging read differently (M3)
   assert.equal(cell('done'), 'สำเร็จ');
   assert.equal(cell('cancelled'), 'ยกเลิก');
   assert.equal(cell('staging'), 'ยังไม่เสร็จ');
+});
+
+// Taken from importHistoryHtml before its words and cells moved into shared helpers: the output must stay the same.
+test('importHistoryHtml: the same markup, character for character', async () => {
+  const { importHistoryHtml } = await import('../../web/js/ar/view-util.js');
+  const list = [
+    { kind: 'SETUP', started_at: '2026-12-20T03:05:00Z', username: 'u1', file_names: 'a.xlsx, <b>.xlsx', row_count: 1234, state: 'done' },
+    { kind: 'SETUP', started_at: '', username: '', file_names: '', row_count: null, state: 'cancelled' },
+    { kind: 'REP', started_at: '2026-12-01T00:00:00Z', username: 'u2', file_names: 'r.xlsx', row_count: 3, state: 'done' },
+    { kind: 'SETUP', started_at: '2026-12-21T17:30:00Z', username: 'u3', file_names: 'c.xlsx', row_count: 0, state: 'staging' },
+  ];
+  const HEAD = '<div class="table-wrap"><table><thead><tr><th>เมื่อ</th><th>ผู้นำเข้า</th><th>ไฟล์</th><th class="num">แถว</th><th>ผล</th></tr></thead><tbody>';
+  assert.equal(importHistoryHtml(list, 'SETUP'), `<h2>ประวัติการนำเข้า ตั้งหนี้</h2>${HEAD}`
+    + '<tr><td>20/12/2569 10:05</td>\n    <td>u1</td><td>a.xlsx, &lt;b&gt;.xlsx</td><td class="num">1,234</td>\n    <td>สำเร็จ</td></tr>'
+    + '<tr><td>-</td>\n    <td>-</td><td>-</td><td class="num">—</td>\n    <td>ยกเลิก</td></tr>'
+    + '<tr><td>22/12/2569 00:30</td>\n    <td>u3</td><td>c.xlsx</td><td class="num">0</td>\n    <td>ยังไม่เสร็จ</td></tr></tbody></table></div>');
+  assert.equal(importHistoryHtml(list, 'REP'), `<h2>ประวัติการนำเข้า REP/Statement</h2>${HEAD}`
+    + '<tr><td>01/12/2569 07:00</td>\n    <td>u2</td><td>r.xlsx</td><td class="num">3</td>\n    <td>สำเร็จ</td></tr></tbody></table></div>');
+  assert.equal(importHistoryHtml([], 'MIGRATE'), '<h2>ประวัติการนำเข้า ย้ายทะเบียนเดิม</h2><p class="muted">ยังไม่มีข้อมูล</p>');
+  assert.equal(importHistoryHtml(list, 'OTHER'), '<h2>ประวัติการนำเข้า</h2><p class="muted">ยังไม่มีข้อมูล</p>');
 });
 
 test('fileKindsHtml lists unreadable amount rows of a file (R20)', () => {

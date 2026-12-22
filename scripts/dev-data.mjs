@@ -238,9 +238,14 @@ export function makeArUpstream({ seed = 1, n = 180 } = {}) {
     const pd = st === 'ชำระครบ' ? cp : st === 'ชำระบางส่วน' ? Math.round(cp * rnd() * 0.8) : 0;
     const ag = i === 7 ? '#REF!' : AR_AGES[i % AR_AGES.length]; // every bucket, plus one broken formula
     const month = 1 + Math.floor(rnd() * 12);
+    // FY 2568, 2569 and (Oct-Dec only) 2570, like the real register; some months are CE date cells and two are
+    // empty date cells (Sheets' zero date), as the real เดือนตั้งหนี้ column has them.
+    const fy = i % 5 === 0 ? 2568 : i % 5 === 1 && month >= 10 ? 2570 : 2569;
+    const year = month >= 10 ? fy - 1 : fy;
+    const md = i % 41 === 13 ? '12/1899' : i % 9 === 4 ? `${pad(month, 2)}/${year - 543}` : `${month}/${year}`;
     rows.push([
       `${pick(PREFIXES)} ${pick(SURNAMES)} ลูกหนี้ที่${i}`, '99' + pad(i, 6), 'AN99' + pad(i, 6), pick(AR_FUNDS),
-      db, cp, pd, cp - pd, `${month}/${month >= 10 ? 2568 : 2569}`, st, ag, pick(AR_CLAIM),
+      db, cp, pd, cp - pd, md, st, ag, pick(AR_CLAIM),
     ]);
   }
   const sum = (c) => rows.reduce((a, r) => a + r[c], 0);
@@ -818,12 +823,12 @@ export const AR_DEV_CR_RIGHT = 'กองทุนย่อยCENTRAL REIMBURSE'
 export const AR_DEV_PRB_RIGHT = '32 รถมี พ.ร.บ. (ส่งหลักฐานครบ)';
 export const AR_DEV_REG_SHEET = 'ทะเบียนคุมลูกหนี้ '; // trailing space, as the real sheet
 const AR_DEV_RIGHTS = [ // [right, group, ar_account, rev_account]
-  ['UC ใน จังหวัด', 'UC', '1102.01', '4101.01'], ['UC นอก จังหวัด', 'UC', '1102.01', '4101.01'],
-  ['ประกันสังคม', 'SSS', '1102.02', '4101.02'], ['ประกันสังคม กองทุนทดแทน', 'SSS', '1102.02', '4101.02'],
-  ['จ่ายตรง กรมบัญชีกลาง', 'จ่ายตรง', '1102.03', '4101.03'], ['จ่ายตรง ตำรวจ', 'จ่ายตรง', '1102.03', '4101.03'],
-  ['อปท. เทศบาล', 'อปท.', '1102.04', '4101.04'], ['อปท. อบต.', 'อปท.', '1102.04', '4101.04'],
-  [AR_DEV_CR_RIGHT, 'CR', '1102.05', '4101.05'],
-  [AR_DEV_PRB_RIGHT, 'อื่น ๆ', '1102.06', '4101.06'], ['ชำระเงินเอง', 'อื่น ๆ', '1102.06', '4101.06'], ['ประกันเอกชน', 'อื่น ๆ', '1102.06', '4101.06'],
+  ['UC ใน จังหวัด', 'UC', '1102050101.202', '4301020105.202'], ['UC นอก จังหวัด', 'UC', '1102050101.202', '4301020105.202'],
+  ['ประกันสังคม', 'SSS', '1102050101.302', '4301020106.306'], ['ประกันสังคม กองทุนทดแทน', 'SSS', '1102050101.302', '4301020106.306'],
+  ['จ่ายตรง กรมบัญชีกลาง', 'จ่ายตรง', '1102050101.402', '4301020104.402'], ['จ่ายตรง ตำรวจ', 'จ่ายตรง', '1102050101.402', '4301020104.402'],
+  ['อปท. เทศบาล', 'อปท.', '1102050102.802', '4301020104.802'], ['อปท. อบต.', 'อปท.', '1102050102.802', '4301020104.802'],
+  [AR_DEV_CR_RIGHT, 'CR', '1102050101.217', '4301020105.245'],
+  [AR_DEV_PRB_RIGHT, 'อื่น ๆ', '1102050102.107', '4301020104.107'], ['ชำระเงินเอง', 'อื่น ๆ', '1102050102.107', '4301020104.107'], ['ประกันเอกชน', 'อื่น ๆ', '1102050102.107', '4301020104.107'],
 ];
 const AR_DEV_MAIN_RIGHTS = AR_DEV_RIGHTS.filter((r) => r[0] !== AR_DEV_CR_RIGHT && r[0] !== AR_DEV_PRB_RIGHT).map((r) => r[0]);
 const AR_DEV_HEAD = ['Key', 'HN', 'ชื่อ-สกุล', 'วันรับรักษา', 'วันจำหน่าย', 'สิทธิรักษา', 'ภาระหนี้', 'ปรับปรุง', 'ภาระหนี้ รอชำระ', 'งวด REP', 'ประมาณการชดเชย',
@@ -923,16 +928,16 @@ export function arIpdDevModel(dev) {
 // columns follow the OPD rule (dec = REP ? max(due-comp,0) : 0, inc = REP ? max(comp-due,0) : 0, net = due-dec+inc,
 // received = net with a receipt), so the migration compare (arOpdDevSpec) checks IRC's own calculation.
 export const AR_OPD_DEV_REG_SHEET = 'ทะเบียน OPD UC';
-const AR_OPD_DEV_RIGHTS = [ // [right, group, ar_account, rev_account]
-  ['UC ใน จังหวัด', 'UC', '1102.11', '4101.11'], ['UC นอก จังหวัด', 'UC', '1102.11', '4101.11'],
-  ['UC ต่างด้าว', 'UC-ต่างด้าว', '1102.12', '4101.12'], [AR_DEV_CR_RIGHT, 'CR', '1102.05', '4101.05'],
+export const AR_OPD_DEV_RIGHTS = [ // [right, group, ar_account, rev_account]
+  ['UC ใน จังหวัด', 'UC', '1102050101.201', '4301020105.201'], ['UC นอก จังหวัด', 'UC', '1102050101.201', '4301020105.201'],
+  ['UC ต่างด้าว', 'UC-ต่างด้าว', '1102050101.501', '4301020106.503'], [AR_DEV_CR_RIGHT, 'CR', '1102050101.216', '4301020105.244'],
 ];
 // Synthetic rights of the other OPD registers: no name repeats across registers or with OPD UC (the save rule refuses it).
 export const AR_OPD_OTHER_DEV_RIGHTS = {
-  OPD_OFC: [['จ่ายตรง ข้าราชการ', 'OFC', '1102.21', '4101.21'], ['จ่ายตรง ข้าราชการบำนาญ', 'OFC', '1102.21', '4101.21'], ['จ่ายตรง เบิกต้นสังกัด', 'OFC-ต้นสังกัด', '1102.22', '4101.22']],
-  OPD_LGO: [['อปท. เทศบาล', 'LGO', '1102.31', '4101.31'], ['อปท. อบต.', 'LGO', '1102.31', '4101.31'], ['กทม. ข้าราชการ', 'BMA', '1102.32', '4101.32']],
-  OPD_SSS: [['ประกันสังคม กรณีทั่วไป', 'SSS', '1102.41', '4101.41'], ['ประกันสังคม อุบัติเหตุ', 'SSS', '1102.41', '4101.41']],
-  OPD_OTH: [['พรบ. รถ', 'OTH-พรบ', '1102.51', '4101.51'], ['ชำระเงินเอง แปลงยอด', 'OTH', '1102.52', '4101.52']],
+  OPD_OFC: [['จ่ายตรง ข้าราชการ', 'OFC', '1102050101.401', '4301020104.401'], ['จ่ายตรง ข้าราชการบำนาญ', 'OFC', '1102050101.401', '4301020104.401'], ['จ่ายตรง เบิกต้นสังกัด', 'OFC-ต้นสังกัด', '1102050102.108', '4301020104.104']],
+  OPD_LGO: [['อปท. เทศบาล', 'LGO', '1102050102.801', '4301020104.801'], ['อปท. อบต.', 'LGO', '1102050102.801', '4301020104.801'], ['กทม. ข้าราชการ', 'BMA', '1102050102.803', '4301020104.805']],
+  OPD_SSS: [['ประกันสังคม กรณีทั่วไป', 'SSS', '1102050101.301', '4301020106.305'], ['ประกันสังคม อุบัติเหตุ', 'SSS', '1102050101.301', '4301020106.305']],
+  OPD_OTH: [['พรบ. รถ', 'OTH-พรบ', '1102050102.602', '4301020104.602'], ['ชำระเงินเอง แปลงยอด', 'OTH', '1102050102.106', '4301020104.106']],
 };
 const AR_OPD_DEV_HEAD = ['VN', 'HN', 'ชื่อ-สกุล', 'วันที่รับบริการ', 'เวลา', 'สิทธิ', 'ภาระหนี้', 'ปรับปรุง', 'ภาระหนี้รวม', 'งวด REP', 'ชดเชย',
   'ปรับปรุงลดลูกหนี้', 'ปรับปรุงเพิ่มรายได้และลูกหนี้', 'ลูกหนี้สุทธิ', 'วันที่รับเงิน', 'เลขที่ใบเสร็จ', 'รับชำระ', 'คงเหลือ', 'กลุ่ม'];
@@ -1014,4 +1019,40 @@ export function arOpdDevModel(dev, sheetName = AR_OPD_DEV_REG_SHEET) {
     sheetNames: [sheetName, 'MAPPING'],
     sheets: { [sheetName]: { rows: dev.registerRows, merges: [] }, MAPPING: { rows: dev.mapping, merges: [] } },
   };
+}
+
+// ---- One synthetic HOSxP OPD setup file (and CR file) for the all-registers setup page on the dev hub ----
+// All invented: HN 99xxxx, VN 12 digits (yymmddhhmmss, B.E.), made-up names. Rows cycle the UC rights and every right of
+// the other OPD registers, plus a right no register has and one visit that carries two rights (UC and direct pay).
+export function makeArOpdSetupDev({ today = '2026-12-15', seed = 41 } = {}) {
+  const rnd = mulberry32(seed);
+  const pick = (a) => a[Math.floor(rnd() * a.length)];
+  const ucRights = AR_OPD_DEV_RIGHTS.filter((r) => r[0] !== AR_DEV_CR_RIGHT).map((r) => r[0]);
+  const otherRights = Object.values(AR_OPD_OTHER_DEV_RIGHTS).flatMap((list) => list.map((r) => r[0]));
+  const NO_REG = 'สิทธิทดลอง ไม่มีทะเบียน';
+  const cycle = [...ucRights, ...otherRights];
+  const plan = [];
+  for (let i = 0; i < 56; i++) plan.push(i < 52 ? cycle[i % cycle.length] : NO_REG);
+  const dText = (ymd) => { const [y, m, d] = ymd.split('-').map(Number); return `${pad(d)}/${pad(m)}/${y + 543}`; };
+  const setup = [['HN', 'VN', 'ชื่อ-สกุล', 'วันที่รับบริการ', 'เวลา', 'สิทธิ', 'ภาระหนี้']];
+  const visits = [];
+  const add = (hn, name, ymd, hh, mm, right) => {
+    const vn = String(Number(ymd.slice(0, 4)) + 543).slice(2) + ymd.slice(5, 7) + ymd.slice(8, 10) + pad(hh) + pad(mm) + pad(Math.floor(rnd() * 60));
+    const amount = r2((1 + Math.floor(rnd() * 30)) * 100);
+    setup.push([String(hn), vn, name, dText(ymd), `${pad(hh)}:${pad(mm)}`, right, amount]);
+    visits.push({ hn: String(hn), ymd, hh, mm, right });
+  };
+  plan.forEach((right, i) => {
+    const hn = 990001 + i;
+    add(hn, `${pick(PREFIXES)} ${pick(SURNAMES)} ${i + 1}`, addDays(today, -(3 + (i * 4) % 60)), 7 + (i % 9), (i * 7) % 60, right);
+  });
+  // one visit with two rights: same HN, date and time, a UC right and a direct-pay right
+  const two = { hn: 990100, ymd: addDays(today, -5), hh: 10, mm: 20, name: `${pick(PREFIXES)} ${pick(SURNAMES)} 100` };
+  add(two.hn, two.name, two.ymd, two.hh, two.mm, ucRights[0]);
+  add(two.hn, two.name, two.ymd, two.hh, two.mm, AR_OPD_OTHER_DEV_RIGHTS.OPD_OFC[0][0]);
+  const cr = [['HN', 'วันที่', 'เวลา', 'ยอด CR']];
+  const ucVisits = visits.filter((v) => ucRights.includes(v.right)).slice(0, 3);
+  const directVisit = visits.find((v) => AR_OPD_OTHER_DEV_RIGHTS.OPD_OFC.some((r) => r[0] === v.right) && v.hn !== String(two.hn));
+  [...ucVisits, directVisit].forEach((v, i) => cr.push([v.hn, dText(v.ymd), `${pad(v.hh)}:${pad(v.mm)}`, (i + 1) * 200]));
+  return { setup, cr };
 }

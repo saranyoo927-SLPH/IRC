@@ -1,9 +1,11 @@
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
+import * as R from '../../web/js/ar/registers.js';
 import { loadGas, plain } from '../helpers/gas.js';
-import { AR_REGS, OPD_REGS, OPD_OTHER_REGS, arRegOf, figureLabels, regTabsHtml, rightOwners } from '../../web/js/ar/registers.js';
 import { arRegOf as viewArRegOf } from '../../web/js/ar/view-util.js';
+
+const { AR_REGS, OPD_REGS, arRegOf, figureLabels, regTabsHtml, rightOwners } = R;
 
 test('AR_REGS lists the six registers with their rule', () => {
   assert.deepEqual(AR_REGS, {
@@ -16,9 +18,9 @@ test('AR_REGS lists the six registers with their rule', () => {
   });
 });
 
-test('OPD_REGS and OPD_OTHER_REGS', () => {
+test('OPD_REGS only', () => {
   assert.deepEqual(OPD_REGS, ['OPD_UC', 'OPD_OFC', 'OPD_LGO', 'OPD_SSS', 'OPD_OTH']);
-  assert.deepEqual(OPD_OTHER_REGS, ['OPD_OFC', 'OPD_LGO', 'OPD_SSS', 'OPD_OTH']);
+  assert.equal(R.OPD_OTHER_REGS, undefined);
 });
 
 test('web AR_REGS and gas AR_REGISTERS have the same keys, labels and rules', () => {
@@ -53,20 +55,40 @@ test('figureLabels differ by rule; OPD has no accrued columns', () => {
   assert.equal(o.accruedLeft, null);
 });
 
-test('regTabsHtml: four links on the OPD other pages, the current one marked', () => {
+test('regTabsHtml: five register links on every OPD page, the current one marked', () => {
   const s = String(regTabsHtml('OPD_SSS', 'rep'));
-  const at = ['OPD_OFC', 'OPD_LGO', 'OPD_SSS', 'OPD_OTH'].map((r) => s.indexOf(`href="#/ar/${r}/rep"`));
+  const at = ['OPD_UC', 'OPD_OFC', 'OPD_LGO', 'OPD_SSS', 'OPD_OTH'].map((r) => s.indexOf(`href="#/ar/${r}/rep"`));
   assert.ok(at.every((n) => n >= 0) && at.every((n, i) => i === 0 || n > at[i - 1]));
   assert.equal(s.split('aria-current="page"').length - 1, 1);
-  assert.ok(s.indexOf('aria-current="page"') > at[2] - 80 && s.indexOf('aria-current="page"') < at[3]);
-  assert.ok(s.includes('อปท./กทม./ขสมก.'));
+  assert.match(s, /href="#\/ar\/OPD_SSS\/rep" aria-current="page"/);
+  assert.ok(!s.includes('#/ar/OPD/setup'));
+  assert.match(s, /aria-label="เลือกทะเบียน OPD"/);
+  assert.match(String(regTabsHtml('OPD_UC', 'cases')), /href="#\/ar\/OPD_UC\/cases" aria-current="page">UC</);
+});
+
+test('regTabsHtml: setup pages lead with the all-registers link', () => {
+  const one = String(regTabsHtml('OPD_LGO', 'setup'));
+  assert.ok(one.indexOf('href="#/ar/OPD/setup"') < one.indexOf('href="#/ar/OPD_UC/setup"'));
+  assert.match(one, /href="#\/ar\/OPD\/setup">ทุกกลุ่ม</);
+  assert.match(one, /href="#\/ar\/OPD_LGO\/setup" aria-current="page"/);
+  const all = String(regTabsHtml('OPD', 'setup'));
+  assert.match(all, /href="#\/ar\/OPD\/setup" aria-current="page">ทุกกลุ่ม</);
+  assert.equal(all.split('aria-current="page"').length - 1, 1);
+  for (const r of ['OPD_UC', 'OPD_OFC', 'OPD_LGO', 'OPD_SSS', 'OPD_OTH']) assert.ok(all.includes(`href="#/ar/${r}/setup"`), r);
+});
+
+test('regTabsHtml: the all-groups link is on setup pages only', () => {
+  for (const r of OPD_REGS) {
+    for (const p of ['cases', 'rep', 'receipts', 'reports', 'settings']) {
+      const s = String(regTabsHtml(r, p));
+      assert.ok(s.includes(`href="#/ar/${r}/${p}"`), `${r} ${p} has tabs`);
+      assert.ok(!s.includes('ทุกกลุ่ม') && !s.includes('#/ar/OPD/setup'), `${r} ${p}`);
+    }
+  }
 });
 
 test('regTabsHtml is empty elsewhere', () => {
-  assert.equal(String(regTabsHtml('OPD_UC', 'rep')), '');
-  assert.equal(String(regTabsHtml('IPD', 'cases')), '');
-  assert.equal(String(regTabsHtml('OPD_OFC', 'bogus')), '');
-  assert.equal(String(regTabsHtml(undefined, 'cases')), '');
+  for (const [r, p] of [['IPD', 'cases'], ['OPD', 'cases'], ['OPD_OFC', 'bogus'], [undefined, 'cases'], ['__proto__', 'setup']]) assert.equal(String(regTabsHtml(r, p)), '', `${r} ${p}`);
 });
 
 test('every AR page shows the register tabs', () => {

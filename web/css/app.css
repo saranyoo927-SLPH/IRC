@@ -342,6 +342,9 @@ select:disabled, input:disabled { opacity:.7; }
 .bill-fund::before { content:''; position:absolute; inset:0 0 auto; height:5px; background:var(--fc, var(--brand)); }
 .bill-fund:hover { border-color:var(--fc, var(--brand)); box-shadow:0 10px 24px color-mix(in srgb, var(--fc, var(--brand)) 18%, transparent); transform:translateY(-2px); }
 .bill-fund .code { padding:2px 10px; border-radius:999px; background:var(--fc-bg, var(--brand-bg)); color:var(--fc-ink, var(--brand-ink)); box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--fc, var(--brand)) 45%, transparent); font-size:12.5px; font-weight:700; line-height:1.5; }
+.bill-fund .head { display:inline-flex; align-items:center; gap:8px; max-width:100%; }
+.bill-fund .head .code { overflow-wrap:anywhere; }
+.bill-fund .fund-ic { width:22px; height:22px; flex-shrink:0; color:var(--fc-ink, var(--brand-ink)); --icon-accent:color-mix(in srgb, var(--fc, var(--brand)) 32%, transparent); stroke-width:1.5; }
 .bill-fund .name { font-size:14.5px; font-weight:600; line-height:1.45; color:var(--ink-2); overflow-wrap:anywhere; }
 .bill-fund { container-type:inline-size; }
 .bill-fund .amt { margin-top:auto; padding-top:6px; font:800 clamp(16px, calc(100cqi / 8.8), 21px)/1.2 var(--num); letter-spacing:-.3px; font-variant-numeric:tabular-nums; color:var(--ink); white-space:nowrap; }
@@ -386,6 +389,11 @@ tr.cmp-bad > th, tr.cmp-bad > td { background:var(--coral-bg); }
 .row-actions { white-space:nowrap; }
 .row-actions .btn + .btn { margin-left:6px; }
 .mp-right, .mp-group, .mp-ar, .mp-rev { width:100%; min-width:8rem; }
+.mp-check { border:1px solid #f3d9a6; background:var(--amber-bg); color:var(--amber-ink); border-radius:12px; padding:10px 14px; margin:8px 0; }
+.mp-check p { margin:0 0 6px; }
+.mp-check ul { margin:0; padding-left:20px; }
+.mp-check li + li { margin-top:4px; }
+tr.mp-warn > td { background:var(--amber-bg); }
 .mp-del, .ref-receive, .ref-unreceive, .ref-void, .rp-tab { flex-shrink:0; }
 .ref-void, .ref-unreceive { color:var(--coral-ink); }
 #i-bar { width:min(100%, 24rem); vertical-align:middle; accent-color:var(--brand); }
@@ -485,6 +493,7 @@ tfoot td { font-weight:700; background:var(--surface-2); border-bottom:0; }
 .ar-kpi .kpi-tile .v, .bill-kpi .kpi-tile .v { font-size:clamp(16px, calc((100cqi - 66px) / 8.6), 30px); white-space:nowrap; }
 #ar-filters { margin-bottom:12px; }
 #ar-filters .field { flex:1 1 150px; min-width:0; }
+#ar-filters .field-fy { flex:1.3 1 205px; } /* 'ปีงบ 2570 (ต.ค.69–ก.ย.70)' fits without the ellipsis */
 #ar-filters select { width:100%; min-width:0; text-overflow:ellipsis; }
 .ar-meta { display:flex; flex-wrap:wrap; justify-content:space-between; gap:2px 16px; font-size:13px; }
 @media (max-width:1400px) { .ar-kpi { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
@@ -525,9 +534,25 @@ tr.row-warn td { background:var(--amber-bg); }
 .ar-check { display:inline-flex; align-items:center; gap:8px; margin:8px 0; font-size:13px; font-weight:600; color:var(--ink-2); }
 .ar-check input { flex-shrink:0; }
 .cf-sel { width:18px; height:18px; }
+.ar-inc { width:18px; height:18px; } /* OPD setup, all registers: include a register that has no cases yet */
 .ar-file-map, .ar-file-pick { margin:4px 0 4px 8px; vertical-align:middle; } /* OPD setup: map or pick the template of one file */
 
 /* BILL detail: share bar (width is set inline from a clamped number) */
 .bill-bar { height:8px; min-width:80px; background:var(--surface-2); border-radius:4px; overflow:hidden; }
 .bill-bar span { display:block; height:100%; background:var(--brand); border-radius:4px; }
 #bill-table { margin-top:12px; }
+/* BILL detail: long item names break lines so the table fits the card (no sideways scroll); codes and numbers stay on one line */
+td.cell-wrap { white-space:normal; min-width:14em; line-height:1.5; overflow-wrap:anywhere; }
+/* Manual pages */
+.help-page ol { margin:10px 0; padding-left:1.4em; }
+.help-page ol li { margin:4px 0; }
+.help-page ul { margin:6px 0 10px; padding-left:1.4em; }
+.help-nav { display:flex; flex-wrap:wrap; gap:8px 20px; justify-content:space-between; margin:16px 0; }
+.help-chip { display:inline-block; margin:2px 8px 2px 0; }
+/* BILL detail: number-only tables shrink font and padding (14px down to 11px) so they fit the card; --fit = width needed in em (billTableFit). Below 11px they scroll. */
+.table-wrap.bill-fit { container-type:inline-size; }
+.bill-fit table { font-size:clamp(11px, calc(100cqi / var(--fit)), 14px); }
+.bill-fit th, .bill-fit td { padding-inline:.5em; }
+.bill-fit :is(th, td):first-child { padding-left:1em; }
+.bill-fit :is(th, td):last-child { padding-right:1em; }
+.bill-fit th { font-size:.93em; }

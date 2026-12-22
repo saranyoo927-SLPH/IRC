@@ -144,6 +144,44 @@ test('MOPH bar share is a clamped number; KTP/MOPH totals', () => {
   assert.ok(!/style="width:[^"]*[^0-9.%"][^"]*"/.test(s.replace(/width:\d+(\.\d+)?%/g, '')));
 });
 
+test('long text columns wrap so the table fits the card; codes and numbers stay on one line', () => {
+  const d = clone(billBody);
+  d.ktpClaim.items[0].name = 'ค่าเจาะเลือดหลอดเลือดดำภายหลังอดอาหาร 8 ชั่วโมงส่งตรวจ Total Cholesterol HDL ความดันโลหิต';
+  const ts = billTables(d);
+  const ktp = byId(ts, 'ktp');
+  assert.deepEqual(ktp.columns.filter((c) => c.wrap).map((c) => c.key), ['name']);
+  const s = V.billTableHtml(ktp).toString();
+  const firstRow = s.slice(s.indexOf('<tbody>'), s.indexOf('</tr>', s.indexOf('<tbody>')));
+  assert.match(firstRow, /<td class="cell-wrap">ค่าเจาะเลือด/);
+  assert.match(firstRow, /^<tbody><tr><td>[^<]*<\/td><td class="cell-wrap">/); // code cell has no wrap class
+  assert.ok(!/class="num cell-wrap"|class="cell-wrap num"/.test(s));
+  const wraps = (id) => byId(ts, id).columns.filter((c) => c.wrap).map((c) => c.key);
+  assert.deepEqual(wraps('moph'), ['name']);
+  assert.deepEqual(wraps('opFixed'), ['item', 'note']);
+  assert.deepEqual(wraps('pivotMap'), ['subFund', 'mainFund']);
+  assert.deepEqual(wraps('op'), []); // month-by-month tables keep every cell on one line
+});
+
+test('number-only tables carry a width estimate so the font can shrink to fit the card; wrapping tables do not', () => {
+  // 0.6em a character, headers at 0.93em, 0.5em padding each side of a column, 1em at the outer edges.
+  const t = { columns: [{ key: 'month', label: 'เดือน', num: false, kind: 'text' }, { key: 'a', label: 'OPAE', num: true, kind: 'baht' }],
+    rows: [{ month: 'ต.ค. 69', a: 1234567.5 }], total: { month: 'รวม', a: 1234567.5 } };
+  // month: max(7, 5 * 0.93) = 7; a: max('1,234,567.50' = 12, 4 * 0.93) = 12 → 0.6 * 19 + 2 * (2 * 0.5) + 2 * 0.5 = 14.4
+  assert.equal(V.billTableFit(t), 14.4);
+  const s = V.billTableHtml(t).toString();
+  assert.match(s, /<div class="table-wrap bill-fit" style="--fit:14\.4">/);
+  // the widest cell of a column sets its width, wherever it is (header, row or total)
+  assert.equal(V.billTableFit({ ...t, total: { month: 'รวม', a: 123456789012.5 } }), 18); // '123,456,789,012.50' = 18 → 0.6 * 25 + 3
+  const ts = billTables(billBody);
+  const op = byId(ts, 'op');
+  assert.ok(V.billTableFit(op) > 0);
+  assert.match(V.billTableHtml(op).toString(), /class="table-wrap bill-fit" style="--fit:\d+(\.\d)?"/);
+  for (const id of ['ktp', 'moph', 'opFixed', 'pivotMap']) {
+    assert.equal(V.billTableFit(byId(ts, id)), null, id);
+    assert.ok(!V.billTableHtml(byId(ts, id)).toString().includes('bill-fit'), id);
+  }
+});
+
 test('KTP name with <img onerror> is escaped in the rendered table', () => {
   const d = clone(billBody);
   d.ktpClaim.items[0].name = XSS;
