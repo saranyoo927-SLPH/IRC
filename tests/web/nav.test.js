@@ -57,7 +57,8 @@ test('navFor admin shows admin items', () => {
   const g = navFor(ADMIN);
   assert.equal(find(g, '#/admin/users').locked, false);
   assert.equal(find(g, '#/admin/audit').locked, false);
-  assert.equal(g.at(-1).group, 'ผู้ดูแลระบบ');
+  assert.equal(g.at(-2).group, 'ผู้ดูแลระบบ');
+  assert.equal(g.at(-1).group, 'คู่มือการใช้งาน');
 });
 test('navFor executive: patients open, no admin', () => {
   const g = navFor(EXEC);
@@ -81,7 +82,7 @@ test('cmdk search Thai/English', () => {
   assert.ok(searchItems(idx, 'TLM').some((i) => i.href === '#/tlm'));
   const ar = searchItems(idx, 'ลูกหนี้');
   assert.equal(ar[0].href, '#/ar');
-  assert.ok(ar.every((i) => i.href.startsWith('#/ar')), 'only AR entries match the reserved word');
+  assert.ok(ar.every((i) => i.href.startsWith('#/ar') || i.href.startsWith('#/help/ar-')), 'only AR entries and AR manuals match the reserved word');
 });
 test('cmdk search finds a module by its submenu name', () => {
   const idx = searchIndex(PUBLIC);
@@ -93,7 +94,7 @@ test('cmdk search finds AR pages by the names of all three AR submenus', () => {
   for (const q of ['ลูกหนี้ IPD', 'ลูกหนี้ OPD', 'การตั้งค่าลูกหนี้']) {
     const hits = searchItems(idx, q);
     assert.ok(hits.some((i) => i.href === '#/ar/OPD_UC/settings'), q);
-    assert.ok(hits.every((i) => i.href.startsWith('#/ar')), q);
+    assert.ok(hits.every((i) => i.href.startsWith('#/ar') || i.href.startsWith('#/help/ar-')), q);
   }
 });
 test('searchItems empty query returns all', () => {
@@ -140,7 +141,7 @@ test('navFor and searchIndex cover dashboard, summary and individual routes', ()
   assert.deepEqual(nav.map((i) => [i.label, i.href, i.locked]), [
     ['ทดสอบ', '#/zz', false], ['ทดสอบ · สรุป', '#/zz/sum', true], ['ทดสอบ · รายชื่อผู้ป่วย', '#/zz/ind', true]]);
   const idx = searchIndex(['view.summary', 'view.reports'], {}, mods);
-  assert.deepEqual(idx.map((i) => [i.href, i.locked]), [['#/zz', false], ['#/zz/sum', false], ['#/zz/ind', true]]);
+  assert.deepEqual(idx.filter((i) => i.href.startsWith('#/zz')).map((i) => [i.href, i.locked]), [['#/zz', false], ['#/zz/sum', false], ['#/zz/ind', true]]);
 });
 
 test('navFor: tail extras go to the bottom of their group, below later modules and outside any submenu', () => {
@@ -288,7 +289,7 @@ test('menu markup: submenus open around the current page, follow the user choice
   assert.deepEqual(headOf(s, 'อุปกรณ์/อวัยวะเทียม').slice(1), [undefined, undefined, 'false']);
   assert.deepEqual(headOf(s, 'Seamless For DMIS').slice(1), [undefined, undefined, 'false']);
   assert.deepEqual(headOf(s, 'Claim Center').slice(1), [undefined, undefined, 'false']);
-  assert.equal((s.match(/class="tab sub-head/g) || []).length, 9);
+  assert.equal((s.match(/class="tab sub-head/g) || []).length, 10);
   // children show the short label, keep the full one as tooltip; one page is current
   assert.match(s, /<a class="tab active "[^>]*href="#\/chart\/patients" title="ติดตามชาร์ต IP · รายชื่อผู้ป่วย"[^>]*aria-current="page"[^>]*>.*?<span class="lbl">รายชื่อผู้ป่วย<\/span>/);
   assert.equal((s.match(/aria-current="page"/g) || []).length, 1);
@@ -305,7 +306,7 @@ test('menu markup: submenus open around the current page, follow the user choice
 test('navFor: AR, CHART and INST each have a group of their own; AR splits into IPD, OPD and settings rows', () => {
   const g = navFor(ADMIN);
   assert.deepEqual(g.map((x) => x.group), ['หน้าหลัก', 'ภาพรวม', 'รายได้-การเงิน', 'ทะเบียนลูกหนี้ค่ารักษาพยาบาล', 'ระบบติดตาม Chart IP',
-    'ระบบงานอุปกรณ์และอวัยวะเทียม', 'ยุทธศาสตร์', 'ผู้ดูแลระบบ']);
+    'ระบบงานอุปกรณ์และอวัยวะเทียม', 'ยุทธศาสตร์', 'ผู้ดูแลระบบ', 'คู่มือการใช้งาน']);
   assert.ok(!NAV_GROUPS.includes('เรียกเก็บ/ลูกหนี้'));
   assert.ok(!NAV_GROUPS.includes('Seamless DMIS'));
   assert.ok(!NAV_GROUPS.includes('ตัวชี้วัดการเงิน'));
@@ -409,7 +410,7 @@ test('menu markup: thalassemia pages never show in the sidebar; on them the DMIS
   assert.match(menuHtmlFor(groups, '#/', 'ธาลัส').toString(), /<div class="nav-empty">ไม่พบเมนู<\/div>/);
   // a group holding nothing but hidden items is not drawn
   const mods = [{ code: 'ZZ', title: 'ซีซี', desc: 'd', icon: 'z', group: 'ยุทธศาสตร์', live: true, routes: { dashboard: '#/zz' }, cardOn: '#/' }];
-  assert.doesNotMatch(menuHtmlFor(navFor(EXEC, {}, mods), '#/', '').toString(), /ยุทธศาสตร์/);
+  assert.doesNotMatch(menuHtmlFor(navFor(EXEC, {}, mods), '#/', '').toString(), /<div class="grp">ยุทธศาสตร์/);
 });
 
 test('STRAT menu entries: KPI and budget, open to a view.summary viewer', () => {
