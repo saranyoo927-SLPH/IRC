@@ -11,6 +11,9 @@
 // takes when several jobs fold into it. pp-sync.test.js checks this copy against the engine's.
 const PP_SYNC_TYPE_RANK = { 'residual': 95, 'statement-unmatched': 90, 'rep-confirmed': 85, 'ambiguous': 80, 'partial': 75, 'unpaid': 72, 'data-error': 65, 'price-mismatch': 50 };
 
+// Longest JSON kept in the patternCandidates AGG cell (a cell holds 50,000 characters).
+const PP_SYNC_CANDIDATES_MAX_CHARS = 45000;
+
 function ppSyncNewId_(svc) {
   return svc.crypto.uuid().replace(/-/g, '').slice(0, 16);
 }
@@ -153,7 +156,7 @@ function ppSyncRun_(svc, run) {
   caseRows.forEach(function (c) { if (!(c.case_key in known)) known[c.case_key] = c.case_id; });
   cases.forEach(function (c) { c.caseId = known[c.caseKey] || ppSyncNewId_(svc); });
   const rows = ppSyncSlotRows_(svc, E, run, svcRows, stmRows, cases, summary, out.ruleHealth);
-  rows.AGG.push({ run_id: run.runId, kind: 'patternCandidates', key: '', value_json: JSON.stringify(ppSyncPatternCandidates_(E)) });
+  rows.AGG.push({ run_id: run.runId, kind: 'patternCandidates', key: '', value_json: ppSyncCandidatesJson_(ppSyncPatternCandidates_(E), run) });
 
   // 5. Nothing has been written yet.
   if (svc.clock.nowMs() - run.t0 >= run.budgetMs) return ppSyncFinish_(svc, run, 'timeout', 'ข้อมูลใหญ่เกินเวลาที่ Apps Script อนุญาต');
@@ -307,10 +310,11 @@ function ppSyncFoldJobs_(svc, E, jobs) {
   return out.sort(function (a, b) { return E.num(b.top.score) - E.num(a.top.score); });
 }
 
-// Verified decisions grouped by their pattern (legacy humanPatternId, 2437–2493): [{ patternId, components, total, count }].
-// A decision the engine could not use (humanDecisionIssues) does not count, and neither does one whose service has no
-// deterministic rule: legacy promoteHumanPattern refuses it, so it can never become a basket. Components carry no
-// service key, so the value holds no HN or CID.
+// Verified decisions grouped by their pattern (legacy humanPatternId, 2437–2493): [{ patternId, components, total, count }],
+// highest count first. A decision the engine could not use (humanDecisionIssues) does not count, and neither does one
+// whose service has no deterministic rule: legacy promoteHumanPattern refuses it, so it can never become a basket.
+// A pattern confirmed once is left out (promotion needs PP_PATTERN_MIN_CASES). Components are [{ rule, qty, amount }]:
+// no label and no service key, so the value holds no HN or CID and stays short.
 function ppSyncPatternCandidates_(E) {
   const state = E.state;
   const bad = new Set((state.humanDecisionIssues || []).map(function (i) { return i.statementId; }));
@@ -325,13 +329,29 @@ function ppSyncPatternCandidates_(E) {
     if (!g) {
       g = {
         patternId: patternId, total: E.num(d.ppPaid), count: 0,
-        components: comps.map(function (c) { return { rule: c.rule, qty: c.qty, amount: c.amount, label: c.label }; }),
+        components: comps.map(function (c) { return { rule: c.rule, qty: c.qty, amount: c.amount }; }),
       };
       byId.set(patternId, g);
     }
     g.count++;
   });
-  return Array.from(byId.values()).sort(function (a, b) { return b.count - a.count || (a.patternId < b.patternId ? -1 : 1); });
+  return Array.from(byId.values()).filter(function (g) { return g.count >= 2; })
+    .sort(function (a, b) { return b.count - a.count || (a.patternId < b.patternId ? -1 : 1); });
+}
+
+// The AGG cell of the candidates: a cell holds 50,000 characters, so the JSON keeps the highest counts that fit in
+// PP_SYNC_CANDIDATES_MAX_CHARS and SYNC_LOG counts the rest.
+function ppSyncCandidatesJson_(list, run) {
+  const parts = [];
+  let len = 2;
+  for (let i = 0; i < list.length; i++) {
+    const s = JSON.stringify(list[i]);
+    if (len + s.length + (parts.length ? 1 : 0) > PP_SYNC_CANDIDATES_MAX_CHARS) break;
+    len += s.length + (parts.length ? 1 : 0);
+    parts.push(s);
+  }
+  if (parts.length < list.length) run.warnings.push('เก็บรูปแบบที่ยืนยันซ้ำได้ ' + parts.length + ' จาก ' + list.length + ' รูปแบบ เพราะเกินขนาดช่องเก็บ');
+  return '[' + parts.join(',') + ']';
 }
 
 // Where a service's REP/SEQ came from, as ppRefSummary_ counts it.

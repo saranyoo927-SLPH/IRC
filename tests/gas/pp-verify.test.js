@@ -239,21 +239,25 @@ function three() {
 }
 const candidates = (f) => plain(G.ppPatternCandidates_(f.svc, 2569));
 
-test('pp patterns: candidates are empty before any sync and carry no service keys or patient data', () => {
+test('pp patterns: candidates are empty before any sync, need two confirmations, and carry no service keys, labels or patient data', () => {
   const f = setup();
   assert.deepEqual(candidates(f), []);
   const { f: g, claim, stm } = ambiguous();
   assert.deepEqual(candidates(g), []);
   save(g, claim, good(g, stm.stm_id));
   assert.equal(sync(g).status, 'ok');
-  const c = candidates(g);
+  assert.deepEqual(candidates(g), [], 'a pattern confirmed once is not a candidate');
+  const { f: h, ids, verifyAll } = three();
+  verifyAll(ids.slice(0, 2));
+  assert.equal(sync(h).status, 'ok');
+  const c = candidates(h);
   assert.equal(c.length, 1);
   assert.match(c[0].patternId, /^PAT-/);
-  assert.deepEqual([c[0].count, c[0].total], [1, 390]);
+  assert.deepEqual([c[0].count, c[0].total], [2, 390]);
   assert.deepEqual(c[0].components.map((x) => [x.qty, x.amount]).sort(), [[1, 150], [3, 240]]);
-  assert.ok(c[0].components.every((x) => x.rule && x.label && Object.keys(x).sort().join() === 'amount,label,qty,rule'));
-  const agg = JSON.stringify(slot(g, 'AGG'));
-  assert.ok(!agg.includes('SVC-') && !agg.includes(g.sheets.pp.VERIFY[0].stm_key));
+  assert.ok(c[0].components.every((x) => x.rule && Object.keys(x).sort().join() === 'amount,qty,rule'));
+  const agg = JSON.stringify(slot(h, 'AGG'));
+  assert.ok(!agg.includes('SVC-') && !h.sheets.pp.VERIFY.some((v) => agg.includes(v.stm_key)));
   PP_PII.forEach((v) => assert.ok(!agg.includes(v)));
 });
 

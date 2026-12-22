@@ -389,6 +389,44 @@ test('pp sync: a slot that would take IRC-PP past its cell limit fails cleanly; 
   assert.equal(active(g).slot, 'B');
 });
 
+// An engine stand-in whose ledger holds n verified patterns; pattern i is confirmed (i % 3) + 1 times.
+function manyPatternsE(n) {
+  const ledger = {};
+  for (let i = 0; i < n; i++) {
+    for (let k = 0; k <= i % 3; k++) {
+      const id = 'S' + i + '-' + k;
+      ledger[id] = { id, statementId: id, status: 'verified', ppPaid: 100 + i, allocations: [{ rule: 'PPFS_' + i }, { rule: 'PPFS_X' }] };
+    }
+  }
+  return {
+    state: { humanAllocationLedger: ledger, humanDecisionIssues: [] }, num: Number,
+    humanDecisionComponents: (allocs) => allocs.map((a) => ({ rule: a.rule, qty: 1, amount: 50, label: 'ชื่อบริการตามกฎ '.repeat(10) })),
+    humanPatternId: (pp) => 'PAT-' + pp,
+  };
+}
+
+test('pp sync: pattern candidates keep count >= 2, carry no labels, and stay under 45,000 characters', () => {
+  const list = plain(G.ppSyncPatternCandidates_(manyPatternsE(3000)));
+  assert.equal(list.length, 2000, 'patterns confirmed once are left out');
+  assert.ok(list.every((c) => c.count >= 2));
+  assert.ok(list.every((c) => c.components.every((x) => Object.keys(x).sort().join() === 'amount,qty,rule')));
+  assert.ok(list.every((c, i) => i === 0 || list[i - 1].count >= c.count), 'highest counts first');
+
+  // Through a sync: the AGG cell holds the highest counts that fit and SYNC_LOG counts what was left out.
+  const f = setup();
+  const orig = G.ppSyncPatternCandidates_;
+  G.ppSyncPatternCandidates_ = () => list;
+  try { assert.equal(sync(f).status, 'ok'); } finally { G.ppSyncPatternCandidates_ = orig; }
+  const cell = slotSheet(f, 'AGG', 'A').find((x) => x.kind === 'patternCandidates').value_json;
+  assert.ok(cell.length <= 45000, String(cell.length));
+  const kept = JSON.parse(cell);
+  assert.ok(kept.length > 0 && kept.length < list.length);
+  assert.deepEqual(kept, list.slice(0, kept.length));
+  assert.ok(warningsOf(lastLog(f)).includes('เก็บรูปแบบที่ยืนยันซ้ำได้ ' + kept.length + ' จาก ' + list.length + ' รูปแบบ เพราะเกินขนาดช่องเก็บ'));
+  // The read side still lists them.
+  assert.equal(G.ppPatternCandidates_(f.svc, 2569).length, kept.length);
+});
+
 test('pp sync: budgetMs 0 ends with timeout and writes nothing', () => {
   const f = setup();
   f.sheets.pp.VERIFY.push({ verify_id: 'v1', fy: '2569', stm_key: 'gone', alloc_json: '[]', note: '', status: 'active' });

@@ -119,7 +119,7 @@ function ppVerifyRevoke_(params, ctx, svc) {
   });
 }
 
-// The sync's candidates of a FY: [{ patternId, components: [{rule, qty, amount, label}], total, count }]; [] before the
+// The sync's candidates of a FY: [{ patternId, components: [{rule, qty, amount}], total, count }]; [] before the
 // first sync. The rows carry no service key, HN or CID.
 function ppPatternCandidates_(svc, fy) {
   const list = ppAggOf_(ppReadSlot_(svc, fy, 'AGG'), 'patternCandidates', []);
