@@ -60,6 +60,11 @@ function ppSettingsGet_(params, ctx, svc) {
       refSummary = row ? JSON.parse(row.value_json) : null;
     } catch (e) { refSummary = null; }
   }
+  const promoted = {};
+  pp.read('PATTERNS').forEach(function (r) { if (String(r.fy) === String(fy)) promoted[r.pattern_id] = true; });
+  const promotable = ppPatternCandidates_(svc, fy)
+    .filter(function (c) { return c.count >= CONFIG.PP_PATTERN_MIN_CASES && !promoted[c.patternId]; })
+    .map(function (c) { return { patternId: c.patternId, count: c.count }; });
   const prevHas = ppPricesOf_(svc, fy - 1).length > 0;
   return {
     fy: fy,
@@ -75,7 +80,7 @@ function ppSettingsGet_(params, ctx, svc) {
     },
     refSummary: refSummary,
     patterns: pp.read('PATTERNS').filter(function (r) { return String(r.fy) === String(fy); }),
-    promotable: [],
+    promotable: promotable,
     staleVerifications: pp.read('VERIFY').filter(function (r) { return String(r.fy) === String(fy) && r.status === 'stale'; }),
   };
 }

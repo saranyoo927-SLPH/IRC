@@ -1,4 +1,4 @@
-const API_CODES_ = ['AUTH_REQUIRED', 'FORBIDDEN', 'LOCKED', 'INVALID_INPUT', 'CONFLICT', 'UPSTREAM_FAILED', 'INTERNAL'];
+const API_CODES_ = ['AUTH_REQUIRED', 'FORBIDDEN', 'LOCKED', 'INVALID_INPUT', 'CONFLICT', 'NOT_FOUND', 'UPSTREAM_FAILED', 'INTERNAL'];
 
 function actionTable_() {
   return {
@@ -94,6 +94,10 @@ function actionTable_() {
     'pp.work.update': { fn: ppWorkUpdate_, cap: 'pp.cases.edit' },
     'pp.work.bulkUpdate': { fn: ppWorkBulkUpdate_, cap: 'pp.cases.edit' },
     'pp.work.assignees': { fn: ppWorkAssignees_, cap: 'pp.cases.edit' },
+    'pp.verify.save': { fn: ppVerifySave_, cap: 'pp.verify' },
+    'pp.verify.revoke': { fn: ppVerifyRevoke_, cap: 'pp.verify' },
+    'pp.patterns.promote': { fn: ppPatternsPromote_, cap: 'admin' },
+    'pp.patterns.setActive': { fn: ppPatternsSetActive_, cap: 'admin' },
   };
 }
 

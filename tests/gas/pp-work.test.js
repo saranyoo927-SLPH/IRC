@@ -152,7 +152,7 @@ test('pp work: get returns history and related cases of the same services', () =
   assert.ok(r.data.services.length >= 1);
   assert.ok(Array.isArray(r.data.statements));
   assert.deepEqual(r.data.history.map((h) => [h.source, h.to_state, h.note]).slice(-1), [['user', 'IN_PROGRESS', 'เริ่มตรวจ']]);
-  assert.ok(r.data.history.some((h) => h.source === 'sync') || true);
+  assert.ok(r.data.history.some((h) => h.source === 'user' && h.username === 'audit1' && h.to_state === 'IN_PROGRESS'));
   assert.deepEqual(r.data.related, [{ case_id: other.case_id, exc_type: other.exc_type, manual_state: other.manual_state, note: other.note, open: true }]);
   const txt = JSON.stringify(r);
   Object.values(PP_PII).forEach((v) => { if (typeof v === 'string' && v.length > 3) assert.ok(!txt.includes(v), v); });

@@ -183,7 +183,7 @@ test('pp sync: writes slot A, flips pointer, logs ok, rows only in FY', () => {
   assert.ok(STM.some((x) => x.svc_ids) && SVC.some((x) => x.stm_ids), 'allocations link both ways');
 
   // AGG: one row per kind; PP(AI) received is the FY's Statement rows only.
-  assert.deepEqual(AGG.map((x) => [x.kind, x.key]), [['cards', ''], ['months', ''], ['funds', ''], ['services', ''], ['refs', ''], ['ruleHealth', '']]);
+  assert.deepEqual(AGG.map((x) => [x.kind, x.key]), [['cards', ''], ['months', ''], ['funds', ''], ['services', ''], ['refs', ''], ['ruleHealth', ''], ['patternCandidates', '']]);
   const cards = JSON.parse(AGG[0].value_json);
   assert.equal(cards.paid, STM.reduce((a, x) => a + Number(x.pp), 0));
   assert.ok(JSON.parse(AGG[1].value_json).every((m) => inFy69(m.month + '-01')));

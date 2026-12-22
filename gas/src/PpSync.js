@@ -149,6 +149,7 @@ function ppSyncRun_(svc, run) {
   svc.store('pp').read('CASES').forEach(function (c) { if (!(c.case_key in known)) known[c.case_key] = c.case_id; });
   cases.forEach(function (c) { c.caseId = known[c.caseKey] || ppSyncNewId_(svc); });
   const rows = ppSyncSlotRows_(svc, E, run, svcRows, stmRows, cases, summary, out.ruleHealth);
+  rows.AGG.push({ run_id: run.runId, kind: 'patternCandidates', key: '', value_json: JSON.stringify(ppSyncPatternCandidates_(E)) });
 
   // 5. Nothing has been written yet.
   if (svc.clock.nowMs() - run.t0 >= run.budgetMs) return ppSyncFinish_(svc, run, 'timeout', 'ข้อมูลใหญ่เกินเวลาที่ Apps Script อนุญาต');
@@ -278,6 +279,33 @@ function ppSyncFoldJobs_(svc, E, jobs) {
     c.month = E.monthKey(c.date);
   });
   return out.sort(function (a, b) { return E.num(b.top.score) - E.num(a.top.score); });
+}
+
+// Verified decisions grouped by their pattern (legacy humanPatternId, 2437–2493): [{ patternId, components, total, count }].
+// A decision the engine could not use (humanDecisionIssues) does not count, and neither does one whose service has no
+// deterministic rule: legacy promoteHumanPattern refuses it, so it can never become a basket. Components carry no
+// service key, so the value holds no HN or CID.
+function ppSyncPatternCandidates_(E) {
+  const state = E.state;
+  const bad = new Set((state.humanDecisionIssues || []).map(function (i) { return i.statementId; }));
+  const byId = new Map();
+  Object.keys(state.humanAllocationLedger || {}).forEach(function (id) {
+    const d = state.humanAllocationLedger[id];
+    if (!d || d.status !== 'verified' || bad.has(d.statementId)) return;
+    const comps = E.humanDecisionComponents(d.allocations);
+    if (!comps.length || comps.length !== (d.allocations || []).length || comps.some(function (c) { return !c.rule; })) return;
+    const patternId = E.humanPatternId(d.ppPaid, comps);
+    let g = byId.get(patternId);
+    if (!g) {
+      g = {
+        patternId: patternId, total: E.num(d.ppPaid), count: 0,
+        components: comps.map(function (c) { return { rule: c.rule, qty: c.qty, amount: c.amount, label: c.label }; }),
+      };
+      byId.set(patternId, g);
+    }
+    g.count++;
+  });
+  return Array.from(byId.values()).sort(function (a, b) { return b.count - a.count || (a.patternId < b.patternId ? -1 : 1); });
 }
 
 // Where a service's REP/SEQ came from, as ppRefSummary_ counts it.

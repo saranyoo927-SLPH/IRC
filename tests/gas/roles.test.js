@@ -60,7 +60,7 @@ test('apiError_ default message', () => assert.equal(G2.apiError_('FORBIDDEN').a
 
 test('apiError_ defaults for every code, custom message, isApiError_', () => {
   const msgs = plain(ev('ERROR_MESSAGES'));
-  assert.deepEqual(Object.keys(msgs), ['AUTH_REQUIRED', 'FORBIDDEN', 'LOCKED', 'INVALID_INPUT', 'CONFLICT', 'UPSTREAM_FAILED', 'INTERNAL']);
+  assert.deepEqual(Object.keys(msgs), ['AUTH_REQUIRED', 'FORBIDDEN', 'LOCKED', 'INVALID_INPUT', 'CONFLICT', 'NOT_FOUND', 'UPSTREAM_FAILED', 'INTERNAL']);
   assert.equal(msgs.AUTH_REQUIRED, 'กรุณาเข้าสู่ระบบ');
   assert.equal(msgs.LOCKED, 'บัญชีถูกล็อกชั่วคราว กรุณาลองใหม่ภายหลัง');
   assert.equal(msgs.INVALID_INPUT, 'ข้อมูลที่ส่งมาไม่ถูกต้อง');
