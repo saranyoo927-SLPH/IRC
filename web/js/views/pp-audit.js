@@ -1,6 +1,6 @@
 import { html } from '../html.js';
 import { api } from '../api.js';
-import { fmtNum, fmtBaht, fmtDateBE, monthLabelBE } from '../format.js';
+import { fmtNum, fmtBaht, fmtDateBE } from '../format.js';
 import { getSession, getFy, hasCap } from '../session.js';
 import { toast } from '../ui/toast.js';
 import { openModal } from '../ui/modal.js';
@@ -9,12 +9,11 @@ import { collectAllPages, loginBox, noteBox as note, pagerHtml } from '../dmis/v
 import { pageHead } from '../ui/page.js';
 import { currentFyBE } from './home.js';
 import { toCsv, downloadCsv } from '../pp/csv.js';
+import { dash, monthName, setFacet } from '../pp/view-util.js';
 import { asOfText, ppEmptyText } from '../pp/model.js';
 import { STATUS_LABEL, REF_SOURCE_LABEL, QUERY_HINT, normalizeQuery, listParams, CSV_HEADERS, csvRows, csvFilename } from '../pp/audit-model.js';
 
-const dash = (v) => (v === null || v === undefined || v === '' ? '—' : v);
 const money = (v) => (v === null || v === undefined ? '—' : fmtBaht(v));
-const monthName = (k) => { const l = monthLabelBE(k); return l === '—' ? String(k || '—') : l; };
 const statusName = (s) => STATUS_LABEL[s] || dash(s);
 const refName = (s) => REF_SOURCE_LABEL[s] || dash(s);
 
@@ -66,12 +65,6 @@ export async function mount(root) {
 
   const updateButtons = () => { const off = loading || exporting || busy; submitBtn.disabled = off; exportBtn.disabled = off; };
   updateButtons();
-  const setFacet = (el, values, labeler) => {
-    const cur = el.value;
-    const list = [...new Set([...(values || []), ...(cur ? [cur] : [])])];
-    el.innerHTML = html`<option value="">ทั้งหมด</option>${list.map((v) => html`<option value="${v}">${labeler(v)}</option>`)}`.toString();
-    el.value = cur;
-  };
 
   const load = async () => {
     const seq = ++loadSeq;
@@ -138,7 +131,6 @@ export async function mount(root) {
 
   exportBtn.addEventListener('click', async () => {
     if (exporting || loading || busy) return;
-    if (!readFilters()) return;
     exporting = true; updateButtons();
     const snap = Object.freeze(listParams(st.f, fy));
     try {

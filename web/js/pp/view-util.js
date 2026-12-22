@@ -1,0 +1,13 @@
+import { html } from '../html.js';
+import { monthLabelBE } from '../format.js';
+
+export const dash = (v) => (v === null || v === undefined || v === '' ? '—' : v);
+export const monthName = (k) => { const l = monthLabelBE(k); return l === '—' ? String(k || '—') : l; };
+
+// Refills a filter <select> from server facets, keeping the current selection even when it is not in the list.
+export function setFacet(el, values, labeler) {
+  const cur = el.value;
+  const list = [...new Set([...(values || []), ...(cur ? [cur] : [])])];
+  el.innerHTML = html`<option value="">ทั้งหมด</option>${list.map((v) => html`<option value="${v}">${labeler(v)}</option>`)}`.toString();
+  el.value = cur;
+}

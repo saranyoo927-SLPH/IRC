@@ -1,6 +1,6 @@
 import { html, raw } from '../html.js';
 import { api } from '../api.js';
-import { fmtNum, fmtBaht, fmtDateBE, monthLabelBE } from '../format.js';
+import { fmtNum, fmtBaht, fmtDateBE } from '../format.js';
 import { getSession, getFy, hasCap } from '../session.js';
 import { toast } from '../ui/toast.js';
 import { openModal } from '../ui/modal.js';
@@ -9,6 +9,7 @@ import { collectAllPages, loginBox, noteBox as note, pagerHtml } from '../dmis/v
 import { pageHead } from '../ui/page.js';
 import { currentFyBE } from './home.js';
 import { toCsv, downloadCsv } from '../pp/csv.js';
+import { dash, monthName, setFacet } from '../pp/view-util.js';
 import { asOfText, ppEmptyText } from '../pp/model.js';
 import { TYPE_LABEL, LEVEL_LABEL, STATE_LABEL, MANUAL_STATES, STATE_FILTER, verifyCheck, verifyLines, levelApplies, listParams,
   CSV_HEADERS, csvRows, csvFilename } from '../pp/work-model.js';
@@ -16,8 +17,6 @@ import { TYPE_LABEL, LEVEL_LABEL, STATE_LABEL, MANUAL_STATES, STATE_FILTER, veri
 export const VERIFY_SAVED_TEXT = 'บันทึกแล้ว จะเห็นผลหลังซิงก์รอบถัดไป';
 const NO_ASSIGNEE = '~none'; // select sentinel for "clear the assignee"
 const LEVEL_CLASS = { critical: 'badge-error', high: 'badge-error', medium: 'badge-warn', low: 'badge-muted' };
-const dash = (v) => (v === null || v === undefined || v === '' ? '—' : v);
-const monthName = (k) => { const l = monthLabelBE(k); return l === '—' ? String(k || '—') : l; };
 const typeName = (t) => TYPE_LABEL[t] || t || '—';
 const opts = (pairs, sel) => pairs.map(([v, l]) => html`<option value="${v}" ${v === sel ? raw('selected') : ''}>${l}</option>`);
 
@@ -135,12 +134,6 @@ export async function mount(root) {
     $('#w-selcount').textContent = st.selected.size ? `เลือก ${fmtNum(st.selected.size)} งาน` : '';
     $('#w-selall').checked = st.rows.length > 0 && st.selected.size === st.rows.length;
     listEl.querySelectorAll('.case-sel').forEach((cb) => { cb.checked = st.selected.has(cb.dataset.id); });
-  };
-  const setFacet = (el, values, labeler) => {
-    const cur = el.value;
-    const list = [...new Set([...(values || []), ...(cur ? [cur] : [])])];
-    el.innerHTML = html`<option value="">ทั้งหมด</option>${list.map((v) => html`<option value="${v}">${labeler(v)}</option>`)}`.toString();
-    el.value = cur;
   };
 
   const load = async () => {
