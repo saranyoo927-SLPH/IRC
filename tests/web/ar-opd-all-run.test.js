@@ -6,6 +6,7 @@ import {
   heldRegs,
 } from '../../web/js/ar/opd-all-run.js';
 import { ApiError } from '../../web/js/api.js';
+import { SPLIT_MONTH_HINT } from '../../web/js/ar/import-run.js';
 
 const err = (code, msg) => new ApiError(code, msg);
 const row = (i) => ({ an: '99' + String(i).padStart(5, '0'), ref: 'REP_1', comp: 1, cr: null });
@@ -310,4 +311,14 @@ test('heldRegs lists the failed and commit-failed registers that still hold an i
   const mk = (reg, state, importId) => ({ reg, state, importId });
   assert.deepEqual(heldRegs([mk('OPD_UC', 'ready', 'A'), mk('OPD_OFC', 'failed', 'B'), mk('OPD_LGO', 'failed', null),
     mk('OPD_SSS', 'commit-failed', 'C'), mk('OPD_OTH', 'done', 'D')]), ['OPD_OFC', 'OPD_SSS']);
+});
+
+test('stageEntries: a register over the row cap fails with the month hint, the others stay ready', async () => {
+  const big = Array.from({ length: 30001 }, (_, i) => row(i));
+  const api = fakeApi({ failBegin: { OPD_UC: err('INVALID_INPUT', 'จำนวนแถวต้องอยู่ระหว่าง 1 ถึง 30000') } });
+  const entries = planEntries({ byReg: { OPD_UC: big, OPD_SSS: [row(3)] } }, data, cases);
+  await stageEntries(api, entries, { fileNames: ['a.xls'] });
+  assert.equal(entries[0].state, 'failed');
+  assert.ok(entries[0].error.endsWith(SPLIT_MONTH_HINT));
+  assert.equal(entries.find((x) => x.reg === 'OPD_SSS').state, 'ready');
 });

@@ -1,7 +1,7 @@
 // Per-register state of the all-in-one OPD setup import: stage, commit, cancel and retry one register at a time.
 import { OPD_REGS } from './registers.js';
 import { ApiError } from '../api.js';
-import { runArImport, commitArImport, commitPayload } from './import-run.js';
+import { runArImport, commitArImport, commitPayload, withRowCapHint } from './import-run.js';
 
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 // Only an API error (a backend answer or a network failure) has words fit for the clerk; anything else is a fixed line.
@@ -40,7 +40,7 @@ export async function stageEntries(api, entries, { fileNames, regs = null, onPro
         { onProgress: (p) => onProgress({ reg: e.reg, n, of: todo.length, sent: p.sent, total: p.total }) });
       Object.assign(e, { state: 'ready', importId: out.importId, preview: out.preview, selected: new Set(), all: false, error: '' });
     } catch (err) {
-      Object.assign(e, { state: 'failed', error: msgOf(err, 'ตรวจไฟล์ไม่สำเร็จ'), importId: err?.importId ?? null });
+      Object.assign(e, { state: 'failed', error: withRowCapHint(msgOf(err, 'ตรวจไฟล์ไม่สำเร็จ'), e.rows.length), importId: err?.importId ?? null });
     }
   }
   return entries;
