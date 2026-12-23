@@ -24,9 +24,9 @@ function geminiKey_(svc) {
 
 // Shared Gemini call; gen is merged over the default generationConfig. Never relays Gemini's own text or error:
 // every failure becomes one of the fixed Thai messages.
-function geminiCall_(svc, prompt, gen) {
-  const key = geminiKey_(svc);
-  const model = geminiModel_(svc);
+function geminiCall_(svc, prompt, gen, opt) {
+  const key = (opt && opt.key) || geminiKey_(svc);
+  const model = (opt && opt.model) || geminiModel_(svc);
   const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent';
   const body = {
     contents: [{ role: 'user', parts: [{ text: String(prompt) }] }],

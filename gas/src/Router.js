@@ -104,7 +104,7 @@ function actionTable_() {
 function metaConfig_(params, ctx, svc) {
   const today = svc.clock.today();
   const fy = fyOfYmd_(today);
-  return { hospital: CONFIG.HOSPITAL_NAME, today: today, currentFy: fy, fyOptions: fyOptions_(fy) };
+  return { hospital: CONFIG.HOSPITAL_NAME, today: today, currentFy: fy, fyOptions: fyOptions_(fy), helpbot: helpbotPublicConfig_(svc) };
 }
 
 function errorResponse_(code, message) {
