@@ -170,6 +170,7 @@ function ppSyncRun_(svc, run) {
 
   // Stale verifications are judged only when both sides gave rows: an empty read says nothing about a verification,
   // and stale is final.
+  // Service keys are the engine's after recompute, so a verification may name a derived row (a split half).
   const judgeStale = data.services.length > 0 && data.statements.length > 0;
   if (!judgeStale) run.warnings.push('ไม่พบแถว Statement จึงไม่ตรวจการยืนยัน ' + inputs.active + ' รายการว่าหมดผล');
   const stmKeys = new Set(out.statements.map(function (x) { return E.statementNaturalKey(x); }));

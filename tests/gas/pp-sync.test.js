@@ -908,29 +908,39 @@ test('pp sync: an FY with visits but no Statement rows syncs ok, leaves VERIFY a
   assert.ok(!f.appendLog.some((a) => a.sheet === 'VERIFY'));
 });
 
-test('pp sync: a verification whose service left the store becomes stale; one whose services stay is still active', () => {
+test('pp sync: a verification whose service left the store becomes stale; one naming a derived split half stays active', () => {
   const implant = visit({ ...B, date: '2025-10-20', time: '0900', bh: [BH.implant, BH.implantRemove], rep: '690000005' });
-  const f = setup({ visits: [implant, PP_VISIT.partial], stm: [stmOf(B, '2025-10-20', '690000005', '710005', 2500), PP_STM.partial] });
+  // An implant alone paid at the 2500 basket: the engine splits it into the item and a derived half ('>' key).
+  const solo = visit({ ...B, date: '2025-11-03', time: '0900', bh: [BH.implant], rep: '690000006' });
+  const pairStm = stmOf(B, '2025-10-20', '690000005', '710005', 2500), soloStm = stmOf(B, '2025-11-03', '690000006', '710006', 2500);
+  const f = setup({ visits: [implant, solo, PP_VISIT.partial], stm: [pairStm, soloStm, PP_STM.partial] });
   sync(f);
   const SVC = slotSheet(f, 'SVC', 'A');
   const pair = [keyOf(implant, 'PPFS-034'), keyOf(implant, 'PPFS-035')].map((k) => SVC.find((x) => x.svc_key === k));
   assert.deepEqual(pair.map((x) => [x.status, x.rule]), [['paid', 'validated-basket/BASKET_FP_IMPLANT_REMOVE_2500'], ['paid', 'validated-basket/BASKET_FP_IMPLANT_REMOVE_2500']]);
+  const soloKey = keyOf(solo, 'PPFS-034');
+  const halves = SVC.filter((x) => x.svc_key.startsWith(soloKey + '>'));
+  assert.equal(halves.length, 1, 'the implant alone gets a derived half');
+  assert.deepEqual(halves.map((x) => [Number(x.paid), x.rule]), [[350, 'validated-basket/BASKET_FP_IMPLANT_REMOVE_2500']]);
+  const soloRows = SVC.filter((x) => x.svc_key === soloKey || x.svc_key.startsWith(soloKey + '>'));
+  assert.equal(soloRows.reduce((a, x) => a + Number(x.paid), 0), 2500);
   const anc = SVC.find((x) => x.svc_key === keyOf(PP_VISIT.partial, 'PPFS-001'));
+  const allocOf = (rows) => JSON.stringify(rows.map((h) => ({ svcKey: h.svc_key, qty: 1, amount: Number(h.paid) })));
   f.sheets.pp.VERIFY.push(
-    { verify_id: 'vPair', fy: '2569', stm_key: stmOf(B, '2025-10-20', '690000005', '710005', 2500).stm_key, status: 'active', note: '',
-      alloc_json: JSON.stringify(pair.map((h) => ({ svcKey: h.svc_key, qty: 1, amount: Number(h.paid) }))) },
+    { verify_id: 'vPair', fy: '2569', stm_key: pairStm.stm_key, status: 'active', note: '', alloc_json: allocOf(pair) },
+    { verify_id: 'vHalf', fy: '2569', stm_key: soloStm.stm_key, status: 'active', note: '', alloc_json: allocOf(soloRows) },
     { verify_id: 'vAnc', fy: '2569', stm_key: PP_STM.partial.stm_key, status: 'active', note: '',
       alloc_json: JSON.stringify([{ svcKey: anc.svc_key, qty: 1, amount: 300 }]) },
   );
-  // Both still hold after a sync of the same data.
+  // All three still hold after a sync of the same data.
   sync(f);
-  assert.deepEqual(f.sheets.pp.VERIFY.map((v) => v.status), ['active', 'active']);
+  assert.deepEqual(f.sheets.pp.VERIFY.map((v) => v.status), ['active', 'active', 'active']);
   // The ANC visit leaves the store while its Statement row stays.
-  store(f, 'VISITS', 2569, [implant]);
+  store(f, 'VISITS', 2569, [implant, solo]);
   const r = sync(f);
   assert.equal(r.status, 'ok');
   assert.ok(slotSheet(f, 'STM', 'A').some((x) => x.stm_key === PP_STM.partial.stm_key), 'the Statement row is still read');
-  assert.deepEqual(f.sheets.pp.VERIFY.map((v) => [v.verify_id, v.status]), [['vPair', 'active'], ['vAnc', 'stale']]);
+  assert.deepEqual(f.sheets.pp.VERIFY.map((v) => [v.verify_id, v.status]), [['vPair', 'active'], ['vHalf', 'active'], ['vAnc', 'stale']]);
 });
 
 test('pp sync: SYNC_LOG, CASE_LOG and AUDIT carry no PII', () => {

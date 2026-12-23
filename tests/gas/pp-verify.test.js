@@ -179,6 +179,44 @@ test('pp verify: AUDITOR is FORBIDDEN; CLAIM_STAFF saves; second save supersedes
   [...PP_PII, v1.stm_key, ...keys.map((k) => k.svcKey)].forEach((v) => assert.ok(!txt.includes(v)));
 });
 
+test('pp verify: a service the engine does not match to Statements (route none or ktb) is refused; the active verification stays', () => {
+  // The same patient's BRCA test on the visit day: switched off by default, so its SVC row has route 'none'.
+  const brca = visitRow({ ...AMB.who, date: AMB.visit.date, time: '1000', bh: [BH.brca] });
+  const f = setup({ visits: [AMB.visit, brca] });
+  assert.equal(sync(f).status, 'ok');
+  const claim = loginAs(f, G, 'CLAIM_STAFF');
+  const stm = stmOf(f, '710010');
+  const brcaRow = slot(f, 'SVC').find((r) => r.hn === AMB.who.hn && r.route === 'none');
+  assert.ok(brcaRow, 'the excluded item is an SVC row');
+  assert.equal(brcaRow.status, 'ineligible');
+  const first = save(f, claim, good(f, stm.stm_id));
+  assert.equal(first.ok, true);
+  const before = JSON.stringify(f.sheets.pp.VERIFY), auditN = f.sheets.core.AUDIT.length;
+  const refused = (alloc) => {
+    const r = save(f, claim, { stmId: stm.stm_id, alloc, note: 'ตรวจแล้ว' });
+    assert.deepEqual(r.error, { code: 'INVALID_INPUT', message: 'บริการนี้ไม่ได้จับคู่กับ Statement จึงยืนยันไม่ได้' });
+    assert.equal(JSON.stringify(f.sheets.pp.VERIFY), before, 'the earlier verification is untouched');
+    assert.equal(f.sheets.core.AUDIT.length, auditN);
+    assertNoPpPii(r);
+  };
+  refused([{ svcId: brcaRow.svc_id, qty: 1, amount: 390 }]);
+  refused([{ svcId: pncId(f), qty: 1, amount: 150 }, { svcId: brcaRow.svc_id, qty: 1, amount: 240 }]);
+  // Slot rows edited in place; the cached copy of the SVC slot goes with the edit (the session stays cached).
+  const setRoute = (ids, route) => {
+    slot(f, 'SVC').forEach((r) => { if (ids.includes(r.svc_id)) r.route = route; });
+    [...f.cacheMap.keys()].filter((k) => k.includes('pp:SVC:')).forEach((k) => f.cacheMap.delete(k));
+  };
+  // A KTB row (Task 9) is not matched to Statements either.
+  setRoute([pillId(f)], 'ktb');
+  refused(good(f, stm.stm_id).alloc);
+  assert.deepEqual(f.sheets.pp.VERIFY.map((v) => v.status), ['active']);
+  // A row of a slot written before routes existed (no route) counts as 'stm'.
+  setRoute([pncId(f), pillId(f)], '');
+  assert.equal(save(f, claim, { ...good(f, stm.stm_id), note: 'ตรวจซ้ำ' }).ok, true);
+  assert.deepEqual(f.sheets.pp.VERIFY.map((v) => v.status), ['revoked', 'active']);
+  assertNoPpPii(f.sheets.core.AUDIT);
+});
+
 test('pp verify: note required unless every line is SVC.expected × qty; notes are masked and capped', () => {
   const { f, claim, stm } = ambiguous();
   const p = good(f, stm.stm_id);
