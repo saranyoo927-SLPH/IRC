@@ -24,15 +24,21 @@ const fromSerial = (n) => {
   return iso(y, m, d) || iso(y, m, d - 1);
 };
 
-// Excel serial (20000 <= n < 300000, time fraction dropped), dd/mm/yyyy, yyyy-mm-dd or Date -> 'YYYY-MM-DD' (C.E.); years >= 2400 are B.E.; unreadable -> ''.
+// Excel serial (20000 <= n < 300000, time fraction dropped), dd/mm/yyyy, yyyy-mm-dd, yyyymmdd (8 digits, text or a whole
+// number: the HOSxP OPD service export) or Date -> 'YYYY-MM-DD' (C.E.); years >= 2400 are B.E.; unreadable -> ''.
 export function toYmd(v) {
   if (v == null || v === '') return '';
   if (v instanceof Date) return Number.isNaN(v.getTime()) ? '' : iso(v.getUTCFullYear(), v.getUTCMonth() + 1, v.getUTCDate());
-  if (typeof v === 'number') return v >= 20000 && v < 300000 ? fromSerial(v) : '';
+  if (typeof v === 'number') {
+    if (v >= 20000 && v < 300000) return fromSerial(v);
+    return Number.isInteger(v) && v >= 10000000 && v <= 99999999 ? toYmd(String(v)) : '';
+  }
   const s = String(v).trim();
   if (/^\d{5,6}(\.\d+)?$/.test(s)) { const n = Number(s); return n >= 20000 && n < 300000 ? fromSerial(n) : ''; }
   const ce = (y) => (y >= 2400 ? y - 543 : y);
-  let m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s.*)?$/);
+  let m = s.match(/^(\d{4})(\d{2})(\d{2})$/);
+  if (m) return iso(ce(Number(m[1])), Number(m[2]), Number(m[3]));
+  m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s.*)?$/);
   if (m) return iso(ce(Number(m[3])), Number(m[2]), Number(m[1]));
   m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T\s].*)?$/);
   if (m) return iso(ce(Number(m[1])), Number(m[2]), Number(m[3]));
