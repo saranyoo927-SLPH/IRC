@@ -4,14 +4,19 @@ import { AR_REGS, OPD_REGS } from './registers.js';
 import { TEMPLATE_NAME_MAX } from './opd-forms.js';
 
 // Templates of every other OPD register, each tagged with the register it came from. A register that fails is skipped.
+// All the registers are asked at once; the order is OPD_REGS order, and a template whose payer and spec equal an earlier one is left out.
 export async function loadBorrowed(api, reg) {
   if (!OPD_REGS.includes(reg)) return [];
-  const out = [];
-  for (const r of OPD_REGS) {
-    if (r === reg) continue;
-    try { for (const t of (await api('ar.templates.list', { reg: r })).templates || []) out.push({ ...t, from: r }); } catch { /* skip it */ }
-  }
-  return out;
+  const lists = await Promise.all(OPD_REGS.filter((r) => r !== reg).map(async (r) => {
+    try { return ((await api('ar.templates.list', { reg: r })).templates || []).map((t) => ({ ...t, from: r })); } catch { return []; }
+  }));
+  const seen = new Set();
+  return lists.flat().filter((t) => {
+    const key = `${t.payer || ''}\u0000${JSON.stringify(t.spec)}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 // The name a copy is saved under: its own name when free, else with the source register, else numbered; always within max.

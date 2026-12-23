@@ -6,7 +6,7 @@ import { loadBorrowed, adoptName, adoptTemplate, adoptFresh, borrowLabel } from 
 
 const mk = () => {
   const calls = [];
-  const api = async (a, p) => { calls.push([a, p]); if (p.reg === 'OPD_LGO') throw new Error('x'); return { templates: [{ name: 'T-' + p.reg, payer: '', spec: { type: 'SETUP' } }] }; };
+  const api = async (a, p) => { calls.push([a, p]); if (p.reg === 'OPD_LGO') throw new Error('x'); return { templates: [{ name: 'T-' + p.reg, payer: '', spec: { type: 'SETUP', reg: p.reg } }] }; };
   return { calls, api };
 };
 
@@ -16,6 +16,35 @@ test('loadBorrowed asks every other OPD register, skips failures, tags the sourc
   assert.deepEqual(calls.map((c) => c[1].reg), ['OPD_UC', 'OPD_LGO', 'OPD_SSS', 'OPD_OTH']);
   assert.ok(calls.every((c) => c[0] === 'ar.templates.list'));
   assert.deepEqual(out.map((t) => t.from), ['OPD_UC', 'OPD_SSS', 'OPD_OTH']);
+});
+
+test('loadBorrowed asks every other register before any answer comes back', async () => {
+  const calls = [];
+  const releases = [];
+  const api = (a, p) => new Promise((res) => { calls.push(p.reg); releases.push(() => res({ templates: [] })); });
+  const pending = loadBorrowed(api, 'OPD_OFC');
+  await new Promise((r) => setImmediate(r));
+  assert.equal(calls.length, 4);
+  releases.forEach((f) => f());
+  assert.deepEqual(await pending, []);
+});
+
+test('loadBorrowed offers a template copied into several registers once, from the first register in order', async () => {
+  const spec = { type: 'SETUP', cols: ['a', 'b'] };
+  const api = async (a, p) => ({
+    templates: p.reg === 'OPD_UC' ? [{ name: 'A', payer: '', spec }]
+      : p.reg === 'OPD_SSS' ? [{ name: 'B', payer: '', spec: { ...spec } }, { name: 'C', payer: '', spec: { type: 'SETUP', cols: ['z'] } }]
+        : [],
+  });
+  const out = await loadBorrowed(api, 'OPD_OFC');
+  assert.deepEqual(out.map((t) => [t.name, t.from]), [['A', 'OPD_UC'], ['C', 'OPD_SSS']]);
+});
+
+test('loadBorrowed keeps two REP templates with the same columns but different payers', async () => {
+  const spec = { type: 'REP', cols: ['a'] };
+  const api = async (a, p) => ({ templates: p.reg === 'OPD_UC' ? [{ name: 'A', payer: 'P1', spec }] : p.reg === 'OPD_SSS' ? [{ name: 'B', payer: 'P2', spec }] : [] });
+  const out = await loadBorrowed(api, 'OPD_OFC');
+  assert.deepEqual(out.map((t) => t.name), ['A', 'B']);
 });
 
 test('loadBorrowed is empty for IPD', async () => {
