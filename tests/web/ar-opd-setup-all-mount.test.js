@@ -6,6 +6,7 @@ import { installDom, fire, flush, xlsxFile } from '../helpers/fake-dom.js';
 
 globalThis.location = { hash: '#/', hostname: 'example.org' };
 
+const { ApiError } = await import('../../web/js/api.js');
 const { STATE_TEXT, noOwnerHtml, mount } = await import('../../web/js/views/ar-opd-setup-all.js');
 const { AR_REGS, OPD_REGS } = await import('../../web/js/ar/registers.js');
 const { NO_ROWS_MSG } = await import('../../web/js/ar/view-util.js');
@@ -25,7 +26,7 @@ const previewOf = (n, conflicts) => ({
 // A promise the test settles when it wants: an answer of the fake backend waits on it.
 const later = () => { let release; const p = new Promise((r) => { release = r; }); return { p, release }; };
 // An API error the backend sends for a call it turns down; its code is not one the stage retries.
-const refused = (message) => Object.assign(new Error(message), { code: 'INVALID_INPUT' });
+const refused = (message) => new ApiError('INVALID_INPUT', message);
 // No text form: drawing it throws a TypeError (an answer the page cannot use, not an API error).
 const NO_TEXT = { toString: 0, valueOf: 0 };
 
@@ -405,14 +406,14 @@ test('a commit that fails for some registers says the import is not complete; a 
   pg.back.fail = {};
   from = pg.dom.calls.length;
   await pg.click('#s-again');
-  assert.deepEqual(pg.imports(from), ['begin OPD_OFC', 'chunk OPD_OFC', 'preview OPD_OFC']);
+  assert.deepEqual(pg.imports(from), ['cancel OPD_OFC', 'begin OPD_OFC', 'chunk OPD_OFC', 'preview OPD_OFC']);
   assert.equal(pg.state('OPD_UC'), STATE_TEXT.done);
   assert.equal(pg.state('OPD_OFC'), STATE_TEXT.ready);
   assert.equal(pg.state('OPD_SSS'), STATE_TEXT.done);
   assert.equal(pg.$('#s-go').textContent, 'นำเข้า 1 ทะเบียน');
   await pg.click('#s-go');
   // the commit sends the new stage of OPD_OFC only; the imported registers get no call from the retry on
-  assert.deepEqual(pg.imports(from), ['begin OPD_OFC', 'chunk OPD_OFC', 'preview OPD_OFC', 'commit OPD_OFC']);
+  assert.deepEqual(pg.imports(from), ['cancel OPD_OFC', 'begin OPD_OFC', 'chunk OPD_OFC', 'preview OPD_OFC', 'commit OPD_OFC']);
   const commit = pg.dom.calls.filter(([a]) => a === 'ar.import.commit').at(-1)[1];
   assert.equal(commit.importId, pg.issued('OPD_OFC').at(-1));
   // every register is in now: the result lists the three, the plan and the files go
@@ -420,6 +421,52 @@ test('a commit that fails for some registers says the import is not complete; a 
   assert.deepEqual(sum.querySelectorAll('tbody tr').map((tr) => tr.firstElementChild.textContent), ['OPD UC', 'OPD จ่ายตรง', 'OPD ประกันสังคม']);
   assert.deepEqual(pg.dom.toasts(), ['นำเข้าแล้ว']);
   assert.equal(pg.$('#s-regs').innerHTML, '');
+});
+
+test('a retry cancels the stage of each failed register first, and no stage of an imported register', async (t) => {
+  const pg = await threeStaged(t, { fail: { 'ar.import.commit': { OPD_OFC: refused(NOT_FOUND) } } });
+  await pg.click('#s-go');
+  pg.back.fail = {};
+  const from = pg.dom.calls.length;
+  await pg.click('#s-again');
+  assert.deepEqual(pg.imports(from), ['cancel OPD_OFC', 'begin OPD_OFC', 'chunk OPD_OFC', 'preview OPD_OFC']);
+  assert.equal(pg.dom.calls.slice(from).find(([a]) => a === 'ar.import.cancel')[1].importId, pg.issued('OPD_OFC')[0]);
+});
+
+test('a register that failed while staged, with others ready: a retry cancels only the failed one', async (t) => {
+  const pg = await threeStaged(t, { fail: { 'ar.import.chunk': { OPD_OFC: refused('x') } } });
+  assert.equal(pg.state('OPD_UC'), STATE_TEXT.ready);
+  assert.equal(pg.state('OPD_OFC'), 'x');
+  assert.equal(pg.$('#s-retry').hidden, false);
+  pg.back.fail = {};
+  const from = pg.dom.calls.length;
+  await pg.click('#s-again');
+  assert.deepEqual(pg.imports(from), ['cancel OPD_OFC', 'begin OPD_OFC', 'chunk OPD_OFC', 'preview OPD_OFC']);
+  assert.equal(pg.dom.calls.slice(from).find(([a]) => a === 'ar.import.cancel')[1].importId, pg.issued('OPD_OFC')[0]);
+  assert.equal(pg.state('OPD_UC'), STATE_TEXT.ready);
+  assert.equal(pg.state('OPD_OFC'), STATE_TEXT.ready);
+});
+
+test('a register whose begin failed (no importId): a retry cancels no ready register and stages only that one', async (t) => {
+  const pg = openPage(t, {
+    mappings: { regs: { OPD_UC: ['UC ใน จังหวัด'], OPD_OFC: ['ข้าราชการ'], OPD_SSS: ['ประกันสังคม'] } },
+    metas: { OPD_UC: cases(5), OPD_OFC: cases(3), OPD_SSS: cases(2) },
+    fail: { 'ar.import.begin': { OPD_OFC: refused('เริ่มนำเข้าไม่สำเร็จ') } },
+  });
+  await pg.open();
+  await pg.pick(visitsFile('UC ใน จังหวัด', 'ข้าราชการ', 'ประกันสังคม', 'ต่างด้าว'));
+  await pg.click('#s-check');
+  assert.equal(pg.state('OPD_UC'), STATE_TEXT.ready);
+  assert.equal(pg.state('OPD_OFC'), 'เริ่มนำเข้าไม่สำเร็จ');
+  assert.equal(pg.state('OPD_SSS'), STATE_TEXT.ready);
+  assert.equal(pg.$('#s-retry').hidden, false);
+  pg.back.fail = {};
+  const from = pg.dom.calls.length;
+  await pg.click('#s-again');
+  assert.deepEqual(pg.imports(from), ['begin OPD_OFC', 'chunk OPD_OFC', 'preview OPD_OFC']);
+  assert.equal(pg.state('OPD_UC'), STATE_TEXT.ready);
+  assert.equal(pg.state('OPD_OFC'), STATE_TEXT.ready);
+  assert.equal(pg.state('OPD_SSS'), STATE_TEXT.ready);
 });
 
 test('cancel after a retry keeps the result of the round, which already imported some registers', async (t) => {
@@ -441,6 +488,59 @@ test('cancel after a retry keeps the result of the round, which already imported
   assert.equal(pg.$('#s-act').hidden, false);
   assert.equal(pg.$('#s-sum').innerHTML, result);
   assert.deepEqual(pg.dom.toasts(), ['ยกเลิกแล้ว']);
+});
+
+test('two checks pressed while MAPPING is still loading read it once and stage each register once', async (t) => {
+  const pg = openPage(t, { mappings: { regs: { OPD_UC: ['UC ใน จังหวัด'], OPD_OFC: ['ข้าราชการ'] } }, metas: { OPD_UC: cases(5), OPD_OFC: cases(3) } });
+  await pg.open();
+  await pg.pick(visitsFile('UC ใน จังหวัด', 'ข้าราชการ'));
+  const hold = later();
+  pg.back.wait['ar.mappings'] = hold.p;
+  const from = pg.dom.calls.length;
+  await pg.click('#s-check');
+  await pg.click('#s-check');
+  hold.release(); await flush();
+  assert.equal(pg.dom.calls.slice(from).filter(([a]) => a === 'ar.mappings').length, 1);
+  assert.deepEqual(pg.begins(from), ['OPD_UC:1', 'OPD_OFC:1']);
+});
+
+test('the focus on a register\'s own control with an id comes back to that id when the table is drawn again', async (t) => {
+  const pg = await readyPage(t);
+  const hold = later();
+  pg.back.wait['ar.import.begin'] = hold.p;
+  await pg.click(pg.box('OPD_SSS')); // OPD_SSS is staging: the table waits for its second draw
+  const all = () => pg.$('#s-OPD_UC-all');
+  const was = all();
+  assert.ok(was && was.id === 's-OPD_UC-all');
+  was.focus();
+  pg.hasFocus(was);
+  hold.release(); await flush();
+  assert.ok(pg.details('OPD_SSS'), 'OPD_SSS is staged');
+  assert.ok(all() !== was, 'the table was drawn again');
+  pg.hasFocus(all());
+});
+
+test('a register the user opened or closed keeps that after a retry, which is not a new plan', async (t) => {
+  const pg = await readyPage(t, { fail: { 'ar.import.commit': { OPD_OFC: refused(NOT_FOUND) } } });
+  await pg.click(pg.details('OPD_UC').querySelector('summary'));
+  await pg.click(pg.details('OPD_OFC').querySelector('summary'));
+  assert.deepEqual([pg.details('OPD_UC').open, pg.details('OPD_OFC').open], [false, true]);
+  await pg.click('#s-go');
+  assert.equal(pg.state('OPD_OFC'), NOT_FOUND);
+  pg.back.fail = {};
+  await pg.click('#s-again');
+  assert.equal(pg.state('OPD_OFC'), STATE_TEXT.ready);
+  assert.equal(pg.details('OPD_OFC').open, true, 'opened by the user, by the rule closed');
+});
+
+test('a retry whose cancel of the old stage throws still stages the failed register, and nothing is left unhandled', async (t) => {
+  const pg = await threeStaged(t, { fail: { 'ar.import.commit': { OPD_OFC: refused(NOT_FOUND) } } });
+  await pg.click('#s-go');
+  pg.back.fail = { 'ar.import.cancel': { OPD_OFC: refused('ยกเลิกไม่สำเร็จ') } };
+  const from = pg.dom.calls.length;
+  assert.deepEqual(await unhandled(() => pg.click('#s-again')), []);
+  assert.deepEqual(pg.imports(from), ['cancel OPD_OFC', 'begin OPD_OFC', 'chunk OPD_OFC', 'preview OPD_OFC']);
+  assert.equal(pg.state('OPD_OFC'), STATE_TEXT.ready);
 });
 
 test('a check after a partial import draws the registers open or closed by the rule again, not as the user left them', async (t) => {
@@ -572,9 +672,11 @@ test('rights no OPD register has are listed in the no-owner box: its own title a
   await pg.click('#s-check');
   assert.deepEqual(pg.begins(), ['OPD_UC:1']);
   const box = pg.$('#s-combine').firstElementChild;
-  const want = pg.dom.document.createElement('div');
-  want.innerHTML = noOwnerHtml([{ right: 'ต่างด้าว', n: 2 }, { right: 'ชำระเงินเอง', n: 1 }]);
-  assert.equal(box.outerHTML, want.innerHTML);
+  // the box noOwnerHtml draws: its own tag, class and role, the title in the first <strong>, one list and one hint
+  assert.equal(box.tagName, 'DIV');
+  assert.equal(box.className, 'imp-warn');
+  assert.equal(box.getAttribute('role'), 'status');
+  assert.equal(box.firstElementChild.tagName, 'STRONG');
   assert.equal(box.querySelector('strong').textContent, 'สิทธิไม่อยู่ในทะเบียน OPD ใดเลย (ไม่นำเข้า)');
   // each right with its visits, no tail naming a register (or none)
   assert.deepEqual(box.querySelectorAll('li').map((li) => li.textContent), ['ต่างด้าว · 2 ครั้ง', 'ชำระเงินเอง · 1 ครั้ง']);

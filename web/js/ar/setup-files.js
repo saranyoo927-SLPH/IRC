@@ -36,7 +36,7 @@ export function setupFilesHtml(files) {
     if (f.error) return html`<li><strong>${f.name}</strong> · <span class="badge badge-error">อ่านไม่ได้</span> ${f.error}</li>`;
     const own = f.candidates || [], borrowed = f.borrowed || [];
     const cands = [...own, ...borrowed]; // borrowed templates are only offered, never picked by themselves
-    const waiting = borrowed.length && !own.length ? 'ยังไม่มีแม่แบบของทะเบียนนี้ที่ตรง — เลือกแม่แบบจากทะเบียน OPD อื่น หรือจับคอลัมน์' : cands.length > 1 ? 'ตรงกับหลายแม่แบบ — เลือกแม่แบบ' : cands.length ? 'เลือกแม่แบบ (แม่แบบยอดคงที่ต่อแถว ระบบไม่เลือกให้เอง)' : 'ยังไม่มีแม่แบบที่ตรง';
+    const waiting = borrowed.length && !own.length ? 'ยังไม่มีแม่แบบของทะเบียนนี้ที่ตรง — เลือกแม่แบบจากทะเบียน OPD อื่น หรือจับคอลัมน์' : cands.length > 1 ? 'ตรงกับหลายแม่แบบ — เลือกแม่แบบ' : cands.length ? (autoCandidate(own) ? 'เลือกแม่แบบ' : 'เลือกแม่แบบ (แม่แบบยอดคงที่ต่อแถว ระบบไม่เลือกให้เอง)') : 'ยังไม่มีแม่แบบที่ตรง';
     const state = f.use
       ? html`<span class="badge badge-ok">${TYPE_TEXT[f.use.type]}</span> ${f.use.name ? `แม่แบบ "${f.use.name}"` : 'จับคอลัมน์เอง (ไม่ได้บันทึกแม่แบบ)'} · ${fmtNum(f.read.rows.length)} แถว${f.read.skipped ? ` · ข้าม ${fmtNum(f.read.skipped)} แถว` : ''}`
       : html`<span class="badge badge-warn">${waiting}</span>`;
@@ -212,8 +212,9 @@ export function mountSetupFiles(box, { api, reg, hint, msgEl, onChange = () => {
       let r;
       try { r = await adoptFresh(api, reg, c); } catch (e) { toast(msgOf(e, 'บันทึกแม่แบบไม่สำเร็จ'), 'error'); return; }
       st.templates = r.templates;
-      if (!(await mayChange('template'))) return;
-      refreshAdopted(f, st.templates, TYPES); // the copy is this file's own template now: no borrowed options left
+      // the copy is this register's own template now, used or not: no file is offered it to borrow again, so no second copy
+      for (const g of st.files) if (!g.error && !g.use) refreshAdopted(g, st.templates, TYPES);
+      if (!(await mayChange('template'))) { try { await offerBorrowed(); } catch { /* own templates still work */ } return; }
       useFile(f, useOf({ ...c, name: r.template.name })); closeMap();
       for (const g of st.files) if (g !== f && !g.error && !g.use) matchFile(g);
       try { await offerBorrowed(); } catch { /* own templates still work */ }

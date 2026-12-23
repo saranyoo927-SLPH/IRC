@@ -22,7 +22,7 @@ export function unmappedBannerHtml(meta) {
 const KIND_TEXT = { SETUP: 'ตั้งหนี้', REP: 'REP/Statement', MIGRATE: 'ย้ายทะเบียนเดิม' };
 // The result word of an import (ar.imports.list's state); any other state reads 'ยังไม่เสร็จ'. The all-registers OPD
 // setup page draws its history with these words too.
-export const IMPORT_STATE_TEXT = { done: 'สำเร็จ', cancelled: 'ยกเลิก' };
+export const IMPORT_STATE_TEXT = Object.freeze({ done: 'สำเร็จ', cancelled: 'ยกเลิก' });
 
 // A picked Excel file -> the sheet model the AR parsers read. Throws an Error whose message is Thai and fit to show.
 // No cellDates: toYmd expects raw serials or text.
