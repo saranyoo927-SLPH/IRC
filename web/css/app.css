@@ -525,6 +525,12 @@ tr.row-warn td { background:var(--amber-bg); }
 .ai-meta { margin:0 0 6px; font-size:.85em; }
 .ai-rec { color:var(--ink); }
 .ai-disclaimer { margin-top:14px; }
+.iris-card { position:relative; }
+.iris-head { display:flex; align-items:center; gap:10px; margin-bottom:8px; }
+.iris-logo { width:40px; height:40px; }
+.iris-mini { width:18px; height:18px; vertical-align:-3px; }
+.iris-report figure { margin:8px 0; }
+.iris-report img { max-width:100%; height:auto; }
 .ai-box { white-space:pre-wrap; margin-top:12px; padding:14px 16px; border:1px solid var(--line); border-radius:14px; background:var(--surface-2); line-height:1.6; }
 
 /* ลูกหนี้ IPD: หน้านำเข้าและทะเบียน */

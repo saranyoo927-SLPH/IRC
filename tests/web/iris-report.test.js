@@ -1,0 +1,98 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+const { IRIS_TABLE_MAX, irisChart, buildIrisReport, reportDocxModel, reportPreviewHtml, reportPlainText } = await import('../../web/js/iris/report.js');
+
+const rows = Array.from({ length: 45 }, (_, i) => [`CELL-ONLY-${i}`, String(i)]);
+const chart = irisChart({ id: 'c1', title: 'กราฟทดสอบ', type: 'bar', labels: ['a'], datasets: [{ label: 'x', data: [1] }] });
+const page = () => ({
+  title: 'รายงาน Claim Center', shortName: 'ClaimCenter',
+  tiles: [{ label: 'ยอดเรียกเก็บ', value: '1,000 บาท', sub: 'ปีงบ 2570' }, { label: 'อัตราจ่าย', value: '90%', sub: '' }],
+  charts: [chart], tables: [{ title: 'ตารางหนึ่ง', columns: ['ชื่อ', 'จำนวน'], rows, moreHref: '#/bill' }],
+});
+const iris = () => ({ model: 'm', result: { summary: 'สรุปของ IRIS', status: 'red', statusText: '', findings: [{ level: 'high', title: 'หัวข้อ', detail: 'รายละเอียด', action: 'ทำสิ่งนี้' }], recommendations: ['ข้อแรก', 'ข้อสอง'] } });
+const base = (o = {}) => buildIrisReport({ page: page(), scopeLabel: 'ปีงบ 2570', asOfText: 'ข้อมูล ณ 18/12/2569 10:00', nowIso: '2026-12-23T03:00:00.000Z', iris: iris(), ...o });
+
+test('irisChart fills the chart defaults', () => {
+  assert.deepEqual([chart.width, chart.height, chart.docWidth, chart.section, chart.caption], [1000, 500, 600, 2, 'กราฟทดสอบ']);
+});
+
+test('table is cut at 30 rows with a note', () => {
+  const rm = base();
+  assert.equal(IRIS_TABLE_MAX, 30);
+  assert.equal(rm.tables[0].rows.length, 30);
+  assert.equal(rm.tables[0].note, 'แสดง 30 จาก 45 แถว ดูทั้งหมดในหน้า #/bill');
+  assert.equal(page().tables[0].rows.length, 45);
+  const small = buildIrisReport({ page: { ...page(), tables: [{ title: 't', columns: ['a'], rows: [['1']], moreHref: '#/x' }] }, scopeLabel: 's', nowIso: '2026-12-23T03:00:00.000Z', iris: iris() });
+  assert.equal(small.tables[0].note, '');
+});
+
+test('subtitle, file name and filterNote', () => {
+  const rm = base({ filterNote: 'ตัวกรองบางอย่าง' });
+  assert.equal(rm.subtitle[0], 'โรงพยาบาลเสลภูมิ');
+  assert.match(rm.subtitle[1], /^ข้อมูล ณ 18\/12\/2569 10:00 · จัดทำเมื่อ 23\/12\/2569 10:00 น\. · บทวิเคราะห์โดย น้อง IRIS$/);
+  assert.equal(rm.subtitle[2], 'ตัวกรองบางอย่าง');
+  assert.equal(base().subtitle.length, 2);
+  assert.equal(base().fileName, 'รายงาน_ClaimCenter_ปีงบ2570.docx');
+  assert.ok(!/[/\\:*?"<>|]/.test(base({ scopeLabel: 'a/b\\c:d*e?f"g<h>i|j · k' }).fileName.replace('.docx', '')));
+});
+
+test('docx model has the five headings in order when IRIS answered', () => {
+  const m = reportDocxModel(base());
+  assert.deepEqual(m.sections.map((s) => s.heading), ['1. บทสรุป', '2. ตัวชี้วัดหลัก', '3. กราฟ', '4.1 ตารางหนึ่ง', '5. ข้อสังเกตและข้อเสนอแนะ']);
+  assert.deepEqual(m.sections[1].table.columns, ['รายการ', 'ค่า', 'หมายเหตุ']);
+  assert.deepEqual(m.sections[2].paragraphs, []);
+  assert.equal(m.sections[3].table.rows.length, 30);
+  assert.ok(m.sections[3].paragraphs[0].startsWith('แสดง 30 จาก 45'));
+  assert.deepEqual(m.footer, [base().disclaimer]);
+  assert.deepEqual(m.notes, []);
+  const all = JSON.stringify(m);
+  assert.ok(all.includes('[ความเสี่ยงสูง] หัวข้อ — รายละเอียด แนะนำ: ทำสิ่งนี้') && all.includes('ต้องแก้ไขด่วน'));
+  assert.ok(!/\p{Extended_Pictographic}/u.test(all));
+});
+
+test('without IRIS: the missing line is in sections 1 and 5, sections 2-4 stay', () => {
+  const rm = base({ iris: null, irisError: 'ไม่มีคีย์' });
+  assert.equal(rm.irisMissing, 'ยังไม่มีคำบรรยายจาก IRIS: ไม่มีคีย์');
+  assert.ok(!rm.subtitle[1].includes('บทวิเคราะห์โดย'));
+  const m = reportDocxModel(rm);
+  assert.deepEqual(m.sections[0].paragraphs, [rm.irisMissing]);
+  assert.deepEqual(m.sections[4].paragraphs, [rm.irisMissing]);
+  assert.equal(m.sections[1].table.rows.length, 2);
+  assert.equal(m.sections.length, 5);
+  assert.ok(reportPlainText(rm).includes(rm.irisMissing));
+});
+
+test('plain text: header, bullets, no tables, charts, markup or emoji', () => {
+  const rm = base({ filterNote: 'หมายเหตุตัวกรอง' });
+  const t = reportPlainText(rm);
+  const lines = t.split('\n');
+  assert.deepEqual(lines.slice(0, 4), [rm.title, ...rm.subtitle]);
+  assert.equal(lines[4], '');
+  assert.ok(t.includes('บทสรุป\n') && t.includes('ตัวชี้วัดหลัก\n') && t.includes('ข้อสังเกต\n') && t.includes('ข้อเสนอแนะ\n'));
+  assert.ok(t.includes('• ยอดเรียกเก็บ: 1,000 บาท (ปีงบ 2570)') && t.includes('• อัตราจ่าย: 90%\n'));
+  assert.ok(t.includes('• [ความเสี่ยงสูง] หัวข้อ — รายละเอียด แนะนำ: ทำสิ่งนี้') && t.includes('1. ข้อแรก\n2. ข้อสอง'));
+  assert.ok(t.includes('หมายเหตุตัวกรอง') && t.endsWith(rm.disclaimer));
+  assert.ok(!t.includes('CELL-ONLY-42') && !t.includes('กราฟทดสอบ'));
+  assert.ok(!/[|#]|\*\*/.test(t));
+  assert.ok(!/\p{Extended_Pictographic}/u.test(t));
+});
+
+test('preview escapes everything and shows images or the missing-chart note', () => {
+  const X = '<img src=x onerror=alert(1)>';
+  const p = page(); p.title = X; p.tiles[0].label = X; p.tables[0].rows = [[X, X]]; p.charts[0].caption = X;
+  const rm = buildIrisReport({ page: p, scopeLabel: 's', nowIso: '2026-12-23T03:00:00.000Z', iris: { model: X, result: { summary: X, status: 'green', statusText: X, findings: [{ level: 'low', title: X, detail: X, action: X }], recommendations: [X] } } });
+  const withImg = reportPreviewHtml(rm, [{ section: 2, caption: X, dataUrl: 'data:image/png;base64,AAAA' }]).toString();
+  assert.ok(!withImg.includes('<img src=x'));
+  assert.ok(withImg.includes('<img src="data:image/png;base64,AAAA" alt="&lt;img src=x onerror=alert(1)&gt;">'));
+  assert.ok(!withImg.includes('ไม่มีกราฟ'));
+  const none = reportPreviewHtml(rm, []).toString();
+  assert.ok(none.includes('ไม่มีกราฟ (โหลดตัววาดกราฟไม่สำเร็จ)') && !none.includes('<img src=x'));
+  for (const h of ['1. บทสรุป', '2. ตัวชี้วัดหลัก', '3. กราฟ', '5. ข้อสังเกตและข้อเสนอแนะ']) assert.ok(none.includes(h), h);
+  assert.ok(!reportPreviewHtml(base(), []).toString().includes('<img'));
+});
+
+test('no charts and no images: no missing-chart note', () => {
+  const rm = buildIrisReport({ page: { ...page(), charts: [] }, scopeLabel: 's', nowIso: '2026-12-23T03:00:00.000Z', iris: iris() });
+  assert.ok(!reportPreviewHtml(rm, []).toString().includes('ไม่มีกราฟ'));
+});
