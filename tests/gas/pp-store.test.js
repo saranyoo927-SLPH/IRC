@@ -29,7 +29,7 @@ test('pp store: ppPricesOf_ filters by fy and returns rate as number', () => {
   f.svc.store('pp').append('PRICES', G.ppSeedPriceRows_(2569));
   f.svc.store('pp').append('PRICES', [{ fy: 2570, code: 'X-1', rate: '12.5' }]);
   const p = plain(G.ppPricesOf_(f.svc, 2569));
-  assert.equal(p.length, 81);
+  assert.equal(p.length, 30);
   assert.equal(typeof p[0].rate, 'number');
   assert.deepEqual(Object.keys(p[0]), ['code', 'category', 'name', 'rate', 'unit', 'source', 'evidence']);
   assert.deepEqual(plain(G.ppPricesOf_(f.svc, 2570)).map((r) => [r.code, r.rate]), [['X-1', 12.5]]);

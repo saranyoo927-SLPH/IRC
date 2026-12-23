@@ -148,15 +148,6 @@ const PP_ALIAS_RULE_DEFS_ = [
   priceCode:'PPFS-005',
   canonicalFund:'ขูดและขัดฟัน',
   canonicalService:'ตรวจและทำความสะอาดฟัน'
- },
- {
-  id:'FLUORIDE_100',
-  fundPatterns:[/เคลือบฟล[ูอ]ออไรด์/i],
-  itemPatterns:[/เคลือบฟล[ูอ]ออไรด์/i],
-  officialName:/เคลือบฟล[ูอ]ออไรด์/i,
-  priceCode:'PPFS-069',
-  canonicalFund:'เคลือบฟลูออไรด์',
-  canonicalService:'เคลือบฟลูออไรด์'
  }
 ];
 
@@ -170,18 +161,12 @@ const PP_BASKET_RULE_DEFS_ = [
  {id:'BASKET_FP_COC3_REMOVE_470',label:'ยาเม็ดฮอร์โมนรวม 3 แผง + ถอดยาฝัง 470',
   anchors:['FP_COMBINED_PILL_40'],
   components:[{rule:'FP_COMBINED_PILL_40',qty:3},{rule:'FP_IMPLANT_REMOVE_350',qty:1}]},
- {id:'BASKET_DENTAL_FLUORIDE_CLEANING_600',label:'เคลือบฟลูออไรด์ + ตรวจและทำความสะอาดฟัน 600',
-  anchors:['FLUORIDE_100'],
-  components:[{rule:'FLUORIDE_100',qty:1},{rule:'DENTAL_CLEANING_500',qty:1}]},
  {id:'BASKET_ANC_CARE_US_760',label:'ฝากครรภ์ + อัลตราซาวด์ 760',
   anchors:['ANC_CARE_30011_360'],
   components:[{rule:'ANC_CARE_30011_360',qty:1},{rule:'ANC_ULTRASOUND_30010_400',qty:1}]},
  {id:'BASKET_ANC_PREGTEST_CARE_435',label:'ทดสอบการตั้งครรภ์ + ฝากครรภ์ 435',
   anchors:['ANC_PREG_TEST_30014_75'],
   components:[{rule:'ANC_PREG_TEST_30014_75',qty:1},{rule:'ANC_CARE_30011_360',qty:1}]},
- {id:'BASKET_FLUORIDE_ANC_CARE_460',label:'เคลือบฟลูออไรด์ + ฝากครรภ์ 460',
-  anchors:['FLUORIDE_100'],
-  components:[{rule:'FLUORIDE_100',qty:1},{rule:'ANC_CARE_30011_360',qty:1}]},
  {id:'BASKET_ANC_CARE_US_LAB1_1360',label:'ฝากครรภ์ + Ultrasound + Lab 1 = 1,360',
   anchors:['ANC_CARE_30011_360'],
   components:[
@@ -204,16 +189,6 @@ const PP_BASKET_RULE_DEFS_ = [
    {rule:'ANC_CARE_30011_360',qty:1},
    {rule:'ANC_LAB1_30012_600',qty:1},
    {rule:'ANC_PREG_TEST_30014_75',qty:1}
-  ]},
- {id:'BASKET_ANC_FLUORIDE_1535',label:'ANC + Fluoride = 1,535 (30010 + 30011 + 30012 + 30014 + 15001)',
-  requireAllActual:true,
-  anchors:['ANC_ULTRASOUND_30010_400','ANC_CARE_30011_360','ANC_LAB1_30012_600','ANC_PREG_TEST_30014_75','FLUORIDE_100'],
-  components:[
-   {rule:'ANC_ULTRASOUND_30010_400',qty:1},
-   {rule:'ANC_CARE_30011_360',qty:1},
-   {rule:'ANC_LAB1_30012_600',qty:1},
-   {rule:'ANC_PREG_TEST_30014_75',qty:1},
-   {rule:'FLUORIDE_100',qty:1}
   ]},
  {id:'BASKET_FP_SINGLE3_TRIFERDINE_375',label:'FP003_2 ฮอร์โมนเดี่ยว 3 แผง + Triferdine = 375',
   requireAllActual:true,crossDate:true,maxSpanDays:120,requireStatementDateAnchor:true,
@@ -334,15 +309,6 @@ const PP_COMPOSITE_RULE_DEFS_ = [
    {label:'แล็บ1',priceCode:'PPFS-002',match:/30012|ค่าตรวจทางห้องปฏิบัติการ|แล็บ\s*1|lab\s*1/i,allowVirtual:false},
    {label:'อัลตราซาวน์',priceCode:'PPFS-004',match:/30010|อัลตราซาวน์|ultrasound/i,allowVirtual:false},
    {label:'ฝากครรภ์',priceCode:'PPFS-001',match:/30011|ค่าบริการดูแลการฝากครรภ์|ฝากครรภ์|\banc\b/i,allowVirtual:false}
-  ]},
- {id:'ANC_FLUORIDE_1535',label:'แพ็กเกจ ANC + Fluoride 1,535 บาท (30014 + 30012 + 30010 + 30011 + 15001)',requireAllActual:true,
-  anchor:/30014|ทดสอบการตั้งครรภ์|pregnancy\s*test|30011|ฝากครรภ์|\banc\b|15001|ฟล[ูอ]ออไรด์/i,
-  components:[
-   {label:'ตรวจปัสสาวะทดสอบการตั้งครรภ์',priceCode:'PPFS-029',match:/30014|ทดสอบ.*ตั้งครรภ์|pregnancy\s*test/i,allowVirtual:false},
-   {label:'แล็บ1',priceCode:'PPFS-002',match:/30012|ค่าตรวจทางห้องปฏิบัติการ|แล็บ\s*1|lab\s*1/i,allowVirtual:false},
-   {label:'อัลตราซาวน์',priceCode:'PPFS-004',match:/30010|อัลตราซาวน์|ultrasound/i,allowVirtual:false},
-   {label:'ฝากครรภ์',priceCode:'PPFS-001',match:/30011|ค่าบริการดูแลการฝากครรภ์|ฝากครรภ์|\banc\b/i,allowVirtual:false},
-   {label:'เคลือบฟลูออไรด์ (กลุ่มเสี่ยง)',priceCode:'PPFS-069',match:/15001|เคลือบฟล[ูอ]ออไรด์|ฟล[ูอ]ออไรด์/i,allowVirtual:false}
   ]},
  {id:'POSTNATAL_285',label:'บริการหลังคลอด 285 บาท (30015 + 30016)',requireAllActual:true,
   anchor:/หลังคลอด|postnatal|triferdine|30015|30016/i,

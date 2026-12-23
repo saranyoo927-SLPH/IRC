@@ -1173,7 +1173,7 @@ export function makePpDevSources() {
 export function seedPpDev(f, G, dev = makePpDevSources()) {
   const token = loginAs(f, G, 'ADMIN');
   const api = (action, p) => call(f, G, token, action, p);
-  if (!f.svc.store('pp').read('PRICES').length) f.svc.store('pp').append('PRICES', G.ppSeedPriceRows_(2569));
+  if (!f.svc.store('pp').read('PRICES').length) f.svc.store('pp').append('PRICES', Array.from({ length: 81 }, (_, i) => G.ppOfficialPriceRow_('PPFS-' + String(i + 1).padStart(3, '0'), 2569))); // the whole official table: these legacy-shaped files still use removed codes
   const fail = (what, r) => { throw new Error(`PP dev data: ${what} failed (${r.error.code})`); };
   let r = api('pp.prices.copyFrom', { fy: 2570, fromFy: 2569 });
   if (!r.ok) fail('prices.copyFrom', r);

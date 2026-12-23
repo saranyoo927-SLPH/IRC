@@ -103,7 +103,7 @@ test('pp settings: prices.save keeps codes, gives new rows P- codes, rejects dup
   assert.equal(rows.length, 2);
   assert.equal(rows[0].code, 'K-1');
   assert.match(rows[1].code, /^P-[0-9a-f]{8}$/);
-  assert.equal(f.sheets.pp.PRICES.filter((p) => p.fy === '2569').length, 81);
+  assert.equal(f.sheets.pp.PRICES.filter((p) => p.fy === '2569').length, 30);
   const bad = (rows_) => call(f, G, admin, 'pp.prices.save', { fy: 2570, rows: rows_ });
   assert.equal(bad([{ code: 'D', name: 'a', rate: 1 }, { code: 'D', name: 'b', rate: 1 }]).error.code, 'INVALID_INPUT');
   assert.equal(bad([{ name: 'a', rate: -1 }]).error.code, 'INVALID_INPUT');
@@ -119,7 +119,7 @@ test('pp settings: prices.copyFrom conflicts when the target has prices', () => 
   const { f, admin } = setup();
   seed(f, 2569);
   assert.equal(call(f, G, admin, 'pp.prices.copyFrom', { fy: 2570, fromFy: 2569 }).ok, true);
-  assert.equal(f.sheets.pp.PRICES.filter((p) => p.fy === '2570').length, 81);
+  assert.equal(f.sheets.pp.PRICES.filter((p) => p.fy === '2570').length, 30);
   assert.equal(call(f, G, admin, 'pp.prices.copyFrom', { fy: 2570, fromFy: 2569 }).error.code, 'CONFLICT');
   assert.equal(call(f, G, admin, 'pp.prices.copyFrom', { fy: 2571, fromFy: 2568 }).error.code, 'INVALID_INPUT');
 });

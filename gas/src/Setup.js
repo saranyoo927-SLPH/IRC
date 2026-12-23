@@ -42,6 +42,16 @@ function seedIfEmpty_(ss, name, rows, log, schema) {
   log.push('ใส่ค่าตั้งต้นในชีต ' + name);
 }
 
+// Brings the PRICES sheet of every fiscal year in line with the current official table (removed codes dropped,
+// untouched seed text fixed). Repeatable: a clean sheet is not written.
+function ppMigratePrices_(ppId, log) {
+  const st = makeSheetStore_(ppId);
+  const m = ppMigratePriceRows_(st.read('PRICES'));
+  if (m.removed + m.fixed === 0) return;
+  st.writeAll('PRICES', m.rows);
+  log.push('PP PRICES: removed ' + m.removed + ', fixed ' + m.fixed);
+}
+
 // Opens the spreadsheet saved under propKey, or creates it: a new file gets its schema sheets and loses its
 // default sheet (through the handle it came from) before the property is saved, so a failed run starts clean.
 function provisionSpreadsheet_(props, propKey, title, schema, log) {
@@ -85,6 +95,7 @@ function setup() {
 
   const pp = provisionSpreadsheet_(props, 'PP_SPREADSHEET_ID', 'IRC-PP', SCHEMA.pp, log);
   seedIfEmpty_(pp.ss, 'PRICES', ppSeedPriceRows_(2569), log, SCHEMA.pp);
+  ppMigratePrices_(props.getProperty('PP_SPREADSHEET_ID'), log);
   ppEnsureNightlyTriggers_(log);
 
   if (!props.getProperty('PIN_PEPPER')) {
