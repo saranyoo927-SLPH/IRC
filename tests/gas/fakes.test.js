@@ -81,3 +81,50 @@ test('fake ar:IPD store has every SCHEMA.ar sheet empty and patchMany runs under
   assert.ok(f.appendLog.length >= 1 && f.appendLog.every((a) => a.held));
   assert.equal(st.read('CASES')[1].ghost, undefined);
 });
+
+test('fakes: pp and pp:raw share rows; pp:raw writes do not take the lock', async () => {
+  const { makeFakeSvc: mk } = await import('../helpers/fakes.js');
+  const { loadGas } = await import('../helpers/gas.js');
+  const { ev } = loadGas();
+  const f = mk();
+  assert.deepEqual(Object.keys(f.sheets.pp), Object.keys(JSON.parse(JSON.stringify(ev('SCHEMA.pp')))));
+  f.svc.store('pp').append('SETTINGS', [{ key: 'a', value: '1' }]);
+  assert.deepEqual(f.appendLog.at(-1), { sheet: 'SETTINGS', depth: 1, held: true });
+  assert.equal(f.svc.store('pp:raw').read('SETTINGS').length, 1);
+  f.svc.store('pp:raw').append('SETTINGS', [{ key: 'b', value: '2' }]);
+  assert.deepEqual(f.appendLog.at(-1), { sheet: 'SETTINGS', depth: 0, held: false });
+  assert.equal(f.svc.store('pp').read('SETTINGS').length, 2);
+  f.svc.store('pp:raw').writeAll('SETTINGS', [{ key: 'c', value: '3' }]);
+  assert.deepEqual(f.appendLog.at(-1), { sheet: 'SETTINGS', depth: 0, held: false });
+  f.svc.store('pp:raw').ensureSheet('PP_X', ['q']);
+  assert.deepEqual(f.appendLog.at(-1), { sheet: 'PP_X', depth: 0, held: false });
+  assert.equal(f.lockAcquires, 1);
+  f.failAppend.add('SETTINGS');
+  assert.throws(() => f.svc.store('pp:raw').append('SETTINGS', [{ key: 'd' }]), /append failed/);
+  assert.throws(() => f.svc.store('pp:raw').writeAll('SETTINGS', []), /writeAll failed/);
+});
+
+test('fakes: a sheet pp:raw creates keeps its header, so writeAll cuts rows to it for both pp stores', async () => {
+  const { makeFakeSvc: mk } = await import('../helpers/fakes.js');
+  const f = mk();
+  const raw = f.svc.store('pp:raw');
+  assert.equal(raw.ensureSheet('AGG_2569_A', ['run_id', 'kind']), true);
+  raw.writeAll('AGG_2569_A', [{ run_id: 'r1', kind: 'cards', extra: 'x' }, { kind: 'refs' }]);
+  const want = [{ run_id: 'r1', kind: 'cards' }, { run_id: '', kind: 'refs' }];
+  assert.deepEqual(raw.read('AGG_2569_A'), want);
+  assert.deepEqual(f.svc.store('pp').read('AGG_2569_A'), want);
+  assert.equal(raw.ensureSheet('AGG_2569_A', ['other']), false);
+  raw.writeAll('AGG_2569_A', [{ run_id: 'r2', kind: 'months', other: 'y' }]);
+  assert.deepEqual(f.svc.store('pp').read('AGG_2569_A'), [{ run_id: 'r2', kind: 'months' }]);
+});
+
+test('fakes: source.tabs/meta serve sources by id and honour failSource', async () => {
+  const { makeFakeSvc: mk } = await import('../helpers/fakes.js');
+  const file = { title: 'F', tabs: [{ title: 'T', values: [['a', 'b']], rowCount: 10, colCount: 5 }] };
+  const f = mk({ sources: { s1: file } });
+  assert.deepEqual(JSON.parse(JSON.stringify(f.svc.source.tabs('s1', 'AP'))), file);
+  assert.deepEqual(JSON.parse(JSON.stringify(f.svc.source.meta('s1'))), { title: 'F', tabs: [{ title: 'T', rowCount: 10, colCount: 5 }] });
+  f.failSource.add('s1');
+  assert.throws(() => f.svc.source.tabs('s1', 'AZ'), (e) => e.apiCode === 'UPSTREAM_FAILED');
+  assert.throws(() => f.svc.source.meta('nope'), (e) => e.apiCode === 'UPSTREAM_FAILED');
+});

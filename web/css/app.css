@@ -366,7 +366,7 @@ a.bill-fund { text-decoration:none; }
 .st-wont, .st-none { background:#eef0f4; color:#4b5263; }
 .remain.warn { color:var(--amber-ink); font-weight:600; }
 .remain.over { color:var(--coral-ink); font-weight:600; }
-.case-row { cursor:pointer; }
+.case-row, .svc-row { cursor:pointer; }
 .case-head { margin:-8px 0 14px; }
 .case-note { font-size:12.5px; white-space:normal; min-width:12rem; } /* หมายเหตุยาวได้ 300 ตัว: ตัดบรรทัดในตารางที่ไม่ตัดบรรทัด */
 .sel-col { width:2rem; }

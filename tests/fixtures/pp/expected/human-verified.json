@@ -1,0 +1,17 @@
+{
+  "summary": {
+    "funds": [
+      {"fund":"ตรวจหลังคลอด","count":1,"people":1,"registered":150,"expected":150,"paid":150,"outstanding":0,"recovery":100},
+      {"fund":"วางแผนครอบครัว","count":1,"people":1,"registered":240,"expected":240,"paid":240,"outstanding":0,"recovery":100}
+    ],
+    "alerts": [
+      {"level":"normal","score":0,"reasons":[]},
+      {"level":"normal","score":0,"reasons":[]}
+    ]
+  },
+  "services": [
+    {"fx":"am-pill","status":"paid","expected":240,"paid":240,"rep":"690000010","seq":"","alloc":[["am-stm",240,"human-verified",""]]},
+    {"fx":"am-pnc","status":"paid","expected":150,"paid":150,"rep":"690000010","seq":"","alloc":[["am-stm",150,"human-verified",""]]}
+  ],
+  "exceptions": []
+}

@@ -39,7 +39,7 @@ test('renderTopic escapes text, shows who can open and the open button only for 
   assert.match(s, /<ol>.*ขั้น 1.*ขั้น 2.*<\/ol>/s);
   assert.match(s, /href="#\/help"/);
   assert.match(s, /href="#\/help\/bill"/);   // previous topic
-  assert.match(s, /href="#\/help\/fin"/);    // next topic
+  assert.match(s, /href="#\/help\/pp"/);     // next topic
 });
 test('renderHub lists every topic, the role table, and marks the admin topic for non-admins', () => {
   const s = renderHub(['view.summary']).toString();

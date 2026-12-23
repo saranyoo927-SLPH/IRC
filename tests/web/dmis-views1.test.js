@@ -44,7 +44,7 @@ test('nav: DMIS sits in the finance group between Claim Center and การเ�
   assert.ok(finAt > dmisAt && fin.items.slice(finAt).filter((i) => !i.hidden).every((i) => /^#\/(fin|fkpi)(\/|$)/.test(i.href)));
   const whole = { items: [...fin.items.slice(dmisAt, finAt), ...fin.items.slice(finAt).filter((i) => i.hidden)] };
   assert.deepEqual(whole.items.map((i) => i.href), ['#/dmis', '#/dmis/OVERVIEW/summary', '#/dmis/OVERVIEW/items',
-    '#/dmis/cases', '#/dmis/compare', '#/dmis/import', '#/dmis/guide', '#/dmis/settings', '#/tlm', '#/tlm/patients', '#/dmis/DTDT/dashboard']);
+    '#/dmis/cases', '#/dmis/compare', '#/dmis/import', '#/dmis/guide', '#/dmis/settings', '#/pp', '#/pp/work', '#/pp/audit', '#/pp/settings', '#/tlm', '#/tlm/patients', '#/dmis/DTDT/dashboard']);
   // all eight DMIS pages sit under one submenu: the group is shared, so guide and settings stay with DMIS
   assert.deepEqual(whole.items.map((i) => [i.parent, i.short]).slice(0, 8), [
     ['Seamless For DMIS', 'แดชบอร์ด'], ['Seamless For DMIS', 'สรุป'], ['Seamless For DMIS', 'รายชื่อผู้ป่วย'],
@@ -62,12 +62,12 @@ test('nav: DMIS sits in the finance group between Claim Center and การเ�
   assert.ok(all.items.filter((i) => i.href.startsWith('#/dmis') || i.href.startsWith('#/tlm')).every((i) => i.locked === false));
 });
 
-test('searchIndex: extras present and locked by cap; only BILL, DMIS, FIN, FKPI, STRAT, AR, CHART, TLM and INST have extra', () => {
+test('searchIndex: extras present and locked by cap; only BILL, DMIS, PP, FIN, FKPI, STRAT, AR, CHART, TLM and INST have extra', () => {
   const idx = searchIndex(['view.summary']);
   const imp = idx.find((i) => i.label === 'นำเข้าไฟล์ REP');
   assert.equal(imp.href, '#/dmis/import'); assert.equal(imp.locked, true);
   assert.equal(idx.find((i) => i.label === 'คู่มือ DMIS').locked, false);
-  assert.deepEqual(MODULES.filter((m) => m.extra).map((m) => m.code), ['BILL', 'DMIS', 'FIN', 'FKPI', 'STRAT', 'AR', 'CHART', 'TLM', 'INST']);
+  assert.deepEqual(MODULES.filter((m) => m.extra).map((m) => m.code), ['BILL', 'DMIS', 'PP', 'FIN', 'FKPI', 'STRAT', 'AR', 'CHART', 'TLM', 'INST']);
 });
 
 test('buildFundCards: filters, DNAP lock, no fake numbers', () => {

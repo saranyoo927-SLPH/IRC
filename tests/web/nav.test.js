@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 globalThis.location = { hash: '#/', hostname: 'example.org' };
 
 const { parseHash, matchRoute } = await import('../../web/js/router.js');
-const { MODULES, NAV_GROUPS, navFor, searchIndex, pageTitleFor, menuHashFor, readCollapsed, writeCollapsed } = await import('../../web/js/nav.js');
+const { MODULES, NAV_GROUPS, capOf, navFor, searchIndex, pageTitleFor, menuHashFor, readCollapsed, writeCollapsed } = await import('../../web/js/nav.js');
 const { searchItems } = await import('../../web/js/ui/cmdk.js');
 const { makeTlmUpstream } = await import('../../scripts/dev-data.mjs');
 
@@ -34,9 +34,9 @@ test('matchRoute params and no match', () => {
   assert.equal(matchRoute(routes, ['tlm', 'x']), null);
 });
 
-test('modules', () => assert.deepEqual(MODULES.map(m => m.code), ['EXEC','BILL','DMIS','FIN','FKPI','STRAT','AR','CHART','TLM','INST']));
-test('only EXEC, BILL, DMIS, FIN, FKPI, STRAT, AR, CHART, TLM and INST are live', () => {
-  assert.deepEqual(MODULES.filter((m) => m.live).map((m) => m.code), ['EXEC', 'BILL', 'DMIS', 'FIN', 'FKPI', 'STRAT', 'AR', 'CHART', 'TLM', 'INST']);
+test('modules', () => assert.deepEqual(MODULES.map(m => m.code), ['EXEC','BILL','DMIS','PP','FIN','FKPI','STRAT','AR','CHART','TLM','INST']));
+test('only EXEC, BILL, DMIS, PP, FIN, FKPI, STRAT, AR, CHART, TLM and INST are live', () => {
+  assert.deepEqual(MODULES.filter((m) => m.live).map((m) => m.code), ['EXEC', 'BILL', 'DMIS', 'PP', 'FIN', 'FKPI', 'STRAT', 'AR', 'CHART', 'TLM', 'INST']);
   assert.deepEqual(MODULES.find((m) => m.code === 'EXEC').routes, { dashboard: '#/exec' });
   assert.deepEqual(MODULES.find((m) => m.code === 'TLM').routes, { dashboard: '#/tlm', individual: '#/tlm/patients' });
 });
@@ -122,6 +122,7 @@ test('MODULES exact code/title/group/icon/live', () => {
     ['EXEC', 'ภาพรวมผู้บริหาร', 'ภาพรวม', 'layout-dashboard', true],
     ['BILL', 'รายงานการเรียกเก็บชดเชยค่าบริการทางการแพทย์', 'รายได้-การเงิน', 'receipt', true],
     ['DMIS', 'Seamless For DMIS', 'รายได้-การเงิน', 'file-check', true],
+    ['PP', 'PP Claim', 'รายได้-การเงิน', 'heart-pulse', true],
     ['FIN', 'การเงินการคลัง', 'รายได้-การเงิน', 'wallet', true],
     ['FKPI', 'ตัวชี้วัดการเงิน', 'รายได้-การเงิน', 'gauge', true],
     ['STRAT', 'แผนยุทธศาสตร์', 'ยุทธศาสตร์', 'target', true],
@@ -131,7 +132,7 @@ test('MODULES exact code/title/group/icon/live', () => {
     ['INST', 'อุปกรณ์/อวัยวะเทียม', 'ระบบงานอุปกรณ์และอวัยวะเทียม', 'wrench', true],
   ];
   assert.deepEqual(MODULES.map((m) => [m.code, m.title, m.group, m.icon, m.live]), want);
-  assert.ok(MODULES.every((m) => m.desc && (m.live || Object.keys(m.routes).length === 0) && (['DMIS', 'AR', 'CHART', 'TLM', 'INST', 'BILL', 'FIN', 'FKPI', 'STRAT'].includes(m.code) || !m.extra)));
+  assert.ok(MODULES.every((m) => m.desc && (m.live || Object.keys(m.routes).length === 0) && (['DMIS', 'PP', 'AR', 'CHART', 'TLM', 'INST', 'BILL', 'FIN', 'FKPI', 'STRAT'].includes(m.code) || !m.extra)));
 });
 
 test('navFor and searchIndex cover dashboard, summary and individual routes', () => {
@@ -289,7 +290,7 @@ test('menu markup: submenus open around the current page, follow the user choice
   assert.deepEqual(headOf(s, 'อุปกรณ์/อวัยวะเทียม').slice(1), [undefined, undefined, 'false']);
   assert.deepEqual(headOf(s, 'Seamless For DMIS').slice(1), [undefined, undefined, 'false']);
   assert.deepEqual(headOf(s, 'Claim Center').slice(1), [undefined, undefined, 'false']);
-  assert.equal((s.match(/class="tab sub-head/g) || []).length, 10);
+  assert.equal((s.match(/class="tab sub-head/g) || []).length, 11);
   // children show the short label, keep the full one as tooltip; one page is current
   assert.match(s, /<a class="tab active "[^>]*href="#\/chart\/patients" title="ติดตามชาร์ต IP · รายชื่อผู้ป่วย"[^>]*aria-current="page"[^>]*>.*?<span class="lbl">รายชื่อผู้ป่วย<\/span>/);
   assert.equal((s.match(/aria-current="page"/g) || []).length, 1);
@@ -520,17 +521,25 @@ test('menu sections still draw for a module that uses them', async () => {
 });
 
 // ---- DMIS under the finance group ----
-test('menu markup: the finance group reads Claim Center, Seamless For DMIS, การเงินการคลัง; DMIS guide and settings sit inside its submenu', async () => {
+test('menu markup: the finance group reads Claim Center, Seamless For DMIS, PP Claim, การเงินการคลัง; DMIS guide and settings sit inside its submenu', async () => {
   globalThis.sessionStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
   const { menuHtmlFor } = await import('../../web/js/shell.js');
   const s = menuHtmlFor(navFor(['view.summary', 'view.reports', 'view.individual', 'dmis.import', 'admin']), '#/dmis/guide', '').toString();
   assert.doesNotMatch(s, /<div class="grp">Seamless DMIS<\/div>/);
   const fin = s.split('<div class="grp">').find((b) => b.startsWith('รายได้-การเงิน</div>'));
-  assert.deepEqual([...fin.matchAll(/data-sub="([^"]+)"/g)].map((m) => m[1]), ['Claim Center', 'Seamless For DMIS', 'การเงินการคลัง']);
-  const dmis = fin.slice(fin.indexOf('data-sub="Seamless For DMIS"'), fin.indexOf('data-sub="การเงินการคลัง"'));
+  assert.deepEqual([...fin.matchAll(/data-sub="([^"]+)"/g)].map((m) => m[1]), ['Claim Center', 'Seamless For DMIS', 'PP Claim', 'การเงินการคลัง']);
+  const dmis = fin.slice(fin.indexOf('data-sub="Seamless For DMIS"'), fin.indexOf('data-sub="PP Claim"'));
   assert.deepEqual([...dmis.matchAll(/href="(#\/[^"]*)"/g)].map((m) => m[1]), ['#/dmis', '#/dmis/OVERVIEW/summary', '#/dmis/OVERVIEW/items',
     '#/dmis/cases', '#/dmis/compare', '#/dmis/import', '#/dmis/guide', '#/dmis/settings']);
   // on the guide page the DMIS submenu is open and the guide is the current page
   assert.match(dmis, /^data-sub="Seamless For DMIS" aria-expanded="true"/);
   assert.match(dmis, /<a class="tab active "[^>]*href="#\/dmis\/guide"[^>]*aria-current="page"/);
+});
+
+test('PP module: extras, caps and routes', () => {
+  const pp = MODULES.find((m) => m.code === 'PP');
+  assert.deepEqual(pp.routes, { dashboard: '#/pp' });
+  assert.deepEqual(pp.extra.map((x) => [x.href, x.cap]), [['#/pp/work', 'view.individual'], ['#/pp/audit', 'view.individual'], ['#/pp/settings', 'admin']]);
+  assert.equal(capOf('#/pp'), 'view.summary');
+  assert.equal(capOf('#/pp/settings'), 'admin');
 });

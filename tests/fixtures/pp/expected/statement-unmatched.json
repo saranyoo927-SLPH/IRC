@@ -1,0 +1,10 @@
+{
+  "summary": {
+    "funds": [],
+    "alerts": []
+  },
+  "services": [],
+  "exceptions": [
+    {"fx":"su-stm","type":"statement-unmatched","score":78,"level":"medium","risk":0,"review":360}
+  ]
+}

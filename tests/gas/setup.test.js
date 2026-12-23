@@ -3,6 +3,28 @@ import { loadGas } from '../helpers/gas.js';
 import { makeFakeSvc } from '../helpers/fakes.js';
 const { ctx: G } = loadGas();
 
+// ScriptApp stub recording newTrigger(handler).timeBased().everyDays(1).atHour(h).create().
+export function makeScriptAppStub() {
+  const triggers = [];
+  return {
+    triggers,
+    ScriptApp: {
+      getProjectTriggers: () => triggers.map((t) => ({ getHandlerFunction: () => t.handler, _t: t })),
+      deleteTrigger: (tr) => { const i = triggers.indexOf(tr._t); if (i !== -1) triggers.splice(i, 1); },
+      newTrigger: (handler) => {
+        const t = { handler, kind: null, days: null, hour: null };
+        const b = {
+          timeBased: () => { t.kind = 'time'; return b; },
+          everyDays: (n) => { t.days = n; return b; },
+          atHour: (h) => { t.hour = h; return b; },
+          create: () => { triggers.push(t); return t; },
+        };
+        return b;
+      },
+    },
+  };
+}
+
 test('ensureAdmin_ creates an ADMIN once, then reports exists', () => {
   const { svc } = makeFakeSvc({ props: { PIN_PEPPER: 'pep' } });
   assert.equal(G.ensureAdmin_(svc, 'admin', '123456'), 'created');
@@ -37,8 +59,10 @@ test('setup() provisions all six AR registers with 9 sheets each, seeds once, an
   const { makeSheetsStub } = await import('../helpers/sheets-stub.js');
   const stub = makeSheetsStub();
   const store = { ADMIN_USERNAME: 'admin', PIN_PEPPER: 'pep' };
+  const sa = makeScriptAppStub();
   const { ctx: GG, ev } = loadGas({
     SpreadsheetApp: stub.SpreadsheetApp,
+    ScriptApp: sa.ScriptApp,
     PropertiesService: { getScriptProperties: () => ({
       getProperty: (k) => (k in store ? store[k] : null),
       setProperty: (k, v) => { store[k] = String(v); },
@@ -89,4 +113,49 @@ test('setup() provisions all six AR registers with 9 sheets each, seeds once, an
   assert.equal(ost.read('SETTINGS').length, 1);
   assert.equal(st.read('SETTINGS').length, 2);
   assert.equal(st.read('TEMPLATES').length, 4);
+});
+
+test('setup: IRC-PP provisioned, 81 prices for 2569, nightly triggers at 2 and 3 installed once across two runs', async () => {
+  const { makeSheetsStub } = await import('../helpers/sheets-stub.js');
+  const stub = makeSheetsStub();
+  const sa = makeScriptAppStub();
+  const store = { ADMIN_USERNAME: 'admin', PIN_PEPPER: 'pep', ADMIN_PIN: '123456' };
+  const { ctx: GG, ev } = loadGas({
+    SpreadsheetApp: stub.SpreadsheetApp,
+    ScriptApp: sa.ScriptApp,
+    PropertiesService: { getScriptProperties: () => ({
+      getProperty: (k) => (k in store ? store[k] : null),
+      setProperty: (k, v) => { store[k] = String(v); },
+      deleteProperty: (k) => { delete store[k]; },
+    }) },
+    Logger: { log: () => {} },
+    Utilities: { getUuid: () => 'u' },
+  });
+  GG.makeServices_ = () => makeFakeSvc({ props: { PIN_PEPPER: 'pep' } }).svc;
+  GG.setup();
+  const id = store.PP_SPREADSHEET_ID;
+  assert.ok(id);
+  const book = stub.books.get(id);
+  assert.equal(book.title, 'IRC-PP');
+  const schema = JSON.parse(JSON.stringify(ev('SCHEMA.pp')));
+  assert.deepEqual(book.api.getSheets().map((s) => s.getName()), Object.keys(schema));
+  const st = GG.makeSheetStore_(id);
+  const prices = st.read('PRICES');
+  assert.equal(prices.length, 81);
+  assert.ok(prices.every((p) => p.fy === '2569' && p.updated_by === 'setup'));
+  assert.equal(st.read('SETTINGS').length, 0);
+  const mine = () => sa.triggers.filter((t) => t.handler === 'ppNightlySync');
+  assert.deepEqual(mine().map((t) => [t.kind, t.days, t.hour]), [['time', 1, 2], ['time', 1, 3]]);
+  GG.setup();
+  assert.equal(store.PP_SPREADSHEET_ID, id);
+  assert.equal(st.read('PRICES').length, 81);
+  assert.deepEqual(mine().map((t) => t.hour), [2, 3]);
+  // a trigger deleted by hand is restored without duplicating the other
+  sa.triggers.splice(sa.triggers.findIndex((t) => t.hour === 3), 1);
+  GG.setup();
+  assert.deepEqual(mine().map((t) => t.hour).sort(), [2, 3]);
+  // other projects' triggers are left alone
+  sa.triggers.push({ handler: 'other', hour: 5 });
+  GG.setup();
+  assert.equal(sa.triggers.length, 3);
 });

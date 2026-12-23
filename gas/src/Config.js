@@ -27,6 +27,16 @@ const CONFIG = {
   AR_CELL_LIMIT: 10000000,
   AR_CACHE_TTL_SEC: 600,
   AR_PAGE_SIZE: 100,
+  PP_SYNC_LEASE_MS: 480000,
+  PP_SYNC_BUDGET_MS: 240000,
+  PP_PAGE_SIZE: 100,
+  PP_CACHE_MAX_CHARS: 1000000, // a result sheet bigger than this as JSON (about 34 cache chunks) is not cached
+  PP_CELL_LIMIT: 10000000, // a spreadsheet's cell limit: a sync slot that would pass it is refused
+  PP_NOTE_MAX: 500,
+  PP_BULK_MAX: 5000,
+  PP_PATTERN_MIN_CASES: 3,
+  PP_PREV_FY_UNTIL_MMDD: '03-31',
+  PP_NIGHTLY_HOURS: [2, 3],
 };
 
 const SCHEMA = {
@@ -55,6 +65,24 @@ const SCHEMA = {
     STAGE: ['import_id', 'seq', 'i', 'data'],
     SETTINGS: ['key', 'value', 'updated_at', 'updated_by'],
   },
+  pp: {
+    SETTINGS: ['key', 'value', 'updated_at', 'updated_by'],
+    PRICES: ['fy', 'code', 'category', 'name', 'rate', 'unit', 'source', 'evidence', 'updated_at', 'updated_by'],
+    CASES: ['case_key', 'case_id', 'fy', 'anchor_kind', 'exc_type', 'fund', 'month', 'service_label', 'svc_keys', 'manual_state', 'assignee', 'note', 'open', 'first_seen_run', 'last_seen_run', 'updated_at', 'updated_by'],
+    CASE_LOG: ['ts', 'case_key', 'case_id', 'username', 'from_state', 'to_state', 'note', 'source'],
+    VERIFY: ['verify_id', 'fy', 'stm_key', 'alloc_json', 'note', 'status', 'by', 'at', 'revoked_by', 'revoked_at', 'revoke_note'],
+    PATTERNS: ['pattern_id', 'fy', 'components_json', 'total', 'cases_n', 'active', 'promoted_by', 'promoted_at'],
+    SYNC_LOG: ['run_id', 'fy', 'trigger', 'by', 'started_at', 'finished_at', 'status', 'slot', 'svc_rows', 'stm_rows', 'tabs_read', 'tabs_skipped', 'warnings', 'ms'],
+  },
+};
+
+// Result sheets written per sync run (slot A/B); the columns of each kind. STM hn/cid are for the backend's patient
+// check (pp.verify.save) only: no response maps them.
+const PP_RESULT_COLUMNS = {
+  SVC: ['run_id', 'svc_id', 'svc_key', 'case_id', 'date', 'month', 'fund', 'service', 'hn', 'cid', 'name', 'rep', 'seq', 'ref_source', 'expected', 'paid', 'status', 'rule', 'stm_ids'],
+  STM: ['run_id', 'stm_id', 'stm_key', 'hn', 'cid', 'rep', 'date', 'month', 'pp', 'status', 'svc_ids'],
+  EXC: ['run_id', 'case_id', 'type', 'score', 'level', 'risk', 'days', 'reason', 'recommendation', 'fund', 'month', 'service', 'hn', 'cid', 'name', 'svc_ids', 'stm_ids'],
+  AGG: ['run_id', 'kind', 'key', 'value_json'],
 };
 
 // Receivable registers: key -> Script Property holding the spreadsheet id, file title, Thai label.

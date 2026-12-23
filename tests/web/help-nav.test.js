@@ -21,7 +21,7 @@ test('help group sits just above the admin group and holds the hub then 12 topic
     assert.ok(help.items.every((i) => i.parent === 'คู่มือการใช้งาน' && i.parentIcon === 'book-open'));
   }
   assert.deepEqual(NAV_GROUPS.slice(-2), ['คู่มือการใช้งาน', 'ผู้ดูแลระบบ']);
-  assert.deepEqual(HELP_TOPICS.map((t) => t.key), ['start','exec','bill','dmis','fin','ar-ipd','ar-opd','ar-settings','chart','inst','strat','admin']);
+  assert.deepEqual(HELP_TOPICS.map((t) => t.key), ['start','exec','bill','dmis','pp','fin','ar-ipd','ar-opd','ar-settings','chart','inst','strat','admin']);
 });
 test('help items: full label for crumb and search, short title in the menu', () => {
   const dmis = items(navFor(PUBLIC)).find((i) => i.href === '#/help/dmis');

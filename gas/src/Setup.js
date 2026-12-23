@@ -83,6 +83,10 @@ function setup() {
     seedIfEmpty_(ar.ss, 'TEMPLATES', arSeed.TEMPLATES, log, SCHEMA.ar);
   });
 
+  const pp = provisionSpreadsheet_(props, 'PP_SPREADSHEET_ID', 'IRC-PP', SCHEMA.pp, log);
+  seedIfEmpty_(pp.ss, 'PRICES', ppSeedPriceRows_(2569), log, SCHEMA.pp);
+  ppEnsureNightlyTriggers_(log);
+
   if (!props.getProperty('PIN_PEPPER')) {
     props.setProperty('PIN_PEPPER', Utilities.getUuid() + Utilities.getUuid());
     log.push('สร้าง PIN_PEPPER');

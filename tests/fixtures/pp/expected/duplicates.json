@@ -1,0 +1,14 @@
+{
+  "summary": {
+    "funds": [
+      {"fund":"ฝากครรภ์","count":1,"people":1,"registered":360,"expected":360,"paid":360,"outstanding":0,"recovery":100}
+    ],
+    "alerts": [
+      {"level":"normal","score":0,"reasons":[]}
+    ]
+  },
+  "services": [
+    {"fx":"du-anc","status":"paid","expected":360,"paid":360,"rep":"690000015","seq":"","alloc":[["du-stm",360,"rep-exact",""]]}
+  ],
+  "exceptions": []
+}

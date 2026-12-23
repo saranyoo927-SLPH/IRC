@@ -1,4 +1,7 @@
 // 100% synthetic TLM upstream payload for the local dev hub. Deterministic per seed.
+import { toTabs } from '../tests/helpers/pp.js';
+import { loginAs, call } from '../tests/helpers/dmis.js';
+import { plain } from '../tests/helpers/gas.js';
 function mulberry32(a) {
   return () => {
     a = (a + 0x6D2B79F5) | 0;
@@ -1055,4 +1058,128 @@ export function makeArOpdSetupDev({ today = '2026-12-15', seed = 41 } = {}) {
   const directVisit = visits.find((v) => AR_OPD_OTHER_DEV_RIGHTS.OPD_OFC.some((r) => r[0] === v.right) && v.hn !== String(two.hn));
   [...ucVisits, directVisit].forEach((v, i) => cr.push([v.hn, dText(v.ymd), `${pad(v.hh)}:${pad(v.mm)}`, (i + 1) * 200]));
   return { setup, cr };
+}
+
+// ---- PP Claim ----------------------------------------------------------------------------------------------------
+// Synthetic registry and Statement files for FY 2569 and FY 2570, as sheet tabs the sync reads. Every patient is
+// made up: HN 99…, ID number of at most 9 digits (normCID pads it to 13 when the sync reads it), names "ทดสอบ/สมมติ …".
+// Rows are built to land in every job type the sync can produce (data-error is never emitted: see the dev-data test).
+export const PP_DEV_FILES = {
+  2569: { service: ['devppSvc2569Reg000000001'], statement: ['devppStm2569Det000000001'] },
+  2570: { service: ['devppSvc2570Reg000000001'], statement: ['devppStm2570Det000000001'] },
+};
+
+const PP_DEV_NAMES = ['หนึ่ง', 'สอง', 'สาม', 'สี่', 'ห้า', 'หก', 'เจ็ด', 'แปด', 'เก้า', 'สิบ', 'สิบเอ็ด', 'สิบสอง', 'สิบสาม'];
+const ppDevPerson = (n, { cid = true } = {}) => ({
+  hn: String(990100 + n), cid: cid ? String(200100 + n) : '', name: `${n % 2 ? 'ทดสอบ' : 'สมมติ'} ${PP_DEV_NAMES[n - 1]}`,
+});
+
+// A registry row: sheet = the tab, detail = the item column, amount = the "เรียกเก็บ" column.
+const ppDevSvc = (p, sheet, detail, date, { rep = '', seq = '', amount = null } = {}) => ({
+  source_sheet: sheet, claim_reference: '', hn: p.hn, cid: p.cid, name: p.name, date, time: '', rep_ref: rep, seq,
+  claim_expected: amount, item_detail: detail,
+});
+// A Statement row of the "Statement" tab.
+const ppDevStm = (p, date, rep, tran, pp, seq = '') => ({
+  sheet: 'Statement', file: 'statement OP-UC (ข้อมูลทดลอง)', rep, tran, hn: p.hn, cid: p.cid, name: p.name, date, maininscl: 'UCS', pp_paid: pp, total_paid: pp, seq,
+});
+
+const ANC = ['ฝากครรภ์', '30011 ค่าบริการดูแลการฝากครรภ์'];
+const FERRO = ['ยาเม็ดเสริมธาตุเหล็ก', '14001 Ferrofolic'];
+const PNC = ['ตรวจหลังคลอด', '30015 ค่าบริการตรวจหลังคลอด'];
+const PILL = ['วางแผนครอบครัว', 'FP003_2 EXLUTON'];
+const COC = ['วางแผนครอบครัว', 'FP003_1 PILL ANNA'];
+const HBSAG = ['HepB', 'ค่าบริการตรวจด้วย HBsAg'];
+const ORAL = ['ทันตกรรม', '30008 ตรวจสุขภาพช่องปาก'];
+const svcOf = (p, kind, date, o) => ppDevSvc(p, kind[0], kind[1], date, o);
+
+function ppDevRows() {
+  const P = (n, o) => ppDevPerson(n, o);
+  const noCid = P(13, { cid: false });
+  // FY 2569 (2025-10-01 … 2026-09-30)
+  const svc69 = [
+    svcOf(P(1), ANC, '2025-11-03', { rep: '690000001', seq: '5001' }),                  // paid, exact REP
+    svcOf(P(2), FERRO, '2025-12-01', { rep: '690000002' }),                              // unpaid: no Statement row
+    svcOf(P(3), ANC, '2026-01-12', { rep: '690000004' }),                                // partial: pays 300 of 360
+    svcOf(P(4), ANC, '2026-05-11', { rep: '690000011' }),                                // rep-confirmed: REP pays 400 of 440
+    svcOf(P(4), FERRO, '2026-05-11', { rep: '690000011' }),
+    svcOf(P(5), PNC, '2026-02-10'),                                                      // ambiguous: Statement 390 no rule explains
+    svcOf(P(5), PILL, '2026-02-10'),
+    svcOf(P(6), FERRO, '2026-07-08', { rep: '690000014' }),                              // residual: pays 100, 80 explained
+    svcOf(P(7), ANC, '2026-03-02', { rep: '690000009' }),                                // paid: REP aggregate
+    svcOf(P(7), FERRO, '2026-03-02', { rep: '690000009' }),
+    svcOf(P(8), COC, '2026-04-07', { rep: '690000008' }),                                // paid: 3 packs by basket
+    svcOf(P(9), ORAL, '2026-08-12'),                                                     // unpaid: dental visit with no REP/SEQ and no Statement
+    svcOf(P(1), HBSAG, '2026-08-03', { rep: '690000015', amount: 70 }),                  // price-mismatch: charged 70, PPFS pays 50
+    // straddling the FY boundary: the Statement row below is dated in FY 2570
+    svcOf(P(10), ANC, '2026-09-28', { rep: '690000020', seq: '5020' }),
+    svcOf(P(10), FERRO, '2026-09-28', { rep: '690000020', seq: '5020' }),
+    svcOf(P(11), ANC, '2026-09-30', { rep: '690000021' }),                               // last day of FY 2569, never paid
+  ];
+  const stmBoundary = ppDevStm(P(10), '2026-10-06', '690000020', '710020', 440, '5020'); // pays the 2026-09-28 services
+  const stm69 = [
+    ppDevStm(P(1), '2025-11-03', '690000001', '710001', 360, '5001'),
+    ppDevStm(P(3), '2026-01-12', '690000004', '710004', 300),
+    ppDevStm(P(4), '2026-05-11', '690000011', '710011', 400),
+    ppDevStm(P(5), '2026-02-10', '690000010', '710010', 390),
+    ppDevStm(P(6), '2026-07-08', '690000014', '710014', 100),
+    ppDevStm(P(7), '2026-03-16', '690000009', '710009', 440),
+    ppDevStm(P(8), '2026-04-07', '690000008', '710008', 120),
+    ppDevStm(P(1), '2026-08-03', '690000015', '710015', 50),
+    ppDevStm(P(12), '2026-06-15', '690000013', '710013', 360),                           // statement-unmatched: no registry row
+    stmBoundary,
+  ];
+  // FY 2570 (2026-10-01 … 2027-09-30), up to the dev "today" in mid-December 2026
+  const svc70 = [
+    svcOf(P(10), ANC, '2026-10-01', { rep: '700000001', seq: '6001' }),                  // 1 Oct: first day of FY 2570, paid
+    svcOf(P(2), ANC, '2026-10-20', { rep: '700000002' }),                                // unpaid
+    svcOf(P(3), ANC, '2026-11-05', { rep: '700000003' }),                                // partial
+    svcOf(P(5), ANC, '2026-11-12', { rep: '700000004' }),                                // rep-confirmed
+    svcOf(P(5), FERRO, '2026-11-12', { rep: '700000004' }),
+    svcOf(noCid, ORAL, '2026-11-20'),                                                    // unpaid, no ID number in the registry
+    svcOf(P(6), PNC, '2026-12-01'),                                                      // ambiguous
+    svcOf(P(6), PILL, '2026-12-01'),
+    svcOf(P(8), FERRO, '2026-12-08', { rep: '700000005' }),                              // residual
+  ];
+  const stm70 = [
+    ppDevStm(P(10), '2026-10-01', '700000001', '720001', 360, '6001'),
+    ppDevStm(P(3), '2026-11-05', '700000003', '720003', 300),
+    ppDevStm(P(5), '2026-11-12', '700000004', '720004', 400),
+    ppDevStm(P(6), '2026-12-01', '700000006', '720006', 390),
+    ppDevStm(P(8), '2026-12-08', '700000005', '720005', 100),
+    ppDevStm(P(12), '2026-12-10', '700000007', '720007', 360),                           // statement-unmatched
+    stmBoundary,                                                                        // the same Statement export row, in both years' files
+  ];
+  return { svc69, stm69, svc70, stm70 };
+}
+
+// { files: { [fy]: { service: ids[], statement: ids[] } }, sources: { [id]: SourceFile } }.
+export function makePpDevSources() {
+  const r = ppDevRows();
+  const sources = {
+    [PP_DEV_FILES[2569].service[0]]: toTabs(r.svc69, 'service', 'ทะเบียนบริการ PP ปีงบ 2569 (ข้อมูลทดลอง)'),
+    [PP_DEV_FILES[2569].statement[0]]: toTabs(r.stm69, 'statement', 'Statement PP ปีงบ 2569 (ข้อมูลทดลอง)'),
+    [PP_DEV_FILES[2570].service[0]]: toTabs(r.svc70, 'service', 'ทะเบียนบริการ PP ปีงบ 2570 (ข้อมูลทดลอง)'),
+    [PP_DEV_FILES[2570].statement[0]]: toTabs(r.stm70, 'statement', 'Statement PP ปีงบ 2570 (ข้อมูลทดลอง)'),
+  };
+  return { files: JSON.parse(JSON.stringify(PP_DEV_FILES)), sources };
+}
+
+// As admin through the real actions: prices (2569 seed, 2570 copied from it), the files of both years, then one sync each.
+// G = the GAS realm, f = makeFakeSvc made with dev.sources. Returns { [fy]: { status, svcRows, stmRows } }.
+export function seedPpDev(f, G, dev = makePpDevSources()) {
+  const token = loginAs(f, G, 'ADMIN');
+  const api = (action, p) => call(f, G, token, action, p);
+  if (!f.svc.store('pp').read('PRICES').length) f.svc.store('pp').append('PRICES', G.ppSeedPriceRows_(2569));
+  const fail = (what, r) => { throw new Error(`PP dev data: ${what} failed (${r.error.code})`); };
+  let r = api('pp.prices.copyFrom', { fy: 2570, fromFy: 2569 });
+  if (!r.ok) fail('prices.copyFrom', r);
+  const out = {};
+  for (const fy of [2569, 2570]) {
+    r = api('pp.settings.saveFiles', { fy, service: dev.files[fy].service, statement: dev.files[fy].statement });
+    if (!r.ok) fail('settings.saveFiles ' + fy, r);
+    const run = plain(G.ppSync_(f.svc, fy, { trigger: 'manual', username: 'admin' }));
+    out[fy] = { status: run.status, svcRows: run.svcRows, stmRows: run.stmRows };
+  }
+  return out;
 }

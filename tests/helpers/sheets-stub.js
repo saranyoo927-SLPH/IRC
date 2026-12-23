@@ -48,6 +48,25 @@ export function makeSheetsStub() {
       getLastColumn: () => used().lc,
       insertRowsAfter(after, n) { calls.push({ op: 'insertRowsAfter', sheet: name, after, n }); sh.maxRows += n; },
       insertColumnsAfter(after, n) { calls.push({ op: 'insertColumnsAfter', sheet: name, after, n }); sh.maxCols += n; },
+      // Like Sheets: later rows/columns move up/left, and the non-frozen rows (or all columns) cannot all go.
+      deleteRows(at, n) {
+        calls.push({ op: 'deleteRows', sheet: name, at, n });
+        check(at, 1, n, 1, 'deleteRows');
+        if (sh.maxRows - n <= sh.frozen) throw new Error('Sorry, it is not possible to delete all non-frozen rows.');
+        const moved = new Map();
+        sh.cells.forEach((v, k) => { const [r, c] = k.split(',').map(Number); if (r < at) moved.set(k, v); else if (r >= at + n) moved.set(key(r - n, c), v); });
+        sh.cells = moved;
+        sh.maxRows -= n;
+      },
+      deleteColumns(at, n) {
+        calls.push({ op: 'deleteColumns', sheet: name, at, n });
+        check(1, at, 1, n, 'deleteColumns');
+        if (sh.maxCols - n < 1) throw new Error('Sorry, it is not possible to delete all columns.');
+        const moved = new Map();
+        sh.cells.forEach((v, k) => { const [r, c] = k.split(',').map(Number); if (c < at) moved.set(k, v); else if (c >= at + n) moved.set(key(r, c - n), v); });
+        sh.cells = moved;
+        sh.maxCols -= n;
+      },
       getRange: range,
       getDataRange() { const { lr, lc } = used(); return range(1, 1, Math.max(lr, 1), Math.max(lc, 1)); },
       setFrozenRows(n) { sh.frozen = n; },

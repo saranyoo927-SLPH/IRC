@@ -1,0 +1,22 @@
+{
+  "summary": {
+    "funds": [
+      {"fund":"ฝากครรภ์","count":2,"people":2,"registered":720,"expected":720,"paid":360,"outstanding":360,"recovery":50},
+      {"fund":"ยาเม็ดเสริมธาตุเหล็ก","count":2,"people":2,"registered":160,"expected":160,"paid":80,"outstanding":80,"recovery":50}
+    ],
+    "alerts": [
+      {"level":"critical","score":9,"reasons":["ยอดค้างสูง 360.00 บาท (81.8%)","อัตราชดเชยต่ำมาก 50.0%","พบ REP แต่รอจัดสรร 1 รายการ"]},
+      {"level":"critical","score":9,"reasons":["ยอดค้างสูง 80.00 บาท (18.2%)","อัตราชดเชยต่ำมาก 50.0%","พบ REP แต่รอจัดสรร 1 รายการ"]}
+    ]
+  },
+  "services": [
+    {"fx":"rf-anc","status":"paid","expected":360,"paid":360,"rep":"690000009","seq":"","alloc":[["rf-stm",360,"rep-aggregate",""]]},
+    {"fx":"rf-anc2","status":"rep-confirmed","expected":360,"paid":0,"rep":"690000011","seq":"","alloc":[]},
+    {"fx":"rf-ferro","status":"paid","expected":80,"paid":80,"rep":"690000009","seq":"","alloc":[["rf-stm",80,"rep-aggregate",""]]},
+    {"fx":"rf-ferro2","status":"rep-confirmed","expected":80,"paid":0,"rep":"690000011","seq":"","alloc":[]}
+  ],
+  "exceptions": [
+    {"fx":"rf-stm2","type":"ambiguous","score":85,"level":"high","risk":0,"review":400},
+    {"fx":"rf-stm2","type":"rep-confirmed","score":78,"level":"medium","risk":0,"review":400}
+  ]
+}

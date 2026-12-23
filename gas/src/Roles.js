@@ -4,11 +4,11 @@ const ROLE_CAPS = {
   PUBLIC: ['view.summary'],
   VIEWER: ['view.summary', 'account', 'view.reports'],
   EXECUTIVE: ['view.summary', 'account', 'view.reports', 'view.individual'],
-  AUDITOR: ['view.summary', 'account', 'view.reports', 'view.individual', 'unmask', 'view.hn', 'dmis.cases.edit'],
+  AUDITOR: ['view.summary', 'account', 'view.reports', 'view.individual', 'unmask', 'view.hn', 'dmis.cases.edit', 'pp.cases.edit'],
   CLAIM_STAFF: ['view.summary', 'account', 'view.reports', 'view.individual', 'unmask', 'view.hn', 'dmis.cases.edit',
-    'dmis.import', 'inst.price.edit', 'dmis.dnap.individual', 'ar.import', 'ar.edit'],
+    'dmis.import', 'inst.price.edit', 'dmis.dnap.individual', 'ar.import', 'ar.edit', 'pp.cases.edit', 'pp.verify'],
   ADMIN: ['view.summary', 'account', 'view.reports', 'view.individual', 'unmask', 'view.hn', 'dmis.cases.edit',
-    'dmis.import', 'inst.price.edit', 'dmis.dnap.individual', 'ar.import', 'ar.edit', 'admin'],
+    'dmis.import', 'inst.price.edit', 'dmis.dnap.individual', 'ar.import', 'ar.edit', 'pp.cases.edit', 'pp.verify', 'admin'],
 };
 
 function capsOf_(role) {

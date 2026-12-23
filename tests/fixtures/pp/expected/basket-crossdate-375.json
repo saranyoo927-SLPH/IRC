@@ -1,0 +1,17 @@
+{
+  "summary": {
+    "funds": [
+      {"fund":"วางแผนครอบครัว","count":1,"people":1,"registered":240,"expected":240,"paid":240,"outstanding":0,"recovery":100},
+      {"fund":"Triferdine / ยาเสริมหลังคลอด","count":1,"people":1,"registered":135,"expected":135,"paid":135,"outstanding":0,"recovery":100}
+    ],
+    "alerts": [
+      {"level":"normal","score":0,"reasons":[]},
+      {"level":"normal","score":0,"reasons":[]}
+    ]
+  },
+  "services": [
+    {"fx":"bc-pill","status":"paid","expected":240,"paid":240,"rep":"690000006","seq":"","alloc":[["bc-stm",240,"validated-cross-date-basket","BASKET_FP_SINGLE3_TRIFERDINE_375"]]},
+    {"fx":"bc-trif","status":"paid","expected":135,"paid":135,"rep":"690000006","seq":"","alloc":[["bc-stm",135,"validated-cross-date-basket","BASKET_FP_SINGLE3_TRIFERDINE_375"]]}
+  ],
+  "exceptions": []
+}

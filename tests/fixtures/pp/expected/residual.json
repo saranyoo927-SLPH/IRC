@@ -1,0 +1,16 @@
+{
+  "summary": {
+    "funds": [
+      {"fund":"ยาเม็ดเสริมธาตุเหล็ก","count":1,"people":1,"registered":80,"expected":80,"paid":80,"outstanding":0,"recovery":100}
+    ],
+    "alerts": [
+      {"level":"normal","score":0,"reasons":[]}
+    ]
+  },
+  "services": [
+    {"fx":"rs-ferro","status":"paid","expected":80,"paid":80,"rep":"690000014","seq":"","alloc":[["rs-stm",80,"partial-explained",""]]}
+  ],
+  "exceptions": [
+    {"fx":"rs-stm","type":"residual","score":90,"level":"high","risk":0,"review":20}
+  ]
+}
