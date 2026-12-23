@@ -103,7 +103,7 @@ test('view-util', () => {
 
 test('nav: AR extras', () => {
   const ar = MODULES.find((m) => m.code === 'AR');
-  assert.equal(ar.extra.length, 12);
+  assert.equal(ar.extra.length, 13);
   assert.equal(ar.extra.filter((x) => x.tail).length, 0); // settings sit in their own AR submenu, not below the group
   assert.deepEqual(ar.extra.slice(0, 5).map((x) => x.href), ['#/ar/IPD/cases', '#/ar/IPD/setup', '#/ar/IPD/rep', '#/ar/IPD/receipts', '#/ar/IPD/reports']);
   assert.deepEqual(ar.extra.slice(-2).map((x) => x.href), ['#/ar/IPD/settings', '#/ar/OPD_UC/settings']);

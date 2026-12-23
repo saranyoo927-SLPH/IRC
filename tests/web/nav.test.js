@@ -92,7 +92,7 @@ test('cmdk search Thai/English', () => {
   assert.ok(searchItems(idx, 'TLM').some((i) => i.href === '#/tlm'));
   const ar = searchItems(idx, 'ลูกหนี้');
   assert.equal(ar[0].href, '#/ar');
-  assert.ok(ar.every((i) => i.href.startsWith('#/ar') || i.href.startsWith('#/help/ar-')), 'only AR entries and AR manuals match the reserved word');
+  assert.ok(ar.every((i) => i.href.startsWith('#/ar') || i.href.startsWith('#/help/ar-') || i.href === '#/import'), 'only AR entries, the import hub and AR manuals match the reserved word');
 });
 test('cmdk search finds a module by its submenu name', () => {
   const idx = searchIndex(PUBLIC);
@@ -104,7 +104,7 @@ test('cmdk search finds AR pages by the names of all three AR submenus', () => {
   for (const q of ['ลูกหนี้ IPD', 'ลูกหนี้ OPD', 'การตั้งค่าลูกหนี้']) {
     const hits = searchItems(idx, q);
     assert.ok(hits.some((i) => i.href === '#/ar/OPD_UC/settings'), q);
-    assert.ok(hits.every((i) => i.href.startsWith('#/ar') || i.href.startsWith('#/help/ar-')), q);
+    assert.ok(hits.every((i) => i.href.startsWith('#/ar') || i.href.startsWith('#/help/ar-') || i.href === '#/import'), q);
   }
 });
 test('searchItems empty query returns all', () => {
@@ -332,12 +332,12 @@ test('navFor: AR, CHART and INST each have a group of their own; AR splits into 
   // every AR item sits in one of three rows, each row once, in this order
   assert.deepEqual(rows('ทะเบียนลูกหนี้ค่ารักษาพยาบาล'), [
     ['ลูกหนี้ IPD', ['แดชบอร์ด', 'ทะเบียนลูกหนี้', 'นำเข้าข้อมูลตั้งหนี้', 'นำเข้า REP/Statement', 'รับเงิน/ตัดลูกหนี้', 'รายงานลูกหนี้']],
-    ['ลูกหนี้ OPD', ['ทะเบียนลูกหนี้', 'นำเข้าข้อมูลตั้งหนี้', 'นำเข้า REP', 'รับเงิน', 'รายงานลูกหนี้']],
+    ['ลูกหนี้ OPD', ['ศูนย์นำเข้าไฟล์', 'ทะเบียนลูกหนี้', 'นำเข้าข้อมูลตั้งหนี้', 'นำเข้า REP', 'รับเงิน', 'รายงานลูกหนี้']],
     ['การตั้งค่าลูกหนี้', ['ผู้ป่วยใน (IPD)', 'ผู้ป่วยนอก (OPD)']],
   ]);
   const ar = g.find((x) => x.group === 'ทะเบียนลูกหนี้ค่ารักษาพยาบาล').items;
   assert.deepEqual([...new Set(ar.map((i) => i.parentIcon))], ['bed', 'stethoscope', 'settings']);
-  assert.ok(ar.every((i) => i.href.startsWith('#/ar')));
+  assert.ok(ar.every((i) => i.href.startsWith('#/ar') || i.href === '#/import'));
   assert.deepEqual(rows('ระบบติดตาม Chart IP'), [['ติดตามชาร์ต IP', ['แดชบอร์ด', 'รายชื่อผู้ป่วย', 'รายงานส่งกลุ่ม LINE']]]);
   assert.deepEqual(rows('ระบบงานอุปกรณ์และอวัยวะเทียม'), [['อุปกรณ์/อวัยวะเทียม',
     ['แดชบอร์ด', 'ประมาณราคาตามสิทธิ', 'ตารางอ้างอิงราคา', 'วิเคราะห์ Excel รายคน', 'ตรวจกลุ่มรายเดือน', 'รายงานการใช้อุปกรณ์', 'ซิงก์ราคาตามประกาศ']]]);
@@ -468,7 +468,7 @@ test('AR module: IPD, one OPD block and settings items with caps', () => {
   assert.equal(ar.desc, 'ทะเบียนลูกหนี้ผู้ป่วยในและผู้ป่วยนอกทุกสิทธิ การตั้งหนี้ REP และการรับเงิน');
   assert.deepEqual(ar.extra.map((x) => [x.href, x.cap]), [
     ['#/ar/IPD/cases', 'view.individual'], ['#/ar/IPD/setup', 'ar.import'], ['#/ar/IPD/rep', 'ar.import'], ['#/ar/IPD/receipts', 'view.reports'], ['#/ar/IPD/reports', 'view.reports'],
-    ['#/ar/OPD_UC/cases', 'view.individual'], ['#/ar/OPD/setup', 'ar.import'], ['#/ar/OPD_UC/rep', 'ar.import'], ['#/ar/OPD_UC/receipts', 'view.reports'], ['#/ar/OPD_UC/reports', 'view.reports'],
+    ['#/import', 'ar.import'], ['#/ar/OPD_UC/cases', 'view.individual'], ['#/ar/OPD/setup', 'ar.import'], ['#/ar/OPD_UC/rep', 'ar.import'], ['#/ar/OPD_UC/receipts', 'view.reports'], ['#/ar/OPD_UC/reports', 'view.reports'],
     ['#/ar/IPD/settings', 'admin'], ['#/ar/OPD_UC/settings', 'admin'],
   ]);
   assert.equal(ar.planned, undefined);

@@ -1,0 +1,171 @@
+// The import hub (spec 2026-12-23): one drop of HOSxP setup files (and CR files) and STM files feeds every module that
+// uses them. The file list (import/hub-filelist.js) recognises each file by the saved templates; step 1 is the
+// all-registers OPD setup (ar/opd-setup-step.js, shared with #/ar/OPD/setup); step 2 is the REP of every register
+// (import/hub-rep-step.js), open once step 1 imported a register, when there is no setup file, or after "ข้ามขั้นที่ 1".
+// One operation at a time: while one piece works, the others are locked. Leaving the page mid-way needs nothing: a stage
+// left behind is cancelled by the next ar.import.begin of its register, as on the other import pages.
+import { html } from '../html.js';
+import { api } from '../api.js';
+import { fmtNum } from '../format.js';
+import { getSession, hasCap } from '../session.js';
+import { loginBox, noteBox as note } from '../dmis/view-util.js';
+import { pageHead } from '../ui/page.js';
+import { AR_REGS } from '../ar/registers.js';
+import { importHistoryCells } from '../ar/view-util.js';
+import { mountHubFiles } from '../import/hub-filelist.js';
+import { mountOpdSetupStep } from '../ar/opd-setup-step.js';
+import { mountRepStep } from '../import/hub-rep-step.js';
+
+// The file cap of this page; the other import pages keep theirs.
+export const HUB_MAX_FILE_BYTES = 25 * 1024 * 1024;
+// Why step 2 cannot be checked yet (shown above its check button).
+export const STEP2_GATE = 'ตรวจ REP ได้หลังนำเข้าขั้นที่ 1 แล้ว หรือกด "ข้ามขั้นที่ 1"';
+
+const HISTORY_MAX = 30;
+const HISTORY_FAILED = 'โหลดประวัติการนำเข้าไม่สำเร็จ';
+const HISTORY_KINDS = { SETUP: 'ตั้งหนี้', REP: 'REP' };
+
+const startedMs = (r) => { const t = Date.parse(r.started_at); return Number.isFinite(t) ? t : -Infinity; };
+
+// The SETUP and REP imports of every OPD register ([{ reg, ...ar.imports.list row }]), newest first, the first 30.
+export function hubHistoryHtml(list) {
+  const all = [...(list || [])].sort((a, b) => (startedMs(b) - startedMs(a)) || 0);
+  // the cells and result words of the per-register history (ar/view-util.js), with the register and kind after the date
+  const rows = all.slice(0, HISTORY_MAX).map((r) => html`<tr>${importHistoryCells(r,
+    html`<td>${Object.hasOwn(AR_REGS, r.reg) ? AR_REGS[r.reg].short : '-'}</td><td>${Object.hasOwn(HISTORY_KINDS, r.kind) ? HISTORY_KINDS[r.kind] : '-'}</td>`)}</tr>`);
+  return html`<h2>ประวัติการนำเข้า (ทุกงาน)</h2>${rows.length
+    ? html`${all.length > HISTORY_MAX ? html`<p class="muted">แสดง ${fmtNum(HISTORY_MAX)} รายการล่าสุด</p>` : ''}
+      <div class="table-wrap"><table><thead><tr><th>เมื่อ</th><th>ทะเบียน</th><th>ชนิด</th><th>ผู้นำเข้า</th><th>ไฟล์</th><th class="num">แถว</th><th>ผล</th></tr></thead>
+      <tbody>${rows}</tbody></table></div>`
+    : html`<p class="muted">ยังไม่มีข้อมูล</p>`}`.toString();
+}
+
+export async function mount(root) {
+  if (!getSession()) { root.innerHTML = loginBox('#/import'); return; }
+  if (!hasCap('ar.import')) { root.innerHTML = note('บัญชีนี้ไม่มีสิทธิ์เข้าหน้านี้'); return; }
+  root.innerHTML = html`${pageHead({ eyebrow: 'นำเข้าข้อมูล', title: 'ศูนย์นำเข้าไฟล์', desc: 'วางไฟล์ HOSxP และ STM ครั้งเดียว ระบบส่งเข้าทุกงานที่ใช้' })}
+    <div class="card">
+      <div id="h-files"></div>
+      <p id="h-msg" class="muted" aria-live="polite"></p>
+    </div>
+    <div class="card" id="h-step1" hidden>
+      <h2>ขั้นที่ 1 ตั้งหนี้ OPD</h2>
+      <div id="s-load"></div>
+      <div id="ar-unmapped"></div>
+      <p id="s-msg" class="muted" aria-live="polite"></p>
+      <div id="s-step"></div>
+      <div><button type="button" class="btn" id="h-skip" hidden>ข้ามขั้นที่ 1</button></div>
+    </div>
+    <div class="card" id="h-step2" hidden>
+      <h2>ขั้นที่ 2 REP / Statement</h2>
+      <p id="h2-msg" class="muted" aria-live="polite"></p>
+      <div id="h2-step"></div>
+    </div>
+    <div class="card" id="h-hist" aria-busy="true"><p class="muted">กำลังโหลด...</p></div>`.toString();
+  const $ = (s) => root.querySelector(s);
+  const step1El = $('#h-step1'), step2El = $('#h-step2'), skipBtn = $('#h-skip'), histEl = $('#h-hist');
+
+  // The three pieces read each other's state and refresh each other; each is mounted after the one before, so every
+  // callback below works (and never throws) while a later piece does not exist yet. A refresh only redraws: it never
+  // starts an operation or calls an onChange, so the pieces cannot call each other round and round.
+  let files = null, setup = null, rep = null;
+  // skipped: "ข้ามขั้นที่ 1" was pressed since the file list last changed.
+  let skipped = false;
+  // installed: the OPD registers of the MAPPING step 1 read last (undefined until it answers, null when it could not).
+  let installed, histSeq = 0;
+  const quiet = (fn) => { try { fn(); } catch { /* a piece not mounted yet, or its own fault: the page goes on */ } };
+  const filesBusy = () => !!files && files.busy();
+  const setupWorking = () => !!setup && setup.working();
+  const repWorking = () => !!rep && rep.working();
+  const hasSetup = () => !!files && files.hasSetup();
+  const imported = () => !!setup && setup.anyImported();
+
+  // Shows the cards and the skip button for the state of the pieces. Step 1's card stays while it has imported, so its
+  // result is still seen once its files leave the list.
+  function refreshPage() {
+    try {
+      step1El.hidden = !(hasSetup() || imported());
+      step2El.hidden = !(files && files.hasRep());
+      skipBtn.hidden = !hasSetup() || skipped || imported();
+      skipBtn.disabled = filesBusy() || setupWorking() || repWorking();
+    } catch { /* never throws */ }
+  }
+  const refreshAll = () => { quiet(() => setup.refresh()); quiet(() => rep.refresh()); refreshPage(); };
+  const gate = () => (!hasSetup() || imported() || skipped ? '' : STEP2_GATE);
+
+  // The SETUP and REP history of the registers installed, one register at a time; it feeds the file list's warnings too.
+  // Never rejects; an older load that comes back after a newer one started is dropped.
+  async function loadHistory() {
+    const seq = ++histSeq;
+    let out, list = null;
+    try {
+      histEl.setAttribute('aria-busy', 'true');
+      const regs = installed;
+      if (!Array.isArray(regs)) out = note(HISTORY_FAILED);
+      else {
+        const got = [];
+        let answered = 0;
+        for (const reg of regs) {
+          try {
+            const r = await api('ar.imports.list', { reg });
+            answered++;
+            for (const x of (r && r.imports) || []) if (Object.hasOwn(HISTORY_KINDS, x.kind)) got.push({ ...x, reg });
+          } catch { /* a register that cannot answer is left out */ }
+        }
+        if (regs.length && !answered) out = note(HISTORY_FAILED);
+        else { out = hubHistoryHtml(got); list = got; }
+      }
+    } catch { out = note(HISTORY_FAILED); list = null; }
+    if (seq !== histSeq) return; // a newer load is on its way
+    try {
+      histEl.innerHTML = out;
+      histEl.removeAttribute('aria-busy');
+    } catch { /* never rejects */ }
+    if (list) quiet(() => files.setHistory(list));
+  }
+
+  files = mountHubFiles($('#h-files'), {
+    api, msgEl: $('#h-msg'), maxBytes: HUB_MAX_FILE_BYTES,
+    onChange: refreshAll,
+    // New files or a template: what both steps staged is cancelled and their plans dropped; a skip no longer holds.
+    beforeChange: async (kind) => {
+      try { await setup.reset(kind); } catch { /* never rejects */ }
+      try { await rep.reset(); } catch { /* never rejects */ }
+      skipped = false;
+    },
+  });
+  // Step 1 reads the list's setup files; it is busy while step 2 works too, and its lock refreshes step 2 and the page.
+  const source = {
+    ready: () => files.setupSource.ready(),
+    idle: () => files.setupSource.idle(),
+    clear: () => files.setupSource.clear(),
+    busy: () => filesBusy() || repWorking(),
+    lock: (on) => { quiet(() => files.setupSource.lock(on)); quiet(() => rep.refresh()); refreshPage(); },
+  };
+  setup = mountOpdSetupStep($('#s-step'), {
+    api, source, msgEl: $('#s-msg'), loadEl: $('#s-load'), unmappedEl: $('#ar-unmapped'),
+    // the history waits on MAPPING: null (it could not be read) says so in the history card
+    onLoaded: (regs) => { installed = regs; loadHistory(); },
+    onCommitted: (regs) => { installed = regs; loadHistory(); },
+    onChange: () => { quiet(() => rep.refresh()); refreshPage(); },
+  });
+  rep = mountRepStep($('#h2-step'), {
+    api, msgEl: $('#h2-msg'), getFiles: () => files.repFiles(), gate,
+    pageBusy: () => filesBusy() || setupWorking(),
+    lock: (on) => { quiet(() => files.lock(on)); quiet(() => setup.refresh()); refreshPage(); },
+    onChange: () => { quiet(() => setup.refresh()); refreshPage(); },
+    // the registers last known; before MAPPING answers, its own load is still to come
+    onCommitted: () => { if (installed !== undefined) loadHistory(); },
+  });
+
+  // "ข้ามขั้นที่ 1": step 1's stages are cancelled (its cancel), step 2 opens, and the focus goes to its check.
+  skipBtn.addEventListener('click', async () => {
+    if (filesBusy() || setupWorking() || repWorking()) return;
+    try { await setup.cancelAll(); } catch { /* cancelAll never rejects */ }
+    skipped = true;
+    refreshAll();
+    const next = $('#h2-check');
+    if (next && !step2El.hidden && !next.disabled) next.focus();
+  });
+  refreshPage();
+}
