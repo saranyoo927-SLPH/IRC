@@ -4,18 +4,22 @@
 // IRIS's own earlier answers can never cause a refusal.
 // Both functions read one rule list so they cannot drift apart.
 
-var HELPBOT_PREFIX_ = '(?:นางสาว|นาง(?!พยาบาล)|นาย(?!จ้าง|ทะเบียน|แพทย์|ก|หน้า|ทุน|อำเภอ)|น\\.ส\\.|ด\\.ช\\.|ด\\.ญ\\.)';
+var HELPBOT_PREFIX_ = '(?:นางสาว|นาง(?!พยาบาล)|(?<!มิถุ|ทำ|เจ้า|(?<!บา)ท)นาย(?!จ้าง|ทะเบียน|แพทย์|ก|หน้า|ทุน|อำเภอ)|น\\.ส\\.|ด\\.ช\\.|ด\\.ญ\\.)';
 
 var HELPBOT_RULES_ = [
   // long digit run, unless part of an amount (after . or , or before .digit)
   { re: /(?<![.,\d])\d{6,}(?!\d)(?!\.\d)/, to: '[ตัวเลข]' },
-  // ID card and phone numbers with separators
-  { re: /(?<!\d)\d[ -]?\d{4}[ -]?\d{5}[ -]?\d{2}[ -]?\d(?!\d)/, to: '[ตัวเลข]' },
-  { re: /(?<!\d)0\d{1,2}[ -]\d{3}[ -]\d{4}(?!\d)/, to: '[ตัวเลข]' },
-  { re: /(?<!\d)0[ -]\d{4}[ -]\d{4}(?!\d)/, to: '[ตัวเลข]' },
+  // ID card and phone numbers with separators: 13 digits in any grouping (space or dash between any two digits), the dotted 1.4.5.2.1 shape,
+  // a Thai phone number of 9-10 digits starting with 0, and +66 numbers
+  { re: /(?<!\d)\d(?:[ -]?\d){12}(?!\d)/, to: '[ตัวเลข]' },
+  { re: /(?<!\d)\d\.\d{4}\.\d{5}\.\d{2}\.\d(?!\d)/, to: '[ตัวเลข]' },
+  { re: /(?<!\d)0(?:[ -]?\d){8,9}(?!\d)/, to: '[ตัวเลข]' },
+  { re: /\+66[ -]?\d(?:[ -]?\d){7,8}(?!\d)/, to: '[ตัวเลข]' },
   // HN / AN followed by a number
-  { re: /(?<![A-Za-z])(?:HN|AN)\s*[:.]?\s*\d+/i, to: '[ตัวเลข]' },
-  // title + Thai word (นาย + ก etc. are accepted exceptions)
+  { re: /(?<![A-Za-z])(?:H\.N\.?|HN|AN)\s*[:.]?\s*\d+/i, to: '[ตัวเลข]' },
+  // title + Thai word (นาย + ก etc. are accepted exceptions).
+  // นาย inside an ordinary word is not a title: the lookbehind skips มิถุนายน, ทำนาย, เจ้านาย and ทนาย(ความ).
+  // The (?<!บา)ท form keeps '…บาทนายสมชาย' refused: บาท ends in ท too.
   { re: new RegExp(HELPBOT_PREFIX_ + '\\s?[\\u0E01-\\u0E4E][^\\s]*'), to: '[ชื่อ]' },
 ];
 
