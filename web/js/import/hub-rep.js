@@ -55,6 +55,7 @@ export function combineRepFiles(files) {
   }
   const rank = (reg) => { const k = OPD_REGS.indexOf(reg); return k < 0 ? OPD_REGS.length : k; };
   const groups = [...byId.values()]
+    .filter((g) => g.rows.length > 0) // a group of only repeats has nothing to send (the backend refuses 0 rows)
     .map((g, k) => ({ g, k }))
     .sort((a, b) => rank(a.g.reg) - rank(b.g.reg) || a.k - b.k)
     .map(({ g }) => {

@@ -48,7 +48,15 @@ test('a repeat is found across payers of the same register, not across registers
     { name: 'b.xls', option: opt([['ก', [r1]]], { payer: 'อื่น' }) },
     { name: 'c.xls', option: opt([['ก', [r1]]], { reg: 'OPD_OFC', payer: 'กรมบัญชีกลาง' }) },
   ]);
-  assert.deepEqual(groups.map((g) => [g.id, g.rows.length, g.dupInRound.n]), [['OPD_UC|สปสช.', 1, 0], ['OPD_UC|อื่น', 0, 1], ['OPD_OFC|กรมบัญชีกลาง', 1, 0]]);
+  assert.deepEqual(groups.map((g) => [g.id, g.rows.length, g.dupInRound.n]), [['OPD_UC|สปสช.', 1, 0], ['OPD_OFC|กรมบัญชีกลาง', 1, 0]]);
+});
+
+test('a group whose every row repeats an earlier sheet is absent from groups', () => {
+  const { groups } = combineRepFiles([
+    { name: 'a.xls', option: opt([['ก', [r1]]]) },
+    { name: 'b.xls', option: opt([['ก', [r1]]], { payer: 'อื่น' }) },
+  ]);
+  assert.deepEqual(groups.map((g) => g.id), ['OPD_UC|สปสช.']);
 });
 
 test('one group per register and payer, in OPD_REGS order; template names joined within 60 characters', () => {
