@@ -1,13 +1,5 @@
 // Pure logic of the PP Claim settings page (tested in tests/web/pp-settings.test.js).
 
-// Mirrors ppParseSheetId_ (gas/src/PpSettings.js): a /d/<id> URL or a bare id of 20+ [A-Za-z0-9_-]; null instead of throwing.
-export function parseSheetId(text) {
-  const s = typeof text === 'string' ? text.trim() : '';
-  const m = /\/d\/([A-Za-z0-9_-]+)/.exec(s);
-  const id = m ? m[1] : s;
-  return /^[A-Za-z0-9_-]{20,}$/.test(id) ? id : null;
-}
-
 // rows: [{ code, name, rate, ... }] -> { ok, errors: [{ index, field, message }] }. Rows without a code are new: their
 // duplicates are not flagged (the backend gives each its own code).
 export function priceRowsValid(rows) {
@@ -57,9 +49,33 @@ export function syncSkippedTabs(row) {
   try { const a = JSON.parse(t); return Array.isArray(a) ? a.map(String) : []; } catch (e) { return []; }
 }
 
-// Mirrors ppFyConfigured_ (gas/src/PpSettings.js): a sync needs a saved file on both sides.
-export const filesReady = (files) => !!files && (files.service || []).length > 0 && (files.statement || []).length > 0;
-export const FILES_NOT_READY_TEXT = 'ยังซิงก์ไม่ได้ ต้องบันทึกทั้งไฟล์ทะเบียนบริการและไฟล์ Statement ของปีงบนี้';
+export const noDataText = (fy) => 'ยังไม่มีข้อมูลนำเข้าของปีงบ ' + fy;
+
+// rows: [{ kind, on }] -> { [kind]: boolean } for pp.counted.save.
+export function countedPayload(rows) {
+  const out = {};
+  (Array.isArray(rows) ? rows : []).forEach((r) => { if (r && r.kind) out[r.kind] = !!r.on; });
+  return out;
+}
+
+// Same result as dmisNormItem_ (gas/src/DmisCore.js): trim and collapse runs of whitespace.
+export const ktbNormItem = (s) => String(s ?? '').trim().replace(/\s+/g, ' ');
+
+// rows: [{ item, code, active }] -> '' or the first problem (row checks first, then duplicate item names).
+export function ktbMapValid(rows) {
+  const list = Array.isArray(rows) ? rows : [];
+  for (const r of list) {
+    if (!ktbNormItem(r && r.item)) return 'กรอกชื่อรายการ KTB';
+    if (!/^PPFS-\d{3}$/.test(String((r && r.code) ?? '').trim())) return 'รหัส PPFS ต้องเป็นแบบ PPFS-001';
+  }
+  const seen = new Set();
+  for (const r of list) {
+    const k = ktbNormItem(r.item);
+    if (seen.has(k)) return 'ชื่อรายการ KTB ซ้ำ';
+    seen.add(k);
+  }
+  return '';
+}
 
 export const RULE_KIND_LABEL = { alias: 'ชื่อเรียกแทน', basket: 'ตะกร้า', aux: 'บริการเสริม', composite: 'แพ็กเกจรวม' };
 export const ruleKindLabel = (k) => RULE_KIND_LABEL[k] || String(k || '');
@@ -74,18 +90,20 @@ export function ruleTotals(data) {
 export const REF_SOURCE_LABEL = [['raw', 'ทะเบียน'], ['sameDay', 'บริการวันเดียวกัน'], ['backfill', 'Statement'], ['none', 'ไม่มี']];
 
 // Merges a fresh pp.settings.get response into the page state without losing unsaved edits.
-// keepPrices / keepFiles: keep the typed price rows (and their errors) / file lists; otherwise the server copy replaces them.
-// Returns a new state object; the caller assigns it (Object.assign) so the page keeps one identity per mount.
-export function mergeSettings(state, data, { keepPrices = false, keepFiles = false } = {}) {
+// keepPrices / keepCounted / keepKtb: keep the typed price rows (and their errors) / counted switches / KTB map rows;
+// otherwise the server copy replaces them. Returns a new state object; the caller assigns it (Object.assign).
+export function mergeSettings(state, data, { keepPrices = false, keepCounted = false, keepKtb = false } = {}) {
   const d = data || {};
   return {
     ...state,
     data: d,
-    files: keepFiles ? state.files : { service: [...(d.files?.service || [])], statement: [...(d.files?.statement || [])] },
     prices: keepPrices ? state.prices : (d.prices || []).map((p) => ({ ...p })),
     priceErrors: keepPrices ? state.priceErrors : [],
     dirtyPrices: keepPrices ? !!state.dirtyPrices : false,
-    dirtyFiles: keepFiles ? !!state.dirtyFiles : false,
+    counted: keepCounted ? state.counted : (d.counted || []).map((c) => ({ ...c })),
+    dirtyCounted: keepCounted ? !!state.dirtyCounted : false,
+    ktbRows: keepKtb ? state.ktbRows : ((d.ktbMap && d.ktbMap.rows) || []).map((r) => ({ item: r.item, code: r.code, active: !!r.active, inPrices: r.inPrices })),
+    dirtyKtb: keepKtb ? !!state.dirtyKtb : false,
   };
 }
 

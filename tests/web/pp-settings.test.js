@@ -2,15 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-const { parseSheetId, priceRowsValid, syncRowLabel, syncWarnings, syncSkippedTabs, ruleKindLabel, mergeSettings, createGuard, filesReady, FILES_NOT_READY_TEXT, ruleTotals } = await import('../../web/js/pp/settings-model.js');
-const ID = 'A1b2C3d4E5f6G7h8I9j0K1l2';
-
-test('pp settings model: parseSheetId takes a URL or an id and rejects junk', () => {
-  assert.equal(parseSheetId(ID), ID);
-  assert.equal(parseSheetId('  ' + ID + ' '), ID);
-  assert.equal(parseSheetId('https://docs.google.com/spreadsheets/d/' + ID + '/edit#gid=0'), ID);
-  ['', 'short', 'has space in it 1234567890', 'https://example.com/x', null, undefined, 42].forEach((j) => assert.equal(parseSheetId(j), null));
-});
+const { priceRowsValid, syncRowLabel, syncWarnings, syncSkippedTabs, ruleKindLabel, mergeSettings, createGuard, ruleTotals, noDataText, countedPayload, ktbNormItem, ktbMapValid } = await import('../../web/js/pp/settings-model.js');
+const { loadGas } = await import('../helpers/gas.js');
 
 test('pp settings model: priceRowsValid flags empty names, negative or non-numeric rates, duplicate codes', () => {
   assert.deepEqual(priceRowsValid([{ code: 'K-1', name: 'ก', rate: 10 }, { name: 'ใหม่', rate: '0' }]), { ok: true, errors: [] });
@@ -47,38 +40,67 @@ test('pp settings page: admin gate, privacy and no secrets in the view source', 
   assert.match(src, /บัญชีนี้ไม่มีสิทธิ์เข้าหน้านี้/);
   assert.ok(!/stm_key|alloc_json|svc_key|svcKey/.test(src));
   assert.ok(!new RegExp('[0-9]{1' + '3}|AI' + 'za').test(src));
-  ['pp.settings.get', 'pp.settings.saveFiles', 'pp.sources.check', 'pp.prices.save', 'pp.prices.copyFrom', 'pp.sync.run', 'pp.patterns.promote', 'pp.patterns.setActive', 'pp.verify.revoke']
+  ['pp.settings.get', 'pp.counted.save', 'pp.prices.save', 'pp.prices.copyFrom', 'pp.prices.addOfficial', 'pp.ktbMap.save', 'pp.sync.run', 'pp.patterns.promote', 'pp.patterns.setActive', 'pp.verify.revoke']
     .forEach((a) => assert.ok(src.includes("'" + a + "'"), a));
+  ['pp.settings.saveFiles', 'pp.sources.check', 'neighborHints', 'saveFiles'].forEach((a) => assert.ok(!src.includes(a), a));
   assert.match(src, /ซิงก์ตอนนี้/);
-  assert.match(src, /เพิ่มให้ปีงบนี้/);
 });
 
-const SERVER = (over = {}) => ({ fy: 2570, files: { service: [ID], statement: [] }, neighborHints: [], prices: [{ code: 'K1', name: 'จากเซิร์ฟเวอร์ ' + (over.fy || 2570), rate: 5 }], canCopyFrom: null,
+test('pp settings model: no Sheets leftovers', async () => {
+  const m = await import('../../web/js/pp/settings-model.js');
+  ['parseSheetId', 'filesReady', 'FILES_NOT_READY_TEXT'].forEach((k) => assert.equal(m[k], undefined, k));
+});
+
+test('ktbNormItem matches dmisNormItem_ on doubled and edge spaces', () => {
+  const g = loadGas();
+  ['  ตรวจ  มะเร็ง\t\nปากมดลูก ', 'a  b', '', null, undefined, 12, ' x ', 'ก\u00a0ข'].forEach((v) => {
+    assert.equal(ktbNormItem(v), g.ctx.dmisNormItem_(v), JSON.stringify(v));
+  });
+  assert.equal(ktbNormItem('  ก   ข '), 'ก ข');
+});
+
+test('ktbMapValid messages', () => {
+  assert.equal(ktbMapValid([{ item: 'ก', code: 'PPFS-001' }, { item: 'ข', code: 'PPFS-070' }]), '');
+  assert.equal(ktbMapValid([]), '');
+  assert.equal(ktbMapValid([{ item: '  ', code: 'PPFS-001' }]), 'กรอกชื่อรายการ KTB');
+  assert.equal(ktbMapValid([{ item: 'ก', code: 'PPFS-1' }]), 'รหัส PPFS ต้องเป็นแบบ PPFS-001');
+  assert.equal(ktbMapValid([{ item: 'ก', code: '' }]), 'รหัส PPFS ต้องเป็นแบบ PPFS-001');
+  assert.equal(ktbMapValid([{ item: 'ก  ข', code: 'PPFS-001' }, { item: ' ก ข', code: 'PPFS-002' }]), 'ชื่อรายการ KTB ซ้ำ');
+});
+
+test('pp settings model: noDataText and countedPayload', () => {
+  assert.equal(noDataText(2570), 'ยังไม่มีข้อมูลนำเข้าของปีงบ 2570');
+  assert.deepEqual(countedPayload([{ kind: 'anc', on: true }, { kind: 'fit', on: false }]), { anc: true, fit: false });
+  assert.deepEqual(countedPayload(undefined), {});
+});
+
+const SERVER = (over = {}) => ({ fy: 2570, prices: [{ code: 'PPFS-001', name: 'จากเซิร์ฟเวอร์ ' + (over.fy || 2570), rate: 5, limit: 'อายุ 30–70 ปี' }], canCopyFrom: null,
+  data: { visitsN: 3, stmN: 7, months: [{ month: '2026-10', visits: 3 }], missingMonths: ['2026-11'], imports: [{ importId: 'i1', kind: 'hosxp', fys: [2570], fileNames: ['<b>f1.xls</b>'], from: '2026-10-01', to: '2026-10-31', added: 3, replaced: 1, pp: 450, by: 'ครู<i>', at: '2026-11-02T03:00:00Z' }] },
+  counted: [{ kind: 'anc', label: 'ฝากครรภ์', code: 'PPFS-001', on: true, hasPrice: true }, { kind: 'fit', label: 'FIT', code: 'PPFS-070', on: false, hasPrice: false }],
+  unknownLabels: [{ label: 'ป้ายแปลก', n: 4 }], officialMissing: [{ code: 'PPFS-002', name: 'รายการทางการ', rate: 120 }],
+  ktbMap: { rows: [{ item: 'ตรวจ ก', code: 'PPFS-001', active: true, inPrices: true }, { item: 'ตรวจ ข', code: 'PPFS-099', active: false, inPrices: false }], unmapped: [{ item: 'รายการใหม่', rows: 5, amount: 1500 }] },
   ruleHealth: [], basketTotals: [], compositeTotals: [{ id: 'C1', label: 'แพ็กเกจทดสอบ', total: 550 }], sync: { last: [] }, refSummary: null, patterns: [], promotable: [], staleVerifications: [], ...over });
 
 test('pp settings model: mergeSettings keeps unsaved edits unless the action replaced them', () => {
-  const typed = { fy: 2570, data: {}, files: { service: ['x'.repeat(20)], statement: [] }, prices: [{ code: 'K1', name: 'พิมพ์เอง', rate: '9' }], priceErrors: [{ index: 0, field: 'rate', message: 'm' }], dirtyPrices: true, dirtyFiles: true };
-  const afterSync = mergeSettings(typed, SERVER({ sync: { last: [{ status: 'ok' }] } }), { keepPrices: true, keepFiles: true });
+  const typed = { fy: 2570, data: {}, prices: [{ code: 'K1', name: 'พิมพ์เอง', rate: '9' }], priceErrors: [{ index: 0, field: 'rate', message: 'm' }], dirtyPrices: true,
+    counted: [{ kind: 'anc', on: false }], dirtyCounted: true, ktbRows: [{ item: 'x', code: 'PPFS-001', active: true }], dirtyKtb: true };
+  const keepAll = { keepPrices: true, keepCounted: true, keepKtb: true };
+  const afterSync = mergeSettings(typed, SERVER({ sync: { last: [{ status: 'ok' }] } }), keepAll);
   assert.equal(afterSync.prices[0].name, 'พิมพ์เอง');
-  assert.deepEqual(afterSync.files, typed.files);
-  assert.equal(afterSync.dirtyPrices, true);
+  assert.deepEqual(afterSync.counted, typed.counted);
+  assert.deepEqual(afterSync.ktbRows, typed.ktbRows);
+  assert.equal(afterSync.dirtyPrices && afterSync.dirtyCounted && afterSync.dirtyKtb, true);
   assert.equal(afterSync.data.sync.last.length, 1);
-  const afterSave = mergeSettings(typed, SERVER(), { keepPrices: false, keepFiles: true });
+  const afterSave = mergeSettings(typed, SERVER(), { ...keepAll, keepPrices: false });
   assert.equal(afterSave.prices[0].name, 'จากเซิร์ฟเวอร์ 2570');
   assert.deepEqual(afterSave.priceErrors, []);
   assert.equal(afterSave.dirtyPrices, false);
-  assert.equal(afterSave.dirtyFiles, true);
-  const afterFiles = mergeSettings(typed, SERVER(), { keepPrices: true, keepFiles: false });
-  assert.deepEqual(afterFiles.files, { service: [ID], statement: [] });
-  assert.equal(afterFiles.prices[0].name, 'พิมพ์เอง');
-});
-
-test('pp settings model: an FY is ready to sync only when both sides list a file', () => {
-  assert.equal(filesReady({ service: [ID], statement: [ID] }), true);
-  assert.equal(filesReady({ service: [ID], statement: [] }), false);
-  assert.equal(filesReady({ service: [], statement: [ID] }), false);
-  assert.equal(filesReady(undefined), false);
-  assert.equal(FILES_NOT_READY_TEXT, 'ยังซิงก์ไม่ได้ ต้องบันทึกทั้งไฟล์ทะเบียนบริการและไฟล์ Statement ของปีงบนี้');
+  assert.equal(afterSave.dirtyKtb, true);
+  const afterKtb = mergeSettings(typed, SERVER(), { ...keepAll, keepKtb: false });
+  assert.deepEqual(afterKtb.ktbRows.map((r) => r.item), ['ตรวจ ก', 'ตรวจ ข']);
+  assert.equal(afterKtb.dirtyKtb, false);
+  const afterCounted = mergeSettings(typed, SERVER(), { ...keepAll, keepCounted: false });
+  assert.deepEqual(afterCounted.counted.map((c) => [c.kind, c.on]), [['anc', true], ['fit', false]]);
 });
 
 test('pp settings model: a late response for an old token is dropped', () => {
@@ -116,8 +138,6 @@ test('pp settings page: typed price survives a sync; a late response of an old m
   const root = makeRoot();
   await mount(root);
   assert.match(root.body.innerHTML, /จากเซิร์ฟเวอร์/);
-  // The saved files have no Statement side: the sync card says why a sync will be refused.
-  assert.ok(root.body.innerHTML.includes(FILES_NOT_READY_TEXT));
   // Rule health shows the package totals with the basket totals.
   assert.ok(root.body.innerHTML.includes('แพ็กเกจทดสอบ') && root.body.innerHTML.includes('฿550') && root.body.innerHTML.includes('แพ็กเกจรวม'));
   root.h.input({ target: { closest: () => ({ dataset: { i: '0', f: 'name' }, value: 'พิมพ์ระหว่างซิงก์' }) } });
@@ -147,4 +167,113 @@ test('pp settings page: typed price survives a sync; a late response of an old m
   const save = calls.find((c) => c.action === 'pp.prices.save');
   assert.equal(save.fy, 2571);
   assert.deepEqual(save.rows.map((r) => r.name), ['จากเซิร์ฟเวอร์ 2571']);
+});
+
+// ---- page behaviour against the imported-data payload ----
+async function openPage(over = {}, official = 'PPFS-002') {
+  const store = {};
+  globalThis.sessionStorage = { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } };
+  const el = () => ({ setAttribute() {}, append() {}, remove() {}, className: '', textContent: '' });
+  globalThis.document = { getElementById: () => el(), createElement: el, body: el() };
+  const session = await import('../../web/js/session.js');
+  session.setSession({ caps: ['admin'] });
+  session.setFy(2570);
+  const calls = [], toasts = [];
+  globalThis.fetch = (url, opts) => {
+    const body = JSON.parse(opts.body);
+    calls.push(body);
+    const reply = (data) => ({ text: async () => JSON.stringify({ ok: true, data }) });
+    return Promise.resolve(reply(body.action === 'pp.settings.get' ? SERVER(over) : {}));
+  };
+  const h = {}, body = { innerHTML: '' };
+  const root = { innerHTML: '', body, h, addEventListener: (t, f) => { h[t] = f; },
+    querySelector: (q) => (q === '#pp-set-body' ? body : q === '#pp-official' ? { value: official } : { removeAttribute() {}, disabled: false }), querySelectorAll: () => [] };
+  const { mount } = await import('../../web/js/views/pp-settings.js');
+  await mount(root);
+  const click = (dataset) => root.h.click({ target: { closest: () => ({ dataset, disabled: false }) } });
+  const input = (dataset, extra) => root.h.input({ target: { closest: () => ({ dataset, ...extra }) } });
+  return { root, calls, click, input, html: () => root.body.innerHTML, toasts };
+}
+const posts = (calls) => calls.filter((c) => c.action !== 'pp.settings.get').map(({ token, ...rest }) => rest);
+
+test('pp settings page: cards in order with the imported-data card', async () => {
+  const p = await openPage();
+  const h = p.html();
+  const titles = ['1. ข้อมูลที่นำเข้า', '2. รายการที่นับ', '3. ตารางราคา PPFS', '4. จับคู่รายการ KTB', '5. สุขภาพของกฎ', '6. ซิงก์', '7. สรุปเลขอ้างอิง REP/SEQ', '8. การยืนยันและตะกร้า'];
+  let at = -1;
+  titles.forEach((t) => { const i = h.indexOf('<h2>' + t + '</h2>'); assert.ok(i > at, t); at = i; });
+  assert.ok(h.includes('แถว Statement 7 แถว'));
+  assert.ok(h.includes('href="#/import"') && h.includes('ไปศูนย์นำเข้าไฟล์'));
+  // server texts and file names are escaped
+  assert.ok(!h.includes('<b>f1.xls</b>') && h.includes('&lt;b&gt;f1.xls&lt;/b&gt;'));
+  assert.ok(!h.includes('ครู<i>'));
+  assert.ok(h.includes('ป้ายแปลก') && h.includes('ป้าย BH ที่ไม่รู้จัก 1 แบบ'));
+  assert.ok(h.includes('อายุ 30–70 ปี') && h.includes('ข้อจำกัด'));
+  assert.ok(h.includes('data-act="add-official"') && h.includes('data-act="save-counted"') && h.includes('data-act="save-ktb"'));
+});
+
+test('missing months are flagged in the imported-data card', async () => {
+  const p = await openPage();
+  const h = p.html();
+  const i = h.indexOf('2026-11');
+  assert.ok(i > 0);
+  assert.ok(h.slice(i, i + 400).includes('ยังไม่มีข้อมูลนำเข้า'));
+  assert.ok(h.includes('2026-10'));
+});
+
+test('counted kinds: no-price kind says so; save-counted posts the toggled map', async () => {
+  const p = await openPage();
+  assert.ok(p.html().includes('ฝากครรภ์ (PPFS-001)') && p.html().includes('FIT (PPFS-070)'));
+  assert.ok(p.html().includes('ไม่มีราคาในปีงบนี้'));
+  p.input({ kind: 'anc' }, { checked: false });
+  p.input({ kind: 'fit' }, { checked: true });
+  await p.click({ act: 'save-counted' });
+  const post = posts(p.calls);
+  assert.equal(post.length, 1);
+  assert.deepEqual(post[0], { action: 'pp.counted.save', fy: 2570, counted: { anc: false, fit: true } });
+  assert.ok(p.calls.filter((c) => c.action === 'pp.settings.get').length >= 2, 'reloads after save');
+});
+
+test('add-official posts the chosen code and reloads', async () => {
+  const p = await openPage();
+  assert.ok(p.html().includes('PPFS-002') && p.html().includes('รายการทางการ'));
+  await p.click({ act: 'add-official' });
+  const post = posts(p.calls);
+  assert.deepEqual(post, [{ action: 'pp.prices.addOfficial', fy: 2570, codes: ['PPFS-002'] }]);
+});
+
+test('ktb map: unmapped item adds an editable row, nothing posted until save', async () => {
+  const p = await openPage();
+  assert.ok(p.html().includes('รหัสนี้ไม่อยู่ในตารางราคา PP ปีงบ 2570'));
+  assert.ok(p.html().includes('รายการใหม่') && p.html().includes('เพิ่มคู่'));
+  await p.click({ act: 'add-ktb', i: '0' });
+  assert.equal(posts(p.calls).length, 0);
+  assert.ok(p.html().includes('value="รายการใหม่"'));
+  // code still empty: invalid, nothing posted
+  await p.click({ act: 'save-ktb' });
+  assert.equal(posts(p.calls).length, 0);
+  p.input({ ki: '2', kf: 'code' }, { value: 'PPFS-070' });
+  await p.click({ act: 'save-ktb' });
+  const post = posts(p.calls);
+  assert.equal(post.length, 1);
+  assert.deepEqual(post[0], { action: 'pp.ktbMap.save', rows: [
+    { item: 'ตรวจ ก', code: 'PPFS-001', active: true }, { item: 'ตรวจ ข', code: 'PPFS-099', active: false }, { item: 'รายการใหม่', code: 'PPFS-070', active: true }] });
+});
+
+test('save-ktb with a duplicate item shows "ชื่อรายการ KTB ซ้ำ" and posts nothing', async () => {
+  const p = await openPage();
+  p.input({ ki: '1', kf: 'item' }, { value: ' ตรวจ   ก ' });
+  await p.click({ act: 'save-ktb' });
+  assert.equal(posts(p.calls).length, 0);
+  assert.ok(p.html().includes('ชื่อรายการ KTB ซ้ำ'));
+});
+
+test('no imported data: sync button disabled with "ยังไม่มีข้อมูลนำเข้าของปีงบ 2570"', async () => {
+  const p = await openPage({ data: { visitsN: 0, stmN: 0, months: [], missingMonths: [], imports: [] } });
+  assert.ok(p.html().includes('ยังไม่มีข้อมูลนำเข้าของปีงบ 2570'));
+  assert.match(p.html(), /data-act="sync"[^>]*disabled/);
+  await p.click({ act: 'sync' });
+  assert.equal(posts(p.calls).length, 0);
+  const q = await openPage();
+  assert.doesNotMatch(q.html(), /data-act="sync"[^>]*disabled/);
 });
