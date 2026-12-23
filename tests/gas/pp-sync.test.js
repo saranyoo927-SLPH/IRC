@@ -175,7 +175,7 @@ test('pp sync: writes slot A from the store, flips pointer, logs ok, rows only i
   assert.ok(STM.some((x) => x.svc_ids) && SVC.some((x) => x.stm_ids), 'allocations link both ways');
 
   // AGG: one row per kind; PP(AI) received is the FY's Statement rows only.
-  assert.deepEqual(AGG.map((x) => [x.kind, x.key]), [['cards', ''], ['months', ''], ['funds', ''], ['services', ''], ['refs', ''], ['ruleHealth', ''], ['patternCandidates', ''], ['criteria', '']]);
+  assert.deepEqual(AGG.map((x) => [x.kind, x.key]), [['cards', ''], ['months', ''], ['funds', ''], ['services', ''], ['refs', ''], ['ruleHealth', ''], ['patternCandidates', ''], ['criteria', ''], ['ktb', '']]);
   const cards = JSON.parse(AGG[0].value_json);
   assert.equal(cards.paid, STM.reduce((a, x) => a + Number(x.pp), 0));
   assert.ok(JSON.parse(AGG[1].value_json).every((m) => inFy69(m.month + '-01')));
@@ -399,7 +399,7 @@ test('excluded items are SVC rows with status ineligible, route none, reason, an
   assert.equal(agg(f, 'cards').expected, 360 + 80 + 360 + 150 + 80 + 0 + 80);
   // The services summary counts it as not counted, on a row of its own.
   assert.deepEqual(agg(f, 'services').find((x) => x.service === 'BRCA'),
-    { service: 'BRCA', rate: 0, count: 0, expected: 0, paid: 0, topStatus: 'ineligible', price: null, ineligible: 1 });
+    { service: 'BRCA', rate: 0, count: 0, expected: 0, paid: 0, topStatus: 'ineligible', price: null, ineligible: 1, ktb: 0 });
   // An excluded item that has a price adds to the row of its price name: switch FPG off and sync again.
   G.ppSetSettings_(f.svc, { 'fy.2569.counted': JSON.stringify({ fpg: false }) }, 'admin1');
   sync(f);

@@ -127,9 +127,10 @@ function ppSyncRun_(svc, run) {
   });
   out.warnings.forEach(function (w) { run.warnings.push(w); });
   const E = out.E;
+  ppSyncKtbNoteUnmatched_(E, out.exceptions, data.ktbRows);
 
-  // 4–5. The FY cut: services by service date, Statement rows by their date, jobs by the row they anchor to; the
-  // candidates for staff review join the engine's jobs.
+  // 4–5. The FY cut: services by service date, Statement rows by their date, jobs by the row they anchor to (a
+  // ktb-missing job by its service date); the candidates for staff review join the engine's jobs.
   const inFy = function (d) { return ppInFy_(String(d || ''), fy); };
   const svcRows = out.recon.filter(function (r) { return inFy(r.date); });
   const stmRows = out.statements.filter(function (x) { return inFy(x.date); });
@@ -140,6 +141,7 @@ function ppSyncRun_(svc, run) {
     return Object.assign({}, c.top, { date: c.date, financialRisk: c.risk });
   }), fy);
   ppSyncAddExcluded_(summary.services, data.extraSvc);
+  ppSyncAddKtb_(E, summary, data.extraSvc);
   run.svcRows = svcRows.length + data.extraSvc.length;
   run.stmRows = stmRows.length;
 
@@ -152,6 +154,7 @@ function ppSyncRun_(svc, run) {
   const rows = ppSyncSlotRows_(svc, E, run, svcRows, stmRows, cases, summary, out.ruleHealth, data.extraSvc);
   rows.AGG.push({ run_id: run.runId, kind: 'patternCandidates', key: '', value_json: ppSyncCandidatesJson_(ppSyncPatternCandidates_(E), run) });
   rows.AGG.push({ run_id: run.runId, kind: 'criteria', key: '', value_json: JSON.stringify(data.criteria) });
+  rows.AGG.push({ run_id: run.runId, kind: 'ktb', key: '', value_json: JSON.stringify(data.ktb) });
 
   // Nothing has been written yet.
   if (svc.clock.nowMs() - run.t0 >= run.budgetMs) return ppSyncFinish_(svc, run, 'timeout', 'ข้อมูลใหญ่เกินเวลาที่ Apps Script อนุญาต');
@@ -232,13 +235,19 @@ function ppReasonGroup_(reason) {
 
 // Most unknown BH labels the criteria AGG keeps (a cell holds 50,000 characters).
 const PP_SYNC_UNKNOWN_MAX = 50;
+// Most unmapped KTB items the ktb AGG keeps, the ones with the most rows (a cell holds 50,000 characters).
+const PP_SYNC_KTB_UNMAPPED_MAX = 50;
 
-// What the engine and the slot get from IRC-PP-DATA. Reads the visits of every stored FY (the limits count across
-// years) and the Statement rows of the FY and its neighbours; builds the registry and keeps the items and Statement
-// rows dated within PP_WINDOW_DAYS of the FY. Excluded items never reach the engine: those in the FY become SVC rows
-// of their own (extraSvc). run.settings and run.pricesByFy are the run's reads; run.tabsRead = the FYs read.
-// Returns { services, statements, extraSvc:[{item, status, reason, paid, route}], extraJobs:[], criteria,
-// registryMonths:Set<yyyy-mm>, candidates } (candidates: the FY's visits for staff review).
+// What the engine and the slot get from IRC-PP-DATA and the DKTP evidence of DMIS (PP doc 9.1). Reads the visits of
+// every stored FY (the limits count across years) and the Statement rows of the FY and its neighbours, and the KTB
+// groups once (ppSyncKtbRead_); builds the registry with the groups and keeps the items and Statement rows dated
+// within PP_WINDOW_DAYS of the FY. Neither excluded items nor KTB-code items reach the engine: excluded ones in the
+// FY become SVC rows of their own (route 'none'); KTB-code items get their status from ppKtbResolve_ at the run
+// clock, and those in the FY become SVC rows (route 'ktb') and, past the wait, ktb-missing jobs. run.settings and
+// run.pricesByFy are the run's reads; run.tabsRead = the FYs read; a KTB warning joins run.warnings.
+// Returns { services, statements, extraSvc:[{item, status, reason, paid, route}], extraJobs, criteria,
+// registryMonths:Set<yyyy-mm>, candidates, ktb, ktbRows } (candidates: the FY's visits for staff review; ktb: the
+// AGG of ppKtbAgg_; ktbRows: the ppKtbResolve_ rows of the window).
 function ppSyncInputs_(svc, run, E) {
   const fy = run.fy, settings = run.settings;
   const visits = [], stm = [], pricesByFy = {}, countedByFy = {}, read = {};
@@ -255,14 +264,28 @@ function ppSyncInputs_(svc, run, E) {
     pricesByFy[y] = run.pricesByFy[y] || [];
     countedByFy[y] = ppCountedOf_(settings, y);
   });
+  // A KTB group of an FY without stored visits still counts against the limits (PP doc 9.1, e.g. TC/HDL every 5
+  // years), so every FY with prices gives the registry its prices and switches.
+  Object.keys(run.pricesByFy).forEach(function (y) {
+    pricesByFy[y] = run.pricesByFy[y];
+    if (!countedByFy[y]) countedByFy[y] = ppCountedOf_(settings, Number(y));
+  });
   run.tabsRead = Object.keys(read).length;
-  const reg = ppBuildRegistry_({ visits: visits, ktbGroups: [], pricesByFy: pricesByFy, countedByFy: countedByFy });
+  const k = ppSyncKtbRead_(svc, run);
+  const reg = ppBuildRegistry_({ visits: visits, ktbGroups: k.read.groups, pricesByFy: pricesByFy, countedByFy: countedByFy });
 
   const range = ppFyRange_(fy);
   const lo = ppRegDay_(range.start) - CONFIG.PP_WINDOW_DAYS, hi = ppRegDay_(range.end) + CONFIG.PP_WINDOW_DAYS;
   const inWindow = function (d) { const n = ppRegDay_(d); return n !== null && n >= lo && n <= hi; };
   const inFy = function (d) { return ppInFy_(String(d || ''), fy); };
-  const services = [], extraSvc = [], months = new Set(), reasons = new Map();
+  // The codes claimed through KTB in an item's FY: active KTB_MAP pairs whose code has a price that year.
+  const ktbCodes = {};
+  const isKtb = function (it) {
+    if (it.src === 'KTB') return true;
+    if (!ktbCodes[it.fy]) ktbCodes[it.fy] = ppKtbCodesFor_(k.mapRows, pricesByFy[it.fy] || []);
+    return ktbCodes[it.fy].has(it.code);
+  };
+  const services = [], extraSvc = [], ktbItems = [], months = new Set(), reasons = new Map();
   let total = 0;
   reg.items.forEach(function (it) {
     if (!inWindow(it.date)) return;
@@ -277,19 +300,90 @@ function ppSyncInputs_(svc, run, E) {
       if (mine) extraSvc.push({ item: it, status: 'ineligible', reason: it.reason, paid: 0, route: 'none' });
       return;
     }
+    if (isKtb(it)) { ktbItems.push(it); return; }
     services.push(ppItemToService_(E, it));
   });
+  const res = ppKtbResolve_(ktbItems, { nowMs: run.t0, skipped: k.read.skipped });
+  res.rows.forEach(function (r) {
+    if (inFy(r.item.date)) extraSvc.push({ item: r.item, status: r.status, reason: r.reason, paid: r.paid, route: 'ktb' });
+  });
+  const extraJobs = res.jobs.filter(function (j) { return inFy(j.item.date); }).map(function (j) { return ppSyncKtbJob_(E, j); });
+  if (k.read.warning) run.warnings.push(k.read.warning);
+  const ktb = ppKtbAgg_(res.rows, fy, months, k.read);
+  ktb.unmapped = ppSyncKtbUnmapped_(k.read.unmapped);
+
   const byReason = [];
   reasons.forEach(function (count, reason) { byReason.push({ reason: reason, count: count }); });
   byReason.sort(function (a, b) { return b.count - a.count || (a.reason < b.reason ? -1 : a.reason > b.reason ? 1 : 0); });
   return {
     services: services,
     statements: stm.filter(function (x) { return inWindow(x.date); }).map(ppStmRowToEngine_),
-    extraSvc: extraSvc, extraJobs: [],
+    extraSvc: extraSvc, extraJobs: extraJobs,
     criteria: { total: total, byReason: byReason, unknown: reg.unknownLabels.slice(0, PP_SYNC_UNKNOWN_MAX) },
     registryMonths: months,
     candidates: reg.candidates.filter(function (c) { return inFy(c.date); }),
+    ktb: ktb, ktbRows: res.rows,
   };
+}
+
+// The run's one read of KTB_MAP and of the DKTP evidence, at the run clock: { read (ppKtbRead_), mapRows }.
+// - A KTB_MAP that cannot be read (IRC-PP before setup() adds the sheet) counts as an unreadable DMIS read, and the
+//   seed pairs decide which codes go through KTB, so those items wait instead of raising Statement jobs.
+// - DMIS not installed warns like an unreadable read when the FY has a KTB code: either way the run makes no
+//   ktb-missing job (KTB doc 5.2). With no KTB code nothing goes through KTB and there is nothing to warn about.
+function ppSyncKtbRead_(svc, run) {
+  let mapRows = null;
+  try { mapRows = svc.store('pp').read('KTB_MAP'); } catch (e) { mapRows = null; }
+  const read = mapRows ? ppKtbRead_(svc, run.t0, mapRows)
+    : { groups: [], unmapped: [], latestRepDate: '', stale: false, skipped: 'unreadable', warning: PP_KTB_WARN_UNREADABLE_ };
+  const rows = mapRows || ppKtbSeedRows_();
+  if (read.skipped && !read.warning && ppKtbCodesFor_(rows, run.pricesByFy[run.fy] || []).size) read.warning = PP_KTB_WARN_UNREADABLE_;
+  return { read: read, mapRows: rows };
+}
+
+// The unmapped KTB items the AGG keeps: the PP_SYNC_KTB_UNMAPPED_MAX with the most rows, ties by item text.
+function ppSyncKtbUnmapped_(list) {
+  return (list || []).slice().sort(function (a, b) {
+    return b.rows - a.rows || (a.item < b.item ? -1 : a.item > b.item ? 1 : 0);
+  }).slice(0, PP_SYNC_KTB_UNMAPPED_MAX);
+}
+
+// A ktb-missing item (ppKtbResolve_ job) in the shape addException gives the engine's jobs. The risk is the item's
+// PPFS money; the days open and the score run from anchorDate (the day after the 180-day wait), while `date` stays
+// the service date, so the FY cut and the case month follow the service. The case is anchored to the item.
+function ppSyncKtbJob_(E, j) {
+  const it = j.item, s = ppItemToService_(E, it), meta = E.EXCEPTION_META['ktb-missing'];
+  const p = E.exceptionPriority('ktb-missing', j.risk, 0, j.anchorDate);
+  return {
+    type: 'ktb-missing', serviceId: it.key, fund: E.exceptionFundKey(s), service: s.item_detail || s.service_type || '-',
+    hn: s.hn, cid: s.cid, name: s.name || '', date: it.date, rep: s.rep_ref, seq: s.seq || '', expected: j.risk, paid: 0,
+    financialRisk: j.risk, reviewAmount: 0, reason: 'ยังไม่พบใน KTB เกิน 180 วัน', recommendation: meta.action,
+    priority: p.level, score: p.score, days: p.days, source: s,
+    anchor: { kind: 'SVC', key: it.key, svcKeys: [it.key] },
+  };
+}
+
+// A statement-unmatched job whose patient and date match a KTB-code item names that item and its KTB status (KTB doc
+// 5.3: the money may be a wrong map pair or a double payment). An item outside the criteria with no group is named
+// with the not-counted label.
+function ppSyncKtbNoteUnmatched_(E, jobs, ktbRows) {
+  if (!ktbRows.length) return;
+  const byDate = new Map();
+  ktbRows.forEach(function (r) {
+    if (!byDate.has(r.item.date)) byDate.set(r.item.date, []);
+    byDate.get(r.item.date).push(r);
+  });
+  jobs.forEach(function (j) {
+    if (j.type !== 'statement-unmatched') return;
+    const x = j.source || {};
+    const notes = [];
+    (byDate.get(x.date) || []).forEach(function (r) {
+      if (!E.sameStatementPatient(ppItemToService_(E, r.item), x)) return;
+      const n = ' · รายการเดียวกันเบิกทาง KTB: ' + r.item.priceName + ' (' + (PP_KTB_STATUS_TEXT_[r.status] || 'ไม่ผ่านเกณฑ์') + ')';
+      if (notes.indexOf(n) === -1) notes.push(n);
+    });
+    if (notes.length) j.reason = String(j.reason || '') + notes.join('');
+  });
 }
 
 // The FY's candidates for staff review as pp-candidate jobs, in the shape addException gives the engine's jobs. No
@@ -311,6 +405,52 @@ function ppSyncCandidateJobs_(E, candidates) {
 function ppSyncExtraService_(item) {
   const k = ppKindOf_(item.kind);
   return item.priceName || (k ? k.label : '') || 'ไม่ระบุรายการ';
+}
+
+// The months, funds and services AGG rows count the FY's KTB-route items with a KTB status in `ktb` (KTB doc 5.5: a
+// status of their own, not "ได้รับ"); the expected and paid amounts of the engine's rows stay as they are. A KTB-code
+// item without a KTB status (outside the criteria, no group) counts as not counted on its service, like an excluded
+// one. A month, fund or service the engine has no row for gets one of zeros; a new service row counts its KTB items,
+// takes their most common ktb-* status (first seen wins a tie) and the item's PPFS rate as its price.
+function ppSyncAddKtb_(E, summary, extraSvc) {
+  const months = new Map(), funds = new Map(), services = new Map(), added = new Map();
+  summary.months.forEach(function (m) { m.ktb = 0; months.set(m.month, m); });
+  summary.funds.forEach(function (o) { o.ktb = 0; funds.set(o.fund, o); });
+  summary.services.forEach(function (s) { s.ktb = 0; services.set(s.service, s); });
+  extraSvc.forEach(function (x) {
+    if (x.route !== 'ktb') return;
+    const it = x.item, key = ppSyncExtraService_(it);
+    let s = services.get(key);
+    if (!s) {
+      s = { service: key, rate: 0, count: 0, expected: 0, paid: 0, topStatus: 'ineligible', price: Math.round(E.num(it.rate) * 100) / 100, ineligible: 0, ktb: 0 };
+      services.set(key, s);
+      summary.services.push(s);
+      added.set(s, new Map());
+    }
+    if (!PP_KTB_STATUS_TEXT_[x.status]) { s.ineligible = (s.ineligible || 0) + 1; return; }
+    s.ktb++;
+    const tally = added.get(s);
+    if (tally) { s.count++; tally.set(x.status, (tally.get(x.status) || 0) + 1); }
+    const mk = E.monthKey(it.date);
+    if (!months.has(mk)) {
+      const m = { month: mk, expected: 0, paid: 0, count: 0, matched: 0, ktb: 0 };
+      months.set(mk, m);
+      summary.months.push(m);
+    }
+    months.get(mk).ktb++;
+    const fk = E.normText(it.category) || 'ไม่ระบุ';
+    if (!funds.has(fk)) {
+      const o = { fund: fk, count: 0, people: 0, registered: 0, expected: 0, paid: 0, outstanding: 0, recovery: null, alert: null, ktb: 0 };
+      funds.set(fk, o);
+      summary.funds.push(o);
+    }
+    funds.get(fk).ktb++;
+  });
+  added.forEach(function (tally, s) {
+    let n = 0;
+    tally.forEach(function (v, status) { if (v > n) { n = v; s.topStatus = status; } });
+  });
+  summary.months.sort(function (a, b) { return a.month < b.month ? -1 : a.month > b.month ? 1 : 0; });
 }
 
 // The services AGG counts excluded items as not counted, on their service's row (a row of their own if none).
@@ -489,7 +629,9 @@ function ppSyncRulePath_(r) {
 }
 
 // SVC/STM/EXC/AGG rows of this run. svc_id/stm_id are random; the rows link to each other only through them.
-// extraSvc = the FY's items the engine never saw (ppSyncInputs_): SVC rows after the engine's, with no entitlement.
+// extraSvc = the FY's items the engine never saw (ppSyncInputs_): SVC rows after the engine's. An excluded item has no
+// entitlement; a KTB-route item's expected is its PPFS money (rate × the qty the criteria count, 0 outside them; it
+// stays out of the Statement totals by its route), its paid the KTB amount and its REP the group's (else the visit's).
 function ppSyncSlotRows_(svc, E, run, svcRows, stmRows, cases, summary, ruleHealth, extraSvc) {
   const runId = run.runId;
   const money = function (n) { return Math.round(E.num(n) * 100) / 100; };
@@ -539,13 +681,13 @@ function ppSyncSlotRows_(svc, E, run, svcRows, stmRows, cases, summary, ruleHeal
     };
   });
   extras.forEach(function (e, i) {
-    const s = e.s, k = s._key;
+    const s = e.s, k = s._key, it = e.x.item, viaKtb = e.x.route === 'ktb';
     SVC.push({
       run_id: runId, svc_id: extraIds[i], svc_key: k, case_id: ownCase.get(k) || namingCase.get(k) || '',
-      date: s.date || '', month: E.monthKey(s.date), fund: E.normText(s.fund_sub) || 'ไม่ระบุ', service: ppSyncExtraService_(e.x.item),
+      date: s.date || '', month: E.monthKey(s.date), fund: E.normText(s.fund_sub) || 'ไม่ระบุ', service: ppSyncExtraService_(it),
       hn: s.hn || '', cid: s.cid || '', name: s.name || '',
-      rep: s.rep_ref || '', seq: s.seq || '', ref_source: ppSyncRefSource_(E, s),
-      expected: 0, paid: money(e.x.paid), status: e.x.status, rule: '', stm_ids: '',
+      rep: (viaKtb && it.ktb ? String(it.ktb.rep || '') : s.rep_ref) || '', seq: s.seq || '', ref_source: ppSyncRefSource_(E, s),
+      expected: viaKtb ? money(E.num(it.rate) * E.num(it.qty)) : 0, paid: money(e.x.paid), status: e.x.status, rule: '', stm_ids: '',
       reason: e.x.reason || '', route: e.x.route,
     });
   });

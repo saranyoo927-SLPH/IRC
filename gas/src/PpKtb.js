@@ -84,8 +84,9 @@ function ppKtbAddDays_(iso, days) {
 }
 
 // Reads the DKTP evidence of Seamless For DMIS. Never throws: a missing DMIS or a failed read is a `skipped` value.
-// unmapped and warning never carry an ID, a name, an HN or a sheet ID.
-function ppKtbRead_(svc, nowMs) {
+// unmapped and warning never carry an ID, a name, an HN or a sheet ID. mapRows: the KTB_MAP rows when the caller has
+// read them already (the sync reads the sheet once per run); without them the sheet is read here.
+function ppKtbRead_(svc, nowMs, mapRows) {
   const out = { groups: [], unmapped: [], latestRepDate: '', stale: false, skipped: '', warning: '' };
   if (!svc.props.get('DMIS_SPREADSHEET_ID')) { out.skipped = 'not-installed'; return out; }
   try {
@@ -103,7 +104,7 @@ function ppKtbRead_(svc, nowMs) {
     out.stale = age === null || age > CONFIG.PP_KTB_STALE_DAYS;
     if (out.stale) out.warning = PP_KTB_WARN_STALE_;
 
-    const map = ppKtbMapOf_(svc.store('pp').read('KTB_MAP'));
+    const map = ppKtbMapOf_(mapRows || svc.store('pp').read('KTB_MAP'));
     const denyText = Object.create(null);
     dmis.read('DENY_CODES').forEach(function (d) { if (!denyText[d.code]) denyText[d.code] = d.description || ''; });
     const byKey = new Map();

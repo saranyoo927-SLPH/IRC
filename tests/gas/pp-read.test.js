@@ -4,7 +4,7 @@ import { loadGas, plain } from '../helpers/gas.js';
 import { makeFakeSvc } from '../helpers/fakes.js';
 import { loginAs, call } from '../helpers/dmis.js';
 import { PP_PII, assertNoPpPii } from '../helpers/pp.js';
-import { BH, visit, seedPpData } from '../helpers/pp-data.js';
+import { BH, cid13, visit, seedPpData, ktbRow, dmisRep } from '../helpers/pp-data.js';
 import { PP_VISITS, PP_STMROWS, PP_STM } from '../fixtures/pp/visits.js';
 
 const { ctx: G, ev } = loadGas();
@@ -115,13 +115,13 @@ test('pp dashboard: month filter recomputes from the active slot rows of that mo
     assert.equal(d.cards.matchRate, counted.length ? matched / counted.length * 100 : 0, m);
     assert.equal(d.cards.atRisk, Math.round(sum(excM, 'risk') * 100) / 100, m);
     assert.equal(d.cards.critical, excM.filter((r) => r.level === 'critical').length, m);
-    assert.deepEqual(Object.keys(d).sort(), ['cards', 'criteria', 'funds', 'fy', 'lastRun', 'missingMonths', 'months', 'services', 'syncedAt', 'syncedBy'], m);
+    assert.deepEqual(Object.keys(d).sort(), ['cards', 'criteria', 'funds', 'fy', 'ktb', 'lastRun', 'missingMonths', 'months', 'services', 'syncedAt', 'syncedBy', 'warnings'], m);
     assert.equal(d.funds.reduce((a, x) => a + x.count, 0), counted.filter((r) => r.status !== 'evidence-only').length, m);
     assert.ok(d.funds.every((x) => x.alert === null), m);
     assert.equal(d.services.reduce((a, x) => a + x.count, 0), svcM.length, m);
     assert.equal(d.services.reduce((a, x) => a + x.ineligible, 0), all.filter((r) => NOT_COUNTED.includes(r.status)).length, m);
     d.services.forEach((x) => {
-      assert.deepEqual(Object.keys(x).sort(), ['count', 'expected', 'ineligible', 'paid', 'price', 'rate', 'service', 'topStatus'], m);
+      assert.deepEqual(Object.keys(x).sort(), ['count', 'expected', 'ineligible', 'ktb', 'paid', 'price', 'rate', 'service', 'topStatus'], m);
       // A month's service shows the PPFS price the FY summary gives its label.
       assert.equal(x.price, fyPrice.has(x.service) ? fyPrice.get(x.service) : null, x.service);
     });
@@ -131,11 +131,71 @@ test('pp dashboard: month filter recomputes from the active slot rows of that mo
   // November holds an excluded and an ineligible item: neither moves the expected amount or the rate.
   const nov = call(f, G, null, 'pp.dashboard', { fy: 2569, month: '2025-11' }).data;
   assert.deepEqual([nov.cards.expected, nov.cards.matchRate], [360, 100]);
-  assert.deepEqual(nov.services.find((x) => x.service === 'BRCA'), { service: 'BRCA', rate: 0, count: 0, expected: 0, paid: 0, topStatus: 'ineligible', price: null, ineligible: 1 });
+  assert.deepEqual(nov.services.find((x) => x.service === 'BRCA'), { service: 'BRCA', rate: 0, count: 0, expected: 0, paid: 0, topStatus: 'ineligible', price: null, ineligible: 1, ktb: 0 });
   // A month with no rows gives zeros, not an error.
   const empty = call(f, G, null, 'pp.dashboard', { fy: 2569, month: '2024-01' }).data;
   assert.deepEqual(empty.cards, { expected: 0, paid: 0, atRisk: 0, matchRate: 0, critical: 0 });
   assert.deepEqual([empty.funds, empty.services], [[], []]);
+});
+
+test('pp dashboard: ktb and warnings from the AGG; a month\'s ktb block from its KTB-route rows adds up to the FY\'s', () => {
+  // Synthetic people with 13-digit ID numbers built at run time; DMIS with one active DKTP REP 34 days old (stale).
+  const P = (n) => ({ hn: String(990500000 + n), cid: cid13('1', 990500 + n), name: PP_PII[5 + (n % 3)] });
+  const fpg = (p, date, age = '40-00-00') => visit({ ...p, date, time: '0900', bh: [BH.fpg], age });
+  const ktb = (p, date, o = {}) => ktbRow({ pid: p.cid, name: p.name, service_date: date, ...o });
+  const visits = [
+    fpg(P(1), '2026-01-10'), fpg(P(2), '2026-01-11'), fpg(P(3), '2026-02-12'), fpg(P(4), '2026-08-10'), fpg(P(5), '2026-02-13', '70-00-00'),
+    visit({ ...P(6), date: '2026-03-02', time: '1000', bh: [BH.anc] }),
+  ];
+  const items = [
+    ktb(P(1), '2026-01-10'), ktb(P(2), '2026-01-11', { status: 'ไม่ชดเชย', pay: '0', deny_code: 'KT005' }),
+    ktb(P(7), '2026-03-20'), ktb(P(8), '2026-05-20', { status: 'ไม่ชดเชย', pay: '0', deny_code: 'KT099' }),
+  ];
+  const f = seeded({ visits, stm: [] });
+  f.svc.props.set('DMIS_SPREADSHEET_ID', 'dmis-id');
+  f.sheets.pp.KTB_MAP.push(...plain(G.ppKtbSeedRows_()));
+  f.sheets.dmis.REPS.push(dmisRep({ rep_date: '2026-11-11' }));
+  f.sheets.dmis.ITEMS_DKTP = items;
+  sync(f);
+  const stale = 'REP DKTP ล่าสุดใน Seamless For DMIS เก่ากว่า 1 เดือน ควรนำเข้า REP ใหม่ก่อนเชื่อผล ยังไม่พบใน KTB';
+  const agg = (kind) => JSON.parse(slotRows(f, 'AGG').find((x) => x.kind === kind).value_json);
+  const d = call(f, G, null, 'pp.dashboard', { fy: 2569 }).data;
+  assert.deepEqual(d.ktb, agg('ktb'));
+  assert.deepEqual(d.warnings, [stale]);
+  const counts = (k) => [k.paid, k.denied, k.sso, k.waiting, k.missing, k.hosxpMissed, k.noRegistryMonth];
+  // paid: P1 and the KTB-only P7 (March has the ANC visit); denied: P2; sso: the KTB-only P8 (May has no registry
+  // row); waiting: P4 (127 days); missing: P3; P5 is outside the criteria.
+  assert.deepEqual(counts(d.ktb), [{ count: 2, amount: 80 }, { count: 1 }, { count: 1 }, { count: 1, amount: 40 }, { count: 1, amount: 40 }, 1, 1]);
+
+  // Each month's block counts its own rows; together they make the FY's. The read facts stay the run's.
+  const total = counts(plain(G.ppKtbAgg_([], 2569, null, null)));
+  const add = (a, b) => (typeof a === 'number' ? a + b : Object.fromEntries(Object.keys(a).map((k) => [k, a[k] + b[k]])));
+  ['2025-10', '2025-11', '2025-12', '2026-01', '2026-02', '2026-03', '2026-04', '2026-05', '2026-06', '2026-07', '2026-08', '2026-09'].forEach((m) => {
+    const md = call(f, G, null, 'pp.dashboard', { fy: 2569, month: m }).data;
+    assert.deepEqual([md.ktb.latestRepDate, md.ktb.stale, md.ktb.warning, md.warnings], ['2026-11-11', true, stale, [stale]], m);
+    const rows = slotRows(f, 'SVC').filter((r) => r.month === m && r.route === 'ktb' && r.status.startsWith('ktb-'));
+    assert.equal(md.services.reduce((a, x) => a + x.ktb, 0), rows.length, m);
+    assert.equal(md.funds.reduce((a, x) => a + x.ktb, 0), rows.length, m);
+    counts(md.ktb).forEach((v, i) => { total[i] = add(total[i], v); });
+  });
+  assert.deepEqual(total, counts(d.ktb));
+  const jan = call(f, G, null, 'pp.dashboard', { fy: 2569, month: '2026-01' }).data;
+  assert.deepEqual(jan.services.find((x) => x.ktb), { service: jan.services.find((x) => x.ktb).service, rate: 0, count: 2, expected: 0, paid: 0, topStatus: 'ktb-paid', price: 40, ineligible: 0, ktb: 2 });
+  assert.deepEqual(jan.cards, { expected: 0, paid: 0, atRisk: 0, matchRate: 0, critical: 0 });
+  assertNoPpPii(jan);
+
+  // The status filter of the service list takes the KTB statuses.
+  const exec = loginAs(f, G, 'EXECUTIVE');
+  const missing = call(f, G, exec, 'pp.services.list', { fy: 2569, status: 'ktb-missing' }).data;
+  assert.deepEqual([missing.total, missing.rows[0].route, missing.rows[0].expected], [1, 'ktb', 40]);
+
+  // A slot written before the ktb AGG existed shows zeros and no warning.
+  const old = synced();
+  const live = slotRows(old, 'AGG');
+  live.splice(live.findIndex((x) => x.kind === 'ktb'), 1);
+  const od = call(old, G, null, 'pp.dashboard', { fy: 2569 }).data;
+  assert.deepEqual([counts(od.ktb), od.warnings], [counts(plain(G.ppKtbAgg_([], 2569, null, null))), []]);
+  assert.deepEqual(counts(od.ktb)[0], { count: 0, amount: 0 });
 });
 
 test('pp services: EXECUTIVE gets masked name/cid/hn; CLAIM_STAFF sees HN (view.hn)', () => {
