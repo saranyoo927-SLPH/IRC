@@ -316,10 +316,10 @@ function dmisParseItemsParams_(p) {
   const pick = function (k, d) { return src[k] === undefined ? d : src[k]; };
   const f = {
     fund: dmisParseFund_(pick('fund', 'OVERVIEW')), rep: pick('rep', ''), status: pick('status', ''), code: pick('code', ''),
-    right: pick('right', ''), from: pick('from', ''), to: pick('to', ''), q: pick('q', ''), page: pick('page', 1),
+    right: pick('right', ''), item: pick('item', ''), from: pick('from', ''), to: pick('to', ''), q: pick('q', ''), page: pick('page', 1),
   };
-  ['rep', 'code', 'right', 'q'].forEach(function (k) {
-    if (typeof f[k] !== 'string' || f[k].length > (k === 'q' ? 100 : 40)) throw apiError_('INVALID_INPUT');
+  ['rep', 'code', 'right', 'item', 'q'].forEach(function (k) {
+    if (typeof f[k] !== 'string' || f[k].length > (k === 'q' || k === 'item' ? 100 : 40)) throw apiError_('INVALID_INPUT');
   });
   if (f.rep !== '' && !dmisParseRepNo_(f.rep)) throw apiError_('INVALID_INPUT', 'เลข REP ไม่ถูกต้อง');
   if (f.status !== '' && f.status !== 'ชดเชย' && f.status !== 'ไม่ชดเชย') throw apiError_('INVALID_INPUT');
@@ -328,6 +328,7 @@ function dmisParseItemsParams_(p) {
   });
   if (typeof f.page !== 'number' || !Number.isInteger(f.page) || f.page < 1) throw apiError_('INVALID_INPUT');
   f.q = f.q.trim();
+  f.item = dmisNormItem_(f.item).toLowerCase(); // part of a รายการ name, any case, any spacing
   return f;
 }
 
@@ -336,6 +337,7 @@ function dmisItemMatches_(r, f, ctx) {
   if (f.status && r.status !== f.status) return false;
   if (f.code && r.deny_code !== f.code) return false;
   if (f.right && r.right !== f.right) return false;
+  if (f.item && dmisNormItem_(r.item).toLowerCase().indexOf(f.item) === -1) return false;
   if (f.from && r.service_date < f.from) return false;
   if (f.to && r.service_date > f.to) return false;
   if (f.q && !dmisCaseMatchesQuery_({ trans_ids: r.trans_id, pid: r.pid }, f.q, ctx)) return false;

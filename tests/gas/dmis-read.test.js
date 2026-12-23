@@ -321,6 +321,26 @@ test('dmis.items: rep filter must be a REP number; AUDIT never echoes free text'
   assert.ok(!JSON.stringify(r).includes(pid), 'PID in error');
 });
 
+test('dmis.items: item filter matches part of the name, any case, any spacing', () => {
+  const { f, claim } = setup();
+  const exec = loginAs(f, G, 'EXECUTIVE');
+  const total = (who, p) => okData(call(f, G, who, 'dmis.items', p)).total;
+  assert.equal(total(exec, { fund: 'DMTB', item: 'ค่ายา' }), 4);
+  assert.equal(total(exec, { fund: 'DMTB', item: 'afb' }), 3);
+  assert.equal(total(exec, { fund: 'DMTB', item: ' เสมหะ  AFB ' }), 3); // A[1] is stored as 'ตรวจเสมหะ  AFB'
+  const paid = okData(call(f, G, exec, 'dmis.items', { fund: 'DMTB', item: 'ค่ายา', status: 'ชดเชย' }));
+  assert.deepEqual(paid.rows.map((x) => x.trans_id), [REPS.C.items[0].trans_id]);
+  assert.equal(total(exec, { fund: 'OVERVIEW', item: 'ยา' }), 4); // DNAP hidden
+  assert.equal(total(claim, { fund: 'OVERVIEW', item: 'ยา' }), 5); // + ยาต้านไวรัส
+  assert.equal(total(exec, { fund: 'DMTB', item: '   ' }), 10);
+  assert.equal(total(exec, { fund: 'DMTB', item: 'ค่า.ยา' }), 0);
+  assert.equal(total(exec, { fund: 'DMTB', item: 'ก'.repeat(100) }), 0);
+  [5, 'ก'.repeat(101)].forEach((v) => assert.equal(call(f, G, exec, 'dmis.items', { item: v }).error.code, 'INVALID_INPUT', String(v).slice(0, 5)));
+  const audit = f.sheets.core.AUDIT.filter((a) => a.module === 'dmis.items');
+  assert.ok(audit.length > 0);
+  assert.ok(audit.every((a) => Object.keys(JSON.parse(a.detail)).sort().join() === 'hasQuery,page,rep'));
+});
+
 test('dmis.items masks AN like HN', () => {
   const { f } = setup();
   const an = '6912345678';
