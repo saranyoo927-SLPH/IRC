@@ -297,13 +297,13 @@ test('the rights no register has come first within the five shown', () => {
 
 // Mounts the OPD_UC setup page with a file of two visits: one right in the register, one owned by OPD_OFC.
 // `mappings(resolve)` decides how ar.mappings answers; returns the page, its calls and the check button.
-async function mountWithFile(mappings) {
+async function mountWithFile(mappings, mapping = [{ right_name: 'UC ใน จังหวัด' }]) {
   const { mount } = await import('../../web/js/views/ar-opd-setup.js');
   const spec = { type: 'SETUP', key: { hn: 'HN', date: 'วันที่', time: 'เวลา' }, right: 'สิทธิ', amount: { col: 'ภาระหนี้' } };
   const rows = [['HN', 'วันที่', 'เวลา', 'สิทธิ', 'ภาระหนี้'], ['990001', '2026-11-05', '08:30', 'UC ใน จังหวัด', 100], ['990002', '2026-11-05', '09:30', 'OFC สิทธิ', 200]];
   const calls = [];
   const answers = (p) => ({
-    'ar.meta': { mapping: [{ right_name: 'UC ใน จังหวัด' }], counts: { cases: 1, unmapped: 0 } },
+    'ar.meta': { mapping, counts: { cases: 1, unmapped: 0 } },
     'ar.imports.list': { imports: [] },
     'ar.templates.list': { templates: p.reg === 'OPD_UC' ? [{ name: 'T', payer: '', spec }] : [] },
     'ar.import.begin': { importId: 'imp1' },
@@ -427,4 +427,21 @@ test('packSetupFiles splits ready files by type with the CR group', async () => 
   const out = packSetupFiles([f('a', 'SETUP', 'T'), f('b', 'CR', 'C'), f('c', 'CR', '')]);
   assert.deepEqual(out.setupFiles.map((x) => x.name), ['a']);
   assert.deepEqual(out.crFiles.map((x) => x.template), ['name:C', 'spec:{"a":1}']);
+});
+
+test('a check that throws while combining leaves the page usable', async () => {
+  // a MAPPING row that is not an object makes combineOpdSetup throw after the page went busy
+  const { dom, calls, btn } = await mountWithFile(() => ({ regs: {} }), [null]);
+  const errs = [];
+  const onRej = (e) => errs.push(e);
+  // the runner fails a test on any unhandled rejection: take the listeners over for the throw we cause on purpose
+  const saved = process.listeners('unhandledRejection');
+  process.removeAllListeners('unhandledRejection');
+  process.on('unhandledRejection', onRej);
+  try {
+    fire(btn, 'click'); await flush(); await flush(); await flush();
+    assert.equal(errs.length, 1, 'the throw really happened inside check()');
+    assert.equal(btn.disabled, false);
+    assert.equal(calls.filter((a) => a === 'ar.import.begin').length, 0);
+  } finally { process.off('unhandledRejection', onRej); for (const l of saved) process.on('unhandledRejection', l); dom.uninstall(); }
 });

@@ -125,23 +125,24 @@ export async function mount(root, { params = {} } = {}) {
     // busy before the wait, so a second click on ตรวจสอบไฟล์ returns at the guard above
     setBusy(true);
     try { await ownersReady; } catch { /* already caught above */ }
-    const used = files.ready();
-    const combined = combineOpdSetup(packSetupFiles(used), st.mapping);
-    const idle = files.idle();
-    combineEl.innerHTML = skippedRightsHtml(combined.skippedRights, st.owners) + html`${idle ? html`<div class="imp-warn">ไม่ได้ใช้ ${fmtNum(idle)} ไฟล์ (ยังไม่ได้เลือกแม่แบบหรือจับคอลัมน์)</div>` : ''}
-      ${opdSetupWarnings(combined.stats, combined.winners).map((w) => html`<div class="imp-warn">${w}</div>`)}
-      ${raw(crUnplacedHtml(combined.stats, combined.crAmbiguousRows, combined.crNotFoundRows))}`;
-    if (!combined.rows.length) { msgEl.textContent = NO_ROWS_MSG; setBusy(false); return; }
-    msgEl.textContent = '';
-    progEl.hidden = false; sumEl.innerHTML = '';
     try {
-      const out = await runArImport(api, { reg, kind: 'SETUP', fileNames: used.map((f) => f.name), rows: combined.rows }, {
-        onProgress: ({ sent, total }) => { barEl.value = Math.round((sent / total) * 100); progT.textContent = `${fmtNum(sent)} / ${fmtNum(total)} แถว`; },
-      });
-      st.importId = out.importId; st.preview = out.preview;
-      renderPreview();
-    } catch (e) { msgEl.textContent = msgOf(e, 'ตรวจไฟล์ไม่สำเร็จ'); }
-    progEl.hidden = true; setBusy(false);
+      const used = files.ready();
+      const combined = combineOpdSetup(packSetupFiles(used), st.mapping);
+      const idle = files.idle();
+      combineEl.innerHTML = skippedRightsHtml(combined.skippedRights, st.owners) + html`${idle ? html`<div class="imp-warn">ไม่ได้ใช้ ${fmtNum(idle)} ไฟล์ (ยังไม่ได้เลือกแม่แบบหรือจับคอลัมน์)</div>` : ''}
+        ${opdSetupWarnings(combined.stats, combined.winners).map((w) => html`<div class="imp-warn">${w}</div>`)}
+        ${raw(crUnplacedHtml(combined.stats, combined.crAmbiguousRows, combined.crNotFoundRows))}`;
+      if (!combined.rows.length) { msgEl.textContent = NO_ROWS_MSG; return; }
+      msgEl.textContent = '';
+      progEl.hidden = false; sumEl.innerHTML = '';
+      try {
+        const out = await runArImport(api, { reg, kind: 'SETUP', fileNames: used.map((f) => f.name), rows: combined.rows }, {
+          onProgress: ({ sent, total }) => { barEl.value = Math.round((sent / total) * 100); progT.textContent = `${fmtNum(sent)} / ${fmtNum(total)} แถว`; },
+        });
+        st.importId = out.importId; st.preview = out.preview;
+        renderPreview();
+      } catch (e) { msgEl.textContent = msgOf(e, 'ตรวจไฟล์ไม่สำเร็จ'); }
+    } finally { progEl.hidden = true; setBusy(false); }
   }
 
   function renderPreview() {
