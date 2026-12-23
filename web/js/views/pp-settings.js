@@ -15,7 +15,7 @@ const errMsg = (e) => (e instanceof ApiError || e?.message ? e.message : 'ทำ
 // Page state (one page at a time; the app remounts on fy-changed).
 let S = null;
 
-const IMPORT_KIND = { hosxp: 'HOSxP', stm: 'Statement', 'pp-visits': 'HOSxP', 'pp-statement': 'Statement' };
+const IMPORT_KIND = { visits: 'ข้อมูลรับบริการ HOSxP', statement: 'Statement' };
 
 function importedHtml() {
   const d = S.data.data || {};
@@ -40,7 +40,7 @@ function countedHtml() {
     ${S.dirtyCounted ? html`<p class="muted" role="status">มีการแก้ไขที่ยังไม่ได้บันทึก</p>` : ''}
     <p><button type="button" class="btn btn-primary" data-act="save-counted">บันทึกรายการที่นับ</button></p>
     ${unknown.length ? html`<p>ป้าย BH ที่ไม่รู้จัก ${fmtNum(unknown.length)} แบบ</p>
-      <ul>${unknown.map((u) => html`<li>${u.label} · ${fmtNum(u.n ?? u.count ?? 0)}</li>`)}</ul>` : ''}</div>`;
+      <ul>${unknown.map((u) => html`<li>${u.label} · ${fmtNum(u.count)}</li>`)}</ul>` : ''}</div>`;
 }
 
 function ktbHtml() {

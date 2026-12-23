@@ -75,9 +75,9 @@ test('pp settings model: noDataText and countedPayload', () => {
 });
 
 const SERVER = (over = {}) => ({ fy: 2570, prices: [{ code: 'PPFS-001', name: 'จากเซิร์ฟเวอร์ ' + (over.fy || 2570), rate: 5, limit: 'อายุ 30–70 ปี' }], canCopyFrom: null,
-  data: { visitsN: 3, stmN: 7, months: [{ month: '2026-10', visits: 3 }], missingMonths: ['2026-11'], imports: [{ importId: 'i1', kind: 'hosxp', fys: [2570], fileNames: ['<b>f1.xls</b>'], from: '2026-10-01', to: '2026-10-31', added: 3, replaced: 1, pp: 450, by: 'ครู<i>', at: '2026-11-02T03:00:00Z' }] },
+  data: { visitsN: 3, stmN: 7, months: [{ month: '2026-10', visits: 3 }], missingMonths: ['2026-11'], imports: [{ importId: 'i1', kind: 'visits', fys: [2570], fileNames: ['<b>f1.xls</b>'], from: '2026-10-01', to: '2026-10-31', added: 3, replaced: 1, pp: 450, by: 'ครู<i>', at: '2026-11-02T03:00:00Z' }] },
   counted: [{ kind: 'anc', label: 'ฝากครรภ์', code: 'PPFS-001', on: true, hasPrice: true }, { kind: 'fit', label: 'FIT', code: 'PPFS-070', on: false, hasPrice: false }],
-  unknownLabels: [{ label: 'ป้ายแปลก', n: 4 }], officialMissing: [{ code: 'PPFS-002', name: 'รายการทางการ', rate: 120 }],
+  unknownLabels: [{ label: 'ป้ายแปลก', count: 4 }], officialMissing: [{ code: 'PPFS-002', name: 'รายการทางการ', rate: 120 }],
   ktbMap: { rows: [{ item: 'ตรวจ ก', code: 'PPFS-001', active: true, inPrices: true }, { item: 'ตรวจ ข', code: 'PPFS-099', active: false, inPrices: false }], unmapped: [{ item: 'รายการใหม่', rows: 5, amount: 1500 }] },
   ruleHealth: [], basketTotals: [], compositeTotals: [{ id: 'C1', label: 'แพ็กเกจทดสอบ', total: 550 }], sync: { last: [] }, refSummary: null, patterns: [], promotable: [], staleVerifications: [], ...over });
 
@@ -258,6 +258,16 @@ test('ktb map: unmapped item adds an editable row, nothing posted until save', a
   assert.equal(post.length, 1);
   assert.deepEqual(post[0], { action: 'pp.ktbMap.save', rows: [
     { item: 'ตรวจ ก', code: 'PPFS-001', active: true }, { item: 'ตรวจ ข', code: 'PPFS-099', active: false }, { item: 'รายการใหม่', code: 'PPFS-070', active: true }] });
+});
+
+test('del-ktb removes a row and save posts the map without it; import kind and unknown count are labelled', async () => {
+  const p = await openPage();
+  assert.ok(p.html().includes('<td>ข้อมูลรับบริการ HOSxP</td>'));
+  assert.ok(p.html().includes('ป้ายแปลก · 4'));
+  await p.click({ act: 'del-ktb', i: '0' });
+  assert.equal(posts(p.calls).length, 0);
+  await p.click({ act: 'save-ktb' });
+  assert.deepEqual(posts(p.calls), [{ action: 'pp.ktbMap.save', rows: [{ item: 'ตรวจ ข', code: 'PPFS-099', active: false }] }]);
 });
 
 test('save-ktb with a duplicate item shows "ชื่อรายการ KTB ซ้ำ" and posts nothing', async () => {
