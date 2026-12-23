@@ -8,7 +8,7 @@
 
 **Tech Stack:** Apps Script แบบไฟล์ JS ใช้ scope เดียวกัน (`gas/src`), ES modules ไม่มี build step (`web/js`), `node --test` (`npm test`), `tests/helpers/gas.js` (`loadGas`, `plain`), `tests/helpers/fakes.js` (`makeFakeSvc`), `tests/helpers/dmis.js` (`loginAs`, `call`), `tests/helpers/pp.js` (`PP_PII`, `assertNoPpPii`), `tests/helpers/fake-dom.js`, SheetJS ใน `scripts/vendor/xlsx-0.20.3.mjs`
 
-**Spec:** `docs/superpowers/specs/2026-12-23-irc-pp-hosxp-registry-design.md` (c2cd834) อ่านคู่กับเอกสาร KTB `docs/superpowers/specs/2026-12-23-irc-pp-ktb-evidence-design.md` บน branch `irc-pp-ktb` (a4adccd) Task 0 นำเอกสาร KTB เข้ามาใน branch นี้ เอกสาร PP ข้อ 9.1 เป็นตัวตัดสินเมื่อสองเอกสารต่างกัน
+**Spec:** `docs/superpowers/specs/2026-12-23-irc-pp-hosxp-registry-design.md` (c2cd834) อ่านคู่กับเอกสาร KTB `docs/superpowers/specs/2026-12-23-irc-pp-ktb-evidence-design.md` (เนื้อหา a4adccd รวมเข้า main แล้วใน PR #50 merge e826013) Task 0 นำเอกสาร KTB เข้ามาใน branch นี้ เอกสาร PP ข้อ 9.1 เป็นตัวตัดสินเมื่อสองเอกสารต่างกัน
 
 ## Global Constraints
 
