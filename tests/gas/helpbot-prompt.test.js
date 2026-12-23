@@ -69,3 +69,15 @@ test('route prompt lists topics, sections, keeps last 4 history entries and esca
   assert.ok(!p.includes('<x>') && !p.includes('<b>'));
   assert.ok(p.includes('"offTopic"'));
 });
+
+test('a citation across two adjacent sent sections is accepted; a gap or an unsent section is not', () => {
+  const sent = [{ doc: 'nhso-t', from: 92, to: 95 }, { doc: 'nhso-t', from: 90, to: 91 }, { doc: 'nhso-t', from: 120, to: 125 }];
+  const one = (pages) => plain(G.helpbotAnswerNormalize_({ found: true, answer: 'ตอบ', sources: [{ kind: 'criteria', doc: 'nhso-t', pages }] }, sentTopics, sent));
+  assert.deepEqual(one([90, 95]), { found: true, answer: 'ตอบ', sources: [{ kind: 'criteria', doc: 'nhso-t', from: 90, to: 95 }] });
+  assert.deepEqual(one([91, 92]).sources, [{ kind: 'criteria', doc: 'nhso-t', from: 91, to: 92 }]);
+  assert.deepEqual(one([90, 125]), NF); // spans the gap 96-119
+  assert.deepEqual(one([94, 96]), NF); // runs into a page that was not sent
+  assert.deepEqual(one([89, 90]), NF);
+  const other = plain(G.helpbotAnswerNormalize_({ found: true, answer: 'ตอบ', sources: [{ kind: 'criteria', doc: 'other', pages: [90, 95] }] }, sentTopics, sent));
+  assert.deepEqual(other, NF); // ranges of one document never cover another
+});

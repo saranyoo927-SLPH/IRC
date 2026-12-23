@@ -108,6 +108,29 @@ function helpbotAnswerPrompt_(roleTh, topics, pages, history, question) {
     'ตอบเป็น JSON อย่างเดียว: {"found":true,"answer":"","sources":[{"kind":"manual","topic":"","card":0},{"kind":"criteria","doc":"","pages":[0,0]}]}';
 }
 
+// Per document, join sent page ranges that touch or overlap (next.from <= prev.to + 1), so a citation that spans
+// two adjacent sent sections is accepted. A gap between two sent sections stays a gap.
+function helpbotMergeRanges_(ranges) {
+  const byDoc = {};
+  const order = [];
+  ranges.forEach(function (r) {
+    if (!r || typeof r.doc !== 'string' || !Number.isInteger(r.from) || !Number.isInteger(r.to)) return;
+    if (!byDoc[r.doc]) { byDoc[r.doc] = []; order.push(r.doc); }
+    byDoc[r.doc].push({ from: r.from, to: r.to });
+  });
+  const out = [];
+  order.forEach(function (doc) {
+    const list = byDoc[doc].sort(function (a, b) { return a.from - b.from; });
+    let cur = null;
+    list.forEach(function (r) {
+      if (cur && r.from <= cur.to + 1) { if (r.to > cur.to) cur.to = r.to; return; }
+      cur = { doc: doc, from: r.from, to: r.to };
+      out.push(cur);
+    });
+  });
+  return out;
+}
+
 function helpbotAnswerNormalize_(obj, sentTopics, sentRanges) {
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return null;
   const notFound = { found: false, answer: '', sources: [] };
@@ -117,7 +140,7 @@ function helpbotAnswerNormalize_(obj, sentTopics, sentRanges) {
   (sentTopics || []).forEach(function (t) {
     cards[t.key] = (t.cards || []).map(function (c) { return c.i; });
   });
-  const ranges = Array.isArray(sentRanges) ? sentRanges : [];
+  const ranges = helpbotMergeRanges_(Array.isArray(sentRanges) ? sentRanges : []);
   const sources = [];
   const seen = {};
   obj.sources.forEach(function (s) {
