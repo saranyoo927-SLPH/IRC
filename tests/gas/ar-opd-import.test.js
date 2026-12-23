@@ -218,28 +218,40 @@ test('OPD SETUP: a migrated visit (MAIN without gross) with a staff CR split —
   assert.deepEqual(importAll(f, t, 'SETUP', [{ ...visit, cr: 250 }]).preview.counts, { new: 0, same: 1, conflict: 0 });
 });
 
-test('OPD SETUP: the hand-back reads the CR row balance — a doubled visit staff already set right by hand is same; a CR row lowered by hand is same', () => {
+test('OPD SETUP: the hand-back counts a CR row lowered by hand, never one raised — hand-fixed, lowered and raised rows are same', () => {
   const f = fake();
   const t = loginAs(f, G, 'CLAIM_STAFF');
   const K = (hhmm) => '990001|2026-11-05|' + hhmm;
   const at = (hhmm) => ({ ...AT1, case_key: K(hhmm) });
+  const pair = (hhmm, id, main, cr) => [
+    { ...at(hhmm), case_id: id + '1', kind: 'MAIN', right_name: UC, gross_amount: '1000', source: 'SETUP', ...main },
+    { ...at(hhmm), case_key: K(hhmm) + ':CR', case_id: id + '2', kind: 'CR', right_name: CR_RIGHT, gross_amount: '', source: 'SPLIT', ...cr },
+  ];
   seedAr(f, { cases: [
     // doubled by the old commit, then fixed by hand: MAIN +300, CR −300 → MAIN 750, CR 250
-    { ...at('0830'), case_id: 'a1', kind: 'MAIN', right_name: UC, setup_amount: '750', gross_amount: '1000', adj_amount: '0', source: 'SETUP' },
-    { ...at('0830'), case_key: K('0830') + ':CR', case_id: 'a2', kind: 'CR', right_name: CR_RIGHT, setup_amount: '550', gross_amount: '', adj_amount: '-300', source: 'SPLIT' },
+    ...pair('0830', 'a', { setup_amount: '750', adj_amount: '0' }, { setup_amount: '550', adj_amount: '-300' }),
     // set right by the file once (CR 250), then staff lowered the CR row by 50
-    { ...at('1400'), case_id: 'b1', kind: 'MAIN', right_name: UC, setup_amount: '750', gross_amount: '1000', adj_amount: '0', source: 'SETUP' },
-    { ...at('1400'), case_key: K('1400') + ':CR', case_id: 'b2', kind: 'CR', right_name: CR_RIGHT, setup_amount: '250', gross_amount: '', adj_amount: '-50', source: 'SPLIT' },
+    ...pair('1400', 'b', { setup_amount: '750', adj_amount: '0' }, { setup_amount: '250', adj_amount: '-50' }),
+    // set right by the file once (CR 250), then staff raised the CR row by 20: the 20 stays on the CR row
+    ...pair('1600', 'c', { setup_amount: '750', adj_amount: '0' }, { setup_amount: '250', adj_amount: '20' }),
+    // split 300, then the CR row raised by 100: the file's 250 replaces the 300 split, the 100 stays on the CR row
+    ...pair('1700', 'd', { setup_amount: '1000', adj_amount: '-300' }, { setup_amount: '300', adj_amount: '100' }),
   ] }, REG);
-  const file = [
-    { ...SETUP[0], gross: 1000, cr: 250 },
-    { ...SETUP[1], gross: 1000, cr: 250 },
-  ];
+  const row = (hhmm) => ({ ...SETUP[0], key: K(hhmm), vn: '991105' + hhmm, gross: 1000, cr: 250 });
+  const file = ['0830', '1400', '1600', '1700'].map(row);
   const s = importAll(f, t, 'SETUP', file, { commit: { applyAll: true } });
-  assert.deepEqual(s.preview.counts, { new: 0, same: 2, conflict: 0 });
+  assert.deepEqual(s.preview.counts, { new: 0, same: 3, conflict: 1 });
+  assert.deepEqual(s.preview.conflicts.map((c) => [c.i, c.crSplit]), [[3, 300]]);
   assert.deepEqual([amounts(f, K('0830')), amounts(f, K('0830') + ':CR')], [['750', '1000', '0'], ['550', '', '-300']]);
   assert.deepEqual(amounts(f, K('1400') + ':CR'), ['250', '', '-50']);
-  assert.equal(db(f).LOG.length, 0);
+  assert.deepEqual(amounts(f, K('1600') + ':CR'), ['250', '', '20']);
+  assert.deepEqual([amounts(f, K('1700')), amounts(f, K('1700') + ':CR')], [['750', '1000', '0'], ['250', '', '100']]);
+  assert.deepEqual(resetupLog(f), [
+    [K('1700'), UC, 'setup_amount', '-250', '1000', '750', RESETUP],
+    [K('1700'), UC, 'adj_amount', '300', '-300', '0', CR_REPLACES],
+    [K('1700') + ':CR', CR_RIGHT, 'setup_amount', '-50', '300', '250', RESETUP],
+  ]);
+  assert.deepEqual(importAll(f, t, 'SETUP', file).preview.counts, { new: 0, same: 4, conflict: 0 });
 });
 
 test('OPD SETUP: a staff CR split the file would replace, left unticked, changes nothing', () => {

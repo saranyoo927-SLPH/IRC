@@ -101,10 +101,10 @@ function arSetupTimeCr_(main, crRow) {
 // exists), same (MAIN has setup = gross − cr, the same HOSxP right, origin_right, and the same setup-time cr,
 // arSetupTimeCr_, and crSplit is 0), else conflict. The MAIN's right_name is not compared: a staff right change
 // (right_name only) must not turn an overlapping weekly file into conflicts. crSplit, for a CR row made by a staff
-// "แยก CR" (source SPLIT, its minus in the MAIN's adj) when the file has a cr for the base, is what that row's balance
-// (setup + adj) holds beyond the setup-time cr: the file's cr replaces it. A CR row staff already set right by hand
-// thus has none. A file without a cr leaves the split alone. A base repeated in the import is refused ('AN ซ้ำ', OPD
-// 'ครั้งบริการซ้ำ').
+// "แยก CR" (source SPLIT, its minus in the MAIN's adj) when the file has a cr for the base, is what that row's setup,
+// less any adj that lowers it, holds beyond the setup-time cr: the file's cr replaces it. A CR row staff already set
+// right by hand thus has none, and a raise by hand stays on the CR row. A file without a cr leaves the split alone. A
+// base repeated in the import is refused ('AN ซ้ำ', OPD 'ครั้งบริการซ้ำ').
 function arSetupPlan_(rows, cases, rule) {
   const byKey = Object.create(null);
   cases.forEach(function (c) { byKey[c.case_key] = c; });
@@ -121,8 +121,9 @@ function arSetupPlan_(rows, cases, rule) {
       cr: arSetupTimeCr_(main, crRow),
     };
     const next = { right: r.right_name, setup: arRound2_(r.gross - r.cr), cr: r.cr };
-    const split = main && crRow && crRow.source === 'SPLIT'
-      ? arRound2_((Number(crRow.setup_amount) || 0) + (Number(crRow.adj_amount) || 0) - old.cr) : 0;
+    const crSetup = crRow ? Number(crRow.setup_amount) || 0 : 0;
+    const crAdj = crRow ? Number(crRow.adj_amount) || 0 : 0;
+    const split = main && crRow && crRow.source === 'SPLIT' ? arRound2_(crSetup + Math.min(crAdj, 0) - old.cr) : 0;
     const crSplit = r.cr > 0 && split > 0 ? split : 0;
     let status = 'conflict';
     if (!main && !crRow) status = 'new';
@@ -178,10 +179,10 @@ function arSetupPreview_(job) {
 // gross and origin_right, and its right_name only when the HOSxP right itself changed (old origin_right ≠ file right),
 // so a staff right change stands when only amounts differ; the CR row moves by new cr − setup-time cr (created with the
 // new cr when missing). adj_amount changes only to hand a replaced CR split back (arSetupPlan_ crSplit): the MAIN's adj
-// gains crSplit and the CR row's setup loses it, so the CR row's balance ends at the file's cr. Each change is logged
-// as 'resetup': when right_name changes, −due old under the old right_name and +due new under the new one (adj as it
-// was); otherwise the setup difference under the current right_name; a handed-back split logs +crSplit (field
-// adj_amount) under the MAIN's right_name after the change; a CR change logs its delta under cr_right.
+// gains crSplit and the CR row's setup loses it, so the CR row ends at the file's cr (plus any raise by hand). Each
+// change is logged as 'resetup': when right_name changes, −due old under the old right_name and +due new under the new
+// one (adj as it was); otherwise the setup difference under the current right_name; a handed-back split logs +crSplit
+// (field adj_amount) under the MAIN's right_name after the change; a CR change logs its delta under cr_right.
 function arSetupCommit_(job, apply) {
   const store = job.store;
   const plan = arSetupPlan_(job.rows, store.read('CASES'), job.rule);
