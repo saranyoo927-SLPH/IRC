@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadGas } from '../tests/helpers/gas.js';
 import { makeFakeSvc } from '../tests/helpers/fakes.js';
-import { makeDmisReps, makeLegacyFetch, makeGeminiFake, makePpDevSources, seedPpDev, makeArIpdDev, arIpdDevModel, makeArOpdDev, arOpdDevModel, arOpdDevSpec, AR_DEV_CR_RIGHT, AR_OPD_OTHER_DEV_RIGHTS, CHART_DEV_USER, CHART_DEV_PIN, BILL_DEV_GEMINI_KEY } from './dev-data.mjs';
+import { makeDmisReps, makeLegacyFetch, makeGeminiFake, makePpDevSources, seedPpDev, makeArIpdDev, arIpdDevModel, makeArOpdDev, arOpdDevMapping, arOpdDevModel, arOpdDevSpec, AR_DEV_CR_RIGHT, AR_OPD_OTHER_DEV_RIGHTS, CHART_DEV_USER, CHART_DEV_PIN, BILL_DEV_GEMINI_KEY } from './dev-data.mjs';
 import { importRep, loginAs, call } from '../tests/helpers/dmis.js';
 import { parseMapping, parseRegister } from '../web/js/ar/migrate-parse.js';
 import { chunkRows } from '../web/js/dmis/import-run.js';
@@ -100,7 +100,7 @@ for (const [username, role] of USERS) {
 // pages offer the one borrowed from OPD UC.
 {
   const token = loginAs(fake, ctx, 'ADMIN');
-  const mapRows = (rights) => parseMapping(arOpdDevModel(makeArOpdDev({ rights, cr: false })), { rule: 'OPD' }).rows;
+  const mapRows = (rights) => parseMapping({ sheetNames: ['MAPPING'], sheets: { MAPPING: { rows: arOpdDevMapping(rights), merges: [] } } }, { rule: 'OPD' }).rows;
   for (const prop of ['AR_OPD_UC_SPREADSHEET_ID', 'AR_OPD_OFC_SPREADSHEET_ID', 'AR_OPD_LGO_SPREADSHEET_ID', 'AR_OPD_SSS_SPREADSHEET_ID', 'AR_OPD_OTH_SPREADSHEET_ID']) {
     if (!fake.propsMap.get(prop)) fake.propsMap.set(prop, 'dev');
   }

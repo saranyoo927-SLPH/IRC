@@ -952,11 +952,14 @@ export const arOpdDevSpec = {
   due: 'ภาระหนี้รวม', net: 'ลูกหนี้สุทธิ', paidAmt: 'รับชำระ', outstanding: 'คงเหลือ',
 };
 
+// The MAPPING sheet rows of an OPD dev register: the header and one row per right.
+export const arOpdDevMapping = (rights) => [['ชื่อสิทธิ HOSxP', 'ชื่อสิทธิการเงิน', 'ลูกหนี้ OPD', 'รายรับ OPD'], ...rights.map((r) => r.slice())];
+
 export function makeArOpdDev({ today = '2026-12-15', seed = 21, n = 400, rights = AR_OPD_DEV_RIGHTS, cr = true, title = 'ทะเบียนคุมลูกหนี้ผู้ป่วยนอก UC (ข้อมูลทดลอง)' } = {}) {
   const mainRights = rights.filter((r) => r[0] !== AR_DEV_CR_RIGHT).map((r) => r[0]);
   const rnd = mulberry32(seed);
   const pick = (a) => a[Math.floor(rnd() * a.length)];
-  const mapping = [['ชื่อสิทธิ HOSxP', 'ชื่อสิทธิการเงิน', 'ลูกหนี้ OPD', 'รายรับ OPD'], ...rights.map((r) => r.slice())];
+  const mapping = arOpdDevMapping(rights);
   const group = Object.fromEntries(rights.map((r) => [r[0], r[1]]));
   const registerRows = [[title], [], AR_OPD_DEV_HEAD];
   const vnOf = (ymd, hh, mm) => String(Number(ymd.slice(0, 4)) + 543).slice(2) + ymd.slice(5, 7) + ymd.slice(8, 10) + pad(hh) + pad(mm) + pad(Math.floor(rnd() * 60));

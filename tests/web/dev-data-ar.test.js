@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import crypto from 'node:crypto';
 import assert from 'node:assert/strict';
 import { loadGas } from '../helpers/gas.js';
-import { makeArIpdDev, arIpdDevModel, makeArOpdDev, arOpdDevModel, arOpdDevSpec, AR_DEV_CR_RIGHT, AR_OPD_DEV_RIGHTS, AR_OPD_OTHER_DEV_RIGHTS, makeArOpdSetupDev } from '../../scripts/dev-data.mjs';
+import { makeArIpdDev, arIpdDevModel, makeArOpdDev, arOpdDevModel, arOpdDevSpec, AR_DEV_CR_RIGHT, AR_OPD_DEV_RIGHTS, AR_OPD_OTHER_DEV_RIGHTS, makeArOpdSetupDev, arOpdDevMapping } from '../../scripts/dev-data.mjs';
 import { makeFakeSvc } from '../helpers/fakes.js';
 import { loginAs, call } from '../helpers/dmis.js';
 import { applyMigrateTemplate, findHeaderBySpec, specColumnsOf } from '../../web/js/ar/opd-map.js';
@@ -276,4 +276,11 @@ test('makeArOpdSetupDev: every right has two visits at least, CR rows match visi
   assert.deepEqual(kinds.slice().sort(), ['direct', 'uc', 'uc', 'uc']);
   assert.deepEqual(makeArOpdSetupDev(), makeArOpdSetupDev());
   assert.notDeepEqual(makeArOpdSetupDev({ seed: 7 }), makeArOpdSetupDev({ seed: 8 }));
+});
+
+test('arOpdDevMapping gives the MAPPING rows makeArOpdDev uses, without visits', () => {
+  const rights = AR_OPD_OTHER_DEV_RIGHTS.OPD_OFC;
+  const rows = arOpdDevMapping(rights);
+  assert.deepEqual(rows, makeArOpdDev({ rights }).mapping);
+  assert.equal(rows.length, rights.length + 1);
 });

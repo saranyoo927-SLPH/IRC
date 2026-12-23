@@ -18,14 +18,14 @@ const TYPES = ['SETUP', 'CR'];
 const msgOf = (e, fallback) => (e && e.message) || fallback;
 const useOf = (c) => ({ name: c.name, type: c.type, spec: c.spec, sheet: c.sheet, headerRow: c.headerRow });
 const sameUse = (c, u) => !!u && c.name === u.name && c.type === u.type && c.sheet === u.sheet;
-// The group a CR file's rows compete in (combineOpdSetup: the newest file of a template wins each visit): the template
-// name, or for columns mapped without saving a template, those columns.
 // After a borrowed template was copied into this register: the file's own candidates are re-read (they now include the
 // copy) and its borrowed offers are dropped, so the select cannot invite a second copy.
 export function refreshAdopted(f, templates, types) {
   f.candidates = fileCandidates(f.model, templates, types);
   f.borrowed = [];
 }
+// The group a CR file's rows compete in (combineOpdSetup: the newest file of a template wins each visit): the template
+// name, or for columns mapped without saving a template, those columns.
 export const crTemplateOf = (use) => (use.name ? `name:${use.name}` : `spec:${JSON.stringify(use.spec)}`);
 
 // One line per picked file: the template in use and what it read, a choice whenever a template that fits is not the one
