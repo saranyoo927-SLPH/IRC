@@ -153,3 +153,15 @@ test('a fund with only an ineligible unpaid row is not flagged and has no counts
   assert.equal(funds[0].status.unpaid, 0);
   assert.equal(funds[0].health, 'good');
 });
+
+test('registry services with the same text but different _key both survive the duplicate guard', () => {
+  const base = { hn: '990009100', cid: '99000910000', item_detail: 'รายการเดียวกัน', service_type: 'รายการเดียวกัน', price_code: 'PPFS-062' };
+  const out = run([svc({ ...base, _key: 'DUP-A' }), svc({ ...base, _key: 'DUP-B' })]);
+  assert.equal(out.recon.length, 2);
+  assert.deepEqual(plain(out.recon.map((r) => r._key)).sort(), ['DUP-A', 'DUP-B']);
+});
+
+test('registry services with the same _key merge into one', () => {
+  const base = { hn: '990009100', cid: '99000910000', item_detail: 'รายการเดียวกัน', service_type: 'รายการเดียวกัน', price_code: 'PPFS-062' };
+  assert.equal(run([svc({ ...base, _key: 'DUP-A' }), svc({ ...base, _key: 'DUP-A' })]).recon.length, 1);
+});

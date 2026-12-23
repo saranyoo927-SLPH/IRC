@@ -192,7 +192,8 @@ function dedupeServiceRows(rows){
  (rows||[]).forEach((raw,idx)=>{
    let s={...raw};
    if(!Array.isArray(s.items))s.items=splitItems(s.ppfs);
-   let base=serviceBaseKey(s);
+   // A registry service (price_code and _key) merges only with a row of the same _key, never by text. Rows without price_code keep the text logic.
+   let base=s.price_code&&s._key?'K|'+s._key:serviceBaseKey(s);
    if(!base||base.startsWith('|||')){out.push(s);return}
    let bucket=buckets.get(base)||[],hit=bucket.find(x=>sameServiceEvent(x.row,s));
    if(hit){
