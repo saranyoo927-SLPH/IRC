@@ -434,8 +434,8 @@ test('a check that throws while combining leaves the page usable and says so on 
   const { dom, calls, btn } = await mountWithFile(() => ({ regs: {} }), [null]);
   try {
     fire(btn, 'click'); await flush(); await flush(); await flush();
-    // the line shows the error's own message (msgOf); 'ตรวจไฟล์ไม่สำเร็จ' is only the fallback for an error without one
-    assert.match(dom.root.querySelector('#s-msg').textContent, /right_name/);
+    // a TypeError is not an ApiError: its English text is not shown, the Thai fallback is
+    assert.equal(dom.root.querySelector('#s-msg').textContent, 'ตรวจไฟล์ไม่สำเร็จ');
     assert.equal(btn.disabled, false);
     assert.equal(calls.filter((a) => a === 'ar.import.begin').length, 0);
   } finally { dom.uninstall(); }

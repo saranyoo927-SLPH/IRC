@@ -1,7 +1,7 @@
 // Setup import of an OPD register (R2 spec 6.5): HOSxP setup files and CR files, each read through a typed column
 // template (SETUP or CR), combined in the browser against the register MAPPING, then staged like the IPD setup import.
 import { html, raw } from '../html.js';
-import { api } from '../api.js';
+import { api, ApiError } from '../api.js';
 import { fmtNum, fmtBaht } from '../format.js';
 import { getSession, hasCap } from '../session.js';
 import { toast } from '../ui/toast.js';
@@ -142,7 +142,7 @@ export async function mount(root, { params = {} } = {}) {
         st.importId = out.importId; st.preview = out.preview;
         renderPreview();
       } catch (e) { msgEl.textContent = msgOf(e, 'ตรวจไฟล์ไม่สำเร็จ'); }
-    } catch (e) { msgEl.textContent = msgOf(e, 'ตรวจไฟล์ไม่สำเร็จ');
+    } catch (e) { msgEl.textContent = e instanceof ApiError ? e.message : 'ตรวจไฟล์ไม่สำเร็จ';
     } finally { progEl.hidden = true; setBusy(false); }
   }
 
