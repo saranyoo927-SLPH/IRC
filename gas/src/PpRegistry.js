@@ -205,6 +205,9 @@ function ppBuildRegistry_(args) {
     }
   });
 
+  // Every later step (groups, dental pairs, KTB merge, quotas) follows (date, time, src), whatever order the visits came in.
+  items.sort(ppRegCompare_);
+
   // 2. Checks that do not depend on other items: switch, price, Thai ID, sex, age.
   const sexCache = new Map();
   const fail = function (it, status, reason) { it.status = status; it.reason = reason; it.qty = 0; };

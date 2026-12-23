@@ -274,6 +274,24 @@ test('same item gives the same result when the visits of FY N+1 are also given',
   assert.ok(build([...v69, ...v70]).items.some((i) => i.fy === 2570));
 });
 
+test('input order does not change the result: dental pair, same-day FPG with KTB, FY N+1 first', () => {
+  const man = (o) => visit({ name: MAN, cid: cid13('1', 8), bh: [BH.fpg], age: '40-00-00', ...o });
+  const vs = [
+    w({ bh: [BH.dentalExam], date: '2026-09-20' }), w({ bh: [BH.dentalClean], date: '2026-09-25' }), // FY 2569 pair
+    w({ bh: [BH.dentalClean], date: '2026-10-10' }),                                                // FY 2570 lone clean
+    w({ bh: [BH.dentalExam], date: '2026-11-10' }),
+    man({ date: '2026-10-05', time: '0800' }), man({ date: '2026-10-05', time: '1400' })
+  ];
+  const groups = [ktb({ cid: cid13('1', 8), date: '2026-10-05' })];
+  const want = build(vs, { ktbGroups: groups });
+  const p = byCode(want, 'PPFS-005');
+  assert.deepEqual(p.map((i) => [i.fy, i.date, i.status]), [[2569, '2026-09-25', 'counted'], [2570, '2026-11-10', 'ineligible']]);
+  const f = byCode(want, 'PPFS-062');
+  assert.deepEqual(f.map((i) => [i.time, i.status, i.ktb !== null]), [['0800', 'counted', true], ['1400', 'ineligible', false]]);
+  const shuffles = [[...vs].reverse(), [vs[2], vs[5], vs[0], vs[4], vs[3], vs[1]], [...vs.slice(2), ...vs.slice(0, 2)]];
+  for (const s of shuffles) assert.deepEqual(build(s, { ktbGroups: groups }).items, want.items);
+});
+
 test('candidates: Z39.2 (not Thai-traditional clinic), Pregnancy Test lab without 30014, Op 27.24', () => {
   const r = build([
     w({ pdx: 'Z39.2', clinic: 'ห้องตรวจ 3', hn: '990000401', date: '2026-10-05' }),
