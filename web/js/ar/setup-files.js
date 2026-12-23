@@ -212,8 +212,9 @@ export function mountSetupFiles(box, { api, reg, hint, msgEl, onChange = () => {
       let r;
       try { r = await adoptFresh(api, reg, c); } catch (e) { toast(msgOf(e, 'บันทึกแม่แบบไม่สำเร็จ'), 'error'); return; }
       st.templates = r.templates;
-      // the copy is this register's own template now, used or not: no file is offered it to borrow again, so no second copy
-      for (const g of st.files) if (!g.error && !g.use) refreshAdopted(g, st.templates, TYPES);
+      // the copy is this register's own template now, used or not: no file is offered it to borrow again, so no second copy.
+      // The picked file is refreshed even when its columns were mapped by hand (it has a use but kept its borrowed offers).
+      for (const g of st.files) if (g === f || (!g.error && !g.use)) refreshAdopted(g, st.templates, TYPES);
       if (!(await mayChange('template'))) { try { await offerBorrowed(); } catch { /* own templates still work */ } return; }
       useFile(f, useOf({ ...c, name: r.template.name })); closeMap();
       for (const g of st.files) if (g !== f && !g.error && !g.use) matchFile(g);
