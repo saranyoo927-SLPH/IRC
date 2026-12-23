@@ -225,6 +225,17 @@ test('a setup file waiting for its template keeps step 2 shut and step 1 shown, 
   assert.ok(visible(pg.$('#s-check')));
 });
 
+test('an STM file waiting for its template is named at the REP check as not used', async (t) => {
+  const STM_B = { name: 'STM สุทธิ', payer: 'UC', spec: { ...STM_T.spec, comp: ['ชดเชยสุทธิ'] } };
+  const pg = openPage(t, { templates: { OPD_UC: [STM_T, STM_B], OPD_OFC: [STM_T] } });
+  await pg.open();
+  const net = xlsxFile('net.xls', { ข้อมูลปกติ: [['รายงาน'], [], [], [], [], [], [], [], [], [], [], ['HN', 'วันที่', 'เวลา', 'REP', 'ชดเชยสุทธิ'], ['990001', '05/11/2569', '08:30', 'R1', 100]] });
+  await pg.drop(stm(), net); // stm.xls fits OPD_UC and OPD_OFC: it waits; net.xls goes to OPD_UC
+  await pg.click('#h2-check');
+  assert.deepEqual(pg.imports(), ['begin REP OPD_UC']);
+  assert.equal(pg.$('#h2-regs').firstElementChild.textContent, 'ไม่ได้ใช้ 1 ไฟล์ (ยังไม่ได้เลือกแม่แบบ)');
+});
+
 test('templates are asked of the registers MAPPING lists as installed, once it answers; one not installed is not "failed"', async (t) => {
   const notInstalled = new ApiError('INTERNAL', 'ยังไม่ได้ติดตั้งทะเบียน');
   const fail = { 'ar.templates.list': { OPD_LGO: notInstalled, OPD_SSS: notInstalled, OPD_OTH: notInstalled } };

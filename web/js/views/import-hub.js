@@ -177,7 +177,7 @@ export async function mount(root) {
     onChange: () => { quiet(() => rep.refresh()); refreshPage(); },
   });
   rep = mountRepStep($('#h2-step'), {
-    api, msgEl: $('#h2-msg'), getFiles: () => files.repFiles(), gate,
+    api, msgEl: $('#h2-msg'), getFiles: () => files.repFiles(), idleFiles: () => files.idleRep(), gate,
     pageBusy: () => filesBusy() || setupWorking() || setupHolds(),
     lock: (on) => { quiet(() => files.lock(on)); quiet(() => setup.refresh()); refreshPage(); },
     onChange: () => { quiet(() => setup.refresh()); refreshPage(); },

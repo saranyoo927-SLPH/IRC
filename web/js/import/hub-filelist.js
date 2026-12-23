@@ -245,6 +245,8 @@ export function mountHubFiles(box, { api, msgEl, maxBytes = MAX_FILE_BYTES, regs
       const o = chosen(f);
       return { name: f.name, option: o, ref: o.needsRef ? st.refs[o.id] || '' : undefined };
     }),
+    // the files that could go to REP but wait for a template pick (left out of repFiles until picked)
+    idleRep: () => st.files.filter((f) => f.pick === null && f.options.some(isRep)).length,
     hasSetup: () => pickedBy(isSetup).length > 0,
     hasRep: () => pickedBy(isRep).length > 0,
     busy: () => st.busy,

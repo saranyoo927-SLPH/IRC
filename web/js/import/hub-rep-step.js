@@ -83,8 +83,10 @@ export function repResultHtml(entries) {
 }
 
 // Draws the check button, the plan, the import and the result of step 2 into `box` and runs them. getFiles(): the REP
-// files of the page ({ name, option, ref }[], repFiles() of the file list), read at each check. gate(): '' when the
-// check may run, else the reason, shown above the button. pageBusy(): another part of the page works (never this step).
+// files of the page ({ name, option, ref }[], repFiles() of the file list), read at each check. idleFiles(): how many
+// files could go to REP but wait for a template pick (idleRep() of the file list), named above the plan as not used.
+// gate(): '' when the check may run, else the reason, shown above the button. pageBusy(): another part of the page
+// works (never this step).
 // lock(on): an operation of this step starts (true) or ends (false); the page locks the file list and the other step.
 // onChange(): an operation ended (refresh() never calls it, so the pieces of a page can refresh each other).
 // onCommitted(): a commit imported at least one entry. A page callback that throws never leaves the step busy, and a
@@ -92,7 +94,7 @@ export function repResultHtml(entries) {
 // an entry is staged and waits for its import (ready, a register's next payer included). An entry whose stage or commit
 // failed may still hold a stage on the backend, but it is not imported without a retry, so it does not count: a page
 // that stages other imports of the same registers waits only while holds() is true (one pending import per register).
-export function mountRepStep(box, { api, msgEl, getFiles, gate, pageBusy, lock = () => {}, onChange = () => {}, onCommitted = () => {} }) {
+export function mountRepStep(box, { api, msgEl, getFiles, idleFiles = () => 0, gate, pageBusy, lock = () => {}, onChange = () => {}, onCommitted = () => {} }) {
   box.innerHTML = html`<p id="h2-gate" class="muted" hidden></p>
     <div id="h2-act"><button type="button" class="btn btn-primary" id="h2-check">ตรวจ REP</button></div>
     <div id="h2-prog" hidden><progress id="h2-bar" max="100" value="0"></progress> <span id="h2-prog-t" aria-live="polite"></span></div>
@@ -107,14 +109,15 @@ export function mountRepStep(box, { api, msgEl, getFiles, gate, pageBusy, lock =
   // entries: the last check, one per register and payer (hub-rep-run.js). They stay after the import, so the table, the
   // previews and their exports are there until the next check, a cancel or a reset.
   let entries = [];
-  // checked: filesSignature of what the check that made `entries` read.
-  let checked = null;
+  // checked: filesSignature of what the check that made `entries` read; idle: the files that waited for a pick then.
+  let checked = null, idle = 0;
   // stepBusy: checking, importing, cancelling, retrying or resetting here (working()). running: the last operation of the
   // step started (a reset included); a reset waits for it.
   let stepBusy = false, running = Promise.resolve();
   // '' when the check may run; null when gate() throws (shut, with no reason to show).
   const gateNow = () => { try { return String(gate() || ''); } catch { return null; } };
   const busy = () => { if (stepBusy) return true; try { return !!pageBusy(); } catch { return true; } };
+  const idleNow = () => { try { return Math.max(0, Number(idleFiles()) || 0); } catch { return 0; } };
 
   const refresh = () => {
     const why = gateNow(), off = busy(), anyReady = entries.some(isReady);
@@ -128,10 +131,11 @@ export function mountRepStep(box, { api, msgEl, getFiles, gate, pageBusy, lock =
     retryBtn.disabled = off;
     for (const b of regsEl.querySelectorAll('button')) b.disabled = off;
   };
-  // The table and each entry's <details>; a <details> the user opened stays open.
+  // The files the check left out, the table and each entry's <details>; a <details> the user opened stays open.
   const render = () => {
     const open = new Set([...regsEl.querySelectorAll('details')].filter((d) => d.open).map((d) => d.dataset.id));
-    regsEl.innerHTML = entries.length ? repEntriesHtml(entries) + entries.map((e, i) => entryDetailsHtml(e, i, open.has(e.id))).join('') : '';
+    const unused = idle ? html`<div class="imp-warn">ไม่ได้ใช้ ${fmtNum(idle)} ไฟล์ (ยังไม่ได้เลือกแม่แบบ)</div>`.toString() : '';
+    regsEl.innerHTML = entries.length ? unused + repEntriesHtml(entries) + entries.map((e, i) => entryDetailsHtml(e, i, open.has(e.id))).join('') : '';
     refresh();
   };
 
@@ -159,7 +163,7 @@ export function mountRepStep(box, { api, msgEl, getFiles, gate, pageBusy, lock =
     running = (async () => {
       try { await before; } catch { /* an operation that could not draw its end is over all the same */ }
       try { begin(); await cancelRepEntries(api, entries); } catch { /* the backend clears stale stages itself */ }
-      entries = []; checked = null;
+      entries = []; checked = null; idle = 0;
       try { end(); } catch { /* never reject */ }
     })();
     return running;
@@ -195,6 +199,7 @@ export function mountRepStep(box, { api, msgEl, getFiles, gate, pageBusy, lock =
     await cancelRepEntries(api, entries);
     entries = planRepEntries(groups);
     checked = filesSignature(files);
+    idle = idleNow(); // read with the files: a pick since would have reset the step
     msgEl.textContent = ''; sumEl.innerHTML = '';
     await stage();
   }
@@ -202,7 +207,7 @@ export function mountRepStep(box, { api, msgEl, getFiles, gate, pageBusy, lock =
   // Cancel's way: the stages held go and the plan is dropped; the files and the result stay.
   async function dropPlan() {
     await cancelRepEntries(api, entries);
-    entries = []; checked = null;
+    entries = []; checked = null; idle = 0;
   }
   // The files or a period changed since the check: the plan (read from the old ones) is dropped and the line asks for
   // a new check. true when it was dropped.

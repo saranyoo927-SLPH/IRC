@@ -197,6 +197,8 @@ test('one pick serves every file with the same templates', async (t) => {
   assert.equal(sel.dataset.f, '0');
   assert.equal(s.files.hasRep(), false);
   assert.deepEqual(s.files.repFiles(), []);
+  assert.equal(s.files.idleRep(), 2, 'both wait for a pick');
+  assert.equal(s.files.setupSource.idle(), 0);
   assert.equal(s.rows()[0][3], '—');
   s.log.length = 0;
   await s.pick(0, 1); // the OPD_OFC option
@@ -212,6 +214,19 @@ test('one pick serves every file with the same templates', async (t) => {
   await s.pick(2, 0);
   assert.deepEqual(s.files.repFiles().map((f) => f.option.reg), ['OPD_UC', 'OPD_UC', 'OPD_UC']);
   assert.equal(s.files.hasRep(), true);
+  assert.equal(s.files.idleRep(), 0);
+});
+
+test('idleRep counts the files that could go to REP and wait for a pick; a file that fits a setup and a REP template counts on both sides', async (t) => {
+  const repInHos = { name: 'REP ใน HOS', payer: 'UC', spec: { type: 'REP', key: { hn: 'HN', date: 'วันที่รับบริการ', time: 'เวลา' }, ref: { col: 'Visit No.' }, comp: ['รวมค่ารักษา'] } };
+  const s = mountList(t, { templates: { OPD_UC: [SETUP_T, STM_T, repInHos] } });
+  await s.drop(xlsxFile('hos.xls', HOS), stm('stm.xls'), unknown());
+  assert.equal(s.rows()[0][2], '[เลือกแม่แบบ]');
+  assert.equal(s.files.idleRep(), 1);
+  assert.equal(s.files.setupSource.idle(), 1);
+  await s.pick(0, 0); // the setup template
+  assert.equal(s.files.idleRep(), 0);
+  assert.equal(s.files.setupSource.idle(), 0);
 });
 
 test('a template change that is refused changes nothing and the line says so', async (t) => {

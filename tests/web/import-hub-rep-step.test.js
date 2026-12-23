@@ -195,6 +195,29 @@ test('the ambiguous and repeated rows are named by file, sheet and row', async (
   assert.ok(st.text('#h2-regs').includes('กำกวม 150 แถว ไม่ลงผล: S1.xls ชีต ข้อมูลอุทธรณ์ แถวที่ 13 (แสดง 1 แถวแรก)'));
 });
 
+test('files that wait for a template pick are named above the plan as not used', async (t) => {
+  const files = [file('S1.xls', opt([['ข้อมูลปกติ', [row('990001')]]]))];
+  const page = { idle: 2 };
+  const st = openStep(t, { files, cb: { idleFiles: () => page.idle } });
+  await st.click('#h2-check');
+  const first = st.$('#h2-regs').firstElementChild;
+  assert.ok(first.classList.contains('imp-warn'), 'above the plan');
+  assert.equal(first.textContent, 'ไม่ได้ใช้ 2 ไฟล์ (ยังไม่ได้เลือกแม่แบบ)');
+  assert.ok(st.$('#h2-regs table'));
+  // the line is the check's: it stays as the plan is drawn again, and goes with the plan
+  page.idle = 0;
+  st.step.refresh();
+  await st.click('#h2-go');
+  assert.match(st.text('#h2-regs'), /^ไม่ได้ใช้ 2 ไฟล์/);
+  await st.click('#h2-check');
+  assert.doesNotMatch(st.text('#h2-regs'), /ไม่ได้ใช้/);
+  // an idleFiles that throws counts none
+  const st2 = openStep(t, { files, cb: { idleFiles: () => { throw new Error('page'); } } });
+  await st2.click('#h2-check');
+  assert.doesNotMatch(st2.text('#h2-regs'), /ไม่ได้ใช้/);
+  assert.ok(st2.$('#h2-regs table'));
+});
+
 test('a missing period stops the check before any backend call', async (t) => {
   const fixed = opt([['ข้อมูลปกติ', [row('990001', 'ชั่วคราว')]]], { name: 'รายเดือน', needsRef: true });
   const st = openStep(t, { files: [file('S1.xls', fixed, '')] });
