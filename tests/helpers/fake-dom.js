@@ -2,13 +2,14 @@
 //
 // Supports: innerHTML parse (well-formed markup as html`` writes it) and serialize; text nodes and textContent;
 // querySelector(All), matches and closest with tag, *, #id, .class, [attr], [attr="v"], :checked and :disabled, in
-// compounds, with descendant and child (>) combinators and comma lists; contains, after, append, remove; attributes,
-// dataset and classList; id, className, name, type, value (a select's is its selected option's) and the boolean
-// hidden, disabled, checked, selected and open, all kept in the attributes; addEventListener / dispatchEvent with
-// bubbling; click() (a clerk's click: nothing when the element is disabled or not shown, i.e. it or an ancestor is
-// hidden, or it is in a closed <details>; a checkbox toggles and fires input and change; a <summary> toggles its
-// <details>); focus() / blur() and document.activeElement, which falls back to <body> when the focused element leaves
-// the tree. focus() does nothing on an element that cannot take focus or is not shown.
+// compounds, with descendant and child (>) combinators and comma lists; contains, after, append, remove, replaceWith
+// and a <template>'s content; attributes, dataset and classList; id, className, name, type, value (a select's is its
+// selected option's) and the boolean hidden, disabled, checked, selected and open, all kept in the attributes;
+// addEventListener / dispatchEvent with bubbling; click() (a clerk's click: nothing when the element is disabled or
+// not shown, i.e. it or an ancestor is hidden, or it is in a closed <details>; a checkbox toggles and fires input
+// and change; a <summary> toggles its <details>); focus() / blur() and document.activeElement, which falls back to
+// <body> when the focused element leaves the tree. focus() does nothing on an element that cannot take focus or is
+// not shown.
 // Not supported: layout, CSS and style, capture listeners, focus/blur/toggle events, form submission (fire 'submit'
 // on the form), labels, radio groups, HTML's implied end tags, <script>/<textarea> content rules.
 //
@@ -51,6 +52,11 @@ class FakeNode {
       n.remove();
       p.childNodes.splice(p.childNodes.indexOf(ref) + 1, 0, n); n.parentNode = p; ref = n;
     }
+  }
+  replaceWith(...nodes) {
+    if (!this.parentNode) return;
+    this.after(...nodes);
+    this.remove();
   }
   addEventListener(type, fn, opts) {
     if (opts === true || opts?.capture) throw new Error('fake-dom: capture listeners are not supported');
@@ -101,6 +107,8 @@ class FakeElement extends FakeNode {
   get tagName() { return this.localName.toUpperCase(); }
   get children() { return this.childNodes.filter((n) => n instanceof FakeElement); }
   get firstElementChild() { return this.children[0] || null; }
+  // A <template>'s content is its own parsed children here (icons.js reads content.firstElementChild).
+  get content() { return this.localName === 'template' ? this : undefined; }
   get nextElementSibling() { const s = this.parentNode?.children ?? []; return s[s.indexOf(this) + 1] || null; }
   get previousElementSibling() { const s = this.parentNode?.children ?? []; return s[s.indexOf(this) - 1] || null; }
 
