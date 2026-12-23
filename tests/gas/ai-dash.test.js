@@ -35,7 +35,7 @@ const adv = (s) => setNow(new Date(svc.clock.nowMs() + s * 1000).toISOString());
 const err = (r, code, msg) => { assert.equal(r.ok, false); assert.equal(r.error.code, code); if (msg) assert.equal(r.error.message, msg); };
 
 test('page whitelist', () => {
-  ['exec', '__proto__', '', 5, null, undefined, 'constructor', 'dmis'].forEach((pg) => err(call({ page: pg }), 'INVALID_INPUT'));
+  ['exec', '__proto__', '', 5, null, undefined, 'constructor', 'unknownpage'].forEach((pg) => err(call({ page: pg }), 'INVALID_INPUT'));
   assert.equal(aiCalls.length, 0);
 });
 
