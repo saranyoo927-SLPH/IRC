@@ -220,6 +220,15 @@ test('repPreviewHtml warns with counts when the file holds a ref already receive
   assert.ok(out.includes('1 งวดที่ลงรับเงินแล้ว') && out.includes('2 รายที่จับคู่ได้') && out.includes('ชำระแล้วทันที'));
 });
 
+test('repPreviewHtml takes the export button id', async () => {
+  const { repPreviewHtml } = await import('../../web/js/views/ar-rep.js');
+  const pv = { refs: [], matched: { n: 2 }, dup: {}, crMissing: {}, crDup: {}, notFoundTotal: 0 };
+  assert.ok(repPreviewHtml({ ...pv, notFoundTotal: 1, notFound: [{ i: 0 }] }, { exportId: 'h2-export-0' }).includes('id="h2-export-0"'));
+  assert.ok(!repPreviewHtml({ ...pv, notFoundTotal: 1, notFound: [{ i: 0 }] }, { exportId: 'h2-export-0' }).includes('id="r-export"'));
+  assert.ok(repPreviewHtml({ ...pv, notFoundTotal: 1, notFound: [{ i: 0 }] }).includes('id="r-export"'));
+  assert.ok(repPreviewHtml({ ...pv, notFoundTotal: 1, notFound: [{ i: 0 }] }, { exportId: 'a"b' }).includes('id="a&quot;b"'));
+});
+
 test('template form warns not to add CR columns when the comp column is already the total (M11)', async () => {
   const { mappingFormHtml, CR_HINT } = await import('../../web/js/views/ar-rep.js');
   assert.match(CR_HINT, /ยอดชดเชยทั้งสิ้น/);
