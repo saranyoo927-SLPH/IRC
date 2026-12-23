@@ -25,6 +25,8 @@ export const STEP2_GATE = 'ตรวจ REP ได้หลังนำเข้
 export const STEP1_HELD = 'นำเข้าหรือยกเลิกขั้นที่ 1 ที่ตรวจไว้ก่อน';
 // ... and while step 2 holds, step 1 is shut and its card says so.
 export const REP_HELD = 'นำเข้าหรือยกเลิก REP ที่ตรวจไว้ก่อน';
+// A setup file waits for its template (it fits several, or none by itself): step 1 cannot use it yet, so step 2 waits.
+export const SETUP_PICK_GATE = 'เลือกแม่แบบของไฟล์ในตาราง "ไฟล์ที่เลือก" ก่อน หรือกด "ข้ามขั้นที่ 1"';
 
 const HISTORY_MAX = 30;
 const HISTORY_FAILED = 'โหลดประวัติการนำเข้าไม่สำเร็จ';
@@ -86,27 +88,32 @@ export async function mount(root) {
   const setupWorking = () => !!setup && setup.working();
   const repWorking = () => !!rep && rep.working();
   const hasSetup = () => !!files && files.hasSetup();
+  // a setup file in the list that waits for its template (step 1 does not use it until it is picked)
+  const pendingSetup = () => !!files && files.setupSource.idle() > 0;
   const imported = () => !!setup && setup.anyImported();
   const setupHolds = () => !!setup && setup.holds();
   const repHolds = () => !!rep && rep.holds();
   // Step 1 can run nothing while the file list or step 2 works, or while step 2 holds staged imports.
   const setupBlocked = () => filesBusy() || repWorking() || repHolds();
 
-  // Shows the cards, step 1's wait line and the skip button for the state of the pieces. Step 1's card stays while it has
-  // imported, so its result is still seen once its files leave the list. The skip runs step 1's cancel, which does
-  // nothing while step 1 is blocked or working, so it is off then.
+  // Shows the cards, step 1's wait line and the skip button for the state of the pieces. Step 1's card shows while a
+  // setup file is picked or waits for its pick, and stays while it has imported, so its result is still seen once its
+  // files leave the list. The skip runs step 1's cancel, which does nothing while step 1 is blocked or working, so it is
+  // off then.
   function refreshPage() {
     try {
-      step1El.hidden = !(hasSetup() || imported());
+      const setupFiles = hasSetup() || pendingSetup();
+      step1El.hidden = !(setupFiles || imported());
       step2El.hidden = !(files && files.hasRep());
       waitEl.hidden = !repHolds();
-      skipBtn.hidden = !hasSetup() || skipped || imported();
+      skipBtn.hidden = !setupFiles || skipped || imported();
       skipBtn.disabled = setupBlocked() || setupWorking();
     } catch { /* never throws */ }
   }
   const refreshAll = () => { quiet(() => setup.refresh()); quiet(() => rep.refresh()); refreshPage(); };
   const gate = () => {
     if (setupHolds()) return STEP1_HELD;
+    if (!skipped && !imported() && pendingSetup()) return SETUP_PICK_GATE;
     return !hasSetup() || imported() || skipped ? '' : STEP2_GATE;
   };
 

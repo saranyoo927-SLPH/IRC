@@ -9,7 +9,7 @@ import { installDom, fire, flush, xlsxFile } from '../helpers/fake-dom.js';
 globalThis.location = { hash: '#/', hostname: 'example.org' };
 
 const { ApiError } = await import('../../web/js/api.js');
-const { mount, hubHistoryHtml, STEP2_GATE, STEP1_HELD, REP_HELD, HUB_MAX_FILE_BYTES } = await import('../../web/js/views/import-hub.js');
+const { mount, hubHistoryHtml, STEP2_GATE, STEP1_HELD, REP_HELD, SETUP_PICK_GATE, HUB_MAX_FILE_BYTES } = await import('../../web/js/views/import-hub.js');
 const { parseHash, matchRoute } = await import('../../web/js/router.js');
 const { AR_REGS } = await import('../../web/js/ar/registers.js');
 const { fmtDateTimeBE } = await import('../../web/js/format.js');
@@ -195,6 +195,34 @@ test('step 2 waits for step 1: gate text, then open after a commit', async (t) =
   assert.equal(pg.$('#h-skip').hidden, true);
   await pg.click('#h2-check');
   assert.deepEqual(pg.imports().slice(4), ['begin REP OPD_UC']);
+});
+
+test('a setup file waiting for its template keeps step 2 shut and step 1 shown, until it is picked or step 1 is skipped', async (t) => {
+  // the 73-column export holds every column of the 55-column one: both setup templates fit, so the clerk picks
+  const SETUP_73 = { ...SETUP_T, name: 'ตั้งหนี้ HOSxP 73 คอลัมน์' };
+  const pg = openPage(t, { templates: { OPD_UC: [SETUP_T, SETUP_73, STM_T] } });
+  await pg.open();
+  await pg.drop(hos(), stm());
+  assert.equal(pg.$('#h-list tr.h-row').querySelectorAll('td')[2].querySelector('select') !== null, true);
+  assert.equal(SETUP_PICK_GATE, 'เลือกแม่แบบของไฟล์ในตาราง "ไฟล์ที่เลือก" ก่อน หรือกด "ข้ามขั้นที่ 1"');
+  assert.equal(pg.$('#h2-check').disabled, true);
+  assert.equal(pg.$('#h2-gate').textContent, SETUP_PICK_GATE);
+  assert.ok(visible(pg.$('#h-step1')));
+  assert.ok(visible(pg.$('#h-skip')));
+  await pg.click('#h2-check');
+  assert.deepEqual(pg.imports(), [], 'no REP before the setup file is placed');
+  // skipped: step 2 opens
+  await pg.click('#h-skip');
+  assert.equal(pg.$('#h2-check').disabled, false);
+  assert.equal(pg.$('#h2-gate').hidden, true);
+  // picked (a change of the list, so the skip no longer holds): step 2 waits for step 1 as usual
+  const sel = pg.$('.h-pick');
+  sel.value = '0';
+  fire(sel, 'change');
+  await flush();
+  assert.equal(pg.$('#h2-gate').textContent, STEP2_GATE);
+  assert.equal(pg.$('#h2-check').disabled, true);
+  assert.ok(visible(pg.$('#s-check')));
 });
 
 test('templates are asked of the registers MAPPING lists as installed, once it answers; one not installed is not "failed"', async (t) => {
