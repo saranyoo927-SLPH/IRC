@@ -174,7 +174,13 @@ async function onClick(root, ev) {
     const code = root.querySelector('#pp-official')?.value;
     if (!code) return;
     readPrices(root, st);
-    await run(root, async () => { await api('pp.prices.addOfficial', { fy: st.fy, codes: [code] }); await reload(root, st, { keepPrices: false, keepCounted: true, keepKtb: true }); }, 'เพิ่มแถวจากตารางทางการแล้ว');
+    await run(root, async () => {
+      const r = await api('pp.prices.addOfficial', { fy: st.fy, codes: [code] });
+      // Unsaved edits stay; only the rows the table does not have yet are appended, in the server's order.
+      const have = new Set(st.prices.map((x) => x.code).filter(Boolean));
+      (r?.prices || []).filter((x) => x.code && !have.has(x.code)).forEach((x) => st.prices.push({ ...x }));
+      await reload(root, st, { keepPrices: true, keepCounted: true, keepKtb: true });
+    }, 'เพิ่มแถวจากตารางทางการแล้ว');
   } else if (act === 'add-ktb') {
     const u = (st.data.ktbMap?.unmapped || [])[i];
     if (!u) return;

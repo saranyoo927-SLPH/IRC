@@ -170,7 +170,7 @@ test('pp settings page: typed price survives a sync; a late response of an old m
 });
 
 // ---- page behaviour against the imported-data payload ----
-async function openPage(over = {}, official = 'PPFS-002') {
+async function openPage(over = {}, official = 'PPFS-002', respond = null) {
   const store = {};
   globalThis.sessionStorage = { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } };
   const el = () => ({ setAttribute() {}, append() {}, remove() {}, className: '', textContent: '' });
@@ -183,6 +183,7 @@ async function openPage(over = {}, official = 'PPFS-002') {
     const body = JSON.parse(opts.body);
     calls.push(body);
     const reply = (data) => ({ text: async () => JSON.stringify({ ok: true, data }) });
+    if (respond && body.action !== 'pp.settings.get') { const r = respond(body); if (r) return Promise.resolve(r); }
     return Promise.resolve(reply(body.action === 'pp.settings.get' ? SERVER(over) : {}));
   };
   const h = {}, body = { innerHTML: '' };
@@ -234,12 +235,33 @@ test('counted kinds: no-price kind says so; save-counted posts the toggled map',
   assert.ok(p.calls.filter((c) => c.action === 'pp.settings.get').length >= 2, 'reloads after save');
 });
 
-test('add-official posts the chosen code and reloads', async () => {
-  const p = await openPage();
-  assert.ok(p.html().includes('PPFS-002') && p.html().includes('รายการทางการ'));
+const okReply = (data) => ({ text: async () => JSON.stringify({ ok: true, data }) });
+
+test('add-official posts the chosen code, keeps unsaved price edits, shows the new row and reloads', async () => {
+  const added = { code: 'PPFS-002', name: 'รายการทางการ', rate: 120, limit: '' };
+  const p = await openPage({}, 'PPFS-002', (b) => (b.action === 'pp.prices.addOfficial' ? okReply({ fy: 2570, prices: [{ code: 'PPFS-001', name: 'จากเซิร์ฟเวอร์ 2570', rate: 5 }, added] }) : null));
+  assert.ok(p.html().includes('PPFS-002'));
+  p.input({ i: '0', f: 'rate' }, { value: '777' });
+  const before = p.calls.filter((c) => c.action === 'pp.settings.get').length;
   await p.click({ act: 'add-official' });
-  const post = posts(p.calls);
-  assert.deepEqual(post, [{ action: 'pp.prices.addOfficial', fy: 2570, codes: ['PPFS-002'] }]);
+  assert.deepEqual(posts(p.calls), [{ action: 'pp.prices.addOfficial', fy: 2570, codes: ['PPFS-002'] }]);
+  assert.equal(p.calls.filter((c) => c.action === 'pp.settings.get').length, before + 1);
+  const h = p.html();
+  assert.ok(h.includes('value="777"'), 'edit kept');
+  assert.ok(h.includes('<code>PPFS-002</code>') && h.includes('value="รายการทางการ"'), 'new row shown');
+  assert.equal((h.match(/<code>PPFS-001<\/code>/g) || []).length, 1);
+});
+
+test('a failed add-official leaves the edited price table unchanged', async () => {
+  const bad = { text: async () => JSON.stringify({ ok: false, error: { code: 'CONFLICT', message: 'มีรหัสนี้ในปีงบนี้แล้ว' } }) };
+  const p = await openPage({}, 'PPFS-002', (b) => (b.action === 'pp.prices.addOfficial' ? bad : null));
+  p.input({ i: '0', f: 'rate' }, { value: '777' });
+  const before = p.calls.filter((c) => c.action === 'pp.settings.get').length;
+  await p.click({ act: 'add-official' });
+  assert.equal(p.calls.filter((c) => c.action === 'pp.settings.get').length, before, 'no reload on failure');
+  await p.click({ act: 'save-prices' });
+  const save = posts(p.calls).find((c) => c.action === 'pp.prices.save');
+  assert.deepEqual(save.rows.map((r) => [r.code, String(r.rate)]), [['PPFS-001', '777']]);
 });
 
 test('ktb map: unmapped item adds an editable row, nothing posted until save', async () => {
