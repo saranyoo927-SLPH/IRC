@@ -11,7 +11,7 @@ function toIso(ms) {
 }
 
 // In-memory svc matching the contract in the plan header.
-export function makeFakeSvc({ now = '2026-12-15T10:00:00+07:00', props = {}, fetch, ai, cellCountOverride, sources = {}, gas } = {}) {
+export function makeFakeSvc({ now = '2026-12-15T10:00:00+07:00', props = {}, fetch, ai, cellCountOverride } = {}) {
   const real = now === 'real';
   let fakeMs = real ? 0 : Date.parse(now);
   const nowMs = () => (real ? Date.now() : fakeMs);
@@ -31,8 +31,6 @@ export function makeFakeSvc({ now = '2026-12-15T10:00:00+07:00', props = {}, fet
   const aiCalls = []; // { url, body, headerNames } — header values are never stored
   const postCalls = []; // { url, body } with the PIN replaced by '***'
   const failAppend = new Set();
-  const sourceCalls = []; // { kind, id } per svc.source read
-  const failSource = new Set(); // source file ids that cannot be opened
   const failUpdate = new Set(); // sheets whose update reports "no row matched" (returns false)
   const appendLog = []; // { sheet, depth, held } per append, writeAll and ensureSheet
   let lockCalls = 0; // direct svc.lock.withLock calls made by gas code
@@ -115,22 +113,6 @@ export function makeFakeSvc({ now = '2026-12-15T10:00:00+07:00', props = {}, fet
         },
       });
     },
-    // `gas` is the test's own GAS realm: an error built by another realm fails handle_'s instanceof Error and turns INTERNAL.
-    source: {
-      tabs: (id, endCol) => {
-        sourceCalls.push({ kind: 'tabs', id });
-        if (failSource.has(id) || !sources[id]) throw (gas || GAS).apiError_('UPSTREAM_FAILED', 'เปิดไฟล์ต้นทางไม่ได้ ตรวจ ID และสิทธิ์การอ่าน');
-        const width = endCol === 'AP' ? 42 : 52;
-        const f = sources[id];
-        return { title: f.title, tabs: f.tabs.map((t) => ({ title: t.title, values: t.values.map((r) => r.slice(0, width)), rowCount: t.rowCount, colCount: t.colCount })) };
-      },
-      meta: (id) => {
-        sourceCalls.push({ kind: 'meta', id });
-        if (failSource.has(id) || !sources[id]) throw (gas || GAS).apiError_('UPSTREAM_FAILED', 'เปิดไฟล์ต้นทางไม่ได้ ตรวจ ID และสิทธิ์การอ่าน');
-        const f = sources[id];
-        return { title: f.title, tabs: f.tabs.map((t) => ({ title: t.title, rowCount: t.rowCount, colCount: t.colCount })) };
-      },
-    },
     cache: {
       get: cget,
       put: cput,
@@ -171,7 +153,7 @@ export function makeFakeSvc({ now = '2026-12-15T10:00:00+07:00', props = {}, fet
   };
 
   return {
-    svc, sheets, cacheMap, propsMap, fetchCalls, postCalls, aiCalls, failAppend, failUpdate, failSource, sourceCalls, appendLog,
+    svc, sheets, cacheMap, propsMap, fetchCalls, postCalls, aiCalls, failAppend, failUpdate, appendLog,
     get lockCalls() { return lockCalls; },
     get lockAcquires() { return lockAcquires; },
     get lockHeld() { return lockHeld; },

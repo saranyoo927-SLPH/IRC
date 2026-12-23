@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadGas, plain } from '../helpers/gas.js';
 import { makeFakeSvc } from '../helpers/fakes.js';
-import { toTabs } from '../helpers/pp.js';
-import { PP_SCENARIOS } from '../fixtures/pp/scenarios.js';
+import { seedPpData } from '../helpers/pp-data.js';
+import { PP_VISITS, PP_STMROWS } from '../fixtures/pp/visits.js';
 
 globalThis.location = { hash: '#/', hostname: 'example.org' };
 
@@ -25,11 +25,9 @@ test('pp audit: normalizeQuery keeps HN and 13-digit CID, drops names', () => {
 
 test('pp audit: labels for every status and ref source', () => {
   // statuses a real sync produces
-  const SVC = 'S1b2C3d4E5f6G7h8I9j0K1l2', STM = 'T1b2C3d4E5f6G7h8I9j0K1l2';
-  const svcs = [...new Set(PP_SCENARIOS.flatMap((s) => s.services))], stms = [...new Set(PP_SCENARIOS.flatMap((s) => s.stm))];
-  const f = makeFakeSvc({ gas: G, sources: { [SVC]: toTabs(svcs, 'service'), [STM]: toTabs(stms, 'statement') }, props: { PIN_PEPPER: 'pep' } });
+  const f = makeFakeSvc({ props: { PIN_PEPPER: 'pep' } });
   f.svc.store('pp').append('PRICES', G.ppSeedPriceRows_(2569));
-  G.ppSetSettings_(f.svc, { 'fy.2569.service_ids': JSON.stringify([SVC]), 'fy.2569.statement_ids': JSON.stringify([STM]) }, 'admin1');
+  seedPpData(f, G, { visits: PP_VISITS, stm: PP_STMROWS });
   assert.equal(plain(G.ppSync_(f.svc, 2569, { trigger: 'manual', username: 'admin1' })).status, 'ok');
   const slot = G.ppActiveSlot_(f.svc, 2569).slot;
   const seen = new Set(f.sheets.pp['SVC_2569_' + slot].map((r) => r.status));
@@ -37,9 +35,10 @@ test('pp audit: labels for every status and ref source', () => {
   for (const s of seen) assert.ok(M.STATUS_LABEL[s], `no label for ${s}`);
   const refs = new Set(f.sheets.pp['SVC_2569_' + slot].map((r) => r.ref_source));
   for (const s of refs) assert.ok(M.REF_SOURCE_LABEL[s], `no label for ref source ${s}`);
-  // every matched status plus ambiguous and unpaid
-  for (const s of [...plain(ev('PP_MATCHED_STATUSES')), 'ambiguous', 'unpaid']) assert.ok(M.STATUS_LABEL[s], s);
-  assert.deepEqual(Object.keys(M.STATUS_LABEL).sort(), [...plain(ev('PP_MATCHED_STATUSES')), 'ambiguous', 'unpaid'].sort());
+  // one label per status an SVC row can hold; the Krungthai ones read as the backend writes them
+  assert.deepEqual(Object.keys(M.STATUS_LABEL).sort(), plain(ev('PP_SVC_STATUSES')).sort());
+  Object.entries(plain(ev('PP_KTB_STATUS_TEXT_'))).forEach(([s, text]) => assert.equal(M.STATUS_LABEL[s], text, s));
+  assert.deepEqual([M.STATUS_LABEL.ineligible, M.STATUS_LABEL['paid-ineligible']], ['ไม่ผ่านเกณฑ์', 'ได้เงินแม้เกินเกณฑ์']);
   assert.deepEqual(M.REF_SOURCE_LABEL, { raw: 'ทะเบียน', sameDay: 'บริการวันเดียวกัน', backfill: 'Statement', none: 'ไม่มี' });
 });
 

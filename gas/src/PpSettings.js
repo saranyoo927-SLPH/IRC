@@ -1,39 +1,10 @@
-// PP Claim settings actions (admin only): source file lists, price table, source-file check, rule health.
+// PP Claim settings actions (admin only): price table, rule health, sync log, patterns and stale verifications.
 // Sheet IDs, names, CIDs and HNs never reach AUDIT or an error message.
 
 function ppSetFy_(v) {
   const n = typeof v === 'string' && /^\d{4}$/.test(v) ? Number(v) : v;
   if (typeof n !== 'number' || !Number.isInteger(n) || n < 2500 || n > 2700) throw apiError_('INVALID_INPUT', 'ปีงบไม่ถูกต้อง');
   return n;
-}
-
-// An ID or a URL holding /d/<id>; returns the id.
-function ppParseSheetId_(text) {
-  const s = typeof text === 'string' ? text.trim() : '';
-  const m = /\/d\/([A-Za-z0-9_-]+)/.exec(s);
-  const id = m ? m[1] : s;
-  if (!/^[A-Za-z0-9_-]{20,}$/.test(id)) throw apiError_('INVALID_INPUT', 'ID ไฟล์ไม่ถูกต้อง');
-  return id;
-}
-
-function ppSetIdList_(v) {
-  if (!Array.isArray(v) || v.length > 50) throw apiError_('INVALID_INPUT', 'รายการไฟล์ไม่ถูกต้อง');
-  const out = [];
-  v.forEach(function (x) { const id = ppParseSheetId_(x); if (out.indexOf(id) === -1) out.push(id); });
-  return out;
-}
-
-function ppSetIdsOf_(settings, fy, side) {
-  try {
-    const a = JSON.parse(settings['fy.' + fy + '.' + side + '_ids'] || '[]');
-    return Array.isArray(a) ? a.filter(function (x) { return typeof x === 'string'; }) : [];
-  } catch (e) { return []; }
-}
-
-// An FY is set up for a sync only when both sides list a file: a sync without Statement rows would put every
-// service in the queue as unpaid. saveFiles still accepts an empty side, so an admin can save in steps.
-function ppFyConfigured_(settings, fy) {
-  return ppSetIdsOf_(settings, fy, 'service').length > 0 && ppSetIdsOf_(settings, fy, 'statement').length > 0;
 }
 
 function ppSetPriceRow_(fy, r, username, now) {
@@ -47,15 +18,6 @@ function ppSettingsGet_(params, ctx, svc) {
   const fy = ppSetFy_(params && params.fy);
   const settings = ppSettings_(svc);
   const prices = ppPricesOf_(svc, fy);
-  const files = { service: ppSetIdsOf_(settings, fy, 'service'), statement: ppSetIdsOf_(settings, fy, 'statement') };
-  const neighborHints = [];
-  [fy - 1, fy + 1].forEach(function (nfy) {
-    ['service', 'statement'].forEach(function (side) {
-      ppSetIdsOf_(settings, nfy, side).forEach(function (id) {
-        if (files[side].indexOf(id) === -1) neighborHints.push({ fy: nfy, side: side, id: id });
-      });
-    });
-  });
   const bound = ppBindRules_(prices);
   const pp = svc.store('pp');
   let refSummary = null;
@@ -74,8 +36,6 @@ function ppSettingsGet_(params, ctx, svc) {
   const prevHas = ppPricesOf_(svc, fy - 1).length > 0;
   return {
     fy: fy,
-    files: files,
-    neighborHints: neighborHints,
     prices: prices,
     canCopyFrom: !prices.length && prevHas ? fy - 1 : null,
     ruleHealth: bound.disabled,
@@ -95,46 +55,6 @@ function ppSettingsGet_(params, ctx, svc) {
       return { verifyId: r.verify_id, at: r.at || '', by: r.by || '', note: r.note || '', lines: lines };
     }),
   };
-}
-
-function ppSettingsSaveFiles_(params, ctx, svc) {
-  const p = params || {};
-  const fy = ppSetFy_(p.fy);
-  const service = ppSetIdList_(p.service);
-  const statement = ppSetIdList_(p.statement);
-  const username = ctx.user.username;
-  return svc.lock.withLock(function () {
-    ppSetSettings_(svc, {
-      ['fy.' + fy + '.service_ids']: JSON.stringify(service),
-      ['fy.' + fy + '.statement_ids']: JSON.stringify(statement),
-    }, username);
-    let copied = false;
-    if (!ppPricesOf_(svc, fy).length) {
-      const prev = ppPricesOf_(svc, fy - 1);
-      if (prev.length) {
-        const now = svc.clock.nowIso();
-        svc.store('pp').append('PRICES', prev.map(function (r) { return ppSetPriceRow_(fy, r, username, now); }));
-        copied = true;
-      }
-    }
-    audit_(svc, ctx, 'pp.files.save', 'pp', String(fy), { fy: fy, service: service.length, statement: statement.length });
-    return { fy: fy, service: service, statement: statement, copiedPrices: copied };
-  });
-}
-
-function ppSourcesCheck_(params, ctx, svc) {
-  const id = ppParseSheetId_(params && params.id);
-  const E = ppEngineBuild_({ fy: 2569, nowMs: svc.clock.nowMs(), prices: [] });
-  const svcFile = svc.source.tabs(id, 'AZ');
-  // One read: the statement parser slices A:AP itself and its skip branches use the tab's rowCount/colCount.
-  const tabs = svcFile.tabs.map(function (t) {
-    const asSvc = ppParseServiceTabs_(E, { title: svcFile.title, tabs: [t] });
-    if (asSvc.tabsRead) return { title: t.title, rows: asSvc.rows.length, kind: 'service' };
-    const asStm = ppParseStatementTabs_(E, { title: svcFile.title, tabs: [t] });
-    if (asStm.tabsRead) return { title: t.title, rows: asStm.rows.length, kind: 'statement' };
-    return { title: t.title, rows: 0, kind: 'skip' };
-  });
-  return { title: svcFile.title, tabs: tabs };
 }
 
 function ppPricesSave_(params, ctx, svc) {

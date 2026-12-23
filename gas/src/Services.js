@@ -90,10 +90,6 @@ function makeServices_() {
       }
       throw new Error('unknown db: ' + db);
     },
-    source: {
-      tabs: function (id, endCol) { return ppReadSourceTabs_(id, endCol); },
-      meta: function (id) { return ppReadSourceMeta_(id); },
-    },
     cache: {
       get: function (k) { return cache.get(k); },
       put: function (k, v, ttl) { cache.put(k, v, ttl); },

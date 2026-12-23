@@ -3,46 +3,39 @@ import assert from 'node:assert/strict';
 import { loadGas, plain } from '../helpers/gas.js';
 import { makeFakeSvc } from '../helpers/fakes.js';
 import { loginAs, call } from '../helpers/dmis.js';
-import { PP_PII, assertNoPpPii, toTabs } from '../helpers/pp.js';
-import { PP_SCENARIOS } from '../fixtures/pp/scenarios.js';
+import { PP_PII, assertNoPpPii } from '../helpers/pp.js';
+import { BH, visit as visitRow, seedPpData } from '../helpers/pp-data.js';
+import { PP_VISIT, PP_STM, PP_PEOPLE, stmOf as stmRowOf } from '../fixtures/pp/visits.js';
 
 const { ctx: G } = loadGas();
 
-const SVC_FILE = 'S1b2C3d4E5f6G7h8I9j0K1l2';
-const STM_FILE = 'T1b2C3d4E5f6G7h8I9j0K1l2';
-const AMB = PP_SCENARIOS.find((s) => s.id === 'ambiguous');
-const PNC = AMB.services.find((r) => r._fx === 'am-pnc');
-const PILL = AMB.services.find((r) => r._fx === 'am-pill');
-const STM = AMB.stm[0];
+// The ambiguous visit of the fixture: a postpartum exam (150) and one pack of pills (80) the Statement pays 390 for.
+const AMB = { visit: PP_VISIT.ambiguous, stm: PP_STM.ambiguous, who: PP_PEOPLE.B };
+const PNC_CODE = 'PPFS-027', PILL_CODE = 'PPFS-031';
 
 // The same visit for another synthetic patient (HN 99…, ID number ≤ 9 digits).
 function visit(n, extra = {}) {
   const who = { hn: '99000500' + n, cid: '9900060' + n, name: 'ผู้ป่วยสมมติ ' + n };
   const rep = '69000030' + n;
   return {
-    services: [
-      { ...PNC, ...who, _fx: 'v' + n + '-pnc', row: 100 + n * 2 },
-      { ...PILL, ...who, _fx: 'v' + n + '-pill', row: 101 + n * 2 },
-    ],
-    stm: { ...STM, ...who, _fx: 'v' + n + '-stm', rep, tran: '71003' + n },
+    visits: [visitRow({ ...who, date: AMB.visit.date, time: '0900', bh: [BH.ppExam, BH.pillProg] })],
+    stm: stmRowOf(who, AMB.stm.date, rep, '71003' + n, 390),
     who, ...extra,
   };
 }
 
-function setup({ services = AMB.services, statements = AMB.stm } = {}) {
-  const sources = { [SVC_FILE]: toTabs(services, 'service'), [STM_FILE]: toTabs(statements, 'statement') };
-  const f = makeFakeSvc({ gas: G, sources, props: { PIN_PEPPER: 'pep' } });
-  f.sources = sources;
+function setup({ visits = [AMB.visit], stm = [AMB.stm] } = {}) {
+  const f = makeFakeSvc({ props: { PIN_PEPPER: 'pep' } });
   f.svc.store('pp').append('PRICES', G.ppSeedPriceRows_(2569));
-  G.ppSetSettings_(f.svc, { 'fy.2569.service_ids': JSON.stringify([SVC_FILE]), 'fy.2569.statement_ids': JSON.stringify([STM_FILE]) }, 'admin1');
+  seedPpData(f, G, { visits, stm });
   return f;
 }
 const sync = (f) => plain(G.ppSync_(f.svc, 2569, { trigger: 'manual', username: 'admin1' }));
 const slot = (f, kind) => f.sheets.pp[kind + '_2569_' + G.ppActiveSlot_(f.svc, 2569).slot];
 const stmOf = (f, tran) => slot(f, 'STM').find((r) => r.stm_key.includes('|' + tran + '|'));
 const svcIdOf = (f, pred) => slot(f, 'SVC').find(pred).svc_id;
-const pncId = (f, hn = PNC.hn) => svcIdOf(f, (r) => r.hn === hn && r.service === 'ตรวจหลังคลอด');
-const pillId = (f, hn = PILL.hn) => svcIdOf(f, (r) => r.hn === hn && r.service === 'วางแผนครอบครัว');
+const pncId = (f, hn = AMB.who.hn) => svcIdOf(f, (r) => r.hn === hn && r.svc_key.endsWith('|' + PNC_CODE));
+const pillId = (f, hn = AMB.who.hn) => svcIdOf(f, (r) => r.hn === hn && r.svc_key.endsWith('|' + PILL_CODE));
 const save = (f, tok, p) => call(f, G, tok, 'pp.verify.save', { fy: 2569, ...p });
 const good = (f, stmId, hn) => ({ stmId, alloc: [{ svcId: pncId(f, hn), qty: 1, amount: 150 }, { svcId: pillId(f, hn), qty: 3, amount: 240 }] });
 const audits = (f, action) => f.sheets.core.AUDIT.filter((a) => a.action === action);
@@ -73,10 +66,9 @@ test('pp verify: sum must equal PP to the satang', () => {
 
 test('pp verify: input checks are INVALID_INPUT and say nothing about keys or patients', () => {
   const other = visit(1);
-  const far = { ...PILL, _fx: 'far-pill', row: 150, date: '2026-08-01' }; // same patient, 172 days after the Statement
-  const near = { ...PILL, _fx: 'near-pill', row: 151, date: '2025-11-01' }; // 101 days before
-  const { services } = other;
-  const f = setup({ services: [...AMB.services, ...services, far, near], statements: [...AMB.stm, other.stm] });
+  const far = visitRow({ ...AMB.who, date: '2026-08-01', time: '0900', bh: [BH.pillProg] }); // same patient, 172 days after the Statement
+  const near = visitRow({ ...AMB.who, date: '2025-11-01', time: '0900', bh: [BH.pillProg] }); // 101 days before
+  const f = setup({ visits: [AMB.visit, ...other.visits, far, near], stm: [AMB.stm, other.stm] });
   assert.equal(sync(f).status, 'ok');
   const claim = loginAs(f, G, 'CLAIM_STAFF');
   const stm = stmOf(f, '710010');
@@ -116,7 +108,7 @@ test('pp verify: input checks are INVALID_INPUT and say nothing about keys or pa
 });
 
 test('pp verify: the patient check is the engine\'s: an HN-only Statement row takes services that also carry an ID number', () => {
-  const f = setup({ statements: [{ ...STM, cid: '' }] });
+  const f = setup({ stm: [stmRowOf({ ...AMB.who, cid: '' }, AMB.stm.date, AMB.stm.rep, AMB.stm.tran, 390)] });
   assert.equal(sync(f).status, 'ok');
   const claim = loginAs(f, G, 'CLAIM_STAFF');
   const stm = stmOf(f, '710010');
@@ -128,8 +120,8 @@ test('pp verify: the patient check is the engine\'s: an HN-only Statement row ta
 });
 
 test('pp verify: mixed sides: a Statement row with an ID number takes HN-only services of the same HN, and refuses another HN', () => {
-  const other = { ...PNC, _fx: 'x-pnc', row: 120, cid: '', hn: '990000777', name: 'ผู้ป่วยสมมติ 7' };
-  const f = setup({ services: [{ ...PNC, cid: '' }, { ...PILL, cid: '' }, other], statements: AMB.stm });
+  const other = visitRow({ hn: '990000777', cid: '', name: 'ผู้ป่วยสมมติ 7', date: AMB.visit.date, time: '0900', bh: [BH.ppExam] });
+  const f = setup({ visits: [visitRow({ ...AMB.who, cid: '', date: AMB.visit.date, time: '0900', bh: [BH.ppExam, BH.pillProg] }), other] });
   assert.equal(sync(f).status, 'ok');
   const claim = loginAs(f, G, 'CLAIM_STAFF');
   const stm = stmOf(f, '710010');
@@ -263,14 +255,14 @@ test('pp verify: after the next sync the ambiguous scenario becomes paid', () =>
 // Three patients with the same ambiguous visit, each verified the same way.
 function three() {
   const v = [1, 2, 3].map((n) => visit(n));
-  const f = setup({ services: [...AMB.services, ...v.flatMap((x) => x.services)], statements: [...AMB.stm, ...v.map((x) => x.stm)] });
+  const f = setup({ visits: [AMB.visit, ...v.flatMap((x) => x.visits)], stm: [AMB.stm, ...v.map((x) => x.stm)] });
   assert.equal(sync(f).status, 'ok');
   const claim = loginAs(f, G, 'CLAIM_STAFF'), admin = loginAs(f, G, 'ADMIN');
   const verifyAll = (list) => list.forEach((x) => {
     const r = save(f, claim, good(f, stmOf(f, x.tran).stm_id, x.hn));
     assert.equal(r.ok, true, JSON.stringify(r));
   });
-  const ids = [{ tran: '710010', hn: PNC.hn }, ...v.map((x) => ({ tran: x.stm.tran, hn: x.who.hn }))];
+  const ids = [{ tran: '710010', hn: AMB.who.hn }, ...v.map((x) => ({ tran: x.stm.tran, hn: x.who.hn }))];
   return { f, claim, admin, ids, verifyAll };
 }
 const candidates = (f) => plain(G.ppPatternCandidates_(f.svc, 2569));

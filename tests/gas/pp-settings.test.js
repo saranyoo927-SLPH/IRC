@@ -6,66 +6,18 @@ import { loginAs, call } from '../helpers/dmis.js';
 import { assertNoPpPii } from '../helpers/pp.js';
 
 const { ctx: G } = loadGas();
-const ID_A = 'A1b2C3d4E5f6G7h8I9j0K1l2';
-const ID_B = 'B1b2C3d4E5f6G7h8I9j0K1l2';
-const ID_C = 'C1b2C3d4E5f6G7h8I9j0K1l2';
-const url = (id) => 'https://docs.google.com/spreadsheets/d/' + id + '/edit#gid=0';
-
-const SVC_HEAD = ['VN', 'HN', 'CID', 'ชื่อผู้ป่วย', 'วันที่ตรวจ', 'เวลา', 'เลขที่หนังสือ', 'SEQ', 'เรียกเก็บ', 'ชื่อรายการ'];
-const SVC_TAB = { title: 'ฝากครรภ์ 69', values: [SVC_HEAD, ['V1', '990000301', '99003011', 'สมปอง ทดสอบ', '01/10/2025', '08:05', '', '7', '300', 'ANC']], rowCount: 2, colCount: 10 };
-const STM_HEAD = ['REP', 'TRAN_ID', 'x', 'HN', 'x', 'PID', 'ชื่อ-สกุล', 'วันเข้ารักษา', 'x', 'MAININSCL'];
-const STM_TAB = { title: 'รายละเอียด', values: [STM_HEAD, ['R1', 'T1', '', '990000302', '', '99003012', 'มาลี ตัวอย่าง', '01/10/2025', '', 'UCS']], rowCount: 2, colCount: 40 };
-const JUNK_TAB = { title: 'สรุป', values: [['a'], ['b']], rowCount: 2, colCount: 2 };
 
 function setup(opts = {}) {
-  const f = makeFakeSvc({ props: { PIN_PEPPER: 'pep' }, gas: G, sources: { [ID_A]: { title: 'ไฟล์ทดสอบ', tabs: [SVC_TAB, STM_TAB, JUNK_TAB] } }, ...opts });
+  const f = makeFakeSvc({ props: { PIN_PEPPER: 'pep' }, ...opts });
   return { f, admin: loginAs(f, G, 'ADMIN') };
 }
-const setting = (f, key) => (f.sheets.pp.SETTINGS.find((r) => r.key === key) || {}).value;
 const seed = (f, fy) => f.svc.store('pp').append('PRICES', G.ppSeedPriceRows_(fy));
 
-test('pp settings: saveFiles accepts a full sheet URL', () => {
+test('pp settings: get carries no source file lists (the sync reads IRC-PP-DATA)', () => {
   const { f, admin } = setup();
-  const r = call(f, G, admin, 'pp.settings.saveFiles', { fy: 2570, service: [url(ID_A)], statement: [ID_B] });
-  assert.equal(r.ok, true, JSON.stringify(r.error));
-  assert.deepEqual(JSON.parse(setting(f, 'fy.2570.service_ids')), [ID_A]);
-  assert.deepEqual(JSON.parse(setting(f, 'fy.2570.statement_ids')), [ID_B]);
-});
-
-test('pp settings: duplicates collapse', () => {
-  const { f, admin } = setup();
-  call(f, G, admin, 'pp.settings.saveFiles', { fy: 2570, service: [ID_A, url(ID_A)], statement: [] });
-  assert.deepEqual(JSON.parse(setting(f, 'fy.2570.service_ids')), [ID_A]);
-});
-
-test('pp settings: a bad id is INVALID_INPUT', () => {
-  const { f, admin } = setup();
-  const r = call(f, G, admin, 'pp.settings.saveFiles', { fy: 2570, service: ['short'], statement: [] });
-  assert.equal(r.error.code, 'INVALID_INPUT');
-  assert.equal(r.error.message, 'ID ไฟล์ไม่ถูกต้อง');
-  assert.equal(call(f, G, admin, 'pp.settings.saveFiles', { fy: 2570, service: ['https://x/d/ab'], statement: [] }).error.code, 'INVALID_INPUT');
-  assert.equal(f.sheets.pp.SETTINGS.length, 0);
-});
-
-test('pp settings: first saveFiles of an empty FY copies the previous FY prices with codes', () => {
-  const { f, admin } = setup();
-  seed(f, 2569);
-  const r = call(f, G, admin, 'pp.settings.saveFiles', { fy: 2570, service: [ID_A], statement: [] });
-  assert.equal(r.ok, true);
-  const a = f.sheets.pp.PRICES.filter((p) => p.fy === '2569'), b = f.sheets.pp.PRICES.filter((p) => p.fy === '2570');
-  assert.equal(b.length, a.length);
-  assert.deepEqual(b.map((p) => p.code), a.map((p) => p.code));
-  call(f, G, admin, 'pp.settings.saveFiles', { fy: 2570, service: [ID_A, ID_B], statement: [] });
-  assert.equal(f.sheets.pp.PRICES.filter((p) => p.fy === '2570').length, a.length);
-});
-
-test('pp settings: neighbor hint when FY 2569 files are missing from FY 2570', () => {
-  const { f, admin } = setup();
-  call(f, G, admin, 'pp.settings.saveFiles', { fy: 2569, service: [ID_A], statement: [ID_B] });
-  call(f, G, admin, 'pp.settings.saveFiles', { fy: 2570, service: [ID_C], statement: [ID_B] });
   const r = call(f, G, admin, 'pp.settings.get', { fy: 2570 });
-  assert.deepEqual(r.data.neighborHints, [{ fy: 2569, side: 'service', id: ID_A }]);
-  assert.deepEqual(r.data.files, { service: [ID_C], statement: [ID_B] });
+  assert.equal(r.ok, true, JSON.stringify(r.error));
+  assert.ok(!('files' in r.data) && !('neighborHints' in r.data));
   assert.equal(r.data.refSummary, null);
   assert.deepEqual(r.data.promotable, []);
   assert.equal(r.data.canCopyFrom, null);
@@ -134,36 +86,18 @@ test('pp settings: ruleHealth lists a rule whose price row was deleted', () => {
   assert.ok(r.data.ruleHealth.some((d) => d.id === code.id && d.reason === 'missing-price'));
 });
 
-test('pp settings: sources.check reports tab kinds and no cell values', () => {
-  const { f, admin } = setup();
-  const r = call(f, G, admin, 'pp.sources.check', { id: url(ID_A) });
-  assert.equal(f.sourceCalls.length, 1);
-  assert.equal(r.ok, true, JSON.stringify(r.error));
-  assert.deepEqual(r.data, { title: 'ไฟล์ทดสอบ', tabs: [
-    { title: 'ฝากครรภ์ 69', rows: 1, kind: 'service' },
-    { title: 'รายละเอียด', rows: 1, kind: 'statement' },
-    { title: 'สรุป', rows: 0, kind: 'skip' },
-  ] });
-  assertNoPpPii(r);
-  assert.equal(call(f, G, admin, 'pp.sources.check', { id: 'nope' }).error.code, 'INVALID_INPUT');
-  f.failSource.add(ID_A);
-  assert.equal(call(f, G, admin, 'pp.sources.check', { id: ID_A }).error.code, 'UPSTREAM_FAILED');
-});
-
-test('pp settings: CLAIM_STAFF is FORBIDDEN; AUDIT rows carry no sheet ids', () => {
+test('pp settings: CLAIM_STAFF is FORBIDDEN; AUDIT holds counts only', () => {
   const { f, admin } = setup();
   const claim = loginAs(f, G, 'CLAIM_STAFF');
-  ['pp.settings.get', 'pp.settings.saveFiles', 'pp.sources.check', 'pp.prices.save', 'pp.prices.copyFrom'].forEach((a) => {
+  ['pp.settings.get', 'pp.prices.save', 'pp.prices.copyFrom'].forEach((a) => {
     assert.equal(call(f, G, claim, a, { fy: 2570 }).error.code, 'FORBIDDEN', a);
   });
   seed(f, 2569);
-  call(f, G, admin, 'pp.settings.saveFiles', { fy: 2570, service: [url(ID_A)], statement: [ID_B] });
   call(f, G, admin, 'pp.prices.copyFrom', { fy: 2571, fromFy: 2569 });
   const au = f.sheets.core.AUDIT.filter((a) => a.action.startsWith('pp.'));
-  assert.ok(au.length >= 2);
-  const json = JSON.stringify(au);
-  [ID_A, ID_B].forEach((id) => assert.ok(!json.includes(id)));
-  assert.deepEqual(JSON.parse(au.find((a) => a.action === 'pp.files.save').detail), { fy: 2570, service: 1, statement: 1 });
+  assert.deepEqual(au.map((a) => a.action), ['pp.prices.copy']);
+  assert.deepEqual(JSON.parse(au[0].detail), { fy: 2571, fromFy: 2569, rows: 30 });
+  assertNoPpPii(au);
 });
 
 test('pp settings: get never sends svc_key, stm_key, alloc_json or an HN/CID to the browser', () => {

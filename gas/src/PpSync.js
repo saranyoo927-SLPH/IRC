@@ -1,5 +1,6 @@
-// PP Claim sync (spec 7.3): read a fiscal year's source files, run the engine on every row read, cut the result to
-// the FY, write the inactive A/B result slot, update CASES, mark stale verifications, then flip the slot pointer.
+// PP Claim sync (spec 7.3, PP doc 9): build the PP registry from the visits and Statement rows staff imported into
+// IRC-PP-DATA, run the engine on the items and Statement rows around the fiscal year, cut the result to the FY, write
+// the inactive A/B result slot, update CASES, mark stale verifications, then flip the slot pointer.
 // - Service keys, Statement keys and the job anchors built from them hold HN/CID. They stay in backend data sheets;
 //   CASES and CASE_LOG name a case by case_key = 'PPC-' + a hash of its anchor. SYNC_LOG, CASE_LOG notes, AUDIT and
 //   error messages carry only counts, tab names, run ids, the FY and generic Thai text.
@@ -108,50 +109,38 @@ function ppSyncFinishQuiet_(svc, run, status, message) {
 function ppSyncRun_(svc, run) {
   const fy = run.fy;
   const settings = ppSettings_(svc);
-  const svcIds = ppSetIdsOf_(settings, fy, 'service'), stmIds = ppSetIdsOf_(settings, fy, 'statement');
-  if (!svcIds.length) throw apiError_('INVALID_INPUT', 'ยังไม่ได้ตั้งค่าไฟล์ทะเบียนของปีงบนี้');
-  if (!stmIds.length) throw apiError_('INVALID_INPUT', 'ยังไม่ได้ตั้งค่าไฟล์ Statement ของปีงบนี้');
-  const prices = ppPricesOf_(svc, fy);
+  run.settings = settings;
+  // 1. Nothing is read before the FY is known to hold visits and prices.
+  if (!ppDataOf_(settings, fy).visitsN) throw apiError_('INVALID_INPUT', 'ยังไม่มีข้อมูลนำเข้าของปีงบ ' + fy);
+  run.pricesByFy = ppPricesByFy_(svc);
+  const prices = run.pricesByFy[fy] || [];
   if (!prices.length) throw apiError_('INVALID_INPUT', 'ยังไม่มีตารางราคาของปีงบนี้');
 
-  // 2. Every file in list order. Service keys are set per file, on its freshly parsed rows.
+  // 2–3. The registry of every stored FY; the engine gets the items and Statement rows within PP_WINDOW_DAYS of the
+  // FY, so matching across the FY boundary works as it does mid-year.
   const P = ppEngineBuild_({ fy: fy, nowMs: run.t0, prices: [] });
-  const services = [], statements = [];
-  svcIds.forEach(function (id, i) {
-    const parsed = ppParseServiceTabs_(P, ppSyncReadFile_(svc, id, 'AZ', 'ไฟล์ทะเบียน', i));
-    ppAssignServiceKeys_(parsed.rows);
-    ppSyncTakeParsed_(run, parsed, services);
-  });
-  if (!services.length) throw apiError_('INVALID_INPUT', 'ไม่พบแถวบริการในไฟล์ทะเบียน ตรวจว่าใส่ไฟล์ถูกฝั่ง');
-  // A Statement file with no detail tab is on the wrong side, emptied, or its PP column was renamed: refuse it, so
-  // its missing rows never count as "paid by nobody" or make verifications stale.
-  stmIds.forEach(function (id, i) {
-    const parsed = ppParseStatementTabs_(P, ppSyncReadFile_(svc, id, 'AP', 'ไฟล์ Statement', i));
-    ppSyncTakeParsed_(run, parsed, statements);
-    if (!parsed.tabsRead) throw apiError_('INVALID_INPUT', 'ไฟล์ Statement ลำดับที่ ' + (i + 1) + ' ไม่มีแท็บรายละเอียด ตรวจว่าใส่ไฟล์ถูกฝั่ง');
-  });
-  // Money with no readable date falls out of every FY cut below: say how many rows, so it is not lost unseen.
-  const undated = statements.filter(function (x) { return !/^\d{4}-\d{2}-\d{2}/.test(String(x.date || '')) && P.num(x.pp_paid) > 0; }).length;
-  if (undated) run.warnings.push('แถว Statement ที่ PP(AI) มากกว่า 0 แต่อ่านวันเข้ารักษาไม่ได้ ' + undated + ' แถว จึงไม่นับเข้าปีงบใด');
-
-  // 3. The engine runs on every row read, so matching across the FY boundary works as it does mid-year.
+  const data = ppSyncInputs_(svc, run, P);
   const inputs = ppSyncEngineInputs_(svc, run);
   const out = ppRunEngine_({
-    fy: fy, nowMs: run.t0, services: services, statements: statements, prices: prices,
+    fy: fy, nowMs: run.t0, services: data.services, statements: data.statements, prices: prices,
     verifications: inputs.verifications, patterns: inputs.patterns,
   });
   out.warnings.forEach(function (w) { run.warnings.push(w); });
   const E = out.E;
 
-  // 4. The FY cut: services by service date, Statement rows by their date, jobs by the row they anchor to.
+  // 4–5. The FY cut: services by service date, Statement rows by their date, jobs by the row they anchor to; the
+  // candidates for staff review join the engine's jobs.
   const inFy = function (d) { return ppInFy_(String(d || ''), fy); };
   const svcRows = out.recon.filter(function (r) { return inFy(r.date); });
   const stmRows = out.statements.filter(function (x) { return inFy(x.date); });
-  const cases = ppSyncFoldJobs_(svc, E, out.exceptions.filter(function (j) { return inFy(ppSyncAnchorDate_(j)); }));
+  const jobs = out.exceptions.concat(data.extraJobs).filter(function (j) { return inFy(ppSyncAnchorDate_(j)); })
+    .concat(ppSyncCandidateJobs_(E, data.candidates));
+  const cases = ppSyncFoldJobs_(svc, E, jobs);
   const summary = ppSummarize_(E, cases.map(function (c) {
     return Object.assign({}, c.top, { date: c.date, financialRisk: c.risk });
   }), fy);
-  run.svcRows = svcRows.length;
+  ppSyncAddExcluded_(summary.services, data.extraSvc);
+  run.svcRows = svcRows.length + data.extraSvc.length;
   run.stmRows = stmRows.length;
 
   // Case ids for the EXC rows. Only a sync adds CASES rows or changes their sync-owned columns, and the lease keeps
@@ -160,13 +149,14 @@ function ppSyncRun_(svc, run) {
   const known = Object.create(null);
   caseRows.forEach(function (c) { if (!(c.case_key in known)) known[c.case_key] = c.case_id; });
   cases.forEach(function (c) { c.caseId = known[c.caseKey] || ppSyncNewId_(svc); });
-  const rows = ppSyncSlotRows_(svc, E, run, svcRows, stmRows, cases, summary, out.ruleHealth);
+  const rows = ppSyncSlotRows_(svc, E, run, svcRows, stmRows, cases, summary, out.ruleHealth, data.extraSvc);
   rows.AGG.push({ run_id: run.runId, kind: 'patternCandidates', key: '', value_json: ppSyncCandidatesJson_(ppSyncPatternCandidates_(E), run) });
+  rows.AGG.push({ run_id: run.runId, kind: 'criteria', key: '', value_json: JSON.stringify(data.criteria) });
 
-  // 5. Nothing has been written yet.
+  // Nothing has been written yet.
   if (svc.clock.nowMs() - run.t0 >= run.budgetMs) return ppSyncFinish_(svc, run, 'timeout', 'ข้อมูลใหญ่เกินเวลาที่ Apps Script อนุญาต');
 
-  // 6. The slot the pointer does not name (A before the first sync). Every FY keeps its two slots (none is ever
+  // The slot the pointer does not name (A before the first sync). Every FY keeps its two slots (none is ever
   // deleted), so a slot the file has no room for is refused here and the live slot stays.
   const live = ppActiveOf_(settings, fy);
   run.slot = live && live.slot === 'A' ? 'B' : 'A';
@@ -178,19 +168,19 @@ function ppSyncRun_(svc, run) {
     raw.writeAll(name, rows[kind]);
   });
 
-  // 8 is judged only when both sides gave rows: an empty read says nothing about a verification, and stale is final.
-  // Service keys are the engine's after recompute, so a verification may name a derived row (a split half).
-  const judgeStale = services.length > 0 && statements.length > 0;
+  // Stale verifications are judged only when both sides gave rows: an empty read says nothing about a verification,
+  // and stale is final.
+  const judgeStale = data.services.length > 0 && data.statements.length > 0;
   if (!judgeStale) run.warnings.push('ไม่พบแถว Statement จึงไม่ตรวจการยืนยัน ' + inputs.active + ' รายการว่าหมดผล');
   const stmKeys = new Set(out.statements.map(function (x) { return E.statementNaturalKey(x); }));
   const svcKeys = new Set(E.state.services.map(function (s) { return s._key; }).filter(Boolean));
 
-  // 7–8 worked out before the lock: the CASES rows to add, the rows whose sync-owned values change, the log lines,
-  // and the verifications this run makes stale.
+  // Worked out before the lock: the CASES rows to add, the rows whose sync-owned values change, the log lines, and
+  // the verifications this run makes stale.
   const plan = ppSyncCasePlan_(svc, run, cases, caseRows, live ? live.runId : '');
   const stale = judgeStale ? ppSyncStaleIds_(svc, fy, stmKeys, svcKeys) : [];
 
-  // 7–9 under one lock: CASES, stale verifications, then the pointer (one SETTINGS row) and the log.
+  // Under one lock: CASES, stale verifications, then the pointer (one SETTINGS row) and the log.
   return svc.lock.withLock(function () {
     ppSyncApplyCases_(svc, plan);
     ppSyncMarkStale_(svc, stale);
@@ -200,6 +190,142 @@ function ppSyncRun_(svc, run) {
     // The home card's cache key (ppVersion_). The slot has flipped: a property that cannot be set only delays the card.
     try { svc.props.set('PP_VER', run.runId); } catch (e) { /* the home cache expires on its own */ }
     return ppSyncFinish_(svc, run, 'ok');
+  });
+}
+
+// A registry item as the engine reads a service row. E = ppEngineBuild_(...), for its normalisers.
+function ppItemToService_(E, item) {
+  return {
+    row: 0, date: item.date, time: item.time, hn: E.normHN(item.hn), cid: E.normCID(item.cid), name: item.name,
+    fund_sub: item.category, right_main: item.right, right_sub: '', rep_ref: E.normREP(item.rep), seq: item.seq,
+    ppfs: item.priceName, items: [item.priceName], service_type: item.priceName, source_sheet: item.category,
+    claim_expected: null, claim_reference: item.vn, item_detail: item.label, aux_service_text: '', price_code: item.code,
+    qty: item.qty, ineligible: item.status === 'ineligible', ineligible_reason: item.reason, _key: item.key,
+  };
+}
+
+// Zero-based column index of the letters a PP column name starts with ('AI' → 34); -1 without letters.
+function ppSyncColIndex_(col) {
+  const m = /^[A-Z]+/.exec(String(col || '').toUpperCase());
+  if (!m) return -1;
+  let n = 0;
+  for (let i = 0; i < m[0].length; i++) n = n * 26 + (m[0].charCodeAt(i) - 64);
+  return n - 1;
+}
+
+// A stored Statement row (PP_STMROW_COLUMNS, written by ppStmIn_) as the engine reads it: the shape the Statement
+// parser of the Sheets source gave. Its natural key is the row's stm_key.
+function ppStmRowToEngine_(row) {
+  const col = String(row.pp_col || '');
+  return {
+    file: row.file, sheet: row.sheet, type: 'normal', rep: row.rep, tran: row.tran, hn: row.hn, cid: row.cid, name: row.name, date: row.date,
+    maininscl: row.maininscl, pp_paid: ppNum_(row.pp_paid), pp_col_index: ppSyncColIndex_(col), pp_col_excel: col, pp_source: col,
+    total_paid: ppNum_(row.total_paid), source: row.source, seq: row.seq,
+  };
+}
+
+// A "not counted" reason without the date it names, so the criteria summary groups the reasons of one limit.
+function ppReasonGroup_(reason) {
+  return String(reason || '').replace(/^นับไปแล้วเมื่อ [^(]* \(/, 'นับไปแล้ว (');
+}
+
+// Most unknown BH labels the criteria AGG keeps (a cell holds 50,000 characters).
+const PP_SYNC_UNKNOWN_MAX = 50;
+
+// What the engine and the slot get from IRC-PP-DATA. Reads the visits of every stored FY (the limits count across
+// years) and the Statement rows of the FY and its neighbours; builds the registry and keeps the items and Statement
+// rows dated within PP_WINDOW_DAYS of the FY. Excluded items never reach the engine: those in the FY become SVC rows
+// of their own (extraSvc). run.settings and run.pricesByFy are the run's reads; run.tabsRead = the FYs read.
+// Returns { services, statements, extraSvc:[{item, status, reason, paid, route}], extraJobs:[], criteria,
+// registryMonths:Set<yyyy-mm>, candidates } (candidates: the FY's visits for staff review).
+function ppSyncInputs_(svc, run, E) {
+  const fy = run.fy, settings = run.settings;
+  const visits = [], stm = [], pricesByFy = {}, countedByFy = {}, read = {};
+  ppDataFys_(settings).forEach(function (y) {
+    const d = ppDataOf_(settings, y);
+    if (d.visitsN > 0) {
+      ppReadData_(svc, 'VISITS', y, settings).forEach(function (v) { visits.push(v); });
+      read[y] = true;
+    }
+    if (d.stmN > 0 && Math.abs(y - fy) <= 1) {
+      ppReadData_(svc, 'STMROWS', y, settings).forEach(function (x) { stm.push(x); });
+      read[y] = true;
+    }
+    pricesByFy[y] = run.pricesByFy[y] || [];
+    countedByFy[y] = ppCountedOf_(settings, y);
+  });
+  run.tabsRead = Object.keys(read).length;
+  const reg = ppBuildRegistry_({ visits: visits, ktbGroups: [], pricesByFy: pricesByFy, countedByFy: countedByFy });
+
+  const range = ppFyRange_(fy);
+  const lo = ppRegDay_(range.start) - CONFIG.PP_WINDOW_DAYS, hi = ppRegDay_(range.end) + CONFIG.PP_WINDOW_DAYS;
+  const inWindow = function (d) { const n = ppRegDay_(d); return n !== null && n >= lo && n <= hi; };
+  const inFy = function (d) { return ppInFy_(String(d || ''), fy); };
+  const services = [], extraSvc = [], months = new Set(), reasons = new Map();
+  let total = 0;
+  reg.items.forEach(function (it) {
+    if (!inWindow(it.date)) return;
+    const mine = inFy(it.date);
+    if (mine && it.src !== 'KTB') months.add(String(it.date).slice(0, 7));
+    if (mine && (it.status === 'ineligible' || it.status === 'excluded')) {
+      total++;
+      const g = ppReasonGroup_(it.reason);
+      reasons.set(g, (reasons.get(g) || 0) + 1);
+    }
+    if (it.status === 'excluded') {
+      if (mine) extraSvc.push({ item: it, status: 'ineligible', reason: it.reason, paid: 0, route: 'none' });
+      return;
+    }
+    services.push(ppItemToService_(E, it));
+  });
+  const byReason = [];
+  reasons.forEach(function (count, reason) { byReason.push({ reason: reason, count: count }); });
+  byReason.sort(function (a, b) { return b.count - a.count || (a.reason < b.reason ? -1 : a.reason > b.reason ? 1 : 0); });
+  return {
+    services: services,
+    statements: stm.filter(function (x) { return inWindow(x.date); }).map(ppStmRowToEngine_),
+    extraSvc: extraSvc, extraJobs: [],
+    criteria: { total: total, byReason: byReason, unknown: reg.unknownLabels.slice(0, PP_SYNC_UNKNOWN_MAX) },
+    registryMonths: months,
+    candidates: reg.candidates.filter(function (c) { return inFy(c.date); }),
+  };
+}
+
+// The FY's candidates for staff review as pp-candidate jobs, in the shape addException gives the engine's jobs. No
+// money is at stake; the case is anchored to the visit.
+function ppSyncCandidateJobs_(E, candidates) {
+  const meta = E.EXCEPTION_META['pp-candidate'];
+  return candidates.map(function (c) {
+    const p = E.exceptionPriority('pp-candidate', 0, 0, c.date);
+    return {
+      type: 'pp-candidate', serviceId: '', fund: E.exceptionFundKey({}), service: '-', hn: E.normHN(c.hn), cid: E.normCID(c.cid), name: c.name || '',
+      date: c.date, rep: '', seq: '', expected: 0, paid: 0, financialRisk: 0, reviewAmount: 0, reason: c.reasons.join(' · '),
+      recommendation: meta.action, priority: p.level, score: p.score, days: p.days, source: c,
+      anchor: { kind: 'VIS', key: c.visit_key, svcKeys: [] },
+    };
+  });
+}
+
+// The service label of an SVC row the engine never saw: the price name, else the kind's label.
+function ppSyncExtraService_(item) {
+  const k = ppKindOf_(item.kind);
+  return item.priceName || (k ? k.label : '') || 'ไม่ระบุรายการ';
+}
+
+// The services AGG counts excluded items as not counted, on their service's row (a row of their own if none).
+function ppSyncAddExcluded_(services, extraSvc) {
+  const byKey = new Map();
+  services.forEach(function (s) { byKey.set(s.service, s); });
+  extraSvc.forEach(function (x) {
+    if (x.item.status !== 'excluded') return;
+    const key = ppSyncExtraService_(x.item);
+    let s = byKey.get(key);
+    if (!s) {
+      s = { service: key, rate: 0, count: 0, expected: 0, paid: 0, topStatus: 'ineligible', price: null, ineligible: 0 };
+      services.push(s);
+      byKey.set(key, s);
+    }
+    s.ineligible = (s.ineligible || 0) + 1;
   });
 }
 
@@ -213,22 +339,6 @@ function ppSyncCheckRoom_(raw, rows) {
   if (raw.cellCount() + need > CONFIG.PP_CELL_LIMIT) {
     throw apiError_('CONFLICT', 'ไฟล์ IRC-PP ใกล้เต็ม ไม่มีที่พอสำหรับผลซิงก์รอบนี้ (ราว ' + need + ' เซลล์) จึงยังแสดงผลรอบก่อน แจ้งผู้ดูแลระบบ');
   }
-}
-
-// A source file by its place in the list; the message names the side and the place, never the sheet id.
-function ppSyncReadFile_(svc, id, endCol, label, i) {
-  try {
-    return svc.source.tabs(id, endCol);
-  } catch (e) {
-    throw apiError_('UPSTREAM_FAILED', 'เปิด' + label + ' ลำดับที่ ' + (i + 1) + ' ไม่ได้ ตรวจ ID และสิทธิ์การอ่าน');
-  }
-}
-
-function ppSyncTakeParsed_(run, parsed, into) {
-  run.tabsRead += parsed.tabsRead;
-  parsed.tabsSkipped.forEach(function (t) { if (run.tabsSkipped.indexOf(t) === -1) run.tabsSkipped.push(t); });
-  parsed.warnings.forEach(function (w) { run.warnings.push(w); });
-  parsed.rows.forEach(function (r) { into.push(r); });
 }
 
 function ppSyncJson_(text) {
@@ -378,7 +488,8 @@ function ppSyncRulePath_(r) {
 }
 
 // SVC/STM/EXC/AGG rows of this run. svc_id/stm_id are random; the rows link to each other only through them.
-function ppSyncSlotRows_(svc, E, run, svcRows, stmRows, cases, summary, ruleHealth) {
+// extraSvc = the FY's items the engine never saw (ppSyncInputs_): SVC rows after the engine's, with no entitlement.
+function ppSyncSlotRows_(svc, E, run, svcRows, stmRows, cases, summary, ruleHealth, extraSvc) {
   const runId = run.runId;
   const money = function (n) { return Math.round(E.num(n) * 100) / 100; };
   const ids = function (keys, idOf) {
@@ -388,12 +499,15 @@ function ppSyncSlotRows_(svc, E, run, svcRows, stmRows, cases, summary, ruleHeal
   };
   const svcKeyOf = function (r) { return r._key || r._id || ''; };
 
+  const extras = (extraSvc || []).map(function (x) { return { x: x, s: ppItemToService_(E, x.item) }; });
   const svcIdOf = new Map(), stmIdOf = new Map();
-  const svcIds = svcRows.map(function (r) {
-    const id = ppSyncNewId_(svc), k = svcKeyOf(r);
+  const newSvcId = function (k) {
+    const id = ppSyncNewId_(svc);
     if (!svcIdOf.has(k)) svcIdOf.set(k, id);
     return id;
-  });
+  };
+  const svcIds = svcRows.map(function (r) { return newSvcId(svcKeyOf(r)); });
+  const extraIds = extras.map(function (e) { return newSvcId(e.s._key); });
   const stmKeys = stmRows.map(function (x) { return E.statementNaturalKey(x); });
   const stmIds = stmKeys.map(function (k) {
     const id = ppSyncNewId_(svc);
@@ -420,7 +534,19 @@ function ppSyncSlotRows_(svc, E, run, svcRows, stmRows, cases, summary, ruleHeal
       expected: r.expected === null || r.expected === undefined ? '' : money(r.expected), paid: money(r.paid),
       status: r.matchStatus || '', rule: ppSyncRulePath_(r),
       stm_ids: ids((r.claims || []).map(function (c) { return E.statementNaturalKey(c); }), stmIdOf),
+      reason: r.ineligible_reason || '', route: 'stm',
     };
+  });
+  extras.forEach(function (e, i) {
+    const s = e.s, k = s._key;
+    SVC.push({
+      run_id: runId, svc_id: extraIds[i], svc_key: k, case_id: ownCase.get(k) || namingCase.get(k) || '',
+      date: s.date || '', month: E.monthKey(s.date), fund: E.normText(s.fund_sub) || 'ไม่ระบุ', service: ppSyncExtraService_(e.x.item),
+      hn: s.hn || '', cid: s.cid || '', name: s.name || '',
+      rep: s.rep_ref || '', seq: s.seq || '', ref_source: ppSyncRefSource_(E, s),
+      expected: 0, paid: money(e.x.paid), status: e.x.status, rule: '', stm_ids: '',
+      reason: e.x.reason || '', route: e.x.route,
+    });
   });
 
   const EXC = cases.map(function (c) {
@@ -564,7 +690,7 @@ function ppSyncFinish_(svc, run, status, message) {
   return res;
 }
 
-// pp.sync.run {fy} (admin): one manual sync; AUDIT holds the FY, the outcome and the row counts.
+// pp.sync.run {fy} (pp.import): one manual sync; AUDIT holds the FY, the outcome and the row counts.
 function ppSyncRunAction_(params, ctx, svc) {
   const fy = ppSetFy_(params && params.fy);
   let r;
@@ -586,7 +712,7 @@ function ppSyncLogAction_(params, ctx, svc) {
   return { fy: fy, rows: rows.slice(-10).reverse() };
 }
 
-// [current FY, previous FY] among the configured ones. The previous FY stays until PP_PREV_FY_UNTIL_MMDD of the
+// [current FY, previous FY] among the ones that hold imported visits. The previous FY stays until PP_PREV_FY_UNTIL_MMDD of the
 // year after it ended (spec 7.3: six months after its end), i.e. of the year the current FY ends in.
 function ppNightlyFys_(today, configured) {
   const cur = fyOfYmd_(today), prev = cur - 1;
@@ -597,17 +723,13 @@ function ppNightlyFys_(today, configured) {
   return out;
 }
 
-// One FY per trigger run: the first of ppNightlyFys_ not yet synced today. FYs without files on both sides are skipped.
+// One FY per trigger run: the first of ppNightlyFys_ not yet synced today. FYs without imported visits are skipped.
 // nightly_on is set after a run that started, whatever its outcome, so a failing FY does not hold up the next one.
 // A busy run (another sync holds the lease) leaves it unset, so the next trigger hour tries that FY again.
 function ppNightly_(svc) {
   const today = svc.clock.today();
   const settings = ppSettings_(svc);
-  const configured = [];
-  Object.keys(settings).forEach(function (k) {
-    const m = /^fy\.(\d{4})\.service_ids$/.exec(k);
-    if (m && ppFyConfigured_(settings, m[1])) configured.push(Number(m[1]));
-  });
+  const configured = ppDataFys_(settings).filter(function (y) { return ppDataOf_(settings, y).visitsN > 0; });
   const fy = ppNightlyFys_(today, configured).filter(function (y) { return settings['fy.' + y + '.nightly_on'] !== today; })[0];
   if (!fy) return null;
   const res = ppSync_(svc, fy, { trigger: 'nightly', username: 'system' });

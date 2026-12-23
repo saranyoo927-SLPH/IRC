@@ -9,6 +9,13 @@ export const STATUS_LABEL = {
   'evidence-only': 'ข้อมูลประกอบ · ไม่มีมูลค่าชดเชย',
   ambiguous: 'จับคู่หลายรายการ',
   unpaid: 'ยังไม่พบชดเชย',
+  ineligible: 'ไม่ผ่านเกณฑ์',
+  'paid-ineligible': 'ได้เงินแม้เกินเกณฑ์',
+  'ktb-paid': 'จ่ายแล้วทาง KTB',
+  'ktb-denied': 'KTB ไม่ชดเชย · ติดตามที่ DMIS',
+  'ktb-sso': 'ประกันสังคมจ่าย (KT099)',
+  'ktb-waiting': 'รอผล KTB',
+  'ktb-missing': 'ยังไม่พบใน KTB',
 };
 
 export const REF_SOURCE_LABEL = { raw: 'ทะเบียน', sameDay: 'บริการวันเดียวกัน', backfill: 'Statement', none: 'ไม่มี' };

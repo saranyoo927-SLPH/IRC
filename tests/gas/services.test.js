@@ -213,25 +213,12 @@ test('services: only the pp:raw store sizes its sheets to the schema', async () 
   assert.deepEqual(size('OTHER'), [1000, 26]);
 });
 
-test('services: source.tabs reads display values A1:endCol with grid sizes; unreadable file gives a generic error', () => {
-  const calls = [];
-  const sheet = {
-    getName: () => 'T1', getLastRow: () => 3, getMaxRows: () => 1000, getMaxColumns: () => 40,
-    getRange: (r, c, nr, nc) => { calls.push([r, c, nr, nc]); return { getDisplayValues: () => [['a', 'b'], ['c', 'd'], ['e', 'f']] }; },
-  };
+test('services: no Google Sheets source reader (the PP sync reads IRC-PP-DATA)', () => {
   const { ctx: GG } = loadGas({
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => (k === 'CORE_SPREADSHEET_ID' ? 'core1' : null) }) },
     CacheService: { getScriptCache: () => ({}) },
     LockService: { getScriptLock: () => ({}) },
-    SpreadsheetApp: { openById: (id) => { if (id === 'bad') throw new Error('No access to ' + id); return { getName: () => 'F', getSheets: () => [sheet] }; } },
+    SpreadsheetApp: { openById: () => { throw new Error('not opened'); } },
   });
-  const svc = GG.makeServices_();
-  assert.deepEqual(plain(svc.source.tabs('ok', 'AZ')), { title: 'F', tabs: [{ title: 'T1', values: [['a', 'b'], ['c', 'd'], ['e', 'f']], rowCount: 1000, colCount: 40 }] });
-  assert.deepEqual(calls[0], [1, 1, 3, 40]); // AZ = 52 columns, clamped to the 40 the sheet has
-  svc.source.tabs('ok', 'AP');
-  assert.deepEqual(calls[1], [1, 1, 3, 40]);
-  assert.deepEqual(plain(svc.source.meta('ok')), { title: 'F', tabs: [{ title: 'T1', rowCount: 1000, colCount: 40 }] });
-  for (const f of [() => svc.source.tabs('bad', 'AZ'), () => svc.source.meta('bad')]) {
-    assert.throws(f, (e) => e.apiCode === 'UPSTREAM_FAILED' && e.apiMessage === 'เปิดไฟล์ต้นทางไม่ได้ ตรวจ ID และสิทธิ์การอ่าน' && !/bad/.test(e.apiMessage));
-  }
+  assert.equal(GG.makeServices_().source, undefined);
 });

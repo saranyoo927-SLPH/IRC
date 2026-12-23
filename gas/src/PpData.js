@@ -32,11 +32,29 @@ function ppDataFys_(settings) {
   return out.sort(function (a, b) { return a - b; });
 }
 
-// Rows of one kind and FY from the slot the pointer names; none yet is [].
-function ppReadData_(svc, kind, fy) {
+// Months ('yyyy-mm') from the FY's first month to today's month or the FY's last, whichever is earlier, that hold no
+// imported visit. data = ppDataOf_(...); [] when the FY holds no visits at all. today = 'yyyy-mm-dd'.
+function ppDataMissingMonths_(data, fy, today) {
+  if (!data.visitsN) return [];
+  const out = [];
+  let y = Number(fy) - 544, m = 10;
+  const last = String(today || '').slice(0, 7);
+  for (let i = 0; i < 12; i++) {
+    const key = y + '-' + (m < 10 ? '0' : '') + m;
+    if (key > last) break;
+    if (!data.months[key]) out.push(key);
+    m++;
+    if (m > 12) { m = 1; y++; }
+  }
+  return out;
+}
+
+// Rows of one kind and FY from the slot the pointer names; none yet is []. settings: the SETTINGS map when the
+// caller has read it already.
+function ppReadData_(svc, kind, fy, settings) {
   const k = PP_DATA_KINDS_[kind];
   if (!k) throw new Error('unknown data kind: ' + kind);
-  const slot = ppDataOf_(ppSettings_(svc), fy)[k.field];
+  const slot = ppDataOf_(settings || ppSettings_(svc), fy)[k.field];
   if (!slot) return [];
   return svc.store('pp:data').read(kind + '_' + fy + '_' + slot);
 }

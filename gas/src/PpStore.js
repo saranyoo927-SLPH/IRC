@@ -1,4 +1,4 @@
-// IRC-PP spreadsheet helpers: settings, prices, active result slot, source reader, nightly triggers.
+// IRC-PP spreadsheet helpers: settings, prices, counted kinds, active result slot, nightly triggers.
 
 function ppSettings_(svc) {
   const out = {};
@@ -18,13 +18,44 @@ function ppSetSettings_(svc, map, username) {
   });
 }
 
+function ppPriceOut_(r) {
+  return { code: r.code, category: r.category, name: r.name, rate: Number(r.rate), unit: r.unit, source: r.source, evidence: r.evidence };
+}
+
 // PriceRow[] for one fiscal year; rate is a number.
 function ppPricesOf_(svc, fy) {
   return svc.store('pp').read('PRICES')
     .filter(function (r) { return String(r.fy) === String(fy); })
-    .map(function (r) {
-      return { code: r.code, category: r.category, name: r.name, rate: Number(r.rate), unit: r.unit, source: r.source, evidence: r.evidence };
-    });
+    .map(ppPriceOut_);
+}
+
+// { [fy]: PriceRow[] } of every fiscal year in PRICES, from one read.
+function ppPricesByFy_(svc) {
+  const out = {};
+  svc.store('pp').read('PRICES').forEach(function (r) {
+    const fy = Number(r.fy);
+    if (!fy) return;
+    (out[fy] = out[fy] || []).push(ppPriceOut_(r));
+  });
+  return out;
+}
+
+// { [kind]: boolean } of every PP_BH_KINDS_ kind for a fiscal year: the map saved under fy.<fy>.counted, else the
+// nearest earlier FY's (not before CONFIG.FIRST_FY), else each kind's defaultOn. A kind missing from a saved map, or a
+// value that does not parse, takes its default.
+function ppCountedOf_(settings, fy) {
+  let saved = null;
+  for (let y = Number(fy); y >= CONFIG.FIRST_FY && !saved; y--) {
+    const text = settings['fy.' + y + '.counted'];
+    if (!text) continue;
+    try { saved = JSON.parse(text); } catch (e) { saved = null; }
+    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) saved = null;
+  }
+  const out = {};
+  PP_BH_KINDS_.forEach(function (k) {
+    out[k.kind] = saved && typeof saved[k.kind] === 'boolean' ? saved[k.kind] : !!k.defaultOn;
+  });
+  return out;
 }
 
 // { slot, runId, syncedAt } of the live result slot for a fiscal year, or null before the first sync.
@@ -38,51 +69,6 @@ function ppActiveOf_(settings, fy) {
 
 function ppActiveSlot_(svc, fy) {
   return ppActiveOf_(ppSettings_(svc), fy);
-}
-
-function ppSourceOpen_(id) {
-  try {
-    return SpreadsheetApp.openById(id);
-  } catch (e) {
-    throw apiError_('UPSTREAM_FAILED', 'เปิดไฟล์ต้นทางไม่ได้ ตรวจ ID และสิทธิ์การอ่าน');
-  }
-}
-
-// Every tab as display strings over A1:endCol up to the last used row.
-function ppReadSourceTabs_(id, endCol) {
-  const width = endCol === 'AP' ? 42 : 52;
-  const ss = ppSourceOpen_(id);
-  try {
-    return {
-      title: ss.getName(),
-      tabs: ss.getSheets().map(function (sh) {
-        const lastRow = sh.getLastRow();
-        const cols = Math.min(width, sh.getMaxColumns());
-        return {
-          title: sh.getName(),
-          values: lastRow >= 1 && cols >= 1 ? sh.getRange(1, 1, lastRow, cols).getDisplayValues() : [],
-          rowCount: sh.getMaxRows(),
-          colCount: sh.getMaxColumns(),
-        };
-      }),
-    };
-  } catch (e) {
-    throw apiError_('UPSTREAM_FAILED', 'เปิดไฟล์ต้นทางไม่ได้ ตรวจ ID และสิทธิ์การอ่าน');
-  }
-}
-
-function ppReadSourceMeta_(id) {
-  const ss = ppSourceOpen_(id);
-  try {
-    return {
-      title: ss.getName(),
-      tabs: ss.getSheets().map(function (sh) {
-        return { title: sh.getName(), rowCount: sh.getMaxRows(), colCount: sh.getMaxColumns() };
-      }),
-    };
-  } catch (e) {
-    throw apiError_('UPSTREAM_FAILED', 'เปิดไฟล์ต้นทางไม่ได้ ตรวจ ID และสิทธิ์การอ่าน');
-  }
 }
 
 // Daily triggers of ppNightlySync at CONFIG.PP_NIGHTLY_HOURS, one per hour. A trigger does not expose its hour,

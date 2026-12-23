@@ -3,26 +3,21 @@ import assert from 'node:assert/strict';
 import { loadGas, plain } from '../helpers/gas.js';
 import { makeFakeSvc } from '../helpers/fakes.js';
 import { loginAs, call } from '../helpers/dmis.js';
-import { PP_PII, assertNoPpPii, toTabs } from '../helpers/pp.js';
-import { PP_SCENARIOS } from '../fixtures/pp/scenarios.js';
+import { PP_PII, assertNoPpPii } from '../helpers/pp.js';
+import { BH, visit, seedPpData } from '../helpers/pp-data.js';
+import { PP_VISITS, PP_STMROWS, PP_STM } from '../fixtures/pp/visits.js';
 
 const { ctx: G, ev } = loadGas();
 
-const SVC_FILE = 'S1b2C3d4E5f6G7h8I9j0K1l2';
-const STM_FILE = 'T1b2C3d4E5f6G7h8I9j0K1l2';
-const ALL_SVC = [...new Set(PP_SCENARIOS.flatMap((s) => s.services))];
-const ALL_STM = [...new Set(PP_SCENARIOS.flatMap((s) => s.stm))];
-const ANC_A = PP_SCENARIOS.find((s) => s.id === 'paid-single').services[0];
-
-function configured(services = ALL_SVC, statements = ALL_STM) {
-  const sources = { [SVC_FILE]: toTabs(services, 'service'), [STM_FILE]: toTabs(statements, 'statement') };
-  const f = makeFakeSvc({ gas: G, sources, props: { PIN_PEPPER: 'pep' } });
-  f.svc.store('pp').append('PRICES', G.ppSeedPriceRows_(2569));
-  G.ppSetSettings_(f.svc, { 'fy.2569.service_ids': JSON.stringify([SVC_FILE]), 'fy.2569.statement_ids': JSON.stringify([STM_FILE]) }, 'admin1');
+// The fixture's visits and Statement rows in IRC-PP-DATA, with the FY 2569 seed prices (and those of `fys`).
+function seeded({ visits = PP_VISITS, stm = PP_STMROWS, fys = [2569] } = {}) {
+  const f = makeFakeSvc({ props: { PIN_PEPPER: 'pep' } });
+  fys.forEach((fy) => f.svc.store('pp').append('PRICES', G.ppSeedPriceRows_(fy)));
+  seedPpData(f, G, { visits, stm });
   return f;
 }
-const sync = (f) => plain(G.ppSync_(f.svc, 2569, { trigger: 'manual', username: 'admin1' }));
-const synced = (...a) => { const f = configured(...a); sync(f); return f; };
+const sync = (f, fy = 2569) => plain(G.ppSync_(f.svc, fy, { trigger: 'manual', username: 'admin1' }));
+const synced = (o) => { const f = seeded(o); sync(f); return f; };
 const slotRows = (f, kind) => f.sheets.pp[kind + '_2569_' + G.ppActiveSlot_(f.svc, 2569).slot];
 const num = (v) => (v === '' || v === null || v === undefined ? 0 : Number(v));
 const sum = (rows, k) => rows.reduce((a, r) => a + num(r[k]), 0);
@@ -31,12 +26,16 @@ const keysDeep = (v, out = new Set()) => {
   else if (v && typeof v === 'object') Object.entries(v).forEach(([k, x]) => { out.add(k); keysDeep(x, out); });
   return out;
 };
+const NOT_COUNTED = ['ineligible', 'paid-ineligible'];
 
-test('pp dashboard: not-configured, not-synced, then numbers from AGG', () => {
-  const bare = makeFakeSvc({ gas: G, props: { PIN_PEPPER: 'pep' } });
-  assert.deepEqual(call(bare, G, null, 'pp.dashboard', { fy: 2569 }).data, { fy: 2569, empty: 'not-configured' });
+test('pp dashboard: no-data, not-synced, then numbers from AGG', () => {
+  const bare = makeFakeSvc({ props: { PIN_PEPPER: 'pep' } });
+  assert.deepEqual(call(bare, G, null, 'pp.dashboard', { fy: 2569 }).data, { fy: 2569, empty: 'no-data' });
+  // Statement rows alone are no data to show.
+  const stmOnly = seeded({ visits: [] });
+  assert.deepEqual(call(stmOnly, G, null, 'pp.dashboard', { fy: 2569 }).data, { fy: 2569, empty: 'no-data' });
 
-  const f = configured();
+  const f = seeded();
   assert.deepEqual(call(f, G, null, 'pp.dashboard', { fy: 2569 }).data, { fy: 2569, empty: 'not-synced' });
 
   const r = sync(f);
@@ -48,12 +47,30 @@ test('pp dashboard: not-configured, not-synced, then numbers from AGG', () => {
   assert.deepEqual(d.data.months, agg('months'));
   assert.deepEqual(d.data.funds, agg('funds'));
   assert.deepEqual(d.data.services, agg('services'));
+  assert.deepEqual(d.data.criteria, agg('criteria'));
+  assert.deepEqual(d.data.criteria.byReason, [{ reason: 'ชนิดนี้ตั้งค่าไม่นับ', count: 1 }, { reason: 'อายุไม่อยู่ในเกณฑ์ (35–59 ปี)', count: 1 }]);
   assert.equal(d.data.syncedAt, G.ppActiveSlot_(f.svc, 2569).syncedAt);
   assert.deepEqual(d.data.lastRun, { status: 'ok', finished_at: f.sheets.pp.SYNC_LOG[0].finished_at });
   assert.ok(d.data.cards.paid > 0);
+  assert.equal(d.data.staleSource, undefined);
   // Invalid input.
   assert.equal(call(f, G, null, 'pp.dashboard', { fy: 'x' }).ok, false);
   assert.equal(call(f, G, null, 'pp.dashboard', { fy: 2569, month: 'nope' }).ok, false);
+});
+
+test('pp dashboard: missingMonths are the FY months up to now (or the FY end) without imported visits', () => {
+  // Today is 2026-12-15: FY 2569 is over, FY 2570 runs October to December so far.
+  const f = synced({ fys: [2569, 2570] });
+  sync(f, 2570);
+  const months = (fy) => call(f, G, null, 'pp.dashboard', { fy }).data.missingMonths;
+  assert.deepEqual(months(2569), ['2025-10', '2026-06', '2026-08', '2026-09']);
+  assert.deepEqual(months(2570), ['2026-11', '2026-12']);
+  // A month view carries the same list.
+  assert.deepEqual(call(f, G, null, 'pp.dashboard', { fy: 2569, month: '2025-11' }).data.missingMonths, months(2569));
+  // No visits left: nothing is "missing", the slot is shown as stale.
+  G.ppDataCommitWrites_(f.svc, [{ kind: 'VISITS', fy: 2570, rows: [] }], 'seed');
+  const d = call(f, G, null, 'pp.dashboard', { fy: 2570 }).data;
+  assert.deepEqual([d.missingMonths, d.staleSource], [[], true]);
 });
 
 test('pp dashboard: lastRun skips busy runs (a refused run is not a run)', () => {
@@ -77,33 +94,44 @@ test('pp dashboard: PUBLIC sees totals only (no per-person fields anywhere)', ()
   [res, month].forEach((r) => ['hn', 'cid', 'name', 'svc_ids', 'stm_ids', 'case_id'].forEach((k) => assert.ok(!keysDeep(r.data).has(k), k)));
 });
 
-test('pp dashboard: month filter recomputes from the active slot rows of that month', () => {
-  const f = synced();
-  const svcM = slotRows(f, 'SVC').filter((r) => r.month === '2025-11');
-  const stmM = slotRows(f, 'STM').filter((r) => r.month === '2025-11');
-  const excM = slotRows(f, 'EXC').filter((r) => r.month === '2025-11');
-  assert.ok(svcM.length > 0 && stmM.length > 0);
-  const d = call(f, G, null, 'pp.dashboard', { fy: 2569, month: '2025-11' }).data;
-  assert.equal(d.cards.expected, Math.round(sum(svcM, 'expected') * 100) / 100);
-  assert.equal(d.cards.paid, Math.round(sum(stmM, 'pp') * 100) / 100);
-  const matched = svcM.filter((r) => ['paid', 'partial', 'rep-confirmed', 'evidence-only'].includes(r.status)).length;
-  assert.equal(d.cards.matchRate, matched / svcM.length * 100);
-  assert.equal(d.cards.atRisk, Math.round(sum(excM, 'risk') * 100) / 100);
-  assert.equal(d.cards.critical, excM.filter((r) => r.level === 'critical').length);
-  assert.deepEqual(Object.keys(d).sort(), ['cards', 'funds', 'fy', 'lastRun', 'months', 'services', 'syncedAt', 'syncedBy']);
-  assert.equal(d.funds.reduce((a, x) => a + x.count, 0), svcM.filter((r) => r.status !== 'evidence-only').length);
-  assert.ok(d.funds.every((x) => x.alert === null));
-  assert.equal(d.services.reduce((a, x) => a + x.count, 0), svcM.length);
-  assert.deepEqual(Object.keys(d.funds[0]).sort(), ['alert', 'count', 'expected', 'fund', 'outstanding', 'paid', 'people', 'recovery', 'registered']);
-  assert.deepEqual(Object.keys(d.services[0]).sort(), ['count', 'expected', 'paid', 'price', 'rate', 'service', 'topStatus']);
-  // The FY-level funds still carry alerts.
+test('pp dashboard: month filter recomputes from the active slot rows of that month; only counted STM-route rows make the rate', () => {
+  const extra = visit({ hn: '990000301', cid: '99003011', name: PP_PII[5], date: '2025-11-20', time: '1000', bh: [BH.brca, BH.fpg], age: '70-00-00' });
+  const f = synced({ visits: [...PP_VISITS, extra] });
   const fy = call(f, G, null, 'pp.dashboard', { fy: 2569 }).data;
+  // The FY-level funds still carry alerts.
   assert.ok(fy.funds.some((x) => x.alert));
-  // A month's service shows the PPFS price the FY summary gives its label.
   const fyPrice = new Map(fy.services.map((x) => [x.service, x.price]));
-  const monthServices = fy.months.flatMap((m) => call(f, G, null, 'pp.dashboard', { fy: 2569, month: m.month }).data.services);
-  assert.ok(monthServices.length > 0 && monthServices.every((x) => x.price === fyPrice.get(x.service)));
-  assert.ok(monthServices.some((x) => x.price !== null) && monthServices.some((x) => x.price === null));
+  const seen = [];
+  fy.months.map((m) => m.month).concat(['2026-04']).forEach((m) => {
+    const all = slotRows(f, 'SVC').filter((r) => r.month === m);
+    const svcM = all.filter((r) => r.route === 'stm');
+    const counted = svcM.filter((r) => !NOT_COUNTED.includes(r.status));
+    const stmM = slotRows(f, 'STM').filter((r) => r.month === m);
+    const excM = slotRows(f, 'EXC').filter((r) => r.month === m);
+    const d = call(f, G, null, 'pp.dashboard', { fy: 2569, month: m }).data;
+    assert.equal(d.cards.expected, Math.round(sum(counted, 'expected') * 100) / 100, m);
+    assert.equal(d.cards.paid, Math.round(sum(stmM, 'pp') * 100) / 100, m);
+    const matched = counted.filter((r) => ['paid', 'partial', 'rep-confirmed', 'evidence-only'].includes(r.status)).length;
+    assert.equal(d.cards.matchRate, counted.length ? matched / counted.length * 100 : 0, m);
+    assert.equal(d.cards.atRisk, Math.round(sum(excM, 'risk') * 100) / 100, m);
+    assert.equal(d.cards.critical, excM.filter((r) => r.level === 'critical').length, m);
+    assert.deepEqual(Object.keys(d).sort(), ['cards', 'criteria', 'funds', 'fy', 'lastRun', 'missingMonths', 'months', 'services', 'syncedAt', 'syncedBy'], m);
+    assert.equal(d.funds.reduce((a, x) => a + x.count, 0), counted.filter((r) => r.status !== 'evidence-only').length, m);
+    assert.ok(d.funds.every((x) => x.alert === null), m);
+    assert.equal(d.services.reduce((a, x) => a + x.count, 0), svcM.length, m);
+    assert.equal(d.services.reduce((a, x) => a + x.ineligible, 0), all.filter((r) => NOT_COUNTED.includes(r.status)).length, m);
+    d.services.forEach((x) => {
+      assert.deepEqual(Object.keys(x).sort(), ['count', 'expected', 'ineligible', 'paid', 'price', 'rate', 'service', 'topStatus'], m);
+      // A month's service shows the PPFS price the FY summary gives its label.
+      assert.equal(x.price, fyPrice.has(x.service) ? fyPrice.get(x.service) : null, x.service);
+    });
+    seen.push(...d.services);
+  });
+  assert.ok(seen.some((x) => x.price !== null) && seen.some((x) => x.price === null));
+  // November holds an excluded and an ineligible item: neither moves the expected amount or the rate.
+  const nov = call(f, G, null, 'pp.dashboard', { fy: 2569, month: '2025-11' }).data;
+  assert.deepEqual([nov.cards.expected, nov.cards.matchRate], [360, 100]);
+  assert.deepEqual(nov.services.find((x) => x.service === 'BRCA'), { service: 'BRCA', rate: 0, count: 0, expected: 0, paid: 0, topStatus: 'ineligible', price: null, ineligible: 1 });
   // A month with no rows gives zeros, not an error.
   const empty = call(f, G, null, 'pp.dashboard', { fy: 2569, month: '2024-01' }).data;
   assert.deepEqual(empty.cards, { expected: 0, paid: 0, atRisk: 0, matchRate: 0, critical: 0 });
@@ -126,7 +154,7 @@ test('pp services: EXECUTIVE gets masked name/cid/hn; CLAIM_STAFF sees HN (view.
   assert.equal(call(f, G, null, 'pp.services.list', { fy: 2569 }).ok, false);
   assert.equal(call(f, G, null, 'pp.services.get', { fy: 2569, id: 'x' }).ok, false);
   // Before a sync there is nothing to list.
-  const bare = configured();
+  const bare = seeded();
   const tok = loginAs(bare, G, 'EXECUTIVE');
   assert.deepEqual(call(bare, G, tok, 'pp.services.list', { fy: 2569 }).data, { rows: [], total: 0, page: 1, pages: 1, funds: [], months: [], pageSize: 100, empty: 'not-synced' });
 });
@@ -134,8 +162,7 @@ test('pp services: EXECUTIVE gets masked name/cid/hn; CLAIM_STAFF sees HN (view.
 test('pp services: search by HN works for EXECUTIVE but rows stay masked', () => {
   const f = synced();
   const exec = loginAs(f, G, 'EXECUTIVE');
-  const hnOf = (r) => r.hn;
-  const want = slotRows(f, 'SVC').filter((r) => hnOf(r) === PP_PII[0]);
+  const want = slotRows(f, 'SVC').filter((r) => r.hn === PP_PII[0]);
   assert.ok(want.length > 0);
   const r = call(f, G, exec, 'pp.services.list', { fy: 2569, q: PP_PII[0] });
   assert.equal(r.data.total, want.length);
@@ -159,9 +186,9 @@ test('pp services: filters fund/month/status and 100-row pages', () => {
   const many = [];
   for (let i = 0; i < 130; i++) {
     const day = String(1 + (i % 25)).padStart(2, '0');
-    many.push({ ...ANC_A, _fx: 'm' + i, row: 100 + i, hn: '99' + String(100000 + i), cid: '', date: (i % 2 ? '2025-11-' : '2025-12-') + day, rep_ref: '', seq: '' });
+    many.push(visit({ hn: '99' + String(100000 + i), cid: '', name: PP_PII[5], date: (i % 2 ? '2025-11-' : '2025-12-') + day, time: '0900', bh: [BH.anc] }));
   }
-  const f = synced(many, ALL_STM.slice(0, 1));
+  const f = synced({ visits: many, stm: [PP_STM.paid] });
   const exec = loginAs(f, G, 'EXECUTIVE');
   const total = slotRows(f, 'SVC').length;
   assert.equal(total, 130);
@@ -183,7 +210,26 @@ test('pp services: filters fund/month/status and 100-row pages', () => {
   assert.equal(call(f, G, exec, 'pp.services.list', { fy: 2569, fund: 5 }).ok, false);
 });
 
-test('pp services.get: masked service with its statements, rule and refSource', () => {
+test('pp services: the status filter takes any of PP_SVC_STATUSES and nothing else; rows carry reason and route', () => {
+  const f = synced();
+  const exec = loginAs(f, G, 'EXECUTIVE');
+  const statuses = plain(ev('PP_SVC_STATUSES'));
+  const rows = slotRows(f, 'SVC');
+  statuses.forEach((s) => {
+    const r = call(f, G, exec, 'pp.services.list', { fy: 2569, status: s });
+    assert.equal(r.ok, true, s);
+    assert.equal(r.data.total, rows.filter((x) => x.status === s).length, s);
+  });
+  const inel = call(f, G, exec, 'pp.services.list', { fy: 2569, status: 'ineligible' }).data.rows;
+  assert.deepEqual(inel.map((r) => [r.reason, r.route]).sort(), [['ชนิดนี้ตั้งค่าไม่นับ', 'none'], ['อายุไม่อยู่ในเกณฑ์ (35–59 ปี)', 'stm']]);
+  ['nope', 'PAID', 'allocated', 5].forEach((s) => assert.equal(call(f, G, exec, 'pp.services.list', { fy: 2569, status: s }).error.code, 'INVALID_INPUT', String(s)));
+  const all = call(f, G, exec, 'pp.services.list', { fy: 2569 }).data.rows;
+  assert.ok(all.every((r) => typeof r.reason === 'string' && ['stm', 'none'].includes(r.route)));
+  const paid = all.find((r) => r.status === 'paid');
+  assert.deepEqual([paid.reason, paid.route], ['', 'stm']);
+});
+
+test('pp services.get: masked service with its statements, rule, refSource and reason', () => {
   const f = synced();
   const staff = loginAs(f, G, 'CLAIM_STAFF');
   const row = slotRows(f, 'SVC').find((r) => r.stm_ids);
@@ -193,11 +239,15 @@ test('pp services.get: masked service with its statements, rule and refSource', 
   assert.equal(r.data.hn, row.hn);
   assert.equal(r.data.rule, row.rule);
   assert.equal(r.data.refSource, row.ref_source);
+  assert.equal(r.data.reason, '');
   const stmIds = row.stm_ids.split(',');
   assert.equal(r.data.statements.length, stmIds.length);
   const stm = f.sheets.pp['STM_2569_' + G.ppActiveSlot_(f.svc, 2569).slot].find((x) => x.stm_id === stmIds[0]);
   assert.deepEqual(Object.keys(r.data.statements[0]).sort(), ['amount', 'date', 'pp', 'rep']);
   assert.deepEqual([r.data.statements[0].rep, r.data.statements[0].date, r.data.statements[0].pp], [stm.rep, stm.date, Number(stm.pp)]);
+  // The reason an item is not counted comes with it.
+  const age = slotRows(f, 'SVC').find((x) => x.status === 'ineligible' && x.route === 'stm');
+  assert.equal(call(f, G, staff, 'pp.services.get', { fy: 2569, id: age.svc_id }).data.reason, 'อายุไม่อยู่ในเกณฑ์ (35–59 ปี)');
   assert.equal(call(f, G, staff, 'pp.services.get', { fy: 2569, id: 'nope' }).ok, false);
   assert.equal(call(f, G, staff, 'pp.services.get', { fy: 2569, id: 5 }).ok, false);
   const exec = loginAs(f, G, 'EXECUTIVE');
@@ -220,7 +270,7 @@ test('pp read: cache key changes after a sync', () => {
   assert.ok(f.cacheMap.has('pp:SVC:2569:' + run2 + ':n'));
   assert.equal(G.ppReadSlot_(bareSvc(), 2569, 'SVC').length, 0);
 });
-function bareSvc() { return makeFakeSvc({ gas: G, props: { PIN_PEPPER: 'pep' } }).svc; }
+function bareSvc() { return makeFakeSvc({ props: { PIN_PEPPER: 'pep' } }).svc; }
 
 test('pp read: the slot cache is best effort, lives 600 s and skips a sheet over PP_CACHE_MAX_CHARS', () => {
   assert.equal(ev('CONFIG.PP_CACHE_MAX_CHARS'), 1000000);
@@ -294,24 +344,22 @@ test('pp services.list: rows carry refSource (not PII) and the list has the data
   assert.ok(!JSON.stringify(d).includes('svc_key') && !JSON.stringify(d).includes('stm_key'));
 });
 
-test('pp lists: never-synced says not-synced, never-configured says not-configured (services and work)', () => {
-  const bare = makeFakeSvc({ gas: G, props: { PIN_PEPPER: 'pep' } });
+test('pp lists: never-synced says not-synced, no imported visits says no-data (services and work)', () => {
+  const bare = makeFakeSvc({ props: { PIN_PEPPER: 'pep' } });
   const t1 = loginAs(bare, G, 'EXECUTIVE');
   for (const a of ['pp.services.list', 'pp.work.list']) {
     const d = call(bare, G, t1, a, { fy: 2569 }).data;
-    assert.equal(d.empty, 'not-configured', a);
+    assert.equal(d.empty, 'no-data', a);
     assert.equal(d.pageSize, 100);
     assert.ok(!('syncedAt' in d));
   }
-  const cfg = configured();
+  const cfg = seeded();
   const t2 = loginAs(cfg, G, 'EXECUTIVE');
   for (const a of ['pp.services.list', 'pp.work.list']) assert.equal(call(cfg, G, t2, a, { fy: 2569 }).data.empty, 'not-synced', a);
-  // One side without a file is not configured: a sync of it is refused.
-  for (const [service, statement] of [[[SVC_FILE], []], [[], [STM_FILE]]]) {
-    G.ppSetSettings_(cfg.svc, { 'fy.2569.service_ids': JSON.stringify(service), 'fy.2569.statement_ids': JSON.stringify(statement) }, 'admin1');
-    for (const a of ['pp.services.list', 'pp.work.list']) assert.equal(call(cfg, G, t2, a, { fy: 2569 }).data.empty, 'not-configured', a);
-    assert.deepEqual(call(cfg, G, null, 'pp.dashboard', { fy: 2569 }).data, { fy: 2569, empty: 'not-configured' });
-  }
+  // Statement rows without visits are no data.
+  const stmOnly = seeded({ visits: [] });
+  const t4 = loginAs(stmOnly, G, 'EXECUTIVE');
+  for (const a of ['pp.services.list', 'pp.work.list']) assert.equal(call(stmOnly, G, t4, a, { fy: 2569 }).data.empty, 'no-data', a);
   const f = synced();
   const t3 = loginAs(f, G, 'EXECUTIVE');
   const at = G.ppActiveSlot_(f.svc, 2569).syncedAt;
@@ -321,8 +369,10 @@ test('pp lists: never-synced says not-synced, never-configured says not-configur
     assert.equal(d.syncedBy, 'manual', a);
     assert.ok(!('empty' in d), a);
   }
-  // A live slot is shown even after a side's files are removed.
-  G.ppSetSettings_(f.svc, { 'fy.2569.statement_ids': '[]' }, 'admin1');
+  // A live slot is shown even after the FY's visits are removed.
+  G.ppDataCommitWrites_(f.svc, [{ kind: 'VISITS', fy: 2569, rows: [] }], 'seed');
   assert.ok(!('empty' in call(f, G, t3, 'pp.work.list', { fy: 2569 }).data));
-  assert.ok(!('empty' in call(f, G, null, 'pp.dashboard', { fy: 2569 }).data));
+  const d = call(f, G, null, 'pp.dashboard', { fy: 2569 }).data;
+  assert.ok(!('empty' in d));
+  assert.equal(d.staleSource, true);
 });

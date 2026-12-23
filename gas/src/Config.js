@@ -96,7 +96,7 @@ const PP_STMROW_COLUMNS = ['stm_key', 'fy', 'rep', 'tran', 'hn', 'cid', 'name', 
 // Result sheets written per sync run (slot A/B); the columns of each kind. STM hn/cid are for the backend's patient
 // check (pp.verify.save) only: no response maps them.
 const PP_RESULT_COLUMNS = {
-  SVC: ['run_id', 'svc_id', 'svc_key', 'case_id', 'date', 'month', 'fund', 'service', 'hn', 'cid', 'name', 'rep', 'seq', 'ref_source', 'expected', 'paid', 'status', 'rule', 'stm_ids'],
+  SVC: ['run_id', 'svc_id', 'svc_key', 'case_id', 'date', 'month', 'fund', 'service', 'hn', 'cid', 'name', 'rep', 'seq', 'ref_source', 'expected', 'paid', 'status', 'rule', 'stm_ids', 'reason', 'route'],
   STM: ['run_id', 'stm_id', 'stm_key', 'hn', 'cid', 'rep', 'date', 'month', 'pp', 'status', 'svc_ids'],
   EXC: ['run_id', 'case_id', 'type', 'score', 'level', 'risk', 'days', 'reason', 'recommendation', 'fund', 'month', 'service', 'hn', 'cid', 'name', 'svc_ids', 'stm_ids'],
   AGG: ['run_id', 'kind', 'key', 'value_json'],

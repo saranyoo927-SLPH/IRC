@@ -3,21 +3,16 @@ import assert from 'node:assert/strict';
 import { loadGas, plain } from '../helpers/gas.js';
 import { makeFakeSvc } from '../helpers/fakes.js';
 import { loginAs, call } from '../helpers/dmis.js';
-import { PP_PII, toTabs } from '../helpers/pp.js';
-import { PP_SCENARIOS } from '../fixtures/pp/scenarios.js';
+import { PP_PII } from '../helpers/pp.js';
+import { seedPpData } from '../helpers/pp-data.js';
+import { PP_VISITS, PP_STMROWS } from '../fixtures/pp/visits.js';
 
 const { ctx: G } = loadGas();
 
-const SVC_FILE = 'S1b2C3d4E5f6G7h8I9j0K1l2';
-const STM_FILE = 'T1b2C3d4E5f6G7h8I9j0K1l2';
-const ALL_SVC = [...new Set(PP_SCENARIOS.flatMap((s) => s.services))];
-const ALL_STM = [...new Set(PP_SCENARIOS.flatMap((s) => s.stm))];
-
 function synced() {
-  const sources = { [SVC_FILE]: toTabs(ALL_SVC, 'service'), [STM_FILE]: toTabs(ALL_STM, 'statement') };
-  const f = makeFakeSvc({ gas: G, sources, props: { PIN_PEPPER: 'pep' } });
+  const f = makeFakeSvc({ props: { PIN_PEPPER: 'pep' } });
   f.svc.store('pp').append('PRICES', G.ppSeedPriceRows_(2569));
-  G.ppSetSettings_(f.svc, { 'fy.2569.service_ids': JSON.stringify([SVC_FILE]), 'fy.2569.statement_ids': JSON.stringify([STM_FILE]) }, 'admin1');
+  seedPpData(f, G, { visits: PP_VISITS, stm: PP_STMROWS });
   const r = plain(G.ppSync_(f.svc, 2569, { trigger: 'manual', username: 'admin1' }));
   assert.equal(r.status, 'ok');
   return f;
