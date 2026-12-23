@@ -21,13 +21,24 @@ function ppSettingsGet_(params, ctx, svc) {
   const bound = ppBindRules_(prices);
   const pp = svc.store('pp');
   let refSummary = null;
-  const active = ppActiveSlot_(svc, fy);
+  let unknownLabels = [];
+  let ktbUnmapped = [];
+  const active = ppActiveOf_(settings, fy);
   if (active) {
     try {
-      const row = svc.store('pp:raw').read('AGG_' + fy + '_' + active.slot).filter(function (r) { return r.kind === 'refs'; })[0];
+      const agg = svc.store('pp:raw').read('AGG_' + fy + '_' + active.slot);
+      const row = agg.filter(function (r) { return r.kind === 'refs'; })[0];
       refSummary = row ? JSON.parse(row.value_json) : null;
+      const criteria = ppAggOf_(agg, 'criteria', null);
+      unknownLabels = criteria && Array.isArray(criteria.unknown) ? criteria.unknown : [];
+      const ktb = ppAggOf_(agg, 'ktb', null);
+      ktbUnmapped = ktb && Array.isArray(ktb.unmapped) ? ktb.unmapped : [];
     } catch (e) { refSummary = null; }
   }
+  const data = ppDataOf_(settings, fy);
+  const have = {};
+  prices.forEach(function (p) { have[p.code] = true; });
+  const counted = ppCountedOf_(settings, fy);
   const promoted = {};
   pp.read('PATTERNS').forEach(function (r) { if (String(r.fy) === String(fy)) promoted[r.pattern_id] = true; });
   const promotable = ppPatternCandidates_(svc, fy)
@@ -36,7 +47,20 @@ function ppSettingsGet_(params, ctx, svc) {
   const prevHas = ppPricesOf_(svc, fy - 1).length > 0;
   return {
     fy: fy,
-    prices: prices,
+    data: {
+      visitsN: data.visitsN, stmN: data.stmN,
+      months: Object.keys(data.months).sort().map(function (m) { return { month: m, visits: Number(data.months[m]) || 0 }; }),
+      missingMonths: ppDataMissingMonths_(data, fy, svc.clock.today()),
+      imports: ppImportsList_({ fy: fy, limit: 10 }, ctx, svc).rows,
+    },
+    counted: PP_BH_KINDS_.map(function (k) { return { kind: k.kind, label: k.label, code: k.code, on: counted[k.kind], hasPrice: !!have[k.code] }; }),
+    unknownLabels: unknownLabels,
+    prices: prices.map(function (p) { return Object.assign({}, p, { limit: ppLimitText_(p.code) }); }),
+    officialMissing: PP_PPFS_2569_.filter(function (r) { return !have[r.code]; }).map(function (r) { return { code: r.code, name: r.name, rate: r.rate }; }),
+    ktbMap: {
+      rows: svc.store('pp').read('KTB_MAP').map(function (r) { return { item: r.item, code: r.ppfs_code, active: r.active !== 'N', inPrices: !!have[r.ppfs_code] }; }),
+      unmapped: ktbUnmapped,
+    },
     canCopyFrom: !prices.length && prevHas ? fy - 1 : null,
     ruleHealth: bound.disabled,
     basketTotals: bound.basket.map(function (b) { return { id: b.id, label: b.label, total: b.total }; }),
@@ -100,6 +124,53 @@ function ppPricesCopyFrom_(params, ctx, svc) {
     const now = svc.clock.nowIso();
     svc.store('pp').append('PRICES', src.map(function (r) { return ppSetPriceRow_(fy, r, username, now); }));
     audit_(svc, ctx, 'pp.prices.copy', 'pp', String(fy), { fy: fy, fromFy: fromFy, rows: src.length });
+    return { fy: fy, prices: ppPricesOf_(svc, fy) };
+  });
+}
+
+// pp.counted.save {fy, counted:{[kind]: boolean}}: the switches of which BH kinds count toward the registry. Kinds left out
+// keep their current value, so the saved map always lists every kind.
+function ppCountedSave_(params, ctx, svc) {
+  const p = params || {};
+  const fy = ppSetFy_(p.fy);
+  if (!p.counted || typeof p.counted !== 'object' || Array.isArray(p.counted)) throw apiError_('INVALID_INPUT', 'ค่าที่นับไม่ถูกต้อง');
+  const known = {};
+  PP_BH_KINDS_.forEach(function (k) { known[k.kind] = true; });
+  Object.keys(p.counted).forEach(function (k) {
+    if (!Object.prototype.hasOwnProperty.call(known, k)) throw apiError_('INVALID_INPUT', 'ไม่รู้จักชนิดรายการ');
+    if (typeof p.counted[k] !== 'boolean') throw apiError_('INVALID_INPUT', 'ค่าที่นับไม่ถูกต้อง');
+  });
+  const next = ppCountedOf_(ppSettings_(svc), fy);
+  Object.keys(p.counted).forEach(function (k) { next[k] = p.counted[k]; });
+  ppSetSettings_(svc, { ['fy.' + fy + '.counted']: JSON.stringify(next) }, ctx.user.username);
+  const kinds = PP_BH_KINDS_.map(function (k) { return k.kind; });
+  audit_(svc, ctx, 'pp.counted', 'pp', String(fy), {
+    fy: fy,
+    on: kinds.filter(function (k) { return next[k]; }),
+    off: kinds.filter(function (k) { return !next[k]; }),
+  });
+  return { fy: fy, counted: next };
+}
+
+// pp.prices.addOfficial {fy, codes:[1..20]}: adds official PPFS rows (removed codes too) the FY does not price yet.
+function ppPricesAddOfficial_(params, ctx, svc) {
+  const p = params || {};
+  const fy = ppSetFy_(p.fy);
+  if (!Array.isArray(p.codes) || p.codes.length < 1 || p.codes.length > 20) throw apiError_('INVALID_INPUT', 'รายการรหัสไม่ถูกต้อง');
+  const seen = {};
+  p.codes.forEach(function (c) {
+    if (typeof c !== 'string' || seen[c]) throw apiError_('INVALID_INPUT', 'รายการรหัสไม่ถูกต้อง');
+    seen[c] = true;
+    if (!ppOfficialPriceRow_(c, fy)) throw apiError_('INVALID_INPUT', 'ไม่มีรหัสนี้ในตารางราคาทางการ');
+  });
+  const username = ctx.user.username;
+  return svc.lock.withLock(function () {
+    const have = {};
+    ppPricesOf_(svc, fy).forEach(function (r) { have[r.code] = true; });
+    p.codes.forEach(function (c) { if (have[c]) throw apiError_('INVALID_INPUT', 'มีรหัสนี้ในปีงบนี้แล้ว'); });
+    const now = svc.clock.nowIso();
+    svc.store('pp').append('PRICES', p.codes.map(function (c) { return ppSetPriceRow_(fy, ppOfficialPriceRow_(c, fy), username, now); }));
+    audit_(svc, ctx, 'pp.prices', 'pp', String(fy), { fy: fy, added: p.codes.slice() });
     return { fy: fy, prices: ppPricesOf_(svc, fy) };
   });
 }

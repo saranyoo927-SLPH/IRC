@@ -92,6 +92,8 @@ function actionTable_() {
     'pp.ktbMap.save': { fn: ppKtbMapSave_, cap: 'admin' },
     'pp.prices.save': { fn: ppPricesSave_, cap: 'admin' },
     'pp.prices.copyFrom': { fn: ppPricesCopyFrom_, cap: 'admin' },
+    'pp.prices.addOfficial': { fn: ppPricesAddOfficial_, cap: 'admin' },
+    'pp.counted.save': { fn: ppCountedSave_, cap: 'admin' },
     'pp.sync.run': { fn: ppSyncRunAction_, cap: 'pp.import' },
     'pp.sync.log': { fn: ppSyncLogAction_, cap: 'admin' },
     'pp.work.list': { fn: ppWorkList_, cap: 'view.individual' },
