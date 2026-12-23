@@ -30,7 +30,7 @@ test('whoCanOpen', () => {
   assert.equal(whoCanOpen('no.such'), '');
 });
 test('renderTopic escapes text, shows who can open and the open button only for real pages', () => {
-  const s = renderTopic(META, T, ['view.summary']).toString();
+  const s = renderTopic(META, T, ROLE_CAPS.CLAIM_STAFF, true).toString();
   assert.ok(!s.includes('<b>') && s.includes('&lt;b&gt;') && s.includes('ยอด &lt; 0'));
   assert.match(s, /เปิดได้: เจ้าหน้าที่ประกัน, ผู้ดูแลระบบ/);
   assert.equal((s.match(/>เปิดหน้านี้</g) || []).length, 1);
@@ -40,6 +40,22 @@ test('renderTopic escapes text, shows who can open and the open button only for 
   assert.match(s, /href="#\/help"/);
   assert.match(s, /href="#\/help\/bill"/);   // previous topic
   assert.match(s, /href="#\/help\/pp"/);     // next topic
+});
+test('the open button shows a lock when the reader cannot open the page: disabled when signed in, a sign-in link when not', () => {
+  const signedIn = renderTopic(META, T, ROLE_CAPS.VIEWER, true).toString();
+  assert.match(signedIn, /<button class="btn" type="button" disabled title="บัญชีนี้ไม่มีสิทธิ์"><i data-lucide="lock"><\/i> เปิดหน้านี้<\/button>/);
+  assert.doesNotMatch(signedIn, /href="#\/dmis\/import"/);
+  const out = renderTopic(META, T, ['view.summary'], false).toString();
+  assert.ok(out.includes('<a class="btn" href="#/login?returnTo=' + encodeURIComponent('#/dmis/import') + '"><i data-lucide="lock"></i> เปิดหน้านี้</a>'), out);
+  assert.match(renderTopic(META, T, ROLE_CAPS.CLAIM_STAFF, true).toString(), /<a class="btn" href="#\/dmis\/import">เปิดหน้านี้<\/a>/);
+});
+test('mount draws the lock from the reader\'s caps and sign-in state', async () => {
+  const root = { innerHTML: '' };
+  await mount(root, { params: { topic: 'dmis' } }, { load: async () => T, caps: () => ROLE_CAPS.VIEWER, signedIn: () => true });
+  assert.match(root.innerHTML, /disabled title="บัญชีนี้ไม่มีสิทธิ์"><i data-lucide="lock"><\/i> เปิดหน้านี้/);
+  const r2 = { innerHTML: '' };
+  await mount(r2, { params: { topic: 'dmis' } }, { load: async () => T, caps: () => ['view.summary'], signedIn: () => false });
+  assert.match(r2.innerHTML, /href="#\/login\?returnTo=%23%2Fdmis%2Fimport"><i data-lucide="lock"><\/i> เปิดหน้านี้/);
 });
 test('renderHub lists every topic, the role table, and marks the admin topic for non-admins', () => {
   const s = renderHub(['view.summary']).toString();

@@ -1,5 +1,5 @@
 import { html } from '../html.js';
-import { fmtNum, fmtDateTimeBE } from '../format.js';
+import { fmtNum, fmtBaht, fmtDateTimeBE } from '../format.js';
 import { workbookToModel } from '../dmis/xlsx-model.js';
 import { MAX_FILE_BYTES } from '../dmis/import-run.js';
 
@@ -12,6 +12,14 @@ export { arRegOf };
 export const fmtSigned = (n) => (Number(n) > 0 ? '+' : '') + fmtNum(n);
 
 export const NO_ROWS_MSG = 'ไม่พบแถวข้อมูลที่นำเข้าได้';
+
+// The CR cell of a setup conflict row: old cr → new cr. With a staff CR split the file's cr replaces (crSplit), the old
+// side is the CR row as it is now (setup-time cr + split) and a note says the split goes back to the MAIN row.
+export function conflictCrCell(c) {
+  const split = Number(c.crSplit) > 0 ? Number(c.crSplit) : 0;
+  const note = split ? html`<div class="imp-warn">คืนยอดที่แยก CR ไว้ ${fmtBaht(split)} ให้แถวหลัก</div>` : '';
+  return html`${fmtBaht(c.old.cr + split)} → ${fmtBaht(c.new.cr)}${note}`;
+}
 
 // Spec 6.2: every AR page that loads ar.meta warns while some cases have a right missing from MAPPING (count only).
 export function unmappedBannerHtml(meta) {
@@ -26,10 +34,10 @@ export const IMPORT_STATE_TEXT = Object.freeze({ done: 'สำเร็จ', can
 
 // A picked Excel file -> the sheet model the AR parsers read. Throws an Error whose message is Thai and fit to show.
 // No cellDates: toYmd expects raw serials or text.
-export async function readWorkbookModel(file) {
+export async function readWorkbookModel(file, { maxBytes = MAX_FILE_BYTES } = {}) {
   const XLSX = globalThis.XLSX;
   if (!XLSX) throw new Error('โหลดตัวอ่านไฟล์ Excel ไม่สำเร็จ กรุณาตรวจการเชื่อมต่ออินเทอร์เน็ตแล้วรีเฟรชหน้า');
-  if (file.size > MAX_FILE_BYTES) throw new Error('ไฟล์ใหญ่เกิน 25 MB');
+  if (file.size > maxBytes) throw new Error(`ไฟล์ใหญ่เกิน ${maxBytes / (1024 * 1024)} MB`);
   try {
     return workbookToModel(XLSX, XLSX.read(await file.arrayBuffer(), { type: 'array' }));
   } catch {

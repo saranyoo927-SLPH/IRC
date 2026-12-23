@@ -47,12 +47,12 @@ export const HOME_SECTIONS = [
   { key: 'inst', title: 'อุปกรณ์และอวัยวะเทียม', codes: ['INST'] },
 ];
 const OTHER_SECTION = { key: 'other', title: 'อื่น ๆ' };
+const LISTED = new Set(HOME_SECTIONS.flatMap((s) => s.codes));
 
 function sectionsOf(cards) {
-  const listed = new Set(HOME_SECTIONS.flatMap((s) => s.codes));
   const byCode = new Map(cards.map((c) => [c.code, c]));
   const out = HOME_SECTIONS.map((s) => ({ key: s.key, title: s.title, cards: s.codes.map((code) => byCode.get(code)).filter(Boolean) }));
-  out.push({ ...OTHER_SECTION, cards: cards.filter((c) => !listed.has(c.code)) });
+  out.push({ ...OTHER_SECTION, cards: cards.filter((c) => !LISTED.has(c.code)) });
   return out.filter((s) => s.cards.length);
 }
 
@@ -144,10 +144,14 @@ export function renderHome(model, { loggedIn } = {}) {
     s.cards.map((c) => cardHtml(c, li))}</div></section>`)}`;
 }
 
-export function skeletonGrid() {
-  const one = html`<div class="card home-card" aria-hidden="true"><div class="skeleton" style="height:1.2rem;width:40%"></div>
+const SKELETON_CARD = html`<div class="card home-card" aria-hidden="true"><div class="skeleton" style="height:1.2rem;width:40%"></div>
     <div class="skeleton" style="height:1.5rem;margin:.6rem 0"></div><div class="skeleton" style="height:3rem"></div></div>`;
-  return html`${Array.from({ length: 10 }, () => one)}`;
+
+// The loading page in the loaded page's shape: the same section headings, one placeholder card per card, so nothing
+// moves when the numbers arrive.
+export function skeletonHtml(model) {
+  return html`${model.sections.map((s) => html`<section><h2 class="sec-head">${s.title}</h2><div class="home-grid">${
+    s.cards.map(() => SKELETON_CARD)}</div></section>`)}`;
 }
 
 const FILTERS = [['all', 'ทั้งหมด'], ['has', 'มีข้อมูล'], ['none', 'ยังไม่มีข้อมูล']];
@@ -159,33 +163,36 @@ function chipsHtml(counts, filter) {
 
 export async function mount(root, { query } = {}) {
   const state = { q: (query && query.q) || '', filter: 'all', summary: null, loadError: '' };
+  const modelNow = () => {
+    const caps = (getSession()?.caps) || (hasCap('view.summary') ? ['view.summary'] : []);
+    return buildHomeModel(MODULES, state.summary, LEGACY_URLS, caps, { filter: state.filter, q: state.q }, state.loadError);
+  };
   root.innerHTML = html`${pageHead({ eyebrow: 'หน้าหลัก', title: 'Intelligence Revenue Center' })}
     <div id="home-banner"></div>
     <div class="home-tools">
       <input id="home-q" type="search" placeholder="ค้นหาระบบ…" aria-label="ค้นหาระบบ" value="${state.q}">
       <div id="home-chips" class="home-chips" role="group" aria-label="กรองระบบ"></div>
     </div>
-    <div id="home-grid" class="home-sections" aria-busy="true"><div class="home-grid">${skeletonGrid()}</div></div>`.toString();
-  const gridEl = root.querySelector('#home-grid');
+    <div id="home-sections" class="home-sections" aria-busy="true">${skeletonHtml(modelNow())}</div>`.toString();
+  const sectionsEl = root.querySelector('#home-sections');
   const chipsEl = root.querySelector('#home-chips');
   const qEl = root.querySelector('#home-q');
   chipsEl.innerHTML = '';
 
   const draw = () => {
-    const caps = (getSession()?.caps) || (hasCap('view.summary') ? ['view.summary'] : []);
-    const model = buildHomeModel(MODULES, state.summary, LEGACY_URLS, caps, { filter: state.filter, q: state.q }, state.loadError);
+    const model = modelNow();
     chipsEl.innerHTML = chipsHtml(model.counts, state.filter).toString();
-    gridEl.innerHTML = renderHome(model).toString();
-    gridEl.removeAttribute('aria-busy');
+    sectionsEl.innerHTML = renderHome(model).toString();
+    sectionsEl.removeAttribute('aria-busy');
     createIcons();
   };
 
-  qEl.addEventListener('input', () => { state.q = qEl.value; if (!gridEl.hasAttribute('aria-busy')) draw(); });
+  qEl.addEventListener('input', () => { state.q = qEl.value; if (!sectionsEl.hasAttribute('aria-busy')) draw(); });
   chipsEl.addEventListener('click', (e) => {
     const b = e.target.closest('[data-filter]');
     if (!b) return;
     state.filter = b.dataset.filter;
-    if (!gridEl.hasAttribute('aria-busy')) draw();
+    if (!sectionsEl.hasAttribute('aria-busy')) draw();
   });
 
   const fy = getFy() ?? currentFyBE();

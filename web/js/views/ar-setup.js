@@ -8,7 +8,7 @@ import { pageHead } from '../ui/page.js';
 import { parseSetupFile, combineSetup, orderSetupFiles } from '../ar/setup-parse.js';
 import { runArImport, commitArImport, commitPayload } from '../ar/import-run.js';
 import { AR_REGS } from '../ar/registers.js';
-import { arRegOf, fmtSigned, readWorkbookModel, importHistoryHtml, NO_ROWS_MSG } from '../ar/view-util.js';
+import { arRegOf, conflictCrCell, fmtSigned, readWorkbookModel, importHistoryHtml, NO_ROWS_MSG } from '../ar/view-util.js';
 
 const KIND_TEXT = { MAIN: 'ไฟล์ตั้งหนี้หลัก', INST: 'ไฟล์ INSTRUMENT (CR)', REFER: 'ไฟล์ REFER (CR)' };
 const msgOf = (e, fallback) => (e && e.message) || fallback;
@@ -30,7 +30,7 @@ const rightChange = (o, n) => (o.right !== n.right ? html`<div class="imp-warn">
 export function conflictTableHtml(conflicts, selected) {
   const body = (conflicts || []).map((c) => html`<tr><td><input type="checkbox" class="cf-sel" data-i="${c.i}" ${selected.has(c.i) ? raw('checked') : ''} aria-label="ปรับตามไฟล์ใหม่"></td>
     <td>${c.an}</td><td>${c.name}</td><td class="num">${fmtBaht(c.old.setup)}</td><td class="num">${fmtBaht(c.new.setup)}</td>
-    <td class="num">${fmtSigned(c.new.setup - c.old.setup)}</td><td class="num">${fmtBaht(c.old.cr)} → ${fmtBaht(c.new.cr)}${rightChange(c.old, c.new)}</td></tr>`);
+    <td class="num">${fmtSigned(c.new.setup - c.old.setup)}</td><td class="num">${conflictCrCell(c)}${rightChange(c.old, c.new)}</td></tr>`);
   return html`<div class="table-wrap"><table><thead><tr><th><span class="sr-only">เลือก</span></th><th>AN</th><th>ชื่อ-สกุล</th><th class="num">ยอดเดิม</th><th class="num">ยอดใหม่</th>
     <th class="num">ผลต่าง</th><th class="num">CR</th></tr></thead><tbody>${body}</tbody></table></div>`.toString();
 }

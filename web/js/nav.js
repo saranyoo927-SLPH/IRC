@@ -69,6 +69,8 @@ export const MODULES = [
       { label: 'นำเข้า REP/Statement', href: '#/ar/IPD/rep', cap: 'ar.import', icon: 'file-check' },
       { label: 'รับเงิน/ตัดลูกหนี้', href: '#/ar/IPD/receipts', cap: 'view.reports', icon: 'receipt' },
       { label: 'รายงานลูกหนี้', href: '#/ar/IPD/reports', cap: 'view.reports', icon: 'line-chart' },
+      // the import hub opens the OPD row for now; when PP comes in, this one line moves to a group between the modules
+      { label: 'ศูนย์นำเข้าไฟล์', short: 'ศูนย์นำเข้าไฟล์', sub: AR_SUB_OPD, href: '#/import', cap: 'ar.import', icon: 'upload' },
       { label: 'ทะเบียน OPD', short: 'ทะเบียนลูกหนี้', sub: AR_SUB_OPD, href: '#/ar/OPD_UC/cases', cap: 'view.individual', icon: 'list-checks' },
       { label: 'นำเข้าตั้งหนี้ OPD', short: 'นำเข้าข้อมูลตั้งหนี้', sub: AR_SUB_OPD, href: '#/ar/OPD/setup', cap: 'ar.import', icon: 'upload' },
       { label: 'นำเข้า REP OPD', short: 'นำเข้า REP', sub: AR_SUB_OPD, href: '#/ar/OPD_UC/rep', cap: 'ar.import', icon: 'file-check' },
@@ -149,7 +151,7 @@ export function navFor(caps, legacyUrls = LEGACY_URLS, modules = MODULES) {
   // The manual: the hub, then one entry per topic, all under one parent row.
   const helpItem = { parent: HELP_PARENT.label, parentIcon: HELP_PARENT.icon };
   byGroup.get(HELP_GROUP).push({ label: HELP_HUB.title, short: HELP_HUB.title, href: HELP_HUB.href, locked: false, icon: HELP_HUB.icon, ...helpItem },
-    ...HELP_TOPICS.map((t) => ({ label: 'คู่มือ ' + t.title, short: t.title, href: t.href, locked: !has(caps, t.cap), icon: t.icon, ...helpItem })));
+    ...HELP_TOPICS.map((t) => ({ label: t.label, short: t.title, href: t.href, locked: !has(caps, t.cap), icon: t.icon, ...helpItem })));
   return NAV_GROUPS.filter((g) => byGroup.get(g).length).map((g) => ({ group: g, items: byGroup.get(g) }));
 }
 
@@ -182,7 +184,7 @@ export function searchIndex(caps, legacyUrls = LEGACY_URLS, modules = MODULES) {
     out.push({ label: 'ประวัติการใช้งาน', href: '#/admin/audit', keywords: ['admin', 'audit'] });
   }
   out.push({ label: HELP_HUB.title, href: HELP_HUB.href, keywords: ['คู่มือ', 'วิธีใช้', HELP_HUB.title], locked: false });
-  for (const t of HELP_TOPICS) out.push({ label: 'คู่มือ ' + t.title, href: t.href, keywords: ['คู่มือ', 'วิธีใช้', t.title, ...t.pages], locked: !has(caps, t.cap) });
+  for (const t of HELP_TOPICS) out.push({ label: t.label, href: t.href, keywords: ['คู่มือ', 'วิธีใช้', t.title, ...t.pages], locked: !has(caps, t.cap) });
   return out;
 }
 

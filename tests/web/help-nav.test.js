@@ -41,7 +41,7 @@ test('search finds every topic by the word คู่มือ; ลูกหน�
   assert.ok(hits.includes('#/help'));
   const ar = searchItems(searchIndex(PUBLIC), 'ลูกหนี้');
   assert.equal(ar[0].href, '#/ar');
-  assert.ok(ar.every((i) => i.href.startsWith('#/ar') || i.href.startsWith('#/help/ar-')));
+  assert.ok(ar.every((i) => i.href.startsWith('#/ar') || i.href.startsWith('#/help/ar-') || i.href === '#/import'));
   assert.equal(searchIndex(PUBLIC).find((i) => i.href === '#/help/admin').locked, true);
 });
 test('capOf maps menu pages to their capability', () => {
@@ -51,6 +51,7 @@ test('capOf maps menu pages to their capability', () => {
   assert.equal(capOf('#/dmis/OVERVIEW/summary'), 'view.reports');
   assert.equal(capOf('#/dmis/import'), 'dmis.import');
   assert.equal(capOf('#/ar/OPD_UC/settings'), 'admin');
+  assert.equal(capOf('#/import'), 'ar.import');
   assert.equal(capOf('#/admin/users'), 'admin');
   assert.equal(capOf('#/account'), 'account');
   assert.equal(capOf('#/'), 'view.summary');

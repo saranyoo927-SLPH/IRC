@@ -273,7 +273,7 @@ select:disabled, input:disabled { opacity:.7; }
 .home-card :is(h2, h3) { margin:1px 0 0; font-size:16px; line-height:1.35; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 /* หน้าแรก: ชื่อระบบแสดงเต็ม (เช่น รายงานการเรียกเก็บชดเชยค่าบริการทางการแพทย์) ขึ้นบรรทัดใหม่แทนการตัด "…" */
 .home-card .home-card-title { white-space:normal; overflow:visible; overflow-wrap:anywhere; }
-/* หัวข้อหมวดเหนือแถบค้นหา (หน้า Seamless DMIS: กองทุน DMIS) */
+/* หัวข้อหมวด: หมวดการ์ดของหน้าแรก และ "กองทุน DMIS" เหนือแถบค้นหาของหน้า Seamless DMIS */
 .sec-head { font-size:16px; margin:0 0 12px; color:var(--ink-2); }
 .home-desc { margin:0; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .home-card .home-card-head .badge { font-size:11px; padding:3px 8px; letter-spacing:.3px; }
@@ -536,6 +536,11 @@ tr.row-warn td { background:var(--amber-bg); }
 .cf-sel { width:18px; height:18px; }
 .ar-inc { width:18px; height:18px; } /* OPD setup, all registers: include a register that has no cases yet */
 .ar-file-map, .ar-file-pick { margin:4px 0 4px 8px; vertical-align:middle; } /* OPD setup: map or pick the template of one file */
+/* ศูนย์นำเข้าไฟล์: one row per dropped file, its template pick, its remove button, and the period of a fixed-period template */
+.h-row td { vertical-align:middle; }
+.h-pick { max-width:22em; padding:6px 10px; }
+.h-remove { vertical-align:middle; }
+.h-ref { width:10em; }
 
 /* BILL detail: share bar (width is set inline from a clamped number) */
 .bill-bar { height:8px; min-width:80px; background:var(--surface-2); border-radius:4px; overflow:hidden; }
