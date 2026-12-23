@@ -28,13 +28,17 @@ export function cleanCriteriaText(raw) {
     .join('\n');
 }
 
+export function criteriaVersion(pages, sections) {
+  return createHash('sha256').update(JSON.stringify({ pages, sections })).digest('hex').slice(0, 12);
+}
+
 export function buildCriteriaDoc({ meta, rawPages }) {
   const pages = rawPages.map(({ n, text }) => {
     const clean = cleanCriteriaText(text);
     return clean.length < MIN_TEXT ? { n, text: '', note: NO_TEXT_NOTE } : { n, text: clean };
   });
   const sections = meta.sections;
-  const version = createHash('sha256').update(JSON.stringify({ pages, sections })).digest('hex').slice(0, 12);
+  const version = criteriaVersion(pages, sections);
   return { id: meta.id, label: meta.label, fy: meta.fy, source: meta.source, version, pages, skipped: meta.skipped, sections };
 }
 
