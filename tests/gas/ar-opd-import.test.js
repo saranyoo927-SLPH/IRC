@@ -408,3 +408,57 @@ test('OPD templates: a known type, a well-formed key and amount, nothing else; I
   assert.equal(f.sheets['ar:IPD'].TEMPLATES.length, 0);
   assertNoIds(f.sheets.core.AUDIT);
 });
+
+// ---- OPD_SSS: a register other than UC runs the same SETUP and REP paths, with its own MAPPING accounts ----
+
+const SSS = 'OPD_SSS';
+const SSS_RIGHT = 'ประกันสังคม กรณีทั่วไป';
+const SSS_SETUP = [
+  { key: K1, vn: '9911050830', hn: '990001', name: 'สมชาย ทดสอบ', service_date: '2026-11-05', right_name: SSS_RIGHT, gross: 300, cr: 0 },
+  { key: K3, vn: '9911060915', hn: '990002', name: 'สมหญิง ตัวอย่าง', service_date: '2026-11-06', right_name: SSS_RIGHT, gross: 1500, cr: 0 },
+];
+function sssFake() {
+  const f = makeFakeSvc({ props: { PIN_PEPPER: 'pep' } });
+  seedAr(f, { mapping: [{ right_name: SSS_RIGHT, group: 'SSS', ar_account: '1103', rev_account: '4103' }] }, SSS);
+  return f;
+}
+const sssApi = (f, tok, action, params = {}) => call(f, G, tok, action, { reg: SSS, ...params });
+function sssStage(f, tok, kind, rows, meta) {
+  const importId = ok(sssApi(f, tok, 'ar.import.begin', { kind, fileNames: ['sss.xlsx'], rowCount: rows.length, meta })).importId;
+  ok(sssApi(f, tok, 'ar.import.chunk', { importId, seq: 0, rows }));
+  return { importId, preview: ok(sssApi(f, tok, 'ar.import.preview', { importId })) };
+}
+
+test('SETUP on OPD_SSS: cases are created with the register\'s own accounts and no CR row', () => {
+  const f = sssFake();
+  const t = loginAs(f, G, 'CLAIM_STAFF');
+  const s = sssStage(f, t, 'SETUP', SSS_SETUP);
+  assert.deepEqual(s.preview, {
+    kind: 'SETUP', total: 2, counts: { new: 2, same: 0, conflict: 0 },
+    byAccount: [{ ar_account: '1103', group: 'SSS', n: 2, gross: 1800, main: 1800, cr: 0 }],
+    unmapped: [], zero: 0, negative: 0, conflicts: [], conflictTotal: 0,
+  });
+  const r = ok(sssApi(f, t, 'ar.import.commit', { importId: s.importId }));
+  assert.deepEqual(r, { created: 2, crCreated: 0, same: 0, conflicts: 0, applied: 0, capacityWarn: false });
+  const cases = f.sheets['ar:' + SSS].CASES;
+  assert.deepEqual(cases.map((c) => [c.case_key, c.kind, c.right_name, c.setup_amount]), [[K1, 'MAIN', SSS_RIGHT, '300'], [K3, 'MAIN', SSS_RIGHT, '1500']]);
+  assert.equal(f.sheets['ar:' + REG].CASES.length, 0);
+  assert.equal(f.svc.props.get('AR_OPD_SSS_VER'), '1');
+  assertNoIds(f.sheets.core.AUDIT);
+});
+
+test('REP on OPD_SSS cuts the cases it matches', () => {
+  const f = sssFake();
+  const t = loginAs(f, G, 'CLAIM_STAFF');
+  ok(sssApi(f, t, 'ar.import.commit', { importId: sssStage(f, t, 'SETUP', SSS_SETUP).importId }));
+  const s = sssStage(f, t, 'REP', [R({ key: K1 }, 'R1', 280), R({ hn: '990002', date: '2026-11-06' }, 'R1', 1500), R({ key: '990009|2026-11-05|0800' }, 'R1', 10)], { payer: 'ประกันสังคม', template: '' });
+  assert.deepEqual(s.preview.matched, { n: 2, comp: 1780, cr: 0 });
+  assert.equal(s.preview.notFoundTotal, 1);
+  const r = ok(sssApi(f, t, 'ar.import.commit', { importId: s.importId }));
+  assert.deepEqual(r, { results: 2, cases: 2, notFound: 1, dup: 0, crMissing: 0, ambiguous: 0, capacityWarn: false });
+  const sheet = f.sheets['ar:' + SSS];
+  assert.deepEqual(sheet.RESULTS.map((x) => [x.case_key, x.ref, x.payer, x.comp]), [[K1, 'R1', 'ประกันสังคม', '280'], [K3, 'R1', 'ประกันสังคม', '1500']]);
+  assert.deepEqual(sheet.CASES.map((c) => [c.case_key, c.comp, c.refs]), [[K1, '280', 'R1'], [K3, '1500', 'R1']]);
+  assert.equal(f.sheets['ar:' + REG].RESULTS.length, 0);
+  assertNoIds(f.sheets.core.AUDIT);
+});

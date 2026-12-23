@@ -1,4 +1,5 @@
 import { html } from '../html.js';
+import { normText } from './util.js';
 
 // The AR registers the web app serves, and the figure labels each register rule uses.
 export const AR_REGS = {
@@ -42,8 +43,9 @@ export function regTabsHtml(reg, page) {
   return html`<nav class="filters ar-reg-tabs" aria-label="เลือกทะเบียน OPD">${lead}${links}</nav>`;
 }
 
-// A right name with runs of whitespace collapsed (same as arNormRight_ in gas).
-export const normRight = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
+// A right name with runs of whitespace collapsed. Same as arNormRight_ (gas) for text, which right names always are; it
+// differs only for numbers, which normText reads its own way.
+export const normRight = (s) => normText(s);
 
 // ar.mappings answer { regs: { [reg]: string[] } } -> Map of normRight(right) -> the register that has it, leaving out
 // `reg` itself and keys that are not registers; null when the answer is not usable.

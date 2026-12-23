@@ -330,7 +330,7 @@ function arTemplatesList_(params, ctx, svc) {
 }
 
 // Saves (by name, unique within the register) a template. REP and untyped (IPD) templates belong to a payer in
-// AR_PAYERS; SETUP, CR and MIGRATE templates (OPD) store payer ''.
+// AR_PAYERS; SETUP, CR and MIGRATE templates (OPD) store payer ''. createOnly: true never replaces: a taken name is CONFLICT.
 function arTemplatesSave_(params, ctx, svc) {
   const p = params || {};
   const reg = arParseReg_(p.reg);
@@ -343,6 +343,8 @@ function arTemplatesSave_(params, ctx, svc) {
   const payer = noPayer ? '' : p.payer;
   return svc.lock.withLock(function () {
     const store = arStore_(svc, reg);
+    // createOnly: any row of that name holds it, even one whose spec no longer parses (the list hides those).
+    if (p.createOnly === true && store.read('TEMPLATES').some(function (t) { return t.name === name; })) throw apiError_('CONFLICT', 'มีแม่แบบชื่อนี้ในทะเบียนนี้แล้ว');
     const row = {
       name: name, payer: payer, signature: arTemplateSignature_(spec), spec: JSON.stringify(spec),
       updated_at: svc.clock.nowIso(), updated_by: ctx.user.username,

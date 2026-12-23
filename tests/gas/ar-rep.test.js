@@ -4,6 +4,7 @@ import { loadGas } from '../helpers/gas.js';
 import { makeFakeSvc } from '../helpers/fakes.js';
 import { loginAs, call } from '../helpers/dmis.js';
 import { seedAr, assertNoPii, AR_PII } from '../helpers/ar.js';
+import { TEMPLATE_NAME_TAKEN } from '../../web/js/ar/borrow.js';
 
 const { ctx: G } = loadGas();
 const T0 = '2026-12-15T10:00:00+07:00';
@@ -170,6 +171,52 @@ test('templates: save, list, signature, validation, delete needs admin', () => {
   assert.equal(db(f).TEMPLATES.length, 0);
   assert.deepEqual(f.sheets.core.AUDIT.filter((a) => a.module === 'ar').map((a) => [a.action, a.target]),
     [['template.save', 'แบบ ก'], ['template.save', 'แบบ ก'], ['template.delete', 'แบบ ก']]);
+});
+
+const save = (f, t, p) => api(f, t, 'ar.templates.save', { name: 'แบบ ก', payer: 'UC', spec: SPEC, ...p });
+const audits = (f) => f.sheets.core.AUDIT.filter((a) => a.module === 'ar').length;
+
+test('templates.save with createOnly: a free name is saved', () => {
+  const f = fake();
+  const t = loginAs(f, G, 'CLAIM_STAFF');
+  const r = ok(save(f, t, { createOnly: true }));
+  assert.equal(r.name, 'แบบ ก');
+  assert.equal(db(f).TEMPLATES.length, 1);
+  assert.equal(db(f).TEMPLATES[0].name, 'แบบ ก');
+  assert.equal(audits(f), 1);
+});
+
+test('templates.save with createOnly: a taken name is CONFLICT and nothing changes', () => {
+  const f = fake();
+  const t = loginAs(f, G, 'CLAIM_STAFF');
+  ok(save(f, t));
+  const row = JSON.stringify(db(f).TEMPLATES);
+  const ver = f.svc.props.get('AR_IPD_VER');
+  const nAudit = audits(f);
+  const r = save(f, t, { payer: 'จ่ายตรง', spec: { ...SPEC, ref: { fixed: true } }, createOnly: true });
+  assert.equal(r.error.code, 'CONFLICT');
+  assert.equal(r.error.message, TEMPLATE_NAME_TAKEN); // the web side tells this CONFLICT from a busy lock by this text
+  assert.equal(JSON.stringify(db(f).TEMPLATES), row);
+  assert.equal(audits(f), nAudit);
+  assert.equal(f.svc.props.get('AR_IPD_VER'), ver);
+});
+
+test('templates.save with createOnly: a row whose spec does not parse still holds its name', () => {
+  const f = fake();
+  const t = loginAs(f, G, 'CLAIM_STAFF');
+  db(f).TEMPLATES.push({ name: 'แบบ ก', payer: 'UC', signature: '', spec: '{bad', updated_at: T0, updated_by: 'x' });
+  const row = JSON.stringify(db(f).TEMPLATES);
+  assert.equal(save(f, t, { createOnly: true }).error.code, 'CONFLICT');
+  assert.equal(JSON.stringify(db(f).TEMPLATES), row);
+});
+
+test('templates.save without createOnly still replaces a template of that name', () => {
+  const f = fake();
+  const t = loginAs(f, G, 'CLAIM_STAFF');
+  ok(save(f, t));
+  ok(save(f, t, { payer: 'จ่ายตรง' }));
+  assert.equal(db(f).TEMPLATES.length, 1);
+  assert.equal(db(f).TEMPLATES[0].payer, 'จ่ายตรง');
 });
 
 test('void: results voided, cases recomputed, receipt blocks', () => {

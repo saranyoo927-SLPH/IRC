@@ -1,7 +1,7 @@
 // Setup import of an OPD register (R2 spec 6.5): HOSxP setup files and CR files, each read through a typed column
 // template (SETUP or CR), combined in the browser against the register MAPPING, then staged like the IPD setup import.
 import { html, raw } from '../html.js';
-import { api } from '../api.js';
+import { api, ApiError } from '../api.js';
 import { fmtNum, fmtBaht } from '../format.js';
 import { getSession, hasCap } from '../session.js';
 import { toast } from '../ui/toast.js';
@@ -114,31 +114,36 @@ export async function mount(root, { params = {} } = {}) {
     const b = $('#ar-unmapped');
     if (b) b.innerHTML = unmappedBannerHtml(m) + (st.mapping.length ? '' : html`<div class="imp-warn" role="alert">${NO_MAPPING_MSG}</div>`);
   }).catch(() => { st.mapping = false; });
-  api('ar.mappings', { reg }).then((d) => { st.owners = rightOwners(d, reg); }).catch(() => { st.owners = null; });
+  // kept so a check that starts before the answer arrives can wait for it (a failure leaves owners = null)
+  const ownersReady = api('ar.mappings', { reg }).then((d) => { st.owners = rightOwners(d, reg); }).catch(() => { st.owners = null; });
 
   async function check() {
     if (busy()) return;
     if (st.mapping === null) { msgEl.textContent = 'กำลังโหลด MAPPING ของทะเบียนนี้ กรุณารอสักครู่'; return; }
     if (st.mapping === false) { msgEl.textContent = 'โหลด MAPPING ของทะเบียนนี้ไม่สำเร็จ กรุณารีเฟรชหน้า'; return; }
     if (!st.mapping.length) { msgEl.textContent = NO_MAPPING_MSG; return; }
-    const used = files.ready();
-    const combined = combineOpdSetup(packSetupFiles(used), st.mapping);
-    const idle = files.idle();
-    combineEl.innerHTML = skippedRightsHtml(combined.skippedRights, st.owners) + html`${idle ? html`<div class="imp-warn">ไม่ได้ใช้ ${fmtNum(idle)} ไฟล์ (ยังไม่ได้เลือกแม่แบบหรือจับคอลัมน์)</div>` : ''}
-      ${opdSetupWarnings(combined.stats, combined.winners).map((w) => html`<div class="imp-warn">${w}</div>`)}
-      ${raw(crUnplacedHtml(combined.stats, combined.crAmbiguousRows, combined.crNotFoundRows))}`;
-    if (!combined.rows.length) { msgEl.textContent = NO_ROWS_MSG; return; }
-    msgEl.textContent = '';
+    // busy before the wait, so a second click on ตรวจสอบไฟล์ returns at the guard above
     setBusy(true);
-    progEl.hidden = false; sumEl.innerHTML = '';
+    try { await ownersReady; } catch { /* already caught above */ }
     try {
-      const out = await runArImport(api, { reg, kind: 'SETUP', fileNames: used.map((f) => f.name), rows: combined.rows }, {
-        onProgress: ({ sent, total }) => { barEl.value = Math.round((sent / total) * 100); progT.textContent = `${fmtNum(sent)} / ${fmtNum(total)} แถว`; },
-      });
-      st.importId = out.importId; st.preview = out.preview;
-      renderPreview();
-    } catch (e) { msgEl.textContent = msgOf(e, 'ตรวจไฟล์ไม่สำเร็จ'); }
-    progEl.hidden = true; setBusy(false);
+      const used = files.ready();
+      const combined = combineOpdSetup(packSetupFiles(used), st.mapping);
+      const idle = files.idle();
+      combineEl.innerHTML = skippedRightsHtml(combined.skippedRights, st.owners) + html`${idle ? html`<div class="imp-warn">ไม่ได้ใช้ ${fmtNum(idle)} ไฟล์ (ยังไม่ได้เลือกแม่แบบหรือจับคอลัมน์)</div>` : ''}
+        ${opdSetupWarnings(combined.stats, combined.winners).map((w) => html`<div class="imp-warn">${w}</div>`)}
+        ${raw(crUnplacedHtml(combined.stats, combined.crAmbiguousRows, combined.crNotFoundRows))}`;
+      if (!combined.rows.length) { msgEl.textContent = NO_ROWS_MSG; return; }
+      msgEl.textContent = '';
+      progEl.hidden = false; sumEl.innerHTML = '';
+      try {
+        const out = await runArImport(api, { reg, kind: 'SETUP', fileNames: used.map((f) => f.name), rows: combined.rows }, {
+          onProgress: ({ sent, total }) => { barEl.value = Math.round((sent / total) * 100); progT.textContent = `${fmtNum(sent)} / ${fmtNum(total)} แถว`; },
+        });
+        st.importId = out.importId; st.preview = out.preview;
+        renderPreview();
+      } catch (e) { msgEl.textContent = msgOf(e, 'ตรวจไฟล์ไม่สำเร็จ'); }
+    } catch (e) { msgEl.textContent = e instanceof ApiError ? e.message : 'ตรวจไฟล์ไม่สำเร็จ';
+    } finally { progEl.hidden = true; setBusy(false); }
   }
 
   function renderPreview() {

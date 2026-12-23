@@ -11,7 +11,7 @@ import { runArImport, commitArImport } from '../ar/import-run.js';
 import { matchTypedTemplate, applyMigrateTemplate, specColumnsOf } from '../ar/opd-map.js';
 import { columnIndex } from '../ar/rep-map.js';
 import { NO_ROWS_MSG } from '../ar/view-util.js';
-import { loadBorrowed, adoptFresh, borrowLabel } from '../ar/borrow.js';
+import { loadBorrowed, adoptFresh, borrowLabel, ownTemplatesFailed } from '../ar/borrow.js';
 import {
   TEMPLATE_NAME_MAX, typedTemplateFormHtml, confirmedSpec, readTypedForm, bindTypedForm, rowErrorsHtml, guessHeaderRow, headersAt, headerRowFrom,
   sourceBarHtml,
@@ -141,7 +141,7 @@ export function mountOpdMigrate(root, { reg, s, compare }) {
           } catch { st.borrowed = []; }
         }
         const many = m.candidates.length > 1;
-        msgEl.textContent = many ? 'ตรงกับหลายแม่แบบ — เลือกแม่แบบ หรือจับคอลัมน์ใหม่'
+        msgEl.textContent = st.ownFailed ? ownTemplatesFailed(reg) : many ? 'ตรงกับหลายแม่แบบ — เลือกแม่แบบ หรือจับคอลัมน์ใหม่'
           : st.borrowed.length ? 'ยังไม่มีแม่แบบของทะเบียนนี้ที่ตรงกับชีตนี้ — เลือกแม่แบบจากทะเบียน OPD อื่น หรือจับคอลัมน์ใหม่' : 'ยังไม่มีแม่แบบที่ตรงกับชีตนี้ กรุณาจับคอลัมน์';
         if (many || st.borrowed.length) renderPick(); else openMap(null, '');
       }
