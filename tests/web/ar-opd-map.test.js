@@ -80,6 +80,20 @@ test('applySetupTemplate', () => {
   assert.deepEqual(bad.errors, ['ยอดในคอลัมน์ "ยอด" อ่านไม่ได้ แถวที่ 2']);
 });
 
+test('applySetupTemplate: the HOSxP OPD service export (date as B.E. yyyymmdd text, time as hhmm text)', () => {
+  const head = ['วันที่รับบริการ', 'เวลา', 'Visit No.', 'HN', 'ชื่อ-สกุล', 'สิทธิหลัก', 'รวมค่ารักษา', 'ชำระเงินแล้ว'];
+  const rows = [['title'], head,
+    ['25691221', '0830', '691221083012', '990001', 'ผู้ป่วย ก', 'UC', '500', '100'],
+    ['25691221', '1415', '691221141500', '990002', 'ผู้ป่วย ข', 'UC', 250, 0]];
+  const spec = { type: 'SETUP', key: { hn: 'HN', date: 'วันที่รับบริการ', time: 'เวลา' }, vn: 'Visit No.', name: 'ชื่อ-สกุล', right: 'สิทธิหลัก', amount: { cost: 'รวมค่ารักษา', paid: 'ชำระเงินแล้ว' } };
+  const r = applySetupTemplate(rows, findHeaderBySpec(rows, specColumnsOf(spec)), spec);
+  assert.deepEqual(r.errors, []);
+  assert.deepEqual(r.rows.map((x) => [x.key, x.vn, x.service_date, x.gross]), [
+    ['990001|2026-12-21|0830', '691221083012', '2026-12-21', 400],
+    ['990002|2026-12-21|1415', '691221141500', '2026-12-21', 250],
+  ]);
+});
+
 test('applyCrTemplate', () => {
   const rows = [['HN', 'วันที่', 'เวลา', 'เม็ด'], ['990001', '05/11/2569', '', 4], ['', '05/11/2569', '', 4], ['990002', '05/11/2569', '08:30', 1.5]];
   const spec = { type: 'CR', key: { hn: 'HN', date: 'วันที่', time: 'เวลา' }, amount: { col: 'เม็ด', factor: 3 } };
