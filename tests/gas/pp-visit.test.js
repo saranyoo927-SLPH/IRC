@@ -41,5 +41,6 @@ test('visit() helper keys and fiscal year', () => {
   const v = visit({ bh: [BH.anc, BH.fpg], date: '2026-10-05' });
   assert.equal(v.visit_key, '990000301|2026-10-05|0900');
   assert.equal(v.fy, 2570); assert.equal(visit({ date: '2026-09-30' }).fy, 2569);
+  assert.deepEqual(Object.keys(visit({})), ['visit_key','fy','vn','hn','cid','name','age','date','time','right_main','rep','seq','clinic','lmp','gravida','bh','pdx','sdx','op','labs','fp_drugs','fp_charge','import_id']);
   assert.equal(v.bh, BH.anc + ',' + BH.fpg); assert.notEqual(v.vn, visit().vn);
 });

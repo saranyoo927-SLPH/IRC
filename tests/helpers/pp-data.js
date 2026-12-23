@@ -34,16 +34,20 @@ export const cid13 = (prefix, n) => prefix + String(n).padStart(12, '0');
 const fyOf = (iso) => Number(iso.slice(0, 4)) + 543 + (Number(iso.slice(5, 7)) >= 10 ? 1 : 0);
 
 let vnSeq = 0;
+// Mirrors Task 4's PP_VISIT_COLUMNS (same keys, same order).
+const VISIT_COLUMNS = ['visit_key', 'fy', 'vn', 'hn', 'cid', 'name', 'age', 'date', 'time', 'right_main', 'rep', 'seq', 'clinic', 'lmp', 'gravida', 'bh', 'pdx', 'sdx', 'op', 'labs', 'fp_drugs', 'fp_charge', 'import_id'];
 // One HOSxP visit row. o.bh is an array of labels (joined with commas). visit_key = hn|date|time.
 export function visit(o = {}) {
   vnSeq += 1;
-  const r = {
+  const base = {
     hn: '990000301', cid: '99003011', name: PP_PII[5], age: '30-00-00', date: '2026-10-05', time: '0900',
-    vn: 'V' + String(vnSeq).padStart(6, '0'), right_main: 'UCS',
-    pdx: '', sdx: '', op: '', lmp: '', gravida: '', room: '', lab: '', drugs: '', charges: '',
-    ...o, bh: (o.bh || []).join(','), fp_drugs: o.fp_drugs !== undefined ? o.fp_drugs : '[]'
+    vn: 'V' + String(vnSeq).padStart(6, '0'), right_main: 'UCS', fp_drugs: '[]'
   };
-  r.visit_key = r.hn + '|' + r.date + '|' + r.time;
-  r.fy = fyOf(r.date);
+  const m = { ...base, ...o, bh: (o.bh || []).join(',') };
+  m.visit_key = m.hn + '|' + m.date + '|' + m.time;
+  m.fy = fyOf(m.date);
+  const r = {};
+  VISIT_COLUMNS.forEach((c) => { r[c] = m[c] !== undefined ? m[c] : ''; });
+  Object.keys(m).forEach((k) => { if (!(k in r)) r[k] = m[k]; });
   return r;
 }
