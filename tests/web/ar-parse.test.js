@@ -255,6 +255,19 @@ test('toYmd: serials with a Buddhist-era year (R11)', () => {
   assert.equal(toYmd(45962), '2025-11-01');
 });
 
+test('toYmd: 8-digit yyyymmdd (the HOSxP OPD service export), B.E. or C.E., text or whole number', () => {
+  assert.equal(toYmd('25691221'), '2026-12-21');
+  assert.equal(toYmd(' 25691221 '), '2026-12-21');
+  assert.equal(toYmd('20261221'), '2026-12-21');
+  assert.equal(toYmd(25691221), '2026-12-21');
+  assert.equal(toYmd('25670229'), '2024-02-29');
+  assert.equal(toYmd('25690229'), '');
+  assert.equal(toYmd('25691321'), '');
+  assert.equal(toYmd('21122569'), '');
+  assert.equal(toYmd(25691221.5), '');
+  assert.equal(toYmd('2569122'), '');
+});
+
 test('parseRegister: admit and discharge dates stored as B.E. serials', () => {
   const r0 = reg('UCS IP', 100, 0, 100, '', 0, 0, 0, 0, 'UC-IP', '9900088');
   r0[3] = 244258; r0[4] = 244390;
