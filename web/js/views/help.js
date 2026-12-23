@@ -22,21 +22,32 @@ export function renderHub(caps) {
       <p class="muted">${t.desc}</p><p><a class="btn" href="${t.href}">อ่านคู่มือ</a></p></div>`)}</div>`;
 }
 
-const pageCard = (p) => {
+// "เปิดหน้านี้" as the home cards draw a page the reader cannot open: a lock, disabled when signed in, else a sign-in
+// link that comes back to the page.
+function openHtml(href, caps, loggedIn) {
+  const cap = capOf(href);
+  if (cap === null || has(caps, cap)) return html`<a class="btn" href="${href}">เปิดหน้านี้</a>`;
+  const lock = html`<i data-lucide="lock"></i>`;
+  return loggedIn
+    ? html`<button class="btn" type="button" disabled title="บัญชีนี้ไม่มีสิทธิ์">${lock} เปิดหน้านี้</button>`
+    : html`<a class="btn" href="${'#/login?returnTo=' + encodeURIComponent(href)}">${lock} เปิดหน้านี้</a>`;
+}
+
+const pageCard = (p, caps, loggedIn) => {
   const who = p.href ? whoCanOpen(capOf(p.href)) : '';
   return html`<div class="card help-page"><h2>${p.title}</h2><p>${p.what}</p>
     ${who ? html`<p class="muted">เปิดได้: ${who}</p>` : ''}
     <ol>${p.steps.map((s) => html`<li>${s}</li>`)}</ol>
     ${p.notes && p.notes.length ? html`<h3>ข้อควรระวัง</h3><ul>${p.notes.map((n) => html`<li>${n}</li>`)}</ul>` : ''}
-    ${p.href ? html`<p><a class="btn" href="${p.href}">เปิดหน้านี้</a></p>` : ''}</div>`;
+    ${p.href ? html`<p>${openHtml(p.href, caps, loggedIn)}</p>` : ''}</div>`;
 };
 
-export function renderTopic(meta, topic, caps) {
+export function renderTopic(meta, topic, caps, loggedIn) {
   const i = HELP_TOPICS.findIndex((t) => t.key === meta.key);
   const prev = i > 0 ? HELP_TOPICS[i - 1] : null;
   const next = i >= 0 && i < HELP_TOPICS.length - 1 ? HELP_TOPICS[i + 1] : null;
   return html`${pageHead({ eyebrow: EYEBROW, title: meta.title, desc: topic.intro })}
-    ${topic.pages.map(pageCard)}
+    ${topic.pages.map((p) => pageCard(p, caps, loggedIn))}
     <div class="help-nav"><a href="${HELP_HUB.href}">← สารบัญคู่มือ</a>
       ${prev ? html`<a href="${prev.href}">← ${prev.title}</a>` : ''}${next ? html`<a href="${next.href}">${next.title} →</a>` : ''}</div>`;
 }
@@ -71,5 +82,5 @@ export async function mount(root, { params = {} } = {}, deps = {}) {
   try { topic = await load(key); } catch { topic = null; }
   if (seq !== loadSeq) return;
   if (!topic) return paint(html`${pageHead({ eyebrow: EYEBROW, title: meta.title })}<div class="card" role="alert"><p>โหลดคู่มือไม่สำเร็จ</p></div>`);
-  paint(renderTopic(meta, topic, caps()));
+  paint(renderTopic(meta, topic, caps(), signedIn()));
 }

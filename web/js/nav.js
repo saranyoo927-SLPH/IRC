@@ -149,7 +149,7 @@ export function navFor(caps, legacyUrls = LEGACY_URLS, modules = MODULES) {
   // The manual: the hub, then one entry per topic, all under one parent row.
   const helpItem = { parent: HELP_PARENT.label, parentIcon: HELP_PARENT.icon };
   byGroup.get(HELP_GROUP).push({ label: HELP_HUB.title, short: HELP_HUB.title, href: HELP_HUB.href, locked: false, icon: HELP_HUB.icon, ...helpItem },
-    ...HELP_TOPICS.map((t) => ({ label: 'คู่มือ ' + t.title, short: t.title, href: t.href, locked: !has(caps, t.cap), icon: t.icon, ...helpItem })));
+    ...HELP_TOPICS.map((t) => ({ label: t.label, short: t.title, href: t.href, locked: !has(caps, t.cap), icon: t.icon, ...helpItem })));
   return NAV_GROUPS.filter((g) => byGroup.get(g).length).map((g) => ({ group: g, items: byGroup.get(g) }));
 }
 
@@ -182,7 +182,7 @@ export function searchIndex(caps, legacyUrls = LEGACY_URLS, modules = MODULES) {
     out.push({ label: 'ประวัติการใช้งาน', href: '#/admin/audit', keywords: ['admin', 'audit'] });
   }
   out.push({ label: HELP_HUB.title, href: HELP_HUB.href, keywords: ['คู่มือ', 'วิธีใช้', HELP_HUB.title], locked: false });
-  for (const t of HELP_TOPICS) out.push({ label: 'คู่มือ ' + t.title, href: t.href, keywords: ['คู่มือ', 'วิธีใช้', t.title, ...t.pages], locked: !has(caps, t.cap) });
+  for (const t of HELP_TOPICS) out.push({ label: t.label, href: t.href, keywords: ['คู่มือ', 'วิธีใช้', t.title, ...t.pages], locked: !has(caps, t.cap) });
   return out;
 }
 
