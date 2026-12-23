@@ -27,7 +27,8 @@ export function buildIrisReport({ page, scopeLabel, asOfText, nowIso, filterNote
   if (filterNote) subtitle.push(filterNote);
   const irisMissing = r ? '' : 'ยังไม่มีคำบรรยายจาก IRIS: ' + str(irisError);
   const stat = r ? (own(AI_STATUS, r.status) || AI_STATUS.yellow) : null;
-  const summary = r ? [`สถานะภาพรวม: ${plain(clean(r.statusText) || stat.text)}`, clean(r.summary), ...(Array.isArray(r.reportText) ? r.reportText.map(clean) : [])].filter(Boolean) : [];
+  const rt = r && Array.isArray(r.reportText) ? r.reportText.map(clean).filter(Boolean) : [];
+  const summary = r ? [`สถานะภาพรวม: ${plain(clean(r.statusText) || stat.text)}`, ...(rt.length ? rt : [clean(r.summary)])].filter(Boolean) : [];
   const findings = r && Array.isArray(r.findings) ? r.findings.map((f) => ({
     level: levelText(f && f.level), title: clean(f && f.title), detail: clean(f && f.detail), action: clean(f && f.action),
   })) : [];

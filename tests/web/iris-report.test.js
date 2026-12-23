@@ -104,8 +104,22 @@ test('AI markdown and emoji never reach the copied text, the Word model or the p
   const rm = base({ iris: ai });
   const t = reportPlainText(rm);
   assert.ok(!/[|#]|\*\*|__/.test(t) && !/\p{Extended_Pictographic}|\uFE0F/u.test(t));
-  for (const w of ['ตัวหนา', 'หัวข้อ', 'ก ข', 'รายละเอียด', 'ข้อเสนอ', 'ย่อหน้า']) assert.ok(t.includes(w), w);
+  const t2 = reportPlainText(base({ iris: { ...ai, result: { ...ai.result, reportText: [] } } }));
+  assert.ok(t2.includes('ตัวหนา') && !/[|#]|\*\*/.test(t2));
+  for (const w of ['หัวข้อ', 'ก ข', 'รายละเอียด', 'ข้อเสนอ', 'ย่อหน้า']) assert.ok(t.includes(w), w);
   assert.ok(!t.includes('  '));
   const all = JSON.stringify(reportDocxModel(rm)) + reportPreviewHtml(rm, []).toString();
   assert.ok(!all.includes('**') && !/\p{Extended_Pictographic}/u.test(all));
+});
+
+test('section 1 reads reportText; summary only when reportText is empty', () => {
+  const mk = (reportText) => base({ iris: { model: 'm', result: { summary: 'SUM-ONLY-7', status: 'green', reportText, findings: [], recommendations: [] } } });
+  const a = mk(['RT-ONE', 'RT-TWO']);
+  const p1 = reportDocxModel(a).sections[0].paragraphs.join('\n');
+  assert.ok(p1.includes('RT-ONE') && p1.includes('RT-TWO') && !p1.includes('SUM-ONLY-7'));
+  const ta = reportPlainText(a);
+  assert.ok(ta.includes('RT-ONE') && ta.includes('RT-TWO') && !ta.includes('SUM-ONLY-7'));
+  const b = mk([]);
+  assert.ok(reportDocxModel(b).sections[0].paragraphs.join('\n').includes('SUM-ONLY-7'));
+  assert.ok(reportPlainText(b).includes('SUM-ONLY-7'));
 });
