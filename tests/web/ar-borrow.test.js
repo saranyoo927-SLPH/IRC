@@ -22,10 +22,22 @@ test('loadBorrowed asks every other register before any answer comes back', asyn
   const releases = [];
   const api = (a, p) => new Promise((res) => { calls.push(p.reg); releases.push(() => res({ templates: [] })); });
   const pending = loadBorrowed(api, 'OPD_OFC');
-  await new Promise((r) => setImmediate(r));
-  assert.equal(calls.length, 4);
+  assert.equal(calls.length, 4, 'all four asked in the same turn, with no answer yet');
   releases.forEach((f) => f());
   assert.deepEqual(await pending, []);
+});
+
+test('loadBorrowed skips a register that fails after the others answered and keeps OPD_REGS order', async () => {
+  const pending = {};
+  const api = (a, p) => new Promise((res, rej) => { pending[p.reg] = { res, rej }; });
+  const out = loadBorrowed(api, 'OPD_OFC');
+  const one = (name) => ({ templates: [{ name, payer: '', spec: { type: 'SETUP', cols: [name] } }] });
+  pending.OPD_OTH.res(one('D'));
+  pending.OPD_SSS.res(one('C'));
+  pending.OPD_UC.res(one('A'));
+  await Promise.resolve();
+  pending.OPD_LGO.rej(new Error('down'));
+  assert.deepEqual((await out).map((t) => [t.name, t.from]), [['A', 'OPD_UC'], ['C', 'OPD_SSS'], ['D', 'OPD_OTH']]);
 });
 
 test('loadBorrowed offers a template copied into several registers once, from the first register in order', async () => {
@@ -88,6 +100,14 @@ test('adoptFresh saves nothing when the register list cannot be read', async () 
   const calls = [];
   const api = async (a) => { calls.push(a); throw new Error('down'); };
   await assert.rejects(() => adoptFresh(api, 'OPD_OFC', { name: 'A', spec: {}, from: 'OPD_UC' }));
+  assert.deepEqual(calls, ['ar.templates.list']);
+});
+
+test('adoptFresh names the register when the list answer has no templates array, and saves nothing', async () => {
+  const calls = [];
+  const api = async (a) => { calls.push(a); return {}; };
+  await assert.rejects(() => adoptFresh(api, 'OPD_OFC', { name: 'A', spec: {}, from: 'OPD_UC' }),
+    { message: 'โหลดแม่แบบของทะเบียน OPD จ่ายตรง ไม่สำเร็จ' });
   assert.deepEqual(calls, ['ar.templates.list']);
 });
 

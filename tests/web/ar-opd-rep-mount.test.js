@@ -35,15 +35,15 @@ test('the REP page says the own templates failed to load instead of "no template
   const p = await mountRep(t, { list: () => { throw new Error('down'); } });
   await p.drop();
   assert.equal(p.q('#r-msg').textContent, ownTemplatesFailed('OPD_UC'));
+  assert.equal(p.q('#r-tpl'), null, 'no borrowed select: whether an own template fits is not known');
 });
 
 test('the REP page disables the borrowed select while the copy is saved and enables it again when the save fails', async (t) => {
   let release;
   const held = new Promise((r) => { release = r; });
-  const fail = true;
   const p = await mountRep(t, {
     list: async () => ({ templates: [] }),
-    save: async () => { await held; if (fail) throw new Error('บันทึกไม่ได้'); return {}; },
+    save: async () => { await held; throw new Error('บันทึกไม่ได้'); },
   });
   await p.drop();
   const sel = () => p.q('#r-tpl');
