@@ -90,6 +90,7 @@ function actionTable_() {
     'pp.services.get': { fn: ppServicesGet_, cap: 'view.individual' },
     'pp.settings.get': { fn: ppSettingsGet_, cap: 'admin' },
     'pp.settings.saveFiles': { fn: ppSettingsSaveFiles_, cap: 'admin' },
+    'pp.ktbMap.save': { fn: ppKtbMapSave_, cap: 'admin' },
     'pp.sources.check': { fn: ppSourcesCheck_, cap: 'admin' },
     'pp.prices.save': { fn: ppPricesSave_, cap: 'admin' },
     'pp.prices.copyFrom': { fn: ppPricesCopyFrom_, cap: 'admin' },

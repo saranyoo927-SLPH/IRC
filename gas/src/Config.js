@@ -78,6 +78,7 @@ const SCHEMA = {
     CASES: ['case_key', 'case_id', 'fy', 'anchor_kind', 'exc_type', 'fund', 'month', 'service_label', 'svc_keys', 'manual_state', 'assignee', 'note', 'open', 'first_seen_run', 'last_seen_run', 'updated_at', 'updated_by'],
     CASE_LOG: ['ts', 'case_key', 'case_id', 'username', 'from_state', 'to_state', 'note', 'source'],
     VERIFY: ['verify_id', 'fy', 'stm_key', 'alloc_json', 'note', 'status', 'by', 'at', 'revoked_by', 'revoked_at', 'revoke_note'],
+    KTB_MAP: ['item', 'ppfs_code', 'active', 'updated_at', 'updated_by'],
     PATTERNS: ['pattern_id', 'fy', 'components_json', 'total', 'cases_n', 'active', 'promoted_by', 'promoted_at'],
     SYNC_LOG: ['run_id', 'fy', 'trigger', 'by', 'started_at', 'finished_at', 'status', 'slot', 'svc_rows', 'stm_rows', 'tabs_read', 'tabs_skipped', 'warnings', 'ms'],
     IMPORTS: ['import_id', 'kind', 'state', 'fys', 'file_names', 'ranges', 'date_from', 'date_to', 'rows_in', 'rows_added', 'rows_replaced', 'rows_dup', 'pp_sum', 'chunks', 'by', 'began_at', 'committed_at', 'result'],

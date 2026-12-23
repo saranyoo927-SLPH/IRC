@@ -1,7 +1,8 @@
 // Shared PP Claim test data. Every identifier is synthetic: HNs start with 99, ID numbers are at most 9 digits,
 // and 13-digit IDs are built at run time by cid13().
 import { PP_PII } from './pp.js';
-import { loadGas } from './gas.js';
+import vm from 'node:vm';
+import { loadGas, plain } from './gas.js';
 
 // The 21 BH labels exactly as the HOSxP export writes them (spec 2.3), double space before "(AB001-3" included.
 export const BH = {
@@ -78,4 +79,29 @@ export function seedPpData(f, G, { visits = [], stm = [] } = {}) {
   add('VISITS', visits);
   add('STMROWS', stm);
   return G.ppDataCommitWrites_(f.svc, [...byFy.values()], 'seed');
+}
+
+let ktbGas = null;
+const gasConst = (expr) => plain(vm.runInContext(expr, (ktbGas = ktbGas || loadGas().ctx)));
+
+// The two exact REP item texts of the KTB seed (PPFS-062 FPG, PPFS-063 TC/HDL), read from the seed so they stay in step.
+export const ktbItemText = (code) => gasConst('PP_KTB_MAP_SEED_').find((r) => r.ppfs_code === code).item;
+
+// One ITEMS_DKTP row (DMIS_ITEM_COLUMNS, every value a string). Defaults: a paid FPG of 40 baht.
+export function ktbRow(o = {}) {
+  const m = {
+    rep_no: 'DKTP690000000001', pid: cid13('1', 990301), name: PP_PII[5], right: 'KTB', service_date: '2026-10-05',
+    item: ktbItemText('PPFS-062'), pay: '40', add: '0', status: 'ชดเชย', deny_code: '', qty: '1', claim: '40', ...o
+  };
+  const r = {};
+  gasConst('DMIS_ITEM_COLUMNS').forEach((c) => { r[c] = m[c] === undefined || m[c] === null ? '' : String(m[c]); });
+  return r;
+}
+
+// One REPS row of the DMIS store (SCHEMA.dmis.REPS columns). Defaults: an active DKTP REP.
+export function dmisRep(o = {}) {
+  const m = { rep_no: 'DKTP690000000001', fund: 'DKTP', rep_date: '2026-11-20', state: 'active', ...o };
+  const r = {};
+  gasConst('SCHEMA.dmis.REPS').forEach((c) => { r[c] = m[c] === undefined || m[c] === null ? '' : String(m[c]); });
+  return r;
 }
