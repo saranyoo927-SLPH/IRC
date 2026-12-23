@@ -180,8 +180,8 @@ function ppSyncRun_(svc, run) {
   const svcKeys = new Set(E.state.services.map(function (s) { return s._key; }).filter(Boolean));
 
   // Worked out before the lock: the CASES rows to add, the rows whose sync-owned values change, the log lines, and
-  // the verifications this run makes stale.
-  const plan = ppSyncCasePlan_(svc, run, cases, caseRows, live ? live.runId : '');
+  // the verifications this run makes stale. A run whose KTB read was skipped leaves the open ktb-missing cases alone.
+  const plan = ppSyncCasePlan_(svc, run, cases, caseRows, live ? live.runId : '', data.ktbSkipped);
   const stale = judgeStale ? ppSyncStaleIds_(svc, fy, stmKeys, svcKeys) : [];
 
   // Under one lock: CASES, stale verifications, then the pointer (one SETTINGS row) and the log.
@@ -246,8 +246,9 @@ const PP_SYNC_KTB_UNMAPPED_MAX = 50;
 // clock, and those in the FY become SVC rows (route 'ktb') and, past the wait, ktb-missing jobs. run.settings and
 // run.pricesByFy are the run's reads; run.tabsRead = the FYs read; a KTB warning joins run.warnings.
 // Returns { services, statements, extraSvc:[{item, status, reason, paid, route}], extraJobs, criteria,
-// registryMonths:Set<yyyy-mm>, candidates, ktb, ktbRows } (candidates: the FY's visits for staff review; ktb: the
-// AGG of ppKtbAgg_; ktbRows: the ppKtbResolve_ rows of the window).
+// registryMonths:Set<yyyy-mm>, candidates, ktb, ktbRows, ktbSkipped } (candidates: the FY's visits for staff review;
+// ktb: the AGG of ppKtbAgg_; ktbRows: the ppKtbResolve_ rows of the window; ktbSkipped: the KTB read's `skipped`,
+// 'not-installed' or 'unreadable' when this run could not judge KTB items, else '').
 function ppSyncInputs_(svc, run, E) {
   const fy = run.fy, settings = run.settings;
   const visits = [], stm = [], pricesByFy = {}, countedByFy = {}, read = {};
@@ -322,7 +323,7 @@ function ppSyncInputs_(svc, run, E) {
     criteria: { total: total, byReason: byReason, unknown: reg.unknownLabels.slice(0, PP_SYNC_UNKNOWN_MAX) },
     registryMonths: months,
     candidates: reg.candidates.filter(function (c) { return inFy(c.date); }),
-    ktb: ktb, ktbRows: res.rows,
+    ktb: ktb, ktbRows: res.rows, ktbSkipped: k.read.skipped || '',
   };
 }
 
@@ -732,7 +733,10 @@ function ppSyncSlotRows_(svc, E, run, svcRows, stmRows, cases, summary, ruleHeal
 // sync owns are patched, and only on rows where one of them changes: manual_state, assignee, note, updated_at and
 // updated_by belong to the staff (set once when the sync adds a case). last_seen_run is written with any change; an
 // open case is seen by every run until one closes it, which sets the last run that saw it (the live run before this).
-function ppSyncCasePlan_(svc, run, cases, rows, lastRunId) {
+// ktbSkipped (the run's KTB read `skipped`: DMIS not installed or unreadable): such a run makes no ktb-missing job by
+// design, so it leaves the open ktb-missing cases it did not make as they are, unpatched and unlogged; every other
+// case type closes as usual. A KTB read that worked (stale or without a DKTP REP included) closes them as usual.
+function ppSyncCasePlan_(svc, run, cases, rows, lastRunId, ktbSkipped) {
   const now = svc.clock.nowIso();
   const fy = String(run.fy);
   const byKey = Object.create(null);
@@ -764,6 +768,7 @@ function ppSyncCasePlan_(svc, run, cases, rows, lastRunId) {
   });
   rows.forEach(function (c) {
     if (seen[c.case_key] || String(c.fy) !== fy || c.open !== 'TRUE' || patches[c.case_key]) return;
+    if (ktbSkipped && c.exc_type === 'ktb-missing') return;
     patches[c.case_key] = lastRunId ? { open: 'FALSE', last_seen_run: lastRunId } : { open: 'FALSE' };
     log(c, 'ปิดจากข้อมูลต้นทาง');
   });

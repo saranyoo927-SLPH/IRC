@@ -380,3 +380,92 @@ test('no CID or name from KTB rows in results, SYNC_LOG or AUDIT', () => {
     people.forEach((p) => assert.ok(!json.includes(p.cid), 'a KTB ID number left the backend'));
   });
 });
+
+// The CASES row of an SVC anchor, its CASE_LOG notes, and a rewrite of the FY 2569 Statement rows.
+const caseOf = (f, key) => plain(f.sheets.pp.CASES.find((c) => c.case_key === G.ppSyncCaseKey_(f.svc, { kind: 'SVC', key })));
+const notesOf = (f, c) => f.sheets.pp.CASE_LOG.filter((l) => l.case_id === c.case_id).map((l) => l.note);
+const storeStm = (f, rows) => G.ppDataCommitWrites_(f.svc, [{ kind: 'STMROWS', fy: 2569, rows }], 'seed');
+
+test('a run whose KTB read is skipped (DMIS unreadable or not installed) leaves open ktb-missing cases alone; other cases still close; a later good run closes them', () => {
+  const modes = {
+    unreadable: { off: (f) => { delete f.sheets.dmis.ITEMS_DKTP; }, on: () => {} },
+    'not-installed': { off: (f) => f.svc.props.remove('DMIS_SPREADSHEET_ID'), on: (f) => f.svc.props.set('DMIS_SPREADSHEET_ID', 'dmis-id') },
+  };
+  for (const [mode, m] of Object.entries(modes)) {
+    const fpg = fpgVisit(P(40), '2026-01-10');
+    const anc = ancVisit(P(41), '2026-03-12', { rep: '690000541', seq: '5541' });
+    const f = setup({ visits: [fpg, anc] });
+    sync(f);
+    const k1 = caseOf(f, keyOf(fpg, 'PPFS-062')), u1 = caseOf(f, keyOf(anc, 'PPFS-001'));
+    assert.deepEqual([k1.exc_type, k1.open, u1.exc_type, u1.open], ['ktb-missing', 'TRUE', 'unpaid', 'TRUE'], mode);
+    const kNotes = notesOf(f, k1);
+
+    // Run 2: the KTB read is skipped, and a Statement row now pays the ANC.
+    m.off(f);
+    storeStm(f, [stmOf(P(41), '2026-03-12', '690000541', '710541', 360, { seq: '5541' })]);
+    const r2 = sync(f);
+    assert.equal(r2.status, 'ok', mode);
+    assert.equal(agg(f, 'ktb').skipped, mode, mode);
+    assert.equal(svcRow(f, keyOf(fpg, 'PPFS-062')).status, 'ktb-waiting', mode);
+    assert.deepEqual(caseOf(f, keyOf(fpg, 'PPFS-062')), k1, mode + ': the ktb-missing case is not patched');
+    assert.deepEqual(notesOf(f, k1), kNotes, mode + ': no CASE_LOG line for the ktb-missing case');
+    assert.deepEqual([caseOf(f, keyOf(anc, 'PPFS-001')).open, notesOf(f, u1)], ['FALSE', ['ปิดจากข้อมูลต้นทาง']], mode + ': the unpaid case closes');
+
+    // Run 3: KTB is read again and the DKTP REP now pays the FPG: the case closes.
+    m.on(f);
+    f.sheets.dmis.ITEMS_DKTP = [ktb(P(40), '2026-01-10')];
+    sync(f);
+    assert.equal(svcRow(f, keyOf(fpg, 'PPFS-062')).status, 'ktb-paid', mode);
+    const k3 = caseOf(f, keyOf(fpg, 'PPFS-062'));
+    assert.deepEqual([k3.open, k3.last_seen_run], ['FALSE', r2.runId], mode);
+    assert.deepEqual(notesOf(f, k1).slice(kNotes.length), ['ปิดจากข้อมูลต้นทาง'], mode);
+  }
+});
+
+test('a KTB read that is stale or finds no DKTP REP is not skipped: ktb-missing cases it no longer makes close', () => {
+  // A stale REP pays the FPG.
+  const fpg = fpgVisit(P(42), '2026-01-10');
+  const f = setup({ visits: [fpg] });
+  sync(f);
+  const c1 = caseOf(f, keyOf(fpg, 'PPFS-062'));
+  assert.deepEqual([c1.exc_type, c1.open], ['ktb-missing', 'TRUE']);
+  f.sheets.dmis.REPS = [dmisRep({ rep_date: '2026-11-01' })];
+  f.sheets.dmis.ITEMS_DKTP = [ktb(P(42), '2026-01-10')];
+  sync(f);
+  assert.deepEqual([agg(f, 'ktb').skipped, agg(f, 'ktb').warning, svcRow(f, keyOf(fpg, 'PPFS-062')).status], ['', WARN_STALE, 'ktb-paid']);
+  assert.deepEqual([caseOf(f, keyOf(fpg, 'PPFS-062')).open, notesOf(f, c1)], ['FALSE', ['ปิดจากข้อมูลต้นทาง']]);
+
+  // No DKTP REP at all, and FPG switched off: the item is no KTB item any more.
+  const fpg2 = fpgVisit(P(43), '2026-01-10');
+  const g = setup({ visits: [fpg2] });
+  sync(g);
+  const c2 = caseOf(g, keyOf(fpg2, 'PPFS-062'));
+  assert.equal(c2.exc_type, 'ktb-missing');
+  g.sheets.dmis.REPS = [];
+  G.ppSetSettings_(g.svc, { 'fy.2569.counted': JSON.stringify({ fpg: false }) }, 'admin1');
+  sync(g);
+  assert.deepEqual([agg(g, 'ktb').skipped, agg(g, 'ktb').warning], ['', WARN_NONE]);
+  assert.deepEqual([caseOf(g, keyOf(fpg2, 'PPFS-062')).open, notesOf(g, c2)], ['FALSE', ['ปิดจากข้อมูลต้นทาง']]);
+});
+
+test('an FY 2568 FPG inside the read window, over 180 days with no group: a KTB item, but no SVC row and no ktb-missing job in FY 2569', () => {
+  const old = fpgVisit(P(44), '2025-08-15');
+  const anc = ancVisit(P(45), '2026-03-12');
+  const f = setup({ visits: [old, anc], fys: [2568, 2569] });
+  let res = null;
+  const resolve = G.ppKtbResolve_;
+  G.ppKtbResolve_ = (items, opts) => { const r = resolve(items, opts); res = plain(r); return r; };
+  let input;
+  try { input = engineInput(() => assert.equal(sync(f).status, 'ok')); } finally { G.ppKtbResolve_ = resolve; }
+  const key = keyOf(old, 'PPFS-062');
+  // It went the KTB way and is ktb-missing there (2025-08-15 + 180 days is long past) …
+  assert.ok(!input.services.some((s) => s._key === key));
+  assert.deepEqual(res.rows.filter((r) => r.item.key === key).map((r) => r.status), ['ktb-missing']);
+  assert.deepEqual(res.jobs.map((j) => j.item.key), [key]);
+  // … but FY 2569 gets no row, job, case or count for it.
+  assert.equal(svcRow(f, key), undefined);
+  assert.deepEqual(live(f, 'SVC').map((x) => x.svc_key), [keyOf(anc, 'PPFS-001')]);
+  assert.deepEqual(live(f, 'EXC').map((x) => x.type), ['unpaid']);
+  assert.ok(!f.sheets.pp.CASES.some((c) => c.exc_type === 'ktb-missing'));
+  assert.deepEqual([agg(f, 'cards').atRisk, counts(agg(f, 'ktb'))], [360, ZERO_KTB]);
+});
