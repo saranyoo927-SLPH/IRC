@@ -11,6 +11,9 @@ const own = (t, k) => (typeof k === 'string' && Object.prototype.hasOwnProperty.
 const str = (v) => (typeof v === 'string' ? v : '');
 // Word fonts and a plain-text paste may lack emoji glyphs: the report uses the labels of AI_LEVEL / AI_STATUS without the leading emoji.
 const plain = (s) => s.replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\s]+/u, '');
+// AI-written text must carry no markdown or emoji into the Word file or the copied text.
+const clean = (v) => str(v).replace(/\*\*|__/g, '').replace(/^\s*#+\s*/gm, '').replace(/\|/g, ' ').replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, '')
+  .replace(/[ \t]{2,}/g, ' ').replace(/^[ \t]+|[ \t]+$/gm, '').trim();
 const levelText = (lv) => plain((own(AI_LEVEL, lv) || AI_LEVEL.info).text);
 
 export function irisChart({ id, title, type, labels, datasets, stacked, unit }) {
@@ -24,11 +27,11 @@ export function buildIrisReport({ page, scopeLabel, asOfText, nowIso, filterNote
   if (filterNote) subtitle.push(filterNote);
   const irisMissing = r ? '' : 'ยังไม่มีคำบรรยายจาก IRIS: ' + str(irisError);
   const stat = r ? (own(AI_STATUS, r.status) || AI_STATUS.yellow) : null;
-  const summary = r ? [`สถานะภาพรวม: ${plain(str(r.statusText) || stat.text)}`, str(r.summary)].filter(Boolean) : [];
+  const summary = r ? [`สถานะภาพรวม: ${plain(clean(r.statusText) || stat.text)}`, clean(r.summary), ...(Array.isArray(r.reportText) ? r.reportText.map(clean) : [])].filter(Boolean) : [];
   const findings = r && Array.isArray(r.findings) ? r.findings.map((f) => ({
-    level: levelText(f && f.level), title: str(f && f.title), detail: str(f && f.detail), action: str(f && f.action),
+    level: levelText(f && f.level), title: clean(f && f.title), detail: clean(f && f.detail), action: clean(f && f.action),
   })) : [];
-  const recommendations = r && Array.isArray(r.recommendations) ? r.recommendations.filter((x) => typeof x === 'string' && x) : [];
+  const recommendations = r && Array.isArray(r.recommendations) ? r.recommendations.map(clean).filter(Boolean) : [];
   const tables = (page.tables || []).map((t) => {
     const total = t.rows.length;
     const cut = total > IRIS_TABLE_MAX;

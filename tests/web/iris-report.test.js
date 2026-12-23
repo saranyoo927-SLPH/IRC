@@ -96,3 +96,16 @@ test('no charts and no images: no missing-chart note', () => {
   const rm = buildIrisReport({ page: { ...page(), charts: [] }, scopeLabel: 's', nowIso: '2026-12-23T03:00:00.000Z', iris: iris() });
   assert.ok(!reportPreviewHtml(rm, []).toString().includes('ไม่มีกราฟ'));
 });
+
+test('AI markdown and emoji never reach the copied text, the Word model or the preview', () => {
+  const dirty = (t) => `🚨 **${t}** ก | ข ✅️`;
+  const ai = { model: 'm', result: { summary: dirty('ตัวหนา'), status: 'green', statusText: '✅ **ดี**', reportText: ['# หัวข้อ', dirty('ย่อหน้า')],
+    findings: [{ level: 'high', title: dirty('เรื่อง'), detail: '## รายละเอียด __หนา__', action: dirty('ทำ') }], recommendations: [dirty('ข้อเสนอ'), '# หัวข้อ'] } };
+  const rm = base({ iris: ai });
+  const t = reportPlainText(rm);
+  assert.ok(!/[|#]|\*\*|__/.test(t) && !/\p{Extended_Pictographic}|\uFE0F/u.test(t));
+  for (const w of ['ตัวหนา', 'หัวข้อ', 'ก ข', 'รายละเอียด', 'ข้อเสนอ', 'ย่อหน้า']) assert.ok(t.includes(w), w);
+  assert.ok(!t.includes('  '));
+  const all = JSON.stringify(reportDocxModel(rm)) + reportPreviewHtml(rm, []).toString();
+  assert.ok(!all.includes('**') && !/\p{Extended_Pictographic}/u.test(all));
+});
