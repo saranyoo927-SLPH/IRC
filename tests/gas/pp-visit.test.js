@@ -1,0 +1,45 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { loadGas, plain } from '../helpers/gas.js';
+import { BH, cid13, visit } from '../helpers/pp-data.js';
+
+const { ctx: G, ev } = loadGas();
+
+test('every real BH label gets its kind', () => {
+  const want = { anc:'anc', lab1:'lab1', lab2:'lab2', us:'us', dentalExam:'dental-exam', dentalClean:'dental-clean', ppExam:'pp-exam',
+    ppDrug:'pp-drug', pregTest:'preg-test', pillComb:'pill-comb', pillProg:'pill-prog', implant:'implant', implantRemove:'implant-remove',
+    abortion:'abortion', fpg:'fpg', tchdl:'tchdl', cbc:'cbc', iron:'iron', brca:'brca', risk90004:'risk90004', cervical:'cervical' };
+  for (const [k, kind] of Object.entries(want)) assert.equal(G.ppBhKind_(BH[k]), kind, k);
+  assert.equal(G.ppBhKind_('PPFS-99_อะไรก็ไม่รู้ (77777)'), null);
+});
+test('split keeps commas inside parentheses', () => {
+  assert.deepEqual(plain(G.ppSplitBh_(BH.anc + ', ' + BH.fpg + ',')), [BH.anc, BH.fpg]);
+  assert.deepEqual(plain(G.ppSplitBh_(BH.abortion)), [BH.abortion]); // double space before "(AB001-3"
+});
+test('FP002 label is the implant, not an IUD', () => assert.equal(G.ppKindOf_('implant').code, 'PPFS-034'));
+test('default on/off', () => {
+  const off = plain(ev('PP_BH_KINDS_')).filter((k) => !k.defaultOn).map((k) => k.kind).sort();
+  assert.deepEqual(off, ['brca', 'cervical', 'risk90004']);
+});
+test('age, sex, Thai ID, codes, Thai date', () => {
+  assert.equal(G.ppAgeYears_('45-03-12'), 45); assert.equal(G.ppAgeYears_(''), null);
+  assert.equal(G.ppSexOf_('นางสาว ทดสอบ'), 'F'); assert.equal(G.ppSexOf_('ด.ช.ทดสอบ'), 'M'); assert.equal(G.ppSexOf_('Mr. Test'), '');
+  for (const p of ['0', '6', '7']) assert.equal(G.ppNonThaiCid_(cid13(p, 990001)), true, p);
+  for (const p of ['1', '3', '8']) assert.equal(G.ppNonThaiCid_(cid13(p, 990001)), false, p);
+  assert.equal(G.ppNonThaiCid_('99003011'), false); assert.equal(G.ppCid13_('99003011'), '');
+  assert.deepEqual(plain(G.ppCodes_('Z12.1, z39.2')), ['Z121', 'Z392']);
+  assert.deepEqual(plain(G.ppCodes_('27.24')), ['2724']);
+  assert.equal(G.ppThaiDate_('2026-11-03'), '3 พ.ย. 2569');
+});
+test('kinds: codes exist in the price table, code lookup takes the first match', () => {
+  const prices = new Set(plain(ev('PP_PPFS_2569_')).map((r) => r.code));
+  for (const k of plain(ev('PP_BH_KINDS_'))) if (k.code) assert.ok(prices.has(k.code), k.kind);
+  assert.equal(G.ppKindOfCode_('PPFS-005'), 'dental-exam');
+  assert.equal(G.ppKindOfCode_('PPFS-999'), '');
+});
+test('visit() helper keys and fiscal year', () => {
+  const v = visit({ bh: [BH.anc, BH.fpg], date: '2026-10-05' });
+  assert.equal(v.visit_key, '990000301|2026-10-05|0900');
+  assert.equal(v.fy, 2570); assert.equal(visit({ date: '2026-09-30' }).fy, 2569);
+  assert.equal(v.bh, BH.anc + ',' + BH.fpg); assert.notEqual(v.vn, visit().vn);
+});

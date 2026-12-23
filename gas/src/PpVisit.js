@@ -1,0 +1,119 @@
+// PP Claim: reads the fields of one HOSxP OPD visit (BH labels, age, sex, Thai ID, disease codes). Pure functions.
+
+// Kinds in the order of the price-code table (spec 8.1), then inject and fit (8.2).
+const PP_BH_KINDS_ = [
+  { kind: 'anc', label: 'ฝากครรภ์', code: 'PPFS-001', defaultOn: true, group: 'pregnancy' },
+  { kind: 'lab1', label: 'Lab 1', code: 'PPFS-002', defaultOn: true, group: 'pregnancy' },
+  { kind: 'lab2', label: 'Lab 2', code: 'PPFS-003', defaultOn: true, group: 'pregnancy' },
+  { kind: 'us', label: 'อัลตราซาวน์', code: 'PPFS-004', defaultOn: true, group: 'pregnancy' },
+  { kind: 'dental-exam', label: 'ตรวจฟัน', code: 'PPFS-005', defaultOn: true, group: 'pregnancy' },
+  { kind: 'dental-clean', label: 'ขัดฟัน', code: 'PPFS-005', defaultOn: true, group: 'pregnancy' },
+  { kind: 'pp-exam', label: 'ตรวจหลังคลอด', code: 'PPFS-027', defaultOn: true, group: 'delivery' },
+  { kind: 'pp-drug', label: 'ยาหลังคลอด', code: 'PPFS-028', defaultOn: true, group: 'delivery' },
+  { kind: 'preg-test', label: 'ทดสอบการตั้งครรภ์', code: 'PPFS-029', defaultOn: true },
+  { kind: 'pill-comb', label: 'ยาเม็ดคุมฮอร์โมนรวม', code: 'PPFS-030', defaultOn: true },
+  { kind: 'pill-prog', label: 'ยาเม็ดคุมฮอร์โมนเดี่ยว', code: 'PPFS-031', defaultOn: true },
+  { kind: 'implant', label: 'ฝังยาคุม', code: 'PPFS-034', defaultOn: true },
+  { kind: 'implant-remove', label: 'ถอดยาฝัง', code: 'PPFS-035', defaultOn: true },
+  { kind: 'abortion', label: 'ยุติการตั้งครรภ์', code: 'PPFS-038', defaultOn: true, group: 'pregnancy' },
+  { kind: 'fpg', label: 'FPG', code: 'PPFS-062', defaultOn: true },
+  { kind: 'tchdl', label: 'TC/HDL', code: 'PPFS-063', defaultOn: true },
+  { kind: 'cbc', label: 'CBC โลหิตจาง', code: 'PPFS-067', defaultOn: true },
+  { kind: 'iron', label: 'ยาเม็ดเสริมธาตุเหล็ก', code: 'PPFS-068', defaultOn: true },
+  { kind: 'brca', label: 'BRCA', code: 'PPFS-064', defaultOn: false },
+  { kind: 'risk90004', label: 'คัดกรองปัจจัยเสี่ยง', code: null, defaultOn: false },
+  { kind: 'cervical', label: 'มะเร็งปากมดลูก', code: null, defaultOn: false },
+  { kind: 'inject', label: 'ยาฉีดคุมกำเนิด', code: 'PPFS-032', defaultOn: true },
+  { kind: 'fit', label: 'FIT', code: 'PPFS-070', defaultOn: true }
+];
+
+// Token in the last parenthesis group of a BH label -> kind. A trailing * on the token is a wildcard.
+const PP_BH_TOKEN_KIND_ = [
+  ['30011', 'anc'], ['30012', 'lab1'], ['30013', 'lab2'], ['30010', 'us'], ['30008', 'dental-exam'], ['30009', 'dental-clean'],
+  ['30015', 'pp-exam'], ['30016', 'pp-drug'], ['30014', 'preg-test'], ['FP003_1', 'pill-comb'], ['FP003_2', 'pill-prog'],
+  ['FP002', 'implant'], ['AB001*', 'abortion'], ['12003', 'fpg'], ['12004', 'tchdl'], ['13001', 'cbc'], ['14001', 'iron'],
+  ['90004', 'risk90004'], ['1B004*', 'cervical'], ['1B005', 'cervical'], ['Z123', 'brca'], ['Z133', 'brca']
+];
+
+const PP_FP_DRUGS_ = [{ kind: 'inject', re: /\bDMPA\b/i }, { kind: 'pill-comb', re: /\bANNA\b/i }, { kind: 'pill-prog', re: /\bEXLUTON\b/i }];
+const PP_FP_CHARGE_RE_ = /ค่าฉีดคุมกำเนิด/;
+const PP_PREG_LAB_RE_ = /pregnancy\s*test/i;
+const PP_THAI_TRAD_RE_ = /แพทย์แผนไทย/;
+
+// Splits on commas outside parentheses; trims; drops empties.
+function ppSplitBh_(text) {
+  const out = [];
+  let depth = 0;
+  let cur = '';
+  const s = String(text == null ? '' : text);
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === '(') depth++;
+    else if (c === ')' && depth > 0) depth--;
+    if (c === ',' && depth === 0) { out.push(cur); cur = ''; } else cur += c;
+  }
+  out.push(cur);
+  return out.map((x) => x.trim()).filter((x) => x);
+}
+
+function ppBhKind_(label) {
+  const s = String(label == null ? '' : label);
+  const groups = s.match(/\([^()]*\)/g);
+  if (groups) {
+    const tokens = groups[groups.length - 1].slice(1, -1).split(',').map((t) => t.trim());
+    for (const [pat, kind] of PP_BH_TOKEN_KIND_) {
+      const wild = pat.endsWith('*');
+      const base = wild ? pat.slice(0, -1) : pat;
+      if (tokens.some((t) => (wild ? t.indexOf(base) === 0 : t === base))) return kind;
+    }
+  }
+  if (/BRCA/i.test(s)) return 'brca';
+  if (/ถอดยาฝัง/.test(s)) return 'implant-remove';
+  return null;
+}
+
+function ppKindOf_(kind) {
+  return PP_BH_KINDS_.find((k) => k.kind === kind) || null;
+}
+
+// The first kind that carries the code ('' when none does).
+function ppKindOfCode_(code) {
+  const k = PP_BH_KINDS_.find((e) => e.code && (e.code === code || (e.codes && e.codes.indexOf(code) >= 0)));
+  return k ? k.kind : '';
+}
+
+// Years part of "yy-mm-dd".
+function ppAgeYears_(text) {
+  const m = /^\s*(\d+)\s*-/.exec(String(text == null ? '' : text));
+  return m ? Number(m[1]) : null;
+}
+
+function ppSexOf_(name) {
+  const s = String(name == null ? '' : name).trim();
+  if (/^(นางสาว|นาง|น\.ส\.|ด\.ญ\.|เด็กหญิง)/.test(s)) return 'F';
+  if (/^(นาย|ด\.ช\.|เด็กชาย)/.test(s)) return 'M';
+  return '';
+}
+
+function ppCid13_(cid) {
+  const s = String(cid == null ? '' : cid).trim();
+  return /^\d{13}$/.test(s) ? s : '';
+}
+
+// A 13-digit ID starting 0, 6 or 7 belongs to a person without Thai nationality.
+function ppNonThaiCid_(cid) {
+  const s = ppCid13_(cid);
+  return s !== '' && /^[067]/.test(s);
+}
+
+// "Z12.1, z39.2" -> ['Z121','Z392'].
+function ppCodes_(text) {
+  return String(text == null ? '' : text).split(/[,;\s]+/).map((c) => c.replace(/\./g, '').trim().toUpperCase()).filter((c) => c);
+}
+
+function ppThaiDate_(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso == null ? '' : iso));
+  if (!m) return '';
+  const names = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+  return Number(m[3]) + ' ' + names[Number(m[2]) - 1] + ' ' + (Number(m[1]) + 543);
+}
