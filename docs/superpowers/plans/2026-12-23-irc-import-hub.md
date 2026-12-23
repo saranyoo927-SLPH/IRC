@@ -517,5 +517,5 @@ test('no HN, VN, name or 13-digit number in the page', async () => {});
   - ขั้นที่ 2: STM 4 ไฟล์ใน `data-private/REP UC/OP70` → `classifyWorkbook` (แม่แบบ REP: HN + "วันเข้ารักษา" ทั้งวันที่และเวลา งวด = คอลัมน์ REP ยอด = "ยอดชดเชยทั้งสิ้น") → `combineRepFiles` → `planRepEntries` → `stageRepEntries`
   - ผ่านเมื่อ `preview.matched.n` อยู่ในช่วง 14,267–14,555 (14,411 ± 1% ตามผลจำลอง) และ `dupInRound.n === 0` (ข้อมูลจริงไม่มีครั้งบริการ+งวดซ้ำข้ามชีต) บันทึกเฉพาะตัวเลข: matched, notFoundTotal, ambiguous.n, dup.n, merged
 - [ ] **Step 3: ถ้า Step 1 ผ่าน เปลี่ยนเพดานหน้านี้เป็น 50 MB** — แก้ค่าคงที่ ข้อความคู่มือ และ test ที่อ้างเพดาน รัน `npm test` Expected: PASS ถ้าไม่ผ่าน คงเพดาน 25 MB และเพิ่มในการ์ดคู่มือ (notes): `'ไฟล์ export หนึ่งเดือนอาจใหญ่เกิน 25 MB ให้ export ทีละครึ่งเดือน'`
-- [ ] **Step 4: ตรวจ diff ทั้ง branch ก่อนรวม** — Run: `git diff origin/main...HEAD | grep -E "[0-9]{13}|AIza"` Expected: ไม่มีผลลัพธ์ แล้ว `npm test` ทั้งชุด Expected: PASS
+- [ ] **Step 4: ตรวจ diff ทั้ง branch ก่อนรวม** — Run: `git diff origin/main...HEAD -- . ":!docs" | grep -E "[0-9]{13}|AIza"` (docs/ ยกเว้นไว้ เพราะแผนนี้มีคำสั่งนี้อยู่เอง) Expected: ไม่มีผลลัพธ์ แล้ว `npm test` ทั้งชุด Expected: PASS
 - [ ] **Step 5: Commit** (เฉพาะเมื่อมีการเปลี่ยน) — `feat(import): 50 MB per file on the import hub after the local browser trial`
