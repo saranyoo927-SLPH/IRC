@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
+import { ApiError } from '../../web/js/api.js';
 import { loadBorrowed, adoptName, adoptTemplate, adoptFresh, borrowLabel } from '../../web/js/ar/borrow.js';
 
 const mk = () => {
@@ -38,7 +39,7 @@ test('adoptTemplate saves a copy into this register and drops the source tag', a
   const calls = [];
   const api2 = async (a, p) => { calls.push([a, p]); return {}; };
   const r = await adoptTemplate(api2, 'OPD_OFC', { name: 'A', payer: 'จ่ายตรง', spec: { type: 'REP' }, from: 'OPD_UC' }, ['A']);
-  assert.deepEqual(calls, [['ar.templates.save', { reg: 'OPD_OFC', name: 'A (OPD UC)', payer: 'จ่ายตรง', spec: { type: 'REP' } }]]);
+  assert.deepEqual(calls, [['ar.templates.save', { reg: 'OPD_OFC', name: 'A (OPD UC)', payer: 'จ่ายตรง', spec: { type: 'REP' }, createOnly: true }]]);
   assert.equal('from' in r, false);
   assert.equal(r.name, 'A (OPD UC)');
 });
@@ -75,4 +76,60 @@ test('adoptFresh returns the list with the copy even when the reload fails', asy
   const api = async (a) => { if (a === 'ar.templates.list' && n++ > 0) throw new Error('x'); return a === 'ar.templates.list' ? { templates: [] } : {}; };
   const r = await adoptFresh(api, 'OPD_OFC', { name: 'A', spec: { type: 'REP' }, from: 'OPD_UC' });
   assert.deepEqual(r.templates.map((t) => t.name), ['A']);
+});
+
+test('adoptTemplate asks for a create-only save', async () => {
+  const calls = [];
+  await adoptTemplate(async (a, p) => { calls.push(p); return {}; }, 'OPD_OFC', { name: 'A', spec: {}, from: 'OPD_UC' }, []);
+  assert.equal(calls[0].createOnly, true);
+});
+
+const T = { name: 'A', payer: '', spec: { type: 'REP' }, from: 'OPD_UC' };
+
+test('adoptFresh tries the next name after a CONFLICT: the name taken meanwhile is not overwritten', async () => {
+  const saved = [];
+  const api = async (a, p) => {
+    if (a === 'ar.templates.list') return { templates: [] };
+    saved.push(p.name);
+    if (saved.length === 1) throw new ApiError('CONFLICT', 'มีแล้ว');
+    return {};
+  };
+  const r = await adoptFresh(api, 'OPD_OFC', T);
+  assert.deepEqual(saved, ['A', 'A (OPD UC)']);
+  assert.equal(r.template.name, 'A (OPD UC)');
+});
+
+test('adoptFresh counts a conflicting name as taken even when the list never shows it', async () => {
+  const saved = [];
+  const api = async (a, p) => {
+    if (a === 'ar.templates.list') return { templates: [] };
+    saved.push(p.name);
+    if (p.name === 'A') throw new ApiError('CONFLICT', 'มีแล้ว');
+    return {};
+  };
+  const r = await adoptFresh(api, 'OPD_OFC', { ...T, from: 'OPD_UC' });
+  assert.deepEqual(saved, ['A', 'A (OPD UC)']);
+  assert.equal(r.template.name, 'A (OPD UC)');
+});
+
+test('adoptFresh gives up after 3 conflicts and saves nothing more', async () => {
+  let saves = 0;
+  const api = async (a) => {
+    if (a === 'ar.templates.list') return { templates: [] };
+    saves++;
+    throw new ApiError('CONFLICT', 'มีแล้ว');
+  };
+  await assert.rejects(() => adoptFresh(api, 'OPD_OFC', T), (e) => e.code === 'CONFLICT');
+  assert.equal(saves, 3);
+});
+
+test('adoptFresh throws a non-CONFLICT save error at once', async () => {
+  let saves = 0;
+  const api = async (a) => {
+    if (a === 'ar.templates.list') return { templates: [] };
+    saves++;
+    throw new ApiError('INVALID_INPUT', 'ไม่ถูกต้อง');
+  };
+  await assert.rejects(() => adoptFresh(api, 'OPD_OFC', T), (e) => e.code === 'INVALID_INPUT');
+  assert.equal(saves, 1);
 });

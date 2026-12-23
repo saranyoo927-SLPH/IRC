@@ -28,23 +28,38 @@ export function adoptName(name, ownNames, from, max = TEMPLATE_NAME_MAX) {
   }
 }
 
-// Saves a borrowed template into this register (never over an existing one) -> the template under its new name, no source tag.
+// Saves a borrowed template into this register -> the template under its new name, no source tag. The save is create-only:
+// the backend refuses (CONFLICT) a name that exists, so a copy never overwrites a template (an old backend ignores the flag).
 export async function adoptTemplate(api, reg, t, ownNames) {
   const name = adoptName(t.name, ownNames, t.from);
-  await api('ar.templates.save', { reg, name, payer: t.payer || '', spec: t.spec });
+  await api('ar.templates.save', { reg, name, payer: t.payer || '', spec: t.spec, createOnly: true });
   const { from, ...rest } = t; // eslint-disable-line no-unused-vars
   return { ...rest, name };
 }
 
 export const borrowLabel = (t) => `${t.name} (จากทะเบียน ${AR_REGS[t.from].short})`;
 
-// Adopts against this register's list as it is right now (a stale or failed page list could hide a name and let the save
-// overwrite an own template). The list cannot be read -> throws and nothing is saved.
+// Adopts against this register's list as it is right now (a stale or failed page list could hide a name). The create-only
+// save protects the name: when it was taken meanwhile (CONFLICT) the next attempt re-reads the list and also treats the
+// conflicting name as taken (a row the list hides still holds its name). At most 3 attempts, then the last CONFLICT is thrown.
+// The list cannot be read -> throws and nothing is saved.
 // -> { template, templates }: the copy under its saved name and the register's reloaded list.
 export async function adoptFresh(api, reg, t) {
-  const before = (await api('ar.templates.list', { reg })).templates;
-  if (!Array.isArray(before)) throw new Error('โหลดแม่แบบของทะเบียนนี้ไม่สำเร็จ');
-  const template = await adoptTemplate(api, reg, t, before.map((x) => x.name));
+  const conflicted = [];
+  let before;
+  let template;
+  for (let attempt = 1; ; attempt++) {
+    before = (await api('ar.templates.list', { reg })).templates;
+    if (!Array.isArray(before)) throw new Error('โหลดแม่แบบของทะเบียนนี้ไม่สำเร็จ');
+    const name = adoptName(t.name, [...before.map((x) => x.name), ...conflicted], t.from);
+    try {
+      template = await adoptTemplate(api, reg, t, [...before.map((x) => x.name), ...conflicted]);
+      break;
+    } catch (e) {
+      if (!e || e.code !== 'CONFLICT' || attempt >= 3) throw e;
+      conflicted.push(name);
+    }
+  }
   let templates;
   try { templates = (await api('ar.templates.list', { reg })).templates || []; } catch { templates = [...before, { name: template.name, payer: template.payer || '', spec: template.spec }]; }
   return { template, templates };
