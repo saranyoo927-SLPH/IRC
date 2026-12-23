@@ -44,3 +44,9 @@ test('visit() helper keys and fiscal year', () => {
   assert.deepEqual(Object.keys(visit({})), ['visit_key','fy','vn','hn','cid','name','age','date','time','right_main','rep','seq','clinic','lmp','gravida','bh','pdx','sdx','op','labs','fp_drugs','fp_charge','import_id']);
   assert.equal(v.bh, BH.anc + ',' + BH.fpg); assert.notEqual(v.vn, visit().vn);
 });
+test('FY of a date', () => {
+  assert.equal(G.ppFyOfDate_('2026-09-30'), 2569);
+  assert.equal(G.ppFyOfDate_('2026-10-01'), 2570);
+  assert.equal(G.ppFyOfDate_('05/10/2026'), 0);
+  assert.equal(G.ppFyOfDate_(''), 0);
+});

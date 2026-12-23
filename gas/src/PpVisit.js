@@ -117,3 +117,10 @@ function ppThaiDate_(iso) {
   const names = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
   return Number(m[3]) + ' ' + names[Number(m[2]) - 1] + ' ' + (Number(m[1]) + 543);
 }
+
+// Fiscal year (Buddhist era) of an ISO date: October starts the next year. 0 when the text is not an ISO date.
+function ppFyOfDate_(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso == null ? '' : iso));
+  if (!m) return 0;
+  return Number(m[1]) + 543 + (Number(m[2]) >= 10 ? 1 : 0);
+}
