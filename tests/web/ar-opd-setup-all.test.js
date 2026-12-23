@@ -258,9 +258,14 @@ test('the all-registers page is routed before ar/:reg/setup and wires the shared
   assert.equal(matchRoute(routes, parseHash('#/ar/OPD/setup').path).route.view, './views/ar-opd-setup-all.js');
   for (const reg of ['OPD_UC', 'OPD_OFC', 'IPD']) assert.equal(matchRoute(routes, parseHash(`#/ar/${reg}/setup`).path).route.view, './views/ar-setup.js');
   const src = readFileSync(new URL('../../web/js/views/ar-opd-setup-all.js', import.meta.url), 'utf8');
-  for (const s of ["regTabsHtml('OPD', 'setup')", 'mountSetupFiles(', "reg: 'OPD_UC'", 'splitOpdSetup(', 'planEntries(', 'stageEntries(',
-    'commitEntries(', 'cancelEntries(', "'ar.mappings'", "'ar.meta'", 'skippedRightsHtml(list, null, {', 'unmappedRegsHtml(']) {
+  for (const s of ["regTabsHtml('OPD', 'setup')", 'mountSetupFiles(', "reg: 'OPD_UC'", 'mountOpdSetupStep(']) {
     assert.ok(src.includes(s), s);
+  }
+  // the check and the import are the shared step (ar/opd-setup-step.js)
+  const step = readFileSync(new URL('../../web/js/ar/opd-setup-step.js', import.meta.url), 'utf8');
+  for (const s of ['splitOpdSetup(', 'planEntries(', 'stageEntries(', 'commitEntries(', 'cancelEntries(', "'ar.mappings'", "'ar.meta'",
+    'skippedRightsHtml(list, null, {', 'unmappedRegsHtml(']) {
+    assert.ok(step.includes(s), s);
   }
   // the unmapped warning sits under the tabs, above the card, beside the MAPPING-failure banner
   const tabs = src.indexOf("regTabsHtml('OPD', 'setup')"), card = src.indexOf('<div class="card">');

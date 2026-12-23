@@ -34,10 +34,10 @@ export const IMPORT_STATE_TEXT = Object.freeze({ done: 'สำเร็จ', can
 
 // A picked Excel file -> the sheet model the AR parsers read. Throws an Error whose message is Thai and fit to show.
 // No cellDates: toYmd expects raw serials or text.
-export async function readWorkbookModel(file) {
+export async function readWorkbookModel(file, { maxBytes = MAX_FILE_BYTES } = {}) {
   const XLSX = globalThis.XLSX;
   if (!XLSX) throw new Error('โหลดตัวอ่านไฟล์ Excel ไม่สำเร็จ กรุณาตรวจการเชื่อมต่ออินเทอร์เน็ตแล้วรีเฟรชหน้า');
-  if (file.size > MAX_FILE_BYTES) throw new Error('ไฟล์ใหญ่เกิน 25 MB');
+  if (file.size > maxBytes) throw new Error(`ไฟล์ใหญ่เกิน ${maxBytes / (1024 * 1024)} MB`);
   try {
     return workbookToModel(XLSX, XLSX.read(await file.arrayBuffer(), { type: 'array' }));
   } catch {

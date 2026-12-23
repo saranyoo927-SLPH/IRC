@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ApiError } from '../../web/js/api.js';
-import { runArImport, commitArImport } from '../../web/js/ar/import-run.js';
+import { runArImport, commitArImport, AR_MAX_ROWS, SPLIT_MONTH_HINT, withRowCapHint } from '../../web/js/ar/import-run.js';
+import { readWorkbookModel } from '../../web/js/ar/view-util.js';
+import { installDom, xlsxFile } from '../helpers/fake-dom.js';
 
 const rows = Array.from({ length: 1001 }, (_, i) => ({ an: '99' + String(i).padStart(5, '0'), ref: 'REP_1', comp: 1, cr: null }));
 const err = (code) => Object.assign(new Error(code), { code });
@@ -62,4 +64,20 @@ test('runArImport: an error that cannot take an importId goes out as it is', asy
   const apiFn = async (action) => { if (action === 'ar.import.begin') return { importId: 'IMP1' }; throw frozen; };
   await assert.rejects(runArImport(apiFn, { reg: 'IPD', kind: 'REP', fileNames: [], rows, meta: {} }, { sleep: async () => {} }),
     (e) => e === frozen && !('importId' in e));
+});
+
+test('withRowCapHint adds the month hint only past AR_MAX_ROWS', () => {
+  assert.equal(AR_MAX_ROWS, 30000);
+  assert.equal(withRowCapHint('จำนวนแถวต้องอยู่ระหว่าง 1 ถึง 30000', 30001), `จำนวนแถวต้องอยู่ระหว่าง 1 ถึง 30000 — ${SPLIT_MONTH_HINT}`);
+  assert.equal(withRowCapHint('ตรวจไฟล์ไม่สำเร็จ', 30000), 'ตรวจไฟล์ไม่สำเร็จ');
+});
+
+test('readWorkbookModel: the size cap is a parameter, 25 MB by default', async () => {
+  const dom = installDom();
+  try {
+    const big = xlsxFile('a.xlsx', { S: [['HN']] }, { size: 25 * 1024 * 1024 + 1 });
+    await assert.rejects(readWorkbookModel(big), { message: 'ไฟล์ใหญ่เกิน 25 MB' });
+    await assert.rejects(readWorkbookModel({ ...big, size: 50 * 1024 * 1024 + 1 }, { maxBytes: 50 * 1024 * 1024 }), { message: 'ไฟล์ใหญ่เกิน 50 MB' });
+    assert.deepEqual((await readWorkbookModel(big, { maxBytes: 50 * 1024 * 1024 })).sheetNames, ['S']);
+  } finally { dom.uninstall(); }
 });
