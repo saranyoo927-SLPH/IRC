@@ -51,7 +51,7 @@ test('visits: begin → chunk → preview → commit stores rows and reports cou
   assert.equal(pv.ok, true);
   assert.equal(pv.data.kind, 'visits');
   assert.equal(pv.data.rows, 3);
-  assert.deepEqual(pv.data.byFy, [{ fy: 2570, rows: 3, from: '2026-10-05', to: '2026-10-06', oldInRange: 0, oldKept: 0 }]);
+  assert.deepEqual(pv.data.byFy, [{ fy: 2570, rows: 3, from: '2026-10-01', to: '2026-10-31', oldInRange: 0, oldKept: 0 }]);
   assert.deepEqual(pv.data.kinds.map((k) => [k.kind, k.count]).sort(), [['anc', 1], ['lab1', 1], ['us', 1]]);
   assert.equal(pv.data.kinds.find((k) => k.kind === 'anc').label, 'ฝากครรภ์');
   assert.deepEqual(pv.data.unknown, [{ label: 'PPFS-99_ไม่รู้จัก (ZZZ)', count: 1 }]);
@@ -82,7 +82,7 @@ test('replacement uses the file range: a stored visit inside the range but not i
     visit({ date: '2026-11-20', time: '0900', hn: '990000303' }), // outside the range → stays
   ] });
   const { importId, pv } = stageVisits(f, t, [raw({ hn: '990000301', time: '0900', clinic: 'NEW' })], [{ from: '2026-10-01', to: '2026-10-31' }]);
-  assert.deepEqual(pv.data.byFy, [{ fy: 2570, rows: 1, from: '2026-10-05', to: '2026-10-05', oldInRange: 2, oldKept: 1 }]);
+  assert.deepEqual(pv.data.byFy, [{ fy: 2570, rows: 1, from: '2026-10-01', to: '2026-10-31', oldInRange: 2, oldKept: 1 }]);
   const c = commit(f, t, importId);
   assert.deepEqual(c.data.fys, [{ fy: 2570, rows: 1, added: 1, replaced: 2, dup: 0, pp: 0 }]);
   const s = stored(f, 'VISITS', 2570);
@@ -99,6 +99,7 @@ test('a file with no PP visits but a range over stored data shows oldInRange in 
   assert.equal(pv.data.byFy.length, 1);
   assert.equal(pv.data.byFy[0].fy, 2570);
   assert.equal(pv.data.byFy[0].rows, 0);
+  assert.deepEqual([pv.data.byFy[0].from, pv.data.byFy[0].to], ['2026-10-01', '2026-10-31']);
   assert.equal(pv.data.byFy[0].oldInRange, 2);
   assert.equal(pv.data.byFy[0].oldKept, 1);
   const c = commit(f, t, importId);
@@ -357,4 +358,50 @@ test('no PII in results, IMPORTS, AUDIT', () => {
   out.push(chunk(f, t, begin(f, t, { kind: 'visits', rowCount: 1, ranges: [{ from: '2026-10-01', to: '2026-10-31' }] }).data.importId, 0, [raw({ hn: 'bad hn' })]));
   assertNoPpPii([out, f.sheets.pp.IMPORTS, f.sheets.core.AUDIT]);
   assert.ok(f.sheets.core.AUDIT.some((r) => r.action === 'pp.import'));
+});
+
+test('preview from/to is the replaced span per FY, clipped to the FY', () => {
+  const f = fake(); const t = staff(f);
+  const { pv } = stageVisits(f, t, [raw({ date: '2026-09-30' }), raw({ date: '2026-10-01' })], [{ from: '2026-09-15', to: '2026-10-15' }]);
+  assert.deepEqual(pv.data.byFy.map((r) => [r.fy, r.from, r.to]), [[2569, '2026-09-15', '2026-09-30'], [2570, '2026-10-01', '2026-10-15']]);
+});
+
+test('begin refuses a range longer than 366 days; a chunk refuses a visit dated outside the ranges', () => {
+  const f = fake(); const t = staff(f);
+  const long = begin(f, t, { kind: 'visits', rowCount: 1, ranges: [{ from: '2025-01-01', to: '2026-01-03' }] });
+  assert.equal(long.ok, false);
+  assert.equal(long.error.message, 'ช่วงวันที่ของไฟล์ยาวเกิน 366 วัน');
+  assert.equal(begin(f, t, { kind: 'visits', rowCount: 1, ranges: [{ from: '2025-01-01', to: '2026-01-02' }] }).ok, true);
+  const b = begin(f, t, { kind: 'visits', rowCount: 2, ranges: [{ from: '2026-10-01', to: '2026-10-31' }] });
+  const out = chunk(f, t, b.data.importId, 0, [raw(), raw({ date: '2026-11-01' })]);
+  assert.equal(out.ok, false);
+  assert.equal(out.error.message, 'แถวที่ 2: วันที่รับบริการ ไม่ถูกต้อง');
+  assert.equal(f.sheets['pp:data'].STAGE.length, 0);
+});
+
+test('cancel or begin of another import between two chunks keeps this import complete', () => {
+  const f = fake(); const t = staff(f); const a = loginAs(f, G, 'ADMIN');
+  const r = [{ from: '2026-10-01', to: '2026-10-31' }];
+  const A = begin(f, a, { kind: 'visits', rowCount: 1, ranges: r }).data.importId;
+  chunk(f, a, A, 0, [raw({ hn: '990000302' })]);
+  const B = begin(f, t, { kind: 'visits', rowCount: 2, ranges: r }).data.importId;
+  assert.equal(chunk(f, t, B, 0, [raw()]).ok, true);
+  assert.equal(call(f, G, a, 'pp.import.cancel', { importId: A }).ok, true);
+  assert.equal(begin(f, a, { kind: 'statement', rowCount: 1 }).ok, true);
+  assert.equal(chunk(f, t, B, 1, [raw({ time: '1000' })]).ok, true);
+  assert.equal(preview(f, t, B).data.rows, 2);
+  assert.equal(commit(f, t, B).ok, true);
+  assert.equal(stored(f, 'VISITS', 2570).length, 2);
+});
+
+test('a commit retried after success returns the stored result and writes nothing', () => {
+  const f = fake(); const t = staff(f); const a = loginAs(f, G, 'ADMIN');
+  const { importId } = stageVisits(f, t, [raw()], [{ from: '2026-10-01', to: '2026-10-31' }]);
+  const c1 = commit(f, t, importId);
+  const audits = f.sheets.core.AUDIT.length, data = JSON.stringify(f.sheets['pp:data']);
+  const c2 = commit(f, t, importId);
+  assert.deepEqual(c2.data, { fys: c1.data.fys, replay: true });
+  assert.equal(f.sheets.core.AUDIT.length, audits);
+  assert.equal(JSON.stringify(f.sheets['pp:data']), data);
+  assert.equal(commit(f, a, importId).error.message, 'การนำเข้านี้เป็นของผู้ใช้อื่น');
 });

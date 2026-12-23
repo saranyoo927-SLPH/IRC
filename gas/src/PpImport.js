@@ -15,6 +15,7 @@ const PP_IMPORT_GONE = 'ไม่พบการนำเข้านี้ ก�
 const PP_IMPORT_OTHER = 'การนำเข้านี้เป็นของผู้ใช้อื่น';
 const PP_IMPORT_BUSY = 'PP กำลังซิงก์หรือนำเข้าอยู่ ลองใหม่อีกครั้งภายหลัง';
 const PP_IMPORT_RANGES_MAX = 20;
+const PP_IMPORT_RANGE_DAYS_MAX = 366;
 const PP_IMPORT_LIST_MAX = 30;
 const PP_IMPORT_LIST_DEFAULT = 10;
 const PP_IMPORT_FILE_NAMES_CELL = 500;
@@ -123,10 +124,13 @@ function ppImportStaged_(svc, importId) {
 }
 
 function ppImportDropStage_(svc, importIds) {
-  const store = svc.store('pp:data');
-  const all = store.read('STAGE');
-  const kept = all.filter(function (r) { return importIds.indexOf(r.import_id) === -1; });
-  if (kept.length !== all.length) store.writeAll('STAGE', kept);
+  // STAGE has no lock of its own: a rewrite must not interleave with another import's chunk append.
+  svc.lock.withLock(function () {
+    const store = svc.store('pp:data');
+    const all = store.read('STAGE');
+    const kept = all.filter(function (r) { return importIds.indexOf(r.import_id) === -1; });
+    if (kept.length !== all.length) store.writeAll('STAGE', kept);
+  });
 }
 
 function ppImportRanges_(imp) {
@@ -148,6 +152,7 @@ function ppImportBegin_(params, ctx, svc) {
     if (!Array.isArray(p.ranges) || p.ranges.length < 1 || p.ranges.length > PP_IMPORT_RANGES_MAX) throw apiError_('INVALID_INPUT', 'ช่วงวันที่ไม่ถูกต้อง');
     ranges = p.ranges.map(function (r) {
       if (!r || !ppImportIsoOk_(r.from) || !ppImportIsoOk_(r.to) || r.from > r.to) throw apiError_('INVALID_INPUT', 'ช่วงวันที่ไม่ถูกต้อง');
+      if ((Date.parse(r.to) - Date.parse(r.from)) / 86400000 > PP_IMPORT_RANGE_DAYS_MAX) throw apiError_('INVALID_INPUT', 'ช่วงวันที่ของไฟล์ยาวเกิน 366 วัน');
       return { from: r.from, to: r.to };
     });
   } else if (p.ranges !== undefined && p.ranges !== null) {
@@ -159,6 +164,7 @@ function ppImportBegin_(params, ctx, svc) {
   if (typeof rowCount !== 'number' || !Number.isInteger(rowCount) || rowCount < minRows || rowCount > CONFIG.PP_IMPORT_MAX_ROWS) {
     throw apiError_('INVALID_INPUT', 'จำนวนแถวต้องอยู่ระหว่าง ' + minRows + ' ถึง ' + CONFIG.PP_IMPORT_MAX_ROWS);
   }
+  return svc.lock.withLock(function () {
   const store = svc.store('pp');
   const now = svc.clock.nowIso();
   const nowMs = svc.clock.nowMs();
@@ -187,6 +193,7 @@ function ppImportBegin_(params, ctx, svc) {
     rows_added: '', rows_replaced: '', rows_dup: '', pp_sum: '', chunks: '0', by: ctx.user.username, began_at: now, committed_at: '',
   }]);
   return { importId: importId };
+  });
 }
 
 function ppImportChunk_(params, ctx, svc) {
@@ -197,6 +204,7 @@ function ppImportChunk_(params, ctx, svc) {
   if (!Array.isArray(p.rows) || p.rows.length < 1 || p.rows.length > CONFIG.PP_IMPORT_CHUNK_MAX) {
     throw apiError_('INVALID_INPUT', 'ส่งได้ชุดละ 1 ถึง ' + CONFIG.PP_IMPORT_CHUNK_MAX + ' แถว');
   }
+  return svc.lock.withLock(function () {
   const imp = ppImportOpen_(svc, ctx, importId);
   const chunks = Number(imp.chunks) || 0;
   if (seq < chunks) return { received: chunks };
@@ -206,15 +214,21 @@ function ppImportChunk_(params, ctx, svc) {
   if (base + p.rows.length > Number(imp.rows_in)) {
     throw apiError_('INVALID_INPUT', 'จำนวนแถวที่ส่งมาเกินจำนวนที่แจ้งไว้ กรุณานำเข้าใหม่');
   }
+  const ranges = ppImportRanges_(imp);
   const E = imp.kind === 'statement' ? ppEngineBuild_({ fy: 2569, nowMs: svc.clock.nowMs(), prices: [] }) : null;
   const staged = p.rows.map(function (raw, k) {
     const i = base + k + 1;
     const row = imp.kind === 'statement' ? ppStmIn_(E, raw, i) : ppVisitIn_(raw, i);
+    // A date outside every range of the file means a mis-read date, which a commit would turn into a wrong delete.
+    if (row && imp.kind === 'visits' && !ranges.some(function (r) { return row.date >= r.from && row.date <= r.to; })) {
+      throw ppImportBadRow_(i, PP_VISIT_COLUMN_NAMES.date);
+    }
     return { import_id: importId, i: String(base + k), data: JSON.stringify(row) };
   });
   svc.store('pp:data').append('STAGE', staged);
   if (!svc.store('pp').update('IMPORTS', 'import_id', importId, { chunks: String(chunks + 1) })) throw apiError_('INTERNAL');
   return { received: chunks + 1 };
+  });
 }
 
 // Visit rows of the import with the later one winning a repeated visit_key.
@@ -238,8 +252,6 @@ function ppImportVisitPlan_(svc, imp, staged) {
   imported.forEach(function (r) {
     const s = slot(Number(r.fy));
     s.rows.push(r);
-    if (!s.from || r.date < s.from) s.from = r.date;
-    if (!s.to || r.date > s.to) s.to = r.date;
   });
   // A FY with stored visits that a range reaches is part of the import even when the file brought none of its own.
   const settings = ppSettings_(svc);
@@ -251,6 +263,14 @@ function ppImportVisitPlan_(svc, imp, staged) {
   const out = [];
   Array.from(byFy.keys()).sort(function (a, b) { return a - b; }).forEach(function (fy) {
     const s = byFy.get(fy);
+    // The span this import replaces in the FY: its ranges that reach the FY, clipped to the FY's own bounds.
+    const fyStart = ((fy - 543) - 1) + '-10-01', fyEnd = (fy - 543) + '-09-30';
+    ranges.forEach(function (r) {
+      if (r.to < fyStart || r.from > fyEnd) return;
+      const f = r.from < fyStart ? fyStart : r.from, t = r.to > fyEnd ? fyEnd : r.to;
+      if (!s.from || f < s.from) s.from = f;
+      if (!s.to || t > s.to) s.to = t;
+    });
     const old = ppReadData_(svc, 'VISITS', fy);
     const newKeys = {};
     s.rows.forEach(function (r) { newKeys[r.visit_key] = true; });
@@ -331,12 +351,26 @@ function ppImportPreview_(params, ctx, svc) {
   };
 }
 
+// The stored result of a commit that already went through, for this user's retry; null while the import is staging.
+function ppImportReplay_(svc, ctx, importId) {
+  const imp = svc.store('pp').read('IMPORTS').filter(function (r) { return r.import_id === importId; })[0];
+  if (!imp || imp.state !== 'committed') return null;
+  if (imp.by !== ctx.user.username) throw apiError_('FORBIDDEN', PP_IMPORT_OTHER);
+  let fys = [];
+  try { fys = JSON.parse(imp.result || '[]'); } catch (e) { fys = []; }
+  return { fys: fys, replay: true };
+}
+
 function ppImportCommit_(params, ctx, svc) {
   const importId = ppImportParseId_((params || {}).importId);
+  const done = ppImportReplay_(svc, ctx, importId);
+  if (done) return done;
   ppImportJob_(svc, ctx, importId); // ownership and completeness, before the lease is asked for
   if (!ppSyncTakeLease_(svc, 0, importId)) throw apiError_('CONFLICT', PP_IMPORT_BUSY);
   try {
     // The import is read again under the lease: a second commit of the same import must not write twice.
+    const again = ppImportReplay_(svc, ctx, importId);
+    if (again) return again;
     const job = ppImportJob_(svc, ctx, importId);
     const imp = job.imp;
     const writes = [];
@@ -368,7 +402,7 @@ function ppImportCommit_(params, ctx, svc) {
     if (!svc.store('pp').update('IMPORTS', 'import_id', importId, {
       state: 'committed', fys: fys.map(function (r) { return r.fy; }).join(','), date_from: from, date_to: to, rows_in: String(rowsIn),
       rows_added: String(sum('added')), rows_replaced: String(sum('replaced')), rows_dup: String(sum('dup')), pp_sum: String(pp),
-      committed_at: svc.clock.nowIso(),
+      committed_at: svc.clock.nowIso(), result: JSON.stringify(fys),
     })) throw apiError_('INTERNAL');
     ppImportDropStage_(svc, [importId]);
     audit_(svc, ctx, 'pp.import', 'pp', importId, {
