@@ -28,8 +28,9 @@ export function refreshAdopted(f, templates, types) {
 }
 export const crTemplateOf = (use) => (use.name ? `name:${use.name}` : `spec:${JSON.stringify(use.spec)}`);
 
-// One line per picked file: the template in use and what it read, a choice when several templates fit (or when the only
-// fit is a fixed-amount template, never picked by itself), and a button to map the columns (again).
+// One line per picked file: the template in use and what it read, a choice whenever a template that fits is not the one
+// in use (several fit, a fixed-amount one is never picked by itself, or the columns were mapped by hand), and a button
+// to map the columns (again).
 // files: [{ name, error } | { name, use?: { type, name, sheet }, read?, candidates? }]
 export function setupFilesHtml(files) {
   return html`<ul>${(files || []).map((f, i) => {
@@ -40,7 +41,7 @@ export function setupFilesHtml(files) {
     const state = f.use
       ? html`<span class="badge badge-ok">${TYPE_TEXT[f.use.type]}</span> ${f.use.name ? `แม่แบบ "${f.use.name}"` : 'จับคอลัมน์เอง (ไม่ได้บันทึกแม่แบบ)'} · ${fmtNum(f.read.rows.length)} แถว${f.read.skipped ? ` · ข้าม ${fmtNum(f.read.skipped)} แถว` : ''}`
       : html`<span class="badge badge-warn">${waiting}</span>`;
-    const pick = cands.length > 1 || (cands.length && !f.use) ? html` <select class="ar-file-pick" data-f="${i}" aria-label="เลือกแม่แบบของไฟล์ ${f.name}"><option value="">เลือกแม่แบบ</option>
+    const pick = cands.some((c) => !sameUse(c, f.use)) ? html` <select class="ar-file-pick" data-f="${i}" aria-label="เลือกแม่แบบของไฟล์ ${f.name}"><option value="">เลือกแม่แบบ</option>
       ${cands.map((c, j) => html`<option value="${j}" ${sameUse(c, f.use) ? raw('selected') : ''}>${c.from ? borrowLabel(c) : c.name} (${TYPE_TEXT[c.type]} · ชีต ${c.sheet})</option>`)}</select>` : '';
     return html`<li><strong>${f.name}</strong> · ${state}${pick} <button type="button" class="btn ar-file-map" data-f="${i}">${f.use ? 'จับคอลัมน์ใหม่' : 'จับคอลัมน์'}</button>
       ${f.read ? raw(rowErrorsHtml(f.read.errors)) : ''}</li>`;
@@ -190,7 +191,8 @@ export function mountSetupFiles(box, { api, reg, hint, msgEl, onChange = () => {
       }
       await beforeChange('template');
       useFile(f, { name, type, spec: r.spec, sheet, headerRow });
-      if (save) for (const g of st.files) if (g !== f && !g.error && !g.use) matchFile(g);
+      // saved: the file lists the new template (picked) among those that fit, and borrows nothing now that one is its own
+      if (save) { refreshAdopted(f, st.templates, TYPES); for (const g of st.files) if (g !== f && !g.error && !g.use) matchFile(g); }
       closeMap();
       if (save) await offerBorrowed();
     } catch (e) { toast(msgOf(e, 'บันทึกแม่แบบไม่สำเร็จ'), 'error'); } finally { st.busy = false; renderFiles(); }

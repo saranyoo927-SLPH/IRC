@@ -202,6 +202,57 @@ test('a hand-mapped file whose borrowed pick fails the change keeps its own colu
   assert.doesNotMatch(s.box.querySelector('#s-files').textContent, /จากทะเบียน/);
 });
 
+test('a hand-mapped file whose borrowed pick failed the change can then pick the copy: still one copy', async (t) => {
+  const s = await mapByHandWithTwoOffers(t);
+  s.fail = true;
+  const sel = s.box.querySelector('.ar-file-pick');
+  sel.value = '0';
+  assert.deepEqual(await unhandled(() => fire(sel, 'change')), []);
+  s.fail = false;
+  const sel2 = s.box.querySelector('.ar-file-pick');
+  assert.ok(sel2, 'the copy is offered to the file still read by hand');
+  assert.doesNotMatch(sel2.textContent, /จากทะเบียน/);
+  assert.equal(sel2.value, '', 'no template is in use yet');
+  sel2.value = '0';
+  assert.deepEqual(await unhandled(() => fire(sel2, 'change')), []);
+  assert.equal(s.saves.length, 1);
+  assert.equal(s.list.files()[0].use.name, GROSS.name);
+});
+
+test('a file mapped by hand still offers the template it was matched to, and picking it saves nothing', async (t) => {
+  const s = mountList(t);
+  await s.drop(xlsxFile('a.xlsx', ROWS));
+  assert.equal(s.list.files()[0].use.name, GROSS.name);
+  assert.equal(s.box.querySelector('.ar-file-pick'), null, 'one template, in use: no choice to make');
+  s.box.querySelector('.ar-file-map').click();
+  assert.deepEqual(await unhandled(() => fire(s.box.querySelector('#t-form'), 'submit')), []);
+  assert.equal(s.list.files()[0].use.name, '');
+  const sel = s.box.querySelector('.ar-file-pick');
+  assert.ok(sel, 'the template is offered again');
+  assert.equal(sel.value, '');
+  sel.value = '0';
+  assert.deepEqual(await unhandled(() => fire(sel, 'change')), []);
+  assert.equal(s.list.files()[0].use.name, GROSS.name);
+  assert.equal(s.saves.length, 0);
+});
+
+test('a file whose columns are saved as a new template shows that template picked, next to the other one that fits', async (t) => {
+  const s = mountList(t);
+  await s.drop(xlsxFile('a.xlsx', ROWS));
+  s.box.querySelector('.ar-file-map').click();
+  const form = s.box.querySelector('#t-form');
+  form.querySelector('#t-acol').value = 'ยอดสุทธิ';
+  form.querySelector('#t-tpl').value = 'ใหม่';
+  assert.deepEqual(await unhandled(() => { form.querySelector('#t-save').click(); }), []);
+  assert.equal(s.saves.length, 1);
+  const f = s.list.files()[0];
+  assert.equal(f.use.name, 'ใหม่');
+  assert.deepEqual(f.candidates.map((c) => c.name), [GROSS.name, 'ใหม่']);
+  const sel = s.box.querySelector('.ar-file-pick');
+  assert.ok(sel);
+  assert.equal(sel.value, '1', 'the select shows the template in use');
+});
+
 test('the fake DOM: the root element has no element siblings and asking does not throw', (t) => {
   const dom = installDom();
   t.after(() => dom.uninstall());
