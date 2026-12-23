@@ -10,6 +10,7 @@ import { toast } from '../ui/toast.js';
 import { exportXlsx } from '../ui/export.js';
 import { AR_REGS } from '../ar/registers.js';
 import { NO_ROWS_MSG } from '../ar/view-util.js';
+import { normText } from '../ar/util.js';
 import { repPreviewHtml } from '../views/ar-rep.js';
 import { combineRepFiles, refsAt, refsText, HUB_NOT_FOUND_HEADER, hubNotFoundRows } from './hub-rep.js';
 import {
@@ -27,6 +28,10 @@ const isFailed = (e) => e.state === 'failed' || e.state === 'commit-failed';
 const EXPORT_PREFIX = 'h2-export-';
 // A page callback that throws must not stop the step: it goes on as if the callback had returned.
 const quiet = (fn) => { try { fn(); } catch { /* the page's own fault; the step stays usable */ } };
+// The files a check read, in order: each one's name, option and typed period (normalised as combineRepFiles reads it).
+// A period typed after the check changes it (typing only calls onChange, it does not reset the step).
+const filesSignature = (files) => JSON.stringify((files || []).map((f) => [f.name, f.option?.id ?? null, normText(f.ref)]));
+export const STALE_PLAN_MSG = 'งวดหรือไฟล์เปลี่ยนหลังตรวจ กรุณากด "ตรวจ REP" อีกครั้ง';
 
 function stateHtml(e) {
   if (isFailed(e)) return html`<span class="imp-warn">${e.error}</span>`;
@@ -99,6 +104,8 @@ export function mountRepStep(box, { api, msgEl, getFiles, gate, pageBusy, lock =
   // entries: the last check, one per register and payer (hub-rep-run.js). They stay after the import, so the table, the
   // previews and their exports are there until the next check, a cancel or a reset.
   let entries = [];
+  // checked: filesSignature of what the check that made `entries` read.
+  let checked = null;
   // stepBusy: checking, importing, cancelling, retrying or resetting here (working()). running: the last operation of the
   // step started (a reset included); a reset waits for it.
   let stepBusy = false, running = Promise.resolve();
@@ -149,7 +156,7 @@ export function mountRepStep(box, { api, msgEl, getFiles, gate, pageBusy, lock =
     running = (async () => {
       try { await before; } catch { /* an operation that could not draw its end is over all the same */ }
       try { begin(); await cancelRepEntries(api, entries); } catch { /* the backend clears stale stages itself */ }
-      entries = [];
+      entries = []; checked = null;
       try { end(); } catch { /* never reject */ }
     })();
     return running;
@@ -177,20 +184,36 @@ export function mountRepStep(box, { api, msgEl, getFiles, gate, pageBusy, lock =
 
   async function check() {
     if (entries.some(isReady) || gateNow() !== '') return; // the button is hidden or off then
-    const { groups, missingRef } = combineRepFiles(getFiles());
+    const files = getFiles();
+    const { groups, missingRef } = combineRepFiles(files);
     if (missingRef.length) { msgEl.textContent = `กรุณาพิมพ์เลขงวด (${missingRef.join(', ')})`; return; }
     if (!groups.length) { msgEl.textContent = NO_ROWS_MSG; return; }
     // No entry is ready here, but a failed one may still hold its stage: the new plan drops its importId.
     await cancelRepEntries(api, entries);
     entries = planRepEntries(groups);
+    checked = filesSignature(files);
     msgEl.textContent = ''; sumEl.innerHTML = '';
     await stage();
+  }
+
+  // Cancel's way: the stages held go and the plan is dropped; the files and the result stay.
+  async function dropPlan() {
+    await cancelRepEntries(api, entries);
+    entries = []; checked = null;
+  }
+  // The files or a period changed since the check: the plan (read from the old ones) is dropped and the line asks for
+  // a new check. true when it was dropped.
+  async function dropIfStale() {
+    if (filesSignature(getFiles()) === checked) return false;
+    await dropPlan();
+    msgEl.textContent = STALE_PLAN_MSG;
+    return true;
   }
 
   // Imports every ready entry; a register's next payer is staged at once and waits for the next click.
   async function commit() {
     const sent = entries.filter(isReady);
-    if (!sent.length) return;
+    if (!sent.length || await dropIfStale()) return;
     msgEl.textContent = '';
     showProgress();
     let next;
@@ -217,13 +240,14 @@ export function mountRepStep(box, { api, msgEl, getFiles, gate, pageBusy, lock =
   goBtn.addEventListener('click', () => run(commit));
   // Cancel drops the plan as the setup step's does: the stages held go, the files and the result stay.
   cancelBtn.addEventListener('click', () => run(async () => {
-    await cancelRepEntries(api, entries);
-    entries = [];
+    await dropPlan();
     toast('ยกเลิกแล้ว');
   }));
   // A failed or commit-failed entry is staged again alone (its held stage cancelled first); done entries are not touched.
-  // A failed first payer keeps the register's later payers waiting: this is the way on for them too.
+  // A failed first payer keeps the register's later payers waiting: this is the way on for them too. Its rows are those
+  // of the check, so changed files drop the plan instead.
   retryBtn.addEventListener('click', () => run(async () => {
+    if (await dropIfStale()) return;
     await cancelRepEntries(api, entries, heldRepIds(entries));
     const ids = retryRepIds(entries);
     if (ids.length) await stage(ids);

@@ -8,7 +8,7 @@ import { installDom, flush } from '../helpers/fake-dom.js';
 globalThis.location = { hash: '#/', hostname: 'example.org' };
 
 const { api, ApiError } = await import('../../web/js/api.js');
-const { mountRepStep, repEntriesHtml, repResultHtml } = await import('../../web/js/import/hub-rep-step.js');
+const { mountRepStep, repEntriesHtml, repResultHtml, STALE_PLAN_MSG } = await import('../../web/js/import/hub-rep-step.js');
 const { HUB_NOT_FOUND_HEADER } = await import('../../web/js/import/hub-rep.js');
 const { NO_ROWS_MSG } = await import('../../web/js/ar/view-util.js');
 const { visitLabelBE } = await import('../../web/js/ar/opd-forms.js');
@@ -363,6 +363,67 @@ test('reset cancels the held stages and keeps the result of what was imported', 
   const from2 = st.dom.calls.length;
   await st.step.reset();
   assert.equal(st.dom.calls.length, from2);
+});
+
+test('a period typed again after the check drops the plan instead of importing it', async (t) => {
+  const plain = file('S1.xls', opt([['ข้อมูลปกติ', [row('990001')]]]));
+  const fixed = opt([['ข้อมูลปกติ', [row('990003', 'ชั่วคราว')]]], { ...UC_B, needsRef: true });
+  const st = openStep(t, { files: [plain, file('S3.xls', fixed, '2569-10')] });
+  await st.click('#h2-check');
+  await st.click('#h2-go'); // UC สปสช. in; UC อื่น staged with the period 2569-10
+  const sum = st.$('#h2-sum').innerHTML;
+  const staged = `I-OPD_UC-${st.begins().length}`;
+  // the period box typed again: the file list only calls onChange, the step is not reset
+  st.page.files = [plain, file('S3.xls', fixed, '2569-11')];
+  const from = st.dom.calls.length;
+  await st.click('#h2-go');
+  assert.deepEqual(st.imports(from), ['cancel OPD_UC'], 'no commit of the old period');
+  assert.equal(st.dom.calls.at(-1)[1].importId, staged);
+  assert.equal(st.text('#h2-msg'), STALE_PLAN_MSG);
+  assert.equal(st.$('#h2-regs').innerHTML, '');
+  assert.equal(st.$('#h2-commit').hidden, true);
+  assert.equal(st.$('#h2-act').hidden, false);
+  assert.equal(st.$('#h2-sum').innerHTML, sum, 'what went in stays in the result');
+  assert.equal(st.seen.committed, 1);
+  assert.equal(st.step.working(), false);
+  await st.click('#h2-check');
+  assert.equal(st.text('#h2-msg'), '');
+});
+
+test('the retry drops the plan when the files changed after the check', async (t) => {
+  const plain = file('S1.xls', opt([['ข้อมูลปกติ', [row('990001')]]]));
+  const fixed = opt([['ข้อมูลปกติ', [row('990005', 'ชั่วคราว')]]], { ...OFC, needsRef: true });
+  const fail = { 'ar.import.begin': { OPD_OFC: refused('ติดงานอื่น') } };
+  const st = openStep(t, { files: [plain, file('O1.xls', fixed, '2569-10')], fail });
+  await st.click('#h2-check');
+  assert.equal(st.$('#h2-retry').hidden, false);
+  delete fail['ar.import.begin'].OPD_OFC;
+  st.page.files = [plain, file('O1.xls', fixed, '2569-11')];
+  let from = st.dom.calls.length;
+  await st.click('#h2-again');
+  assert.deepEqual(st.imports(from), ['cancel OPD_UC'], 'no new begin from the old rows');
+  assert.equal(st.text('#h2-msg'), STALE_PLAN_MSG);
+  assert.equal(st.$('#h2-regs').innerHTML, '');
+  assert.equal(st.$('#h2-retry').hidden, true);
+  // a file taken out of the list after the check is a change too
+  await st.click('#h2-check');
+  st.page.files = [plain];
+  from = st.dom.calls.length;
+  await st.click('#h2-go');
+  assert.deepEqual(st.imports(from), ['cancel OPD_UC', 'cancel OPD_OFC']);
+  assert.equal(st.text('#h2-msg'), STALE_PLAN_MSG);
+});
+
+test('the same files and periods, read again, import as checked', async (t) => {
+  const fixed = opt([['ข้อมูลปกติ', [row('990001', 'ชั่วคราว')]]], { name: 'รายเดือน', needsRef: true });
+  const st = openStep(t, { files: [file('S1.xls', fixed, '2569-10')] });
+  await st.click('#h2-check');
+  st.page.files = [file('S1.xls', fixed, ' 2569-10 ')]; // new objects; only the spaces around the period differ
+  const from = st.dom.calls.length;
+  await st.click('#h2-go');
+  assert.deepEqual(st.imports(from), ['commit OPD_UC']);
+  assert.equal(st.text('#h2-msg'), '');
+  assert.ok(st.dom.toasts().includes('นำเข้าแล้ว'));
 });
 
 test('a reset asked while a check stages waits for it, then cancels what it staged', async (t) => {
