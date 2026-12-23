@@ -102,3 +102,13 @@ test('instSyncSkipped counts differing prices whose table code fails the code fo
   assert.ok(!onlyBad.includes('ตรงกับประกาศแล้ว'));
   assert.ok(instSyncTableHtml([], new Set(), 0).toString().includes('ตรงกับประกาศแล้ว'));
 });
+
+test('the sync page title is the menu label "ซิงก์ราคาตามประกาศ"', async () => {
+  const { MODULES } = await import('../../web/js/nav.js');
+  const { mount } = await import('../../web/js/views/inst-sync.js');
+  const label = MODULES.find((m) => m.code === 'INST').extra.find((x) => x.href === '#/inst/sync').label;
+  store.set('irc.session', JSON.stringify({ token: 't', caps: ['inst.price.edit'] }));
+  const root = { innerHTML: '', querySelector: () => ({ addEventListener() {} }) };
+  try { await mount(root); } catch { /* only the first paint matters here */ } finally { store.delete('irc.session'); }
+  assert.match(root.innerHTML, new RegExp('<h1>' + label + '</h1>'));
+});

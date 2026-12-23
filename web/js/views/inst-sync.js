@@ -53,7 +53,7 @@ export function instSyncTableHtml(diffs, done, skipped = 0) {
 export async function mount(root) {
   if (!getSession()) { root.innerHTML = loginBox('#/inst/sync'); return; }
   if (!hasCap('inst.price.edit')) { root.innerHTML = noteBox('บัญชีนี้ไม่มีสิทธิ์เข้าหน้านี้'); return; }
-  root.innerHTML = html`${pageHead({ eyebrow: 'ระบบงานอุปกรณ์และอวัยวะเทียม', title: 'ซิงก์ราคาจากประกาศ', desc: 'อ่านราคาจากไฟล์ประกาศ PDF หรือ Excel เทียบกับตารางอ้างอิง แล้วอัปเดตทีละรายการ' })}
+  root.innerHTML = html`${pageHead({ eyebrow: 'ระบบงานอุปกรณ์และอวัยวะเทียม', title: 'ซิงก์ราคาตามประกาศ', desc: 'อ่านราคาจากไฟล์ประกาศ PDF หรือ Excel เทียบกับตารางอ้างอิง แล้วอัปเดตทีละรายการ' })}
     <div class="card"><div class="filters">
       <div class="field"><label for="s-file">ไฟล์ประกาศ (.pdf .xls .xlsx)</label><input id="s-file" type="file" accept=".pdf,.xls,.xlsx"></div>
       <div class="field"><label for="s-group">กลุ่มสิทธิ</label><select id="s-group">${INST_SYNC_GROUPS.map((g) => html`<option value="${g.value}">${g.label}</option>`)}</select></div>

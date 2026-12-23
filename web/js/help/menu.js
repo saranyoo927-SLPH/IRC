@@ -6,7 +6,8 @@ export const HELP_HUB = { title: 'สารบัญคู่มือ', href: '
 
 // cap: the capability the manual's page needs (the admin manual is open to admins only).
 // pages: the card titles of the topic, in card order (search keywords; content itself stays lazy).
-const T = (key, title, icon, desc, pages, cap = 'view.summary') => ({ key, title, desc, icon, cap, pages, href: '#/help/' + key });
+// label: the topic's name in the menu, the page title and search.
+const T = (key, title, icon, desc, pages, cap = 'view.summary') => ({ key, title, label: 'คู่มือ ' + title, desc, icon, cap, pages, href: '#/help/' + key });
 
 export const HELP_TOPICS = [
   T('start', 'เริ่มต้นใช้งาน', 'home', 'เข้าสู่ระบบ ใช้เมนูซ้าย ค้นหา และบัญชีของฉัน', ['เข้าสู่ระบบ', 'หน้าแรก', 'บัญชีของฉัน', 'แถบด้านบน', 'เมนูด้านซ้าย', 'บทบาทและสิทธิ์']),

@@ -197,6 +197,7 @@ export async function mount(root, { params = {} } = {}) {
     if (!spec) return;
     if (!st.payers.length) { toast('โหลดรายชื่อผู้จ่ายไม่สำเร็จ กรุณารีเฟรชหน้า', 'error'); return; }
     if (!$('#m-payer').value) { toast('กรุณาเลือกผู้จ่าย', 'error'); return; }
+    if (spec.ref.fixed && !textOf($('#m-fixed').value)) { toast('กรุณาพิมพ์เลขงวด', 'error'); return; }
     dropPending(); sumEl.innerHTML = '';
     // a header the user picked must exist in this file
     if ([spec.an, ...spec.comp, ...spec.cr, ...(spec.ref.col ? [spec.ref.col] : [])].some((c) => columnIndex(st.block.headers, c) < 0)) {
