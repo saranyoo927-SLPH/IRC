@@ -80,11 +80,13 @@ function repeatsOnlyHtml(list) {
 // After a commit, a register's next payer is staged and waits: the line says what to do, as a step on, not a failure.
 const nextPayerText = (list) => `ผู้จ่ายถัดไปของทะเบียนเดียวกันพร้อมนำเข้าแล้ว: ${list.map(entryLabel).join(', ')} กด "นำเข้า REP" อีกครั้ง (ทะเบียนหนึ่งนำเข้าได้ทีละผู้จ่าย)`;
 
-// The result of each entry imported, and the registers of the entries not imported (failed, waiting or still staged).
+// The result of each entry imported, and the registers whose stage or commit failed (not imported without a retry; the
+// payers waiting behind such an entry go with it). A register's next payer staged and waiting for the next click is
+// not a failure: the message line asks for that click.
 export function repResultHtml(entries) {
   const list = entries || [];
   const done = list.filter(isDone);
-  const miss = [...new Set(list.filter((e) => !isDone(e)).map((e) => short(e.reg)))];
+  const miss = [...new Set(list.filter(isFailed).map((e) => short(e.reg)))];
   const lines = done.map((e) => {
     const r = e.result || {};
     return html`<li>${`${entryLabel(e)}: บันทึกผล ${fmtNum(r.results)} รายการ · ปรับยอดทะเบียน ${fmtNum(r.cases)} รายการ · ไม่พบใน IRC ${fmtNum(r.notFound)} · กำกวม (ไม่ลง) ${fmtNum(r.ambiguous)} · ซ้ำ (ข้าม) ${fmtNum(r.dup)}`}</li>`;
@@ -97,7 +99,8 @@ export function repResultHtml(entries) {
 
 // Draws the check button, the plan, the import and the result of step 2 into `box` and runs them. getFiles(): the REP
 // files of the page ({ name, option, ref }[], repFiles() of the file list), read at each check. idleFiles(): how many
-// files could go to REP but wait for a template pick (idleRep() of the file list), named above the plan as not used.
+// files could go to REP but wait for a template pick (idleRep() of the file list), named at each check as not used
+// (above the plan, or alone when the check finds no rows or a missing period).
 // gate(): '' when the check may run, else the reason, shown above the button. pageBusy(): another part of the page
 // works (never this step).
 // lock(on): an operation of this step starts (true) or ends (false); the page locks the file list and the other step.
@@ -146,13 +149,13 @@ export function mountRepStep(box, { api, msgEl, getFiles, idleFiles = () => 0, g
     retryBtn.disabled = off;
     for (const b of regsEl.querySelectorAll('button')) b.disabled = off;
   };
-  // The files the check left out, the table, the repeats of the payers not sent and each entry's <details>; a <details>
-  // the user opened stays open.
+  // The files the check left out (shown with a plan or without one: a check that found no rows names them too), the
+  // table, the repeats of the payers not sent and each entry's <details>; a <details> the user opened stays open.
   const render = () => {
     const open = new Set([...regsEl.querySelectorAll('details')].filter((d) => d.open).map((d) => d.dataset.id));
     const unused = idle ? html`<div class="imp-warn">ไม่ได้ใช้ ${fmtNum(idle)} ไฟล์ (ยังไม่ได้เลือกแม่แบบ)</div>`.toString() : '';
-    regsEl.innerHTML = entries.length ? unused + repEntriesHtml(entries) + repeatsOnlyHtml(repeatsOnly)
-      + entries.map((e, i) => entryDetailsHtml(e, i, open.has(e.id))).join('') : '';
+    regsEl.innerHTML = unused + (entries.length ? repEntriesHtml(entries) + repeatsOnlyHtml(repeatsOnly)
+      + entries.map((e, i) => entryDetailsHtml(e, i, open.has(e.id))).join('') : '');
     refresh();
   };
 
@@ -209,6 +212,8 @@ export function mountRepStep(box, { api, msgEl, getFiles, idleFiles = () => 0, g
   async function check() {
     if (entries.some(isReady) || gateNow() !== '') return; // the button is hidden or off then
     const files = getFiles();
+    // read with the files, and named whatever the check finds: a pick since would have reset the step
+    idle = idleNow();
     const { groups, missingRef, repeatsOnly: notSent } = combineRepFiles(files);
     if (missingRef.length) { msgEl.textContent = `กรุณาพิมพ์เลขงวด (${missingRef.join(', ')})`; return; }
     if (!groups.length) { msgEl.textContent = NO_ROWS_MSG; return; }
@@ -216,7 +221,6 @@ export function mountRepStep(box, { api, msgEl, getFiles, idleFiles = () => 0, g
     await cancelRepEntries(api, entries);
     entries = planRepEntries(groups);
     checked = filesSignature(files);
-    idle = idleNow(); // read with the files: a pick since would have reset the step
     repeatsOnly = notSent;
     msgEl.textContent = ''; sumEl.innerHTML = '';
     await stage();
@@ -252,7 +256,10 @@ export function mountRepStep(box, { api, msgEl, getFiles, idleFiles = () => 0, g
     let next;
     try { next = await commitRepEntries(api, entries, { onProgress: onCommitProgress }); } finally { hideProgress(); }
     sumEl.innerHTML = repResultHtml(entries);
-    if (next.length) await stage(next.map((e) => e.id));
+    if (next.length) {
+      await stage(next.map((e) => e.id));
+      sumEl.innerHTML = repResultHtml(entries); // a next payer whose stage failed is not imported either
+    }
     const waiting = next.filter(isReady);
     if (waiting.length) { hint = nextPayerText(waiting); msgEl.textContent = hint; }
     if (entries.every(isDone)) toast('นำเข้าแล้ว', 'success');

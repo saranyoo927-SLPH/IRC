@@ -13,6 +13,7 @@ const { mount, hubHistoryHtml, STEP2_GATE, STEP1_HELD, REP_HELD, SETUP_PICK_GATE
 const { parseHash, matchRoute } = await import('../../web/js/router.js');
 const { AR_REGS } = await import('../../web/js/ar/registers.js');
 const { fmtDateTimeBE } = await import('../../web/js/format.js');
+const { NO_ROWS_MSG } = await import('../../web/js/ar/view-util.js');
 
 // A HOSxP OPD service export (VN, HN and names are synthetic) and an STM file with one detail sheet and a summary sheet.
 const HOS_HEAD = ['วันที่รับบริการ', 'เวลา', 'Visit No.', 'HN', 'ชื่อ-สกุล', 'สิทธิหลัก', 'รวมค่ารักษา', 'ชำระเงินแล้ว'];
@@ -254,6 +255,26 @@ test('an STM file waiting for its template is named at the REP check as not used
   await pg.click('#h2-check');
   assert.deepEqual(pg.imports(), ['begin REP OPD_UC']);
   assert.equal(pg.$('#h2-regs').firstElementChild.textContent, 'ไม่ได้ใช้ 1 ไฟล์ (ยังไม่ได้เลือกแม่แบบ)');
+});
+
+test('the only STM file waiting for its template: step 2 shows, and its check finds no rows and names the file as not used', async (t) => {
+  const pg = openPage(t, { templates: { OPD_UC: [STM_T], OPD_OFC: [STM_T] } });
+  await pg.open();
+  await pg.drop(stm()); // fits OPD_UC and OPD_OFC: it waits for a pick
+  assert.ok(visible(pg.$('#h2-check')));
+  assert.equal(pg.$('#h2-check').disabled, false);
+  await pg.click('#h2-check');
+  assert.deepEqual(pg.imports(), []);
+  assert.equal(pg.$('#h2-msg').textContent, NO_ROWS_MSG);
+  assert.equal(pg.$('#h2-regs').textContent, 'ไม่ได้ใช้ 1 ไฟล์ (ยังไม่ได้เลือกแม่แบบ)');
+  // picked: the line goes with the change, and the check reads the file
+  const sel = pg.$('.h-pick');
+  sel.value = '0';
+  fire(sel, 'change');
+  await flush();
+  assert.equal(pg.$('#h2-regs').textContent, '');
+  await pg.click('#h2-check');
+  assert.deepEqual(pg.imports(), ['begin REP OPD_UC']);
 });
 
 test('templates are asked of the registers MAPPING lists as installed, once it answers; one not installed is not "failed"', async (t) => {

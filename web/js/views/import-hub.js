@@ -107,13 +107,14 @@ export async function mount(root) {
 
   // Shows the cards, step 1's lines and the skip button for the state of the pieces. Step 1's card shows while a setup
   // file is picked or waits for its pick, and stays while it has imported, so its result is still seen once its files
-  // leave the list; its wait line shows only while it has files to use. The skip runs step 1's cancel, which does
-  // nothing while step 1 is blocked or working, so it is off then.
+  // leave the list; its wait line shows only while it has files to use. Step 2's card shows while an STM file is picked
+  // or waits for its pick (its check names the files left out). The skip runs step 1's cancel, which does nothing while
+  // step 1 is blocked or working, so it is off then.
   function refreshPage() {
     try {
       const setupFiles = hasSetup() || pendingSetup();
       step1El.hidden = !(setupFiles || imported());
-      step2El.hidden = !(files && files.hasRep());
+      step2El.hidden = !(files && (files.hasRep() || files.idleRep() > 0));
       crEl.hidden = !crAlone();
       waitEl.hidden = !(repHolds() && setupFiles);
       skipBtn.hidden = !setupFiles || skipped || imported();

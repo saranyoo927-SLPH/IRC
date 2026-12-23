@@ -220,6 +220,39 @@ test('files that wait for a template pick are named above the plan as not used',
   assert.ok(st2.$('#h2-regs table'));
 });
 
+test('files that wait for a template pick are named when the check finds no rows or a missing period too', async (t) => {
+  const page = { idle: 1 };
+  // the only STM file waits for its pick: nothing picked to read
+  const st = openStep(t, { files: [], cb: { idleFiles: () => page.idle } });
+  await st.click('#h2-check');
+  assert.equal(st.text('#h2-msg'), NO_ROWS_MSG);
+  const first = st.$('#h2-regs').firstElementChild;
+  assert.ok(first && first.classList.contains('imp-warn'), st.$('#h2-regs').innerHTML);
+  assert.equal(first.textContent, 'ไม่ได้ใช้ 1 ไฟล์ (ยังไม่ได้เลือกแม่แบบ)');
+  assert.equal(st.$('#h2-regs table'), null);
+  assert.deepEqual(st.dom.calls, []);
+  // every picked file has 0 rows
+  st.page.files = [file('S1.xls', opt([['ข้อมูลปกติ', []]]))];
+  page.idle = 2;
+  await st.click('#h2-check');
+  assert.equal(st.text('#h2-msg'), NO_ROWS_MSG);
+  assert.equal(st.text('#h2-regs'), 'ไม่ได้ใช้ 2 ไฟล์ (ยังไม่ได้เลือกแม่แบบ)');
+  // a period not typed
+  st.page.files = [file('S1.xls', opt([['ข้อมูลปกติ', [row('990001', 'ชั่วคราว')]]], { name: 'รายเดือน', needsRef: true }), '')];
+  page.idle = 1;
+  await st.click('#h2-check');
+  assert.equal(st.text('#h2-msg'), 'กรุณาพิมพ์เลขงวด (รายเดือน)');
+  assert.equal(st.text('#h2-regs'), 'ไม่ได้ใช้ 1 ไฟล์ (ยังไม่ได้เลือกแม่แบบ)');
+  assert.deepEqual(st.dom.calls, []);
+  // the line is the check's: a reset (new files or a pick) drops it; no file waiting, no line
+  await st.step.reset();
+  assert.equal(st.$('#h2-regs').innerHTML, '');
+  page.idle = 0;
+  st.page.files = [];
+  await st.click('#h2-check');
+  assert.equal(st.$('#h2-regs').innerHTML, '');
+});
+
 test('a payer whose rows all repeat is not staged, and its repeats are named like every other repeat', async (t) => {
   const files = [
     file('S1.xls', opt([['ข้อมูลปกติ', [row('990001')]]])),
@@ -335,10 +368,11 @@ test('commit imports every ready register, stages the next payer, and calls onCo
   assert.ok(sum.includes('สรุปผลการนำเข้า REP'));
   assert.ok(sum.includes('OPD UC · ผู้จ่าย UC: บันทึกผล 1 รายการ · ปรับยอดทะเบียน 1 รายการ · ไม่พบใน IRC 0 · กำกวม (ไม่ลง) 0 · ซ้ำ (ข้าม) 0'), sum);
   assert.ok(sum.includes('OPD จ่ายตรง · ผู้จ่าย จ่ายตรง: บันทึกผล 1 รายการ'), sum);
-  assert.ok(sum.includes('นำเข้าไม่ครบ: OPD UC'), sum);
+  // UC's next payer staged and waiting is not a failure: no "นำเข้าไม่ครบ" for it, the line says what to do next
+  assert.ok(!sum.includes('นำเข้าไม่ครบ'), sum);
+  assert.equal(st.$('#h2-sum [role="alert"]'), null);
   assert.ok(!st.dom.toasts().includes('นำเข้าแล้ว'));
   assert.equal(st.$('#h2-commit').hidden, false);
-  // the line says what to do next, as a step on, not a failure
   assert.equal(st.text('#h2-msg'), NEXT_PAYER_LINE);
   from = st.dom.calls.length;
   await st.click('#h2-go');
@@ -352,6 +386,35 @@ test('commit imports every ready register, stages the next payer, and calls onCo
   assert.equal(st.$('#h2-commit').hidden, true);
   assert.equal(st.$('#h2-act').hidden, false);
   assertSafe(st.dom);
+});
+
+test('after a commit, "นำเข้าไม่ครบ" names only a stage or commit that failed', async (t) => {
+  const files = [
+    file('S1.xls', opt([['ข้อมูลปกติ', [row('990001')]]])),
+    file('S3.xls', opt([['ข้อมูลปกติ', [row('990003')]]], UC_B)),
+    file('O1.xls', opt([['ข้อมูลปกติ', [row('990005')]]], OFC)),
+  ];
+  // the commit of UC's first payer fails: UC is not imported, its next payer still waits behind it
+  const st = openStep(t, { files, fail: { 'ar.import.commit': { OPD_UC: refused('นำเข้าไม่ได้') } } });
+  await st.click('#h2-check');
+  await st.click('#h2-go');
+  assert.deepEqual(st.table().map((r) => r.at(-1)), ['นำเข้าไม่ได้', 'รอนำเข้าผู้จ่ายก่อนหน้า', 'นำเข้าแล้ว']);
+  assert.equal(st.$('#h2-sum [role="alert"]').textContent, 'นำเข้าไม่ครบ: OPD UC');
+  assert.equal(st.text('#h2-msg'), '');
+  // UC's first payer goes in, but its next payer's stage fails: that is a failure too
+  const st2 = openStep(t, { files });
+  await st2.click('#h2-check');
+  st2.back.fail['ar.import.begin'] = { OPD_UC: refused('ติดงานอื่น') };
+  await st2.click('#h2-go');
+  assert.deepEqual(st2.table().map((r) => r.at(-1)), ['นำเข้าแล้ว', 'ติดงานอื่น', 'นำเข้าแล้ว']);
+  assert.equal(st2.$('#h2-sum [role="alert"]').textContent, 'นำเข้าไม่ครบ: OPD UC');
+  assert.equal(st2.text('#h2-msg'), '', 'no next payer waits for a click');
+  assert.equal(st2.$('#h2-retry').hidden, false);
+  // the pure result: a staged next payer is not missing, a failed one is
+  const e = (o) => ({ id: o.reg + '|' + o.payer, rows: [{}], dupInRound: { n: 0, refs: [] }, preview: null, error: '', result: { results: 1, cases: 1, notFound: 0, ambiguous: 0, dup: 0 }, ...o });
+  const ucDone = e({ reg: 'OPD_UC', payer: 'UC', state: 'done' });
+  assert.ok(!repResultHtml([ucDone, e({ reg: 'OPD_UC', payer: 'อื่น ๆ', state: 'ready', result: null })]).includes('นำเข้าไม่ครบ'));
+  assert.ok(repResultHtml([ucDone, e({ reg: 'OPD_OFC', payer: 'จ่ายตรง', state: 'commit-failed', result: null })]).includes('นำเข้าไม่ครบ: OPD จ่ายตรง'));
 });
 
 test('a register that fails can be retried alone; done registers are not touched', async (t) => {
