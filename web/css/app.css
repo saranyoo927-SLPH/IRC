@@ -536,6 +536,11 @@ tr.row-warn td { background:var(--amber-bg); }
 .cf-sel { width:18px; height:18px; }
 .ar-inc { width:18px; height:18px; } /* OPD setup, all registers: include a register that has no cases yet */
 .ar-file-map, .ar-file-pick { margin:4px 0 4px 8px; vertical-align:middle; } /* OPD setup: map or pick the template of one file */
+/* ศูนย์นำเข้าไฟล์: one row per dropped file, its template pick, its remove button, and the period of a fixed-period template */
+.h-row td { vertical-align:middle; }
+.h-pick { max-width:22em; padding:6px 10px; }
+.h-remove { vertical-align:middle; }
+.h-ref { width:10em; }
 
 /* BILL detail: share bar (width is set inline from a clamped number) */
 .bill-bar { height:8px; min-width:80px; background:var(--surface-2); border-radius:4px; overflow:hidden; }
