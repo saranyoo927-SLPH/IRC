@@ -552,6 +552,7 @@ td.cell-wrap { white-space:normal; min-width:14em; line-height:1.5; overflow-wra
 .help-page ol { margin:10px 0; padding-left:1.4em; }
 .help-page ol li { margin:4px 0; }
 .help-page ul { margin:6px 0 10px; padding-left:1.4em; }
+.help-card-hit { outline:3px solid var(--brand); outline-offset:2px; box-shadow:inset 6px 0 0 var(--brand); scroll-margin-top:16px; }
 .help-nav { display:flex; flex-wrap:wrap; gap:8px 20px; justify-content:space-between; margin:16px 0; }
 .help-chip { display:inline-block; margin:2px 8px 2px 0; }
 /* BILL detail: number-only tables shrink font and padding (14px down to 11px) so they fit the card; --fit = width needed in em (billTableFit). Below 11px they scroll. */
