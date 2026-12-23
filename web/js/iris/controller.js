@@ -11,7 +11,10 @@ import { loadDocx, renderChartPngs, buildReportDocx, downloadBlob } from '../rep
 // The hub sends a missing key as UPSTREAM_FAILED with this text (gas/src/Ai.js AI_NOKEY; a test keeps the two equal).
 export const IRIS_NOKEY_TEXT = 'ยังไม่ได้ตั้งค่า AI กรุณาติดต่อผู้ดูแลระบบ';
 const FAILED = 'น้อง IRIS วิเคราะห์ไม่สำเร็จ กรุณาลองใหม่ภายหลัง';
-const CHANGED = 'ช่วงข้อมูลเปลี่ยนระหว่างวิเคราะห์ กรุณากดใหม่อีกครั้ง';
+const CHANGED = 'ช่วงข้อมูลเปลี่ยนระหว่างวิเคราะห์ กรุณากดใหม่อีกครั้งค่ะ';
+const NOT_READY = 'ข้อมูลของหน้ายังโหลดไม่เสร็จ กรุณาลองใหม่อีกครั้งค่ะ';
+const REPORT_FAILED = 'สร้างรายงานไม่สำเร็จ กรุณาลองใหม่อีกครั้งค่ะ';
+const PRINT_STYLE = '@page { size: A4 portrait; margin: 15mm; }';
 const PDF_HINT = 'เลือก "บันทึกเป็น PDF" ในหน้าต่างพิมพ์';
 const WORD_FAILED = 'สร้างไฟล์ Word ไม่สำเร็จ กรุณาลองใหม่';
 const errText = (err, fallback) => (err && typeof err.message === 'string' && err.message ? err.message : fallback);
@@ -19,14 +22,15 @@ const errText = (err, fallback) => (err && typeof err.message === 'string' && er
 const instances = new WeakMap(); // root -> its current mount; an older mount's late results are dropped
 
 export function mountIris(root, adapter) {
-  const me = {};
+  const me = { closeReport: null };
+  instances.get(root)?.closeReport?.(); // an overlay of the older mount must not outlive it
   instances.set(root, me);
   const alive = () => instances.get(root) === me && root.isConnected;
   const keyOf = () => JSON.stringify(adapter.params());
 
   let busy = false;
   let cached = null; // { key, res, at }
-  let closeReport = null;
+  let shownKey = null; // the scope the card or status line was shown for
 
   // ---- placement ----
   root.querySelectorAll('[data-iris-actions], #iris-card').forEach((n) => n.remove());
@@ -55,8 +59,8 @@ export function mountIris(root, adapter) {
     if (rep) rep.disabled = off;
   };
   const setBusy = (v) => { busy = v; refresh(); };
-  const showStatus = (h) => { status.innerHTML = String(h); card.hidden = false; };
-  const hideCard = () => { card.hidden = true; status.textContent = ''; out.innerHTML = ''; };
+  const showStatus = (h) => { status.innerHTML = String(h); card.hidden = false; shownKey = keyOf(); };
+  const hideCard = () => { card.hidden = true; status.textContent = ''; out.innerHTML = ''; shownKey = null; };
 
   function failureHtml(err) {
     const msg = errText(err, FAILED);
@@ -89,9 +93,10 @@ export function mountIris(root, adapter) {
   }
 
   function renderCard(res, at) {
-    out.innerHTML = irisCardHtml(res, { at, scopeLabel: adapter.scopeLabel(), asOfText: adapter.asOfText(), filterNote: IRIS_TEXT.filterNote }).toString();
+    out.innerHTML = irisCardHtml(res, { at, scopeLabel: adapter.scopeLabel(), asOfText: adapter.asOfText(), filterNote: adapter.filterNote() }).toString();
     status.textContent = '';
     card.hidden = false;
+    shownKey = keyOf();
     out.querySelector('[data-iris-copy]')?.addEventListener('click', () => {
       if (!cached || !adapter.report()) return;
       copyText(reportPlainText(reportModel(cached.res, '')), (m) => { status.textContent = m; });
@@ -118,7 +123,7 @@ export function mountIris(root, adapter) {
 
   // ---- report window ----
   function openReport(rm, images) {
-    closeReport?.();
+    me.closeReport?.();
     const opener = document.activeElement;
     const el = document.createElement('div');
     el.className = 'iris-report-overlay';
@@ -126,8 +131,8 @@ export function mountIris(root, adapter) {
     el.setAttribute('aria-modal', 'true');
     el.setAttribute('aria-label', rm.title);
     el.innerHTML = html`<div class="iris-report-bar">
-      <button class="btn btn-primary" type="button" id="iris-word">Word</button>
-      <button class="btn" type="button" id="iris-pdf">PDF</button>
+      <button class="btn btn-primary" type="button" id="iris-word">ดาวน์โหลด Word</button>
+      <button class="btn" type="button" id="iris-pdf">บันทึก PDF</button>
       <button class="btn" type="button" id="iris-copy">${IRIS_TEXT.copy}</button>
       <button class="btn" type="button" id="iris-close">${IRIS_TEXT.close}</button>
       <span class="muted">${PDF_HINT}</span>
@@ -140,11 +145,11 @@ export function mountIris(root, adapter) {
     function close() {
       el.remove();
       document.removeEventListener('keydown', onKey);
-      if (closeReport === close) closeReport = null;
+      if (me.closeReport === close) me.closeReport = null;
       const back = opener && opener.isConnected ? opener : rep;
       back?.focus?.();
     }
-    closeReport = close;
+    me.closeReport = close;
     document.addEventListener('keydown', onKey);
     el.querySelector('#iris-close').addEventListener('click', close);
     el.querySelector('#iris-copy').addEventListener('click', () => copyText(reportPlainText(rm), setMsg));
@@ -159,8 +164,11 @@ export function mountIris(root, adapter) {
       } catch (err) { setMsg(errText(err, WORD_FAILED)); } finally { word.disabled = false; }
     });
     el.querySelector('#iris-pdf').addEventListener('click', () => {
+      const style = document.createElement('style');
+      style.textContent = PRINT_STYLE; // scoped to this print, so other pages keep the browser's own paper choice
+      document.head.append(style);
       document.body.classList.add('iris-printing');
-      try { globalThis.print(); } catch { setMsg(PDF_HINT); } finally { document.body.classList.remove('iris-printing'); }
+      try { globalThis.print(); } catch { setMsg(PDF_HINT); } finally { document.body.classList.remove('iris-printing'); style.remove(); }
     });
     const head = el.querySelector('.iris-report h2');
     if (head) { head.setAttribute('tabindex', '-1'); head.focus(); }
@@ -170,17 +178,21 @@ export function mountIris(root, adapter) {
     if (busy || adapter.params() === null) return;
     setBusy(true);
     try {
+      if (!adapter.report()) { showStatus(html`${NOT_READY}`); return; }
       let iris = null, irisError = '';
       try {
         const r = await ensureResult();
-        if (r) iris = r.res; else irisError = CHANGED;
+        if (r) iris = r.res; else if (alive()) { showStatus(html`${CHANGED}`); return; }
       } catch (err) { irisError = errText(err, FAILED); }
       if (!alive()) return;
+      if (!adapter.report()) { showStatus(html`${NOT_READY}`); return; }
       const rm = reportModel(iris, irisError);
       let images = [];
       try { images = await renderChartPngs(rm.charts); } catch { images = []; }
       if (!alive()) return;
       openReport(rm, images);
+    } catch {
+      if (alive()) showStatus(html`${REPORT_FAILED}`);
     } finally {
       if (alive()) setBusy(false);
     }
@@ -193,7 +205,8 @@ export function mountIris(root, adapter) {
   return {
     scopeChanged() {
       if (!alive()) return;
-      if (cached && cached.key !== keyOf()) { cached = null; hideCard(); }
+      if (cached && cached.key !== keyOf()) cached = null;
+      if (shownKey !== null && shownKey !== keyOf()) hideCard();
       refresh();
     },
   };

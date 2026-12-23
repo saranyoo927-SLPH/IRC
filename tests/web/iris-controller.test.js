@@ -38,7 +38,7 @@ afterEach(() => {
   env?.uninstall(); env = null;
 });
 const setClipboard = (clipboard) => {
-  saved.nav = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  saved.nav ||= Object.getOwnPropertyDescriptor(globalThis, 'navigator');
   Object.defineProperty(globalThis, 'navigator', { value: { clipboard }, configurable: true });
 };
 const gate = () => { let open; const p = new Promise((r) => { open = r; }); return { p, open }; };
@@ -217,7 +217,7 @@ test('pdf: print called once with body class during the call only', async () => 
   env = setup({ api: async () => result() });
   const seen = [];
   const prev = globalThis.print;
-  globalThis.print = () => { seen.push(document.body.classList.contains('iris-printing')); };
+  globalThis.print = () => { seen.push(document.body.classList.contains('iris-printing') && (document.head.querySelector('style')?.textContent || '').includes('size: A4 portrait')); };
   try {
     mountIris(env.root, adapter());
     env.root.querySelector('#iris-report').click();
@@ -226,6 +226,7 @@ test('pdf: print called once with body class during the call only', async () => 
     await flush();
     assert.deepEqual(seen, [true]);
     assert.ok(!document.body.classList.contains('iris-printing'));
+    assert.equal(document.head.querySelector('style'), null);
   } finally { if (prev) globalThis.print = prev; else delete globalThis.print; }
 });
 
@@ -332,4 +333,119 @@ test('the no-key text is the one the hub sends', () => {
 test('no new user text says IRC', () => {
   const src = readFileSync(new URL('../../web/js/iris/controller.js', import.meta.url), 'utf8');
   assert.ok(!/['"`][^'"`\n]*\bIRC\b[^'"`\n]*['"`]/.test(src.replace(/\/\/.*$/gm, '')));
+});
+
+test('card shows the filter note only when the adapter has one', async () => {
+  env = setup({ api: async () => result() });
+  const a = adapter();
+  mountIris(env.root, a);
+  env.root.querySelector('#iris-go').click();
+  await flush();
+  assert.ok(!env.root.querySelector('#iris-card').textContent.includes(IRIS_TEXT.filterNote));
+  a.filterNote = () => IRIS_TEXT.filterNote;
+  env.root.querySelector('#iris-go').click();
+  await flush();
+  assert.ok(env.root.querySelector('#iris-card').textContent.includes(IRIS_TEXT.filterNote));
+});
+
+test('app.css has no global @page and the bar has a solid background', () => {
+  const css = readFileSync(new URL('../../web/css/app.css', import.meta.url), 'utf8');
+  assert.ok(!/@page/.test(css));
+  assert.match(css, /\.iris-report-bar \{[^}]*background:var\(--ink\)/);
+});
+
+test('overlay buttons are labelled in Thai', async () => {
+  env = setup({ api: async () => result() });
+  mountIris(env.root, adapter());
+  env.root.querySelector('#iris-report').click();
+  await flush();
+  assert.equal(overlay().querySelector('#iris-word').textContent, 'ดาวน์โหลด Word');
+  assert.equal(overlay().querySelector('#iris-pdf').textContent, 'บันทึก PDF');
+});
+
+test('report with no page data: Thai message, no overlay, no API call', async () => {
+  env = setup({ api: async () => result() });
+  mountIris(env.root, adapter({ report: () => null }));
+  env.root.querySelector('#iris-report').click();
+  await flush();
+  assert.equal(overlay(), null);
+  assert.equal(env.calls.length, 0);
+  assert.ok(env.root.querySelector('#iris-status').textContent.includes('ยังโหลดไม่เสร็จ'));
+  assert.ok(!env.root.querySelector('#iris-report').disabled);
+});
+
+test('report() throwing: Thai message, no overlay, buttons usable', async () => {
+  env = setup({ api: async () => result() });
+  mountIris(env.root, adapter({ report: () => { throw new Error('boom'); } }));
+  env.root.querySelector('#iris-report').click();
+  await flush();
+  assert.equal(overlay(), null);
+  assert.ok(env.root.querySelector('#iris-status').textContent.includes('สร้างรายงานไม่สำเร็จ'));
+  assert.ok(!env.root.querySelector('#iris-report').disabled);
+});
+
+test('scope changed while the report waits: no half-built report', async () => {
+  const g = gate();
+  env = setup({ api: async () => { await g.p; return result(); } });
+  const a = adapter();
+  const h = mountIris(env.root, a);
+  env.root.querySelector('#iris-report').click();
+  await flush();
+  a.state.params = { fy: 2570, month: '2026-11' };
+  h.scopeChanged();
+  g.open();
+  await flush();
+  assert.equal(overlay(), null);
+  assert.ok(env.root.querySelector('#iris-status').textContent.endsWith('ค่ะ'));
+});
+
+test('stale mount: the old card stays empty and no overlay opens after a re-mount', async () => {
+  const g = gate();
+  env = setup({ api: async () => { await g.p; return result(); } });
+  mountIris(env.root, adapter());
+  const oldCard = env.root.querySelector('#iris-card');
+  env.root.querySelector('#iris-go').click();
+  await flush();
+  mountIris(env.root, adapter());
+  g.open();
+  await flush();
+  assert.equal(oldCard.querySelector('#iris-out').innerHTML, '');
+  assert.ok(!oldCard.textContent.includes('สรุปทดสอบ'));
+});
+
+test('stale mount: a report started before a re-mount never opens', async () => {
+  const g = gate();
+  env = setup({ api: async () => { await g.p; return result(); } });
+  mountIris(env.root, adapter());
+  env.root.querySelector('#iris-report').click();
+  await flush();
+  mountIris(env.root, adapter());
+  g.open();
+  await flush();
+  assert.equal(overlay(), null);
+});
+
+test('re-mount closes an overlay of the old mount: no duplicate ids', async () => {
+  env = setup({ api: async () => result() });
+  mountIris(env.root, adapter());
+  env.root.querySelector('#iris-report').click();
+  await flush();
+  assert.ok(overlay());
+  mountIris(env.root, adapter());
+  assert.equal(overlay(), null);
+  assert.equal(document.querySelectorAll('#iris-word').length, 0);
+  assert.equal(document.querySelectorAll('#iris-card').length, 1);
+});
+
+test('scopeChanged hides an error card of the old scope', async () => {
+  env = setup({ api: async () => { throw new ApiError('UPSTREAM_FAILED', 'AI ไม่ว่างชั่วคราว กรุณาลองใหม่ภายหลัง'); } });
+  const a = adapter();
+  const h = mountIris(env.root, a);
+  env.root.querySelector('#iris-go').click();
+  await flush();
+  assert.ok(!env.root.querySelector('#iris-card').hidden);
+  a.state.params = { fy: 2570, month: '2026-11' };
+  h.scopeChanged();
+  assert.ok(env.root.querySelector('#iris-card').hidden);
+  assert.equal(env.root.querySelector('#iris-status').textContent, '');
 });
