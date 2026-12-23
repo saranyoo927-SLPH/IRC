@@ -450,7 +450,7 @@ tr.mp-warn > td { background:var(--amber-bg); }
   *, *::before, *::after { transition-duration:0s !important; animation-duration:.01ms !important; animation-iteration-count:1 !important; scroll-behavior:auto !important; }
 }
 @media print {
-  .side, .side-scrim, .topbar, #toasts, .skip-link { display:none !important; }
+  .side, .side-scrim, .topbar, #toasts, .skip-link, .iris-fab, .iris-panel { display:none !important; }
   body { background:#fff; }
   .main { margin:0; border-radius:0; min-height:0; background:#fff; }
   .wrap { padding:0; max-width:none; }
@@ -561,3 +561,64 @@ td.cell-wrap { white-space:normal; min-width:14em; line-height:1.5; overflow-wra
 .bill-fit :is(th, td):first-child { padding-left:1em; }
 .bill-fit :is(th, td):last-child { padding-right:1em; }
 .bill-fit th { font-size:.93em; }
+
+/* ---------- IRIS ผู้ช่วยตอบคำถาม (js/helpbot/panel.js) ----------
+   ปุ่มลอยมุมขวาล่าง: เหนือเนื้อหา (แถบบน 30) ใต้เมนูมือถือ (44–45) กล่องโต้ตอบ (70) และแจ้งเตือน (80)
+   แผงชิดขวากว้าง 400px เหนือเมนู ใต้กล่องโต้ตอบและแจ้งเตือน · จอไม่เกิน 640px แผงเต็มจอ */
+.iris-fab { position:fixed; right:24px; bottom:24px; z-index:40; display:inline-flex; align-items:center; gap:8px; padding:6px 18px 6px 6px; border:0; border-radius:999px; background:var(--brand); color:#fff; font-weight:700; font-size:14.5px; cursor:pointer; box-shadow:0 10px 26px rgba(20,119,111,.35); transition:background .15s, transform .15s, box-shadow .15s; }
+.iris-fab:hover { background:var(--brand-hover); transform:translateY(-1px); box-shadow:0 12px 30px rgba(20,119,111,.4); }
+.iris-fab img { width:34px; height:34px; padding:3px; border-radius:50%; background:#fff; flex-shrink:0; }
+.iris-fab[aria-expanded="true"] { visibility:hidden; } /* อยู่ใต้แผงที่เปิด: ไม่ให้ Tab ไปโดนปุ่มที่มองไม่เห็น */
+body:has(.iris-fab) .wrap { padding-bottom:96px; } /* แถวสุดท้ายของหน้าไม่จมใต้ปุ่มลอย */
+body:has(.iris-fab) #toasts { bottom:84px; }
+.iris-panel { position:fixed; top:14px; right:14px; bottom:14px; z-index:60; width:400px; max-width:calc(100vw - 28px); display:flex; flex-direction:column; background:var(--surface); border:1px solid var(--line); border-radius:24px; box-shadow:0 30px 80px rgba(29,35,64,.25); overflow:hidden; animation:irisin .22s var(--ease); }
+@keyframes irisin { from { opacity:0; transform:translateX(16px); } to { opacity:1; transform:none; } }
+.iris-head { display:flex; align-items:center; gap:10px; padding:14px 12px 12px 16px; border-bottom:1px solid var(--line); }
+.iris-logo { width:40px; height:40px; flex-shrink:0; }
+.iris-title { flex:1; min-width:0; display:flex; flex-direction:column; }
+.iris-title h2 { margin:0; font-size:17px; line-height:1.25; letter-spacing:.2px; }
+.iris-title small { font-size:12.5px; line-height:1.35; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.iris-reset { padding:6px 10px; font-size:13px; flex-shrink:0; }
+.iris-head .iris-close { display:grid; border-color:transparent; background:transparent; } /* .iconbtn ซ่อนบนจอกว้าง */
+.iris-head .iris-close:hover { background:var(--brand-bg); color:var(--brand-ink); }
+.iris-log { position:relative; flex:1; min-height:0; overflow-y:auto; display:flex; flex-direction:column; gap:12px; padding:16px; background:var(--surface-2); overscroll-behavior:contain; }
+.iris-msg { display:flex; align-items:flex-start; gap:8px; }
+.iris-avatar { width:28px; height:28px; flex-shrink:0; margin-top:2px; }
+.iris-bubble { min-width:0; padding:10px 14px; border:1px solid var(--line); border-radius:16px; background:var(--surface); }
+.iris-bot .iris-bubble { max-width:calc(100% - 36px); border-top-left-radius:6px; }
+.iris-user { justify-content:flex-end; }
+.iris-user .iris-bubble { max-width:85%; border-color:var(--brand); border-top-right-radius:6px; background:var(--brand); color:#fff; }
+.iris-text { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; } /* ข้อความล้วนที่ escape แล้ว: คงการขึ้นบรรทัดด้วย CSS */
+.iris-greet .iris-bubble { background:var(--brand-bg); border-color:#cde6e3; }
+.iris-examples { display:flex; flex-direction:column; align-items:flex-start; gap:8px; padding-left:36px; }
+.iris-example { white-space:normal; text-align:left; padding:8px 14px; font-size:13.5px; font-weight:500; }
+.iris-wait .iris-text { color:var(--muted); }
+.iris-pending.iris-wait .iris-bubble { animation:irispulse 1.4s ease-in-out infinite; }
+@keyframes irispulse { 50% { opacity:.55; } }
+.iris-error .iris-bubble { border-color:#f6c9d3; background:var(--coral-bg); color:var(--coral-ink); }
+.iris-retry { margin-top:8px; }
+.iris-src { margin-top:10px; padding-top:8px; border-top:1px solid var(--line); }
+.iris-src h3 { margin:0 0 4px; font-size:12.5px; font-weight:700; color:var(--ink-2); }
+.iris-src ul { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:6px; font-size:13px; line-height:1.45; }
+.iris-src li { display:flex; flex-wrap:wrap; align-items:center; gap:4px 6px; }
+.iris-src li > svg { width:16px; height:16px; flex-shrink:0; color:var(--brand-ink); stroke-width:1.8; }
+.iris-src li > a:not(.btn) { overflow-wrap:anywhere; }
+.iris-open { padding:3px 10px; font-size:12.5px; }
+.iris-open svg { width:14px; height:14px; }
+.iris-note, .iris-picked { margin:8px 0 0; font-size:12px; line-height:1.45; color:var(--muted); }
+.iris-picked { padding-top:6px; border-top:1px dashed var(--line); }
+.iris-form { padding:12px 14px 14px; border-top:1px solid var(--line); background:var(--surface); }
+.iris-input { display:flex; align-items:flex-end; gap:8px; }
+.iris-q { flex:1; resize:none; max-height:140px; line-height:1.5; }
+.iris-send { padding:10px 12px; flex-shrink:0; }
+.iris-send svg { width:20px; height:20px; --icon-accent:rgba(255,255,255,.35); }
+.iris-warn, .iris-hint { display:flex; align-items:flex-start; gap:6px; margin:8px 0 0; font-size:12.5px; line-height:1.45; }
+.iris-warn { color:var(--coral-ink); font-weight:600; }
+.iris-hint { color:var(--muted); }
+.iris-warn svg, .iris-hint svg { width:16px; height:16px; flex-shrink:0; margin-top:1px; }
+@media (max-width:640px) {
+  .iris-panel { inset:0; width:auto; max-width:none; border:0; border-radius:0; }
+  .iris-fab { right:16px; bottom:16px; }
+  body:has(.iris-fab) #toasts { bottom:76px; }
+  .iris-q { font-size:16px; } /* iOS ไม่ซูมหน้าเมื่อแตะช่องพิมพ์ */
+}

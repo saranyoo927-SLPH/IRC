@@ -8,6 +8,7 @@ import { dmisPaletteItems, dmisRemoteResults } from './dmis/palette.js';
 import { openModal } from './ui/modal.js';
 import { toast } from './ui/toast.js';
 import { fyLabel, fyList, currentFyBE } from './format.js';
+import { syncHelpbot } from './helpbot/panel.js';
 import {
   getSession, clearSession, hasCap, getFy, setFy, getUnmaskUntil, setUnmaskUntil, unmaskRemainingSec,
 } from './session.js';
@@ -293,6 +294,7 @@ export function refreshShell() {
   renderTopbar();
   renderMenu();
   syncLocation();
+  syncHelpbot(cfg); // IRIS: the button for the roles meta.config enables; another user or logout clears the chat
 }
 
 function updatePdpa() {
@@ -346,7 +348,7 @@ export function renderShell(root) {
       <div class="side-foot"><button type="button" id="side-collapse" class="side-collapse" title="ย่อ/ขยายเมนู (Ctrl+B)" aria-label="ย่อหรือขยายเมนู"><i data-lucide="chevrons-left"></i><span class="side-txt">ย่อเมนู</span></button><a class="side-credit side-txt" href="https://iconsaga.com" target="_blank" rel="noopener">Icons by IconSaga · iconsaga.com</a></div>
     </aside>
     <div id="side-scrim" class="side-scrim"></div>
-    <main class="main"><header id="topbar" class="topbar"></header><div id="content" class="wrap" tabindex="-1"></div></main>`.toString();
+    <main class="main"><header id="topbar" class="topbar"></header><div id="content" class="wrap" tabindex="-1"></div></main><div id="iris"></div>`.toString();
   document.body.classList.toggle('no-icons', !hasIcons());
   document.body.classList.toggle('collapsed', shouldCollapse(readCollapsed(safeStorage()), hasIcons()));
   document.getElementById('menu').addEventListener('click', onMenuClick);

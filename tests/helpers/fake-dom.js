@@ -13,10 +13,12 @@
 // Not supported: layout, CSS and style, capture listeners, focus/blur/toggle events, form submission (fire 'submit'
 // on the form), labels, radio groups, HTML's implied end tags, <script>/<textarea> content rules.
 //
-// installDom({ api, caps }) puts on globalThis: document; sessionStorage with a signed-in session holding `caps`
-// (caps: null, signed out); location; fetch, which answers api.js through `api(action, params)` (a throw becomes
-// { ok: false, error: { code, message } }); XLSX, which reads xlsxFile() files; and setTimeout/clearTimeout that hold
-// their timers until runTimers() (so a toast stays on the page). uninstall() puts the previous globals back.
+// installDom({ api, caps, user, files }) puts on globalThis: document; sessionStorage with a signed-in session holding
+// `caps` and, when given, `user` ({ username, role }) (caps: null, signed out); location; fetch, which answers api.js
+// through `api(action, params)` (a throw becomes { ok: false, error: { code, message } }) and, when `files` is given,
+// answers a fetch without a body from files[url] (an object or a string; a missing url rejects); XLSX, which reads
+// xlsxFile() files; and setTimeout/clearTimeout that hold their timers until runTimers() (so a toast stays on the
+// page). uninstall() puts the previous globals back.
 
 const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0' };
@@ -346,12 +348,12 @@ const GLOBALS = ['document', 'sessionStorage', 'location', 'fetch', 'XLSX', 'set
 // Returns { document, root (a <main> in the body to mount a page into), calls ([action, params] of every api call),
 // toasts() (the toast texts on the page), runTimers() (runs the held timers, waiting on the page between them),
 // uninstall() }.
-export function installDom({ api = async (action) => { throw new Error(`fake api: no answer for ${action}`); }, caps = ['ar.import'] } = {}) {
+export function installDom({ api = async (action) => { throw new Error(`fake api: no answer for ${action}`); }, caps = ['ar.import'], user = null, files = null } = {}) {
   const saved = GLOBALS.map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]);
   const document = new FakeDocument();
   const root = document.createElement('main');
   document.body.append(root);
-  const store = new Map(caps ? [['irc.session', JSON.stringify({ token: 'test', caps })]] : []);
+  const store = new Map(caps ? [['irc.session', JSON.stringify({ token: 'test', caps, ...(user ? { user } : {}) })]] : []);
   const calls = [], timers = [];
   let seq = 0, now = 0;
   const values = {
@@ -359,6 +361,12 @@ export function installDom({ api = async (action) => { throw new Error(`fake api
     sessionStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => { store.set(k, String(v)); }, removeItem: (k) => { store.delete(k); } },
     location: { hash: '#/', hostname: 'example.org' },
     fetch: async (url, init = {}) => {
+      if (files && init.body === undefined) {
+        if (!Object.hasOwn(files, url)) throw new TypeError(`fake-dom: no file ${url}`);
+        const body = files[url];
+        const text = typeof body === 'string' ? body : JSON.stringify(body);
+        return { ok: true, status: 200, json: async () => JSON.parse(text), text: async () => text };
+      }
       const { action, token, ...params } = JSON.parse(init.body);
       calls.push([action, params]);
       let env;
