@@ -157,6 +157,51 @@ test('a borrowed template copied before a failed change is offered to no other f
   assert.equal(s.list.files()[1].use.name, GROSS.name);
 });
 
+// A file mapped by hand (not saved) that still has two borrowed offers: with a template in use, only 2+ choices draw a select.
+async function mapByHandWithTwoOffers(t) {
+  const s = mountList(t, { own: [], others: { OPD_OFC: [GROSS, NET] } });
+  await s.drop(xlsxFile('a.xlsx', ROWS));
+  s.box.querySelector('.ar-file-map').click();
+  const form = s.box.querySelector('#t-form');
+  form.querySelector('#t-acol').value = 'ภาระหนี้';
+  assert.deepEqual(await unhandled(() => fire(form, 'submit')), []);
+  const f = s.list.files()[0];
+  assert.equal(f.use.name, '', 'mapped by hand, no template saved');
+  assert.equal(f.borrowed.length, 2);
+  assert.equal(s.box.querySelector('.ar-file-pick').querySelectorAll('option').length, 3);
+  return s;
+}
+
+test('a hand-mapped file that adopts a borrowed template is offered no borrowed template again: one copy', async (t) => {
+  const s = await mapByHandWithTwoOffers(t);
+  const sel = s.box.querySelector('.ar-file-pick');
+  sel.value = '0';
+  assert.deepEqual(await unhandled(() => fire(sel, 'change')), []);
+  assert.equal(s.saves.length, 1);
+  const f = s.list.files()[0];
+  assert.equal(f.use.name, GROSS.name);
+  assert.deepEqual(f.borrowed, []);
+  assert.deepEqual(f.candidates.map((c) => c.name), [GROSS.name]);
+  assert.doesNotMatch(s.box.querySelector('#s-files').textContent, /จากทะเบียน/);
+  assert.equal(s.box.querySelector('.ar-file-pick'), null);
+});
+
+test('a hand-mapped file whose borrowed pick fails the change keeps its own columns and is offered no borrowed template again', async (t) => {
+  const s = await mapByHandWithTwoOffers(t);
+  const sel = s.box.querySelector('.ar-file-pick');
+  s.fail = true;
+  sel.value = '0';
+  assert.deepEqual(await unhandled(() => fire(sel, 'change')), []);
+  assert.equal(s.saves.length, 1);
+  assert.equal(s.msgEl.textContent, FAILED);
+  assert.equal(s.list.busy(), false);
+  const f = s.list.files()[0];
+  assert.equal(f.use.name, '', 'still read with the columns mapped by hand');
+  assert.deepEqual(f.borrowed, []);
+  assert.deepEqual(f.candidates.map((c) => c.name), [GROSS.name]);
+  assert.doesNotMatch(s.box.querySelector('#s-files').textContent, /จากทะเบียน/);
+});
+
 test('the fake DOM: the root element has no element siblings and asking does not throw', (t) => {
   const dom = installDom();
   t.after(() => dom.uninstall());
