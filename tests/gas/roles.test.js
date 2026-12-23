@@ -21,6 +21,7 @@ const MATRIX = {
   'ar.edit': [0, 0, 0, 0, 1, 1],
   'pp.cases.edit': [0, 0, 0, 1, 1, 1],
   'pp.verify': [0, 0, 0, 0, 1, 1],
+  'pp.import': [0, 0, 0, 0, 1, 1],
   'admin': [0, 0, 0, 0, 0, 1],
 };
 

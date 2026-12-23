@@ -6,9 +6,9 @@ const ROLE_CAPS = {
   EXECUTIVE: ['view.summary', 'account', 'view.reports', 'view.individual'],
   AUDITOR: ['view.summary', 'account', 'view.reports', 'view.individual', 'unmask', 'view.hn', 'dmis.cases.edit', 'pp.cases.edit'],
   CLAIM_STAFF: ['view.summary', 'account', 'view.reports', 'view.individual', 'unmask', 'view.hn', 'dmis.cases.edit',
-    'dmis.import', 'inst.price.edit', 'dmis.dnap.individual', 'ar.import', 'ar.edit', 'pp.cases.edit', 'pp.verify'],
+    'dmis.import', 'inst.price.edit', 'dmis.dnap.individual', 'ar.import', 'ar.edit', 'pp.cases.edit', 'pp.verify', 'pp.import'],
   ADMIN: ['view.summary', 'account', 'view.reports', 'view.individual', 'unmask', 'view.hn', 'dmis.cases.edit',
-    'dmis.import', 'inst.price.edit', 'dmis.dnap.individual', 'ar.import', 'ar.edit', 'pp.cases.edit', 'pp.verify', 'admin'],
+    'dmis.import', 'inst.price.edit', 'dmis.dnap.individual', 'ar.import', 'ar.edit', 'pp.cases.edit', 'pp.verify', 'pp.import', 'admin'],
 };
 
 function capsOf_(role) {
