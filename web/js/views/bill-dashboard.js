@@ -8,6 +8,8 @@ import { openModal } from '../ui/modal.js';
 import { createIcons } from '../icons.js';
 import { tlmKpiTileHtml } from './tlm-dashboard.js';
 import { billHeroTiles, billFundCards, billFundMonthly, billFundStats, billSmtSeries, billDqNote, billFyNote } from '../bill/model.js';
+import { mountIris } from '../iris/controller.js';
+import { billIrisReport } from '../iris/pages/bill.js';
 import { billFundSummary, billFundTable, billFundIcon, BILL_GROUP_LABEL } from '../bill/summary.js';
 
 const charts = chartRegistry();
@@ -122,6 +124,10 @@ export async function mount(root) {
     <div id="bill-body">${skeleton()}</div>`.toString();
   const body = root.querySelector('#bill-body');
   let current = null;
+  const iris = mountIris(root, {
+    page: 'bill', href: '#/bill', params: () => (current ? { fy } : null), scopeLabel: () => 'ปีงบ ' + fy,
+    asOfText: () => root.querySelector('#bill-asof')?.textContent || '', filterNote: () => '', report: () => billIrisReport(current),
+  });
   body.addEventListener('click', (e) => {
     const el = e.target.closest('[data-code]');
     if (el && current) showFund(current, el.getAttribute('data-code'));
@@ -136,15 +142,18 @@ export async function mount(root) {
       root.querySelector('#bill-asof').textContent = [d && d.timestamp ? `ข้อมูล ณ ${fmtDateTimeBE(d.timestamp)} น.` : '', meta && meta.cachedAt ? `แคชเมื่อ ${fmtDateTimeBE(meta.cachedAt)} น.` : ''].filter(Boolean).join(' · ');
       if (!d || !d.smt || !Array.isArray(d.smt.byMonth) || d.smt.byMonth.length === 0) {
         current = null;
+        iris.scopeChanged();
         charts.destroyAll();
         body.innerHTML = html`${noteHtml([fyNote])}<div class="card"><p class="muted">ยังไม่มีข้อมูล</p></div>`.toString();
         return;
       }
       current = d;
+      iris.scopeChanged();
       drawBody(body, d, fyNote);
     } catch (err) {
       if (mine !== loadSeq) return;
       current = null;
+      iris.scopeChanged();
       charts.destroyAll();
       body.innerHTML = html`<div class="card error-box" role="alert"><h2>โหลดข้อมูลไม่สำเร็จ</h2><p class="muted">${(err && err.message) || ''}</p></div>`.toString();
     }
