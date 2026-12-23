@@ -46,10 +46,11 @@ function helpbotFetchJson_(svc, base, file) {
 }
 
 function helpbotKb_(svc) {
-  const cached = cacheGetJson_(svc, 'hb:kb');
-  if (cached) return cached;
+  // The property is the off-switch: with it removed IRIS refuses at once, even while the KB is still cached.
   let base = String(svc.props.get('HELPBOT_KB_URL') || '');
   if (!base) throw apiError_('UPSTREAM_FAILED', HELPBOT_NOT_READY);
+  const cached = cacheGetJson_(svc, 'hb:kb');
+  if (cached) return cached;
   if (base.charAt(base.length - 1) !== '/') base += '/';
   let kb;
   try {

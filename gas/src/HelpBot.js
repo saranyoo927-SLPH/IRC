@@ -44,7 +44,8 @@ function helpbotAsk_(params, ctx, svc) {
   let blocked = helpbotHasPatientData_(question);
   inp.history.forEach(function (m) { if (m.role === 'user' && helpbotHasPatientData_(m.text)) blocked = true; });
   if (blocked) {
-    audit_(svc, ctx, 'help.ask', 'help', '-', { blocked: 'patient' });
+    // A failed audit (busy lock, Sheets error) must not turn the refusal into CONFLICT or INTERNAL.
+    try { audit_(svc, ctx, 'help.ask', 'help', '-', { blocked: 'patient' }); } catch (e) { console.error('helpbot audit failed: ' + (e && e.name)); }
     throw apiError_('INVALID_INPUT', HELPBOT_PATIENT);
   }
   const history = inp.history.map(function (m) {
@@ -75,7 +76,7 @@ function helpbotAsk_(params, ctx, svc) {
   const visible = helpbotVisibleTopics_(kb.manual, ctx.caps);
   const model = helpbotModel_(svc);
   const r1 = geminiCall_(svc, helpbotRoutePrompt_(visible, kb.docs, history, question),
-    { temperature: 0, maxOutputTokens: 1024, responseMimeType: 'application/json' }, { key: key, model: model });
+    { temperature: 0, maxOutputTokens: 4096, responseMimeType: 'application/json' }, { key: key, model: model });
   const route = helpbotRouteNormalize_(aiJsonParse_(r1.text), visible, kb.docs);
   if (!route) throw apiError_('UPSTREAM_FAILED', AI_FAILED);
   if (route.offTopic) return finish(false, HELPBOT_OFF_TOPIC, [], { topics: [], sections: [] }, null);
