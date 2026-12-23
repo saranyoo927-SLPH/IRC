@@ -54,6 +54,7 @@ function actionTable_() {
     'erp.exec': { fn: execErp_, cap: 'view.summary' },
     'erp.budget': { fn: stratBudgetErp_, cap: 'view.summary' },
     'erp.ai': { fn: aiErp_, cap: 'view.reports' },
+    'help.ask': { fn: helpbotAsk_, cap: 'account' },
     'chart.summary': { fn: chartSummary_, cap: 'view.summary' },
     'chart.patients': { fn: chartPatients_, cap: 'view.individual' },
     'chart.overdue': { fn: chartOverdue_, cap: 'view.individual' },

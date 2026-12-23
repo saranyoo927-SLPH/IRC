@@ -1,5 +1,6 @@
-// Hub-side Gemini. The key lives in a Script Property and travels only in a header; the prompt is built here from the
-// whitelisted billing data, so a caller can never pose a free question through the hub.
+// Hub-side Gemini. The key lives in a Script Property and travels only in a header. BILL/EXEC prompts are built here from
+// whitelisted summary data. The one exception is IRIS (help.ask, HelpBot.js): a user's own question reaches Gemini, guarded
+// by the patient-data check, the answer-source check, role limits and quotas.
 
 const AI_DEFAULT_MODEL = 'gemini-2.5-flash';
 const AI_MODEL_RE = /^[a-z0-9][a-z0-9.-]{2,59}$/;
