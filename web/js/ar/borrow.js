@@ -42,29 +42,39 @@ export async function adoptTemplate(api, reg, t, ownNames) {
   return { ...rest, name };
 }
 
-// Said when this register's own template list could not be loaded, so "no template fits" is not known.
-export const OWN_TEMPLATES_FAILED = 'โหลดแม่แบบของทะเบียนนี้ไม่สำเร็จ จึงยังไม่รู้ว่ามีแม่แบบที่ตรงหรือไม่ — เลือกไฟล์อีกครั้ง หรือจับคอลัมน์';
+// Said when a register's own template list could not be loaded, so "no template fits" is not known.
+export const ownTemplatesFailed = (reg) => `โหลดแม่แบบของทะเบียน ${AR_REGS[reg].short} ไม่สำเร็จ จึงยังไม่รู้ว่ามีแม่แบบที่ตรงหรือไม่ — เลือกไฟล์อีกครั้ง หรือจับคอลัมน์`;
+
+// The exact text arTemplatesSave_ throws (gas/src/ArRep.js) for a create-only save of a taken name; only this CONFLICT is a taken name.
+export const TEMPLATE_NAME_TAKEN = 'มีแม่แบบชื่อนี้ในทะเบียนนี้แล้ว';
 
 export const borrowLabel = (t) => `${t.name} (จากทะเบียน ${AR_REGS[t.from].short})`;
 
-// Adopts against this register's list as it is right now (a stale or failed page list could hide a name). The create-only
-// save protects the name: when it was taken meanwhile (CONFLICT) the next attempt re-reads the list and also treats the
-// conflicting name as taken (a row the list hides still holds its name). At most 3 attempts, then the last CONFLICT is thrown.
-// The list cannot be read -> throws and nothing is saved.
-// -> { template, templates }: the copy under its saved name and the register's reloaded list.
+// Adopts against this register's list as it is right now (a stale or failed page list could hide a name). When the list
+// already holds an identical template (same payer and spec) under any name, that one is reused and nothing is saved, so
+// two users copying the same template do not leave two identical ones. Otherwise the create-only save protects the name:
+// when it was taken meanwhile (the template-name CONFLICT) the next attempt re-reads the list and also treats the
+// conflicting name as taken (a row the list hides still holds its name). Any other error is thrown at once. At most 3
+// attempts, then the last CONFLICT is thrown. The list cannot be read -> throws and nothing is saved.
+// -> { template, templates }: the copy (or the identical template reused) and the register's reloaded list.
 export async function adoptFresh(api, reg, t) {
   const conflicted = [];
+  const { from, ...rest } = t; // eslint-disable-line no-unused-vars
+  const key = (x) => `${x.payer || ''}\u0000${JSON.stringify(x.spec)}`;
   let before;
   let template;
   for (let attempt = 1; ; attempt++) {
     before = (await api('ar.templates.list', { reg })).templates;
     if (!Array.isArray(before)) throw new Error('โหลดแม่แบบของทะเบียนนี้ไม่สำเร็จ');
-    const name = adoptName(t.name, [...before.map((x) => x.name), ...conflicted], t.from);
+    const same = before.find((x) => key(x) === key(t));
+    if (same) return { template: { ...rest, name: same.name }, templates: before };
+    const names = [...before.map((x) => x.name), ...conflicted];
+    const name = adoptName(t.name, names, t.from);
     try {
-      template = await adoptTemplate(api, reg, t, [...before.map((x) => x.name), ...conflicted]);
+      template = await adoptTemplate(api, reg, t, names);
       break;
     } catch (e) {
-      if (!e || e.code !== 'CONFLICT' || attempt >= 3) throw e;
+      if (!e || e.code !== 'CONFLICT' || e.message !== TEMPLATE_NAME_TAKEN || attempt >= 3) throw e;
       conflicted.push(name);
     }
   }

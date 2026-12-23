@@ -142,6 +142,7 @@ export async function mount(root, { params = {} } = {}) {
         st.importId = out.importId; st.preview = out.preview;
         renderPreview();
       } catch (e) { msgEl.textContent = msgOf(e, 'ตรวจไฟล์ไม่สำเร็จ'); }
+    } catch (e) { msgEl.textContent = msgOf(e, 'ตรวจไฟล์ไม่สำเร็จ');
     } finally { progEl.hidden = true; setBusy(false); }
   }
 

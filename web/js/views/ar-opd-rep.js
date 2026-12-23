@@ -18,7 +18,7 @@ import {
   TEMPLATE_NAME_MAX, typedTemplateFormHtml, typedTemplateFromForm, confirmedSpec, readTypedForm, bindTypedForm, ambiguousHtml, rowErrorsHtml,
   guessHeaderRow, headersAt, headerRowFrom, fileCandidates, sourceBarHtml, visitLabelBE, sheetRowsOf,
 } from '../ar/opd-forms.js';
-import { loadBorrowed, adoptFresh, borrowLabel, OWN_TEMPLATES_FAILED } from '../ar/borrow.js';
+import { loadBorrowed, adoptFresh, borrowLabel, ownTemplatesFailed } from '../ar/borrow.js';
 import { repPreviewHtml, templateChoiceHtml, MANY_TEMPLATES_MSG } from './ar-rep.js';
 
 const msgOf = (e, fallback) => (e && e.message) || fallback;
@@ -239,7 +239,7 @@ export async function mount(root, { params = {} } = {}) {
         st.headerRow = guessHeaderRow(rowsOf());
         renderSource(); renderMapping(null, '', '');
         await offerBorrowed(model);
-        msgEl.textContent = st.ownFailed ? OWN_TEMPLATES_FAILED : 'ยังไม่มีแม่แบบที่ตรงกับไฟล์นี้ ตรวจแถวหัวคอลัมน์ จับคอลัมน์ แล้วกด "อ่านข้อมูล" (บันทึกแม่แบบไว้ใช้ครั้งต่อไปได้)';
+        msgEl.textContent = st.ownFailed ? ownTemplatesFailed(reg) : 'ยังไม่มีแม่แบบที่ตรงกับไฟล์นี้ ตรวจแถวหัวคอลัมน์ จับคอลัมน์ แล้วกด "อ่านข้อมูล" (บันทึกแม่แบบไว้ใช้ครั้งต่อไปได้)';
       }
     } catch (e) {
       msgEl.textContent = msgOf(e, 'อ่านไฟล์ไม่ได้');

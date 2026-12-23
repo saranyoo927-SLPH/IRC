@@ -429,19 +429,14 @@ test('packSetupFiles splits ready files by type with the CR group', async () => 
   assert.deepEqual(out.crFiles.map((x) => x.template), ['name:C', 'spec:{"a":1}']);
 });
 
-test('a check that throws while combining leaves the page usable', async () => {
+test('a check that throws while combining leaves the page usable and says so on the line', async () => {
   // a MAPPING row that is not an object makes combineOpdSetup throw after the page went busy
   const { dom, calls, btn } = await mountWithFile(() => ({ regs: {} }), [null]);
-  const errs = [];
-  const onRej = (e) => errs.push(e);
-  // the runner fails a test on any unhandled rejection: take the listeners over for the throw we cause on purpose
-  const saved = process.listeners('unhandledRejection');
-  process.removeAllListeners('unhandledRejection');
-  process.on('unhandledRejection', onRej);
   try {
     fire(btn, 'click'); await flush(); await flush(); await flush();
-    assert.equal(errs.length, 1, 'the throw really happened inside check()');
+    // the line shows the error's own message (msgOf); 'ตรวจไฟล์ไม่สำเร็จ' is only the fallback for an error without one
+    assert.match(dom.root.querySelector('#s-msg').textContent, /right_name/);
     assert.equal(btn.disabled, false);
     assert.equal(calls.filter((a) => a === 'ar.import.begin').length, 0);
-  } finally { process.off('unhandledRejection', onRej); for (const l of saved) process.on('unhandledRejection', l); dom.uninstall(); }
+  } finally { dom.uninstall(); }
 });

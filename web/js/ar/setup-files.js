@@ -12,7 +12,7 @@ import {
   TYPE_TEXT, TEMPLATE_NAME_MAX, typedTemplateFormHtml, typedTemplateFromForm, confirmedSpec, readTypedForm, bindTypedForm,
   rowErrorsHtml, guessHeaderRow, headersAt, headerRowFrom, fileCandidates, sourceBarHtml,
 } from './opd-forms.js';
-import { loadBorrowed, adoptFresh, borrowLabel, OWN_TEMPLATES_FAILED } from './borrow.js';
+import { loadBorrowed, adoptFresh, borrowLabel, ownTemplatesFailed } from './borrow.js';
 
 const TYPES = ['SETUP', 'CR'];
 const msgOf = (e, fallback) => (e && e.message) || fallback;
@@ -133,7 +133,7 @@ export function mountSetupFiles(box, { api, reg, hint, msgEl, onChange = () => {
         st.files.push(x);
       }
       try { await offerBorrowed(); } catch { /* the register's own templates still work */ }
-      say(st.ownFailed ? OWN_TEMPLATES_FAILED : '');
+      say(st.ownFailed ? ownTemplatesFailed(reg) : '');
     } finally { st.busy = false; renderFiles(); }
   }
 
@@ -187,7 +187,11 @@ export function mountSetupFiles(box, { api, reg, hint, msgEl, onChange = () => {
       if (save) {
         await api('ar.templates.save', { reg, name, payer: '', spec: r.spec });
         toast('บันทึกแม่แบบแล้ว', 'success');
-        try { st.templates = (await api('ar.templates.list', { reg })).templates || []; } catch { /* keep the list we had */ }
+        try {
+          st.templates = (await api('ar.templates.list', { reg })).templates || [];
+          // the list loads now, so its failure at the drop no longer holds: the badges and the line are cleared
+          if (st.ownFailed) { st.ownFailed = false; for (const g of st.files) g.ownFailed = false; say(''); }
+        } catch { /* keep the list we had */ }
       }
       await beforeChange('template');
       useFile(f, { name, type, spec: r.spec, sheet, headerRow });

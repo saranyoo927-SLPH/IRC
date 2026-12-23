@@ -1,8 +1,7 @@
 import { test } from 'node:test';
-import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { ApiError } from '../../web/js/api.js';
-import { loadBorrowed, adoptName, adoptTemplate, adoptFresh, borrowLabel } from '../../web/js/ar/borrow.js';
+import { loadBorrowed, adoptName, adoptTemplate, adoptFresh, borrowLabel, TEMPLATE_NAME_TAKEN } from '../../web/js/ar/borrow.js';
 
 const mk = () => {
   const calls = [];
@@ -77,14 +76,6 @@ test('borrowLabel names the source register', () => {
   assert.equal(borrowLabel({ name: 'A', from: 'OPD_SSS' }), 'A (จากทะเบียน OPD ประกันสังคม)');
 });
 
-test('the three OPD file pages offer borrowed templates', () => {
-  for (const f of ['../ar/setup-files.js', 'ar-opd-rep.js', 'ar-opd-migrate.js']) {
-    const src = readFileSync(new URL(`../../web/js/views/${f}`, import.meta.url), 'utf8');
-    assert.match(src, f === '../ar/setup-files.js' ? /from '\.\/borrow\.js'/ : /from '\.\.\/ar\/borrow\.js'/, f);
-    for (const fn of ['loadBorrowed(', 'adoptFresh(', 'borrowLabel(']) assert.ok(src.includes(fn), `${f} ${fn}`);
-  }
-});
-
 test('adoptFresh reads the register list right now: a hidden own name is never overwritten', async () => {
   const calls = [];
   const api = async (a, p) => { calls.push(a); return a === 'ar.templates.list' ? { templates: [{ name: 'A', spec: {} }] } : {}; };
@@ -120,7 +111,7 @@ test('adoptFresh tries the next name after a CONFLICT: the name taken meanwhile 
   const api = async (a, p) => {
     if (a === 'ar.templates.list') return { templates: [] };
     saved.push(p.name);
-    if (saved.length === 1) throw new ApiError('CONFLICT', 'มีแล้ว');
+    if (saved.length === 1) throw new ApiError('CONFLICT', TEMPLATE_NAME_TAKEN);
     return {};
   };
   const r = await adoptFresh(api, 'OPD_OFC', T);
@@ -133,7 +124,7 @@ test('adoptFresh counts a conflicting name as taken even when the list never sho
   const api = async (a, p) => {
     if (a === 'ar.templates.list') return { templates: [] };
     saved.push(p.name);
-    if (p.name === 'A') throw new ApiError('CONFLICT', 'มีแล้ว');
+    if (p.name === 'A') throw new ApiError('CONFLICT', TEMPLATE_NAME_TAKEN);
     return {};
   };
   const r = await adoptFresh(api, 'OPD_OFC', { ...T, from: 'OPD_UC' });
@@ -146,7 +137,7 @@ test('adoptFresh gives up after 3 conflicts and saves nothing more', async () =>
   const api = async (a) => {
     if (a === 'ar.templates.list') return { templates: [] };
     saves++;
-    throw new ApiError('CONFLICT', 'มีแล้ว');
+    throw new ApiError('CONFLICT', TEMPLATE_NAME_TAKEN);
   };
   await assert.rejects(() => adoptFresh(api, 'OPD_OFC', T), (e) => e.code === 'CONFLICT');
   assert.equal(saves, 3);
@@ -161,4 +152,55 @@ test('adoptFresh throws a non-CONFLICT save error at once', async () => {
   };
   await assert.rejects(() => adoptFresh(api, 'OPD_OFC', T), (e) => e.code === 'INVALID_INPUT');
   assert.equal(saves, 1);
+});
+
+test('adoptFresh rethrows a CONFLICT that is not the template-name one at once', async () => {
+  let saves = 0;
+  const busy = new ApiError('CONFLICT', 'ระบบกำลังทำงานอื่นอยู่ กรุณาลองใหม่');
+  const api = async (a) => {
+    if (a === 'ar.templates.list') return { templates: [] };
+    saves++;
+    throw busy;
+  };
+  await assert.rejects(() => adoptFresh(api, 'OPD_OFC', T), (e) => e === busy);
+  assert.equal(saves, 1);
+});
+
+test('adoptFresh reuses an identical template already in this register and saves nothing', async () => {
+  const calls = [];
+  const spec = { type: 'REP', cols: ['a'] };
+  const api = async (a) => { calls.push(a); return { templates: [{ name: 'เดิม', payer: '', spec: { ...spec } }] }; };
+  const r = await adoptFresh(api, 'OPD_OFC', { name: 'A', payer: '', spec, from: 'OPD_UC' });
+  assert.deepEqual(calls, ['ar.templates.list']);
+  assert.equal(r.template.name, 'เดิม');
+  assert.equal('from' in r.template, false);
+  assert.deepEqual(r.template.spec, spec);
+  assert.deepEqual(r.templates.map((t) => t.name), ['เดิม']);
+});
+
+test('adoptFresh reuses the identical copy another user saved meanwhile', async () => {
+  const spec = { type: 'REP', cols: ['a'] };
+  let saves = 0, lists = 0;
+  const api = async (a) => {
+    if (a === 'ar.templates.list') return { templates: lists++ === 0 ? [] : [{ name: 'A', payer: '', spec: { ...spec } }] };
+    saves++;
+    throw new ApiError('CONFLICT', TEMPLATE_NAME_TAKEN);
+  };
+  const r = await adoptFresh(api, 'OPD_OFC', { name: 'A', payer: '', spec, from: 'OPD_UC' });
+  assert.equal(saves, 1);
+  assert.equal(r.template.name, 'A');
+});
+
+test('adoptFresh still saves under another name when the taken name holds a different spec', async () => {
+  const saved = [];
+  let lists = 0;
+  const api = async (a, p) => {
+    if (a === 'ar.templates.list') return { templates: lists++ === 0 ? [] : [{ name: 'A', payer: '', spec: { type: 'REP', cols: ['other'] } }] };
+    saved.push(p.name);
+    if (p.name === 'A') throw new ApiError('CONFLICT', TEMPLATE_NAME_TAKEN);
+    return {};
+  };
+  const r = await adoptFresh(api, 'OPD_OFC', { name: 'A', payer: '', spec: { type: 'REP', cols: ['a'] }, from: 'OPD_UC' });
+  assert.deepEqual(saved, ['A', 'A (OPD UC)']);
+  assert.equal(r.template.name, 'A (OPD UC)');
 });

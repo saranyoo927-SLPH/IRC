@@ -4,6 +4,7 @@ import { loadGas } from '../helpers/gas.js';
 import { makeFakeSvc } from '../helpers/fakes.js';
 import { loginAs, call } from '../helpers/dmis.js';
 import { seedAr, assertNoPii, AR_PII } from '../helpers/ar.js';
+import { TEMPLATE_NAME_TAKEN } from '../../web/js/ar/borrow.js';
 
 const { ctx: G } = loadGas();
 const T0 = '2026-12-15T10:00:00+07:00';
@@ -194,7 +195,7 @@ test('templates.save with createOnly: a taken name is CONFLICT and nothing chang
   const nAudit = audits(f);
   const r = save(f, t, { payer: 'จ่ายตรง', spec: { ...SPEC, ref: { fixed: true } }, createOnly: true });
   assert.equal(r.error.code, 'CONFLICT');
-  assert.equal(r.error.message, 'มีแม่แบบชื่อนี้ในทะเบียนนี้แล้ว');
+  assert.equal(r.error.message, TEMPLATE_NAME_TAKEN); // the web side tells this CONFLICT from a busy lock by this text
   assert.equal(JSON.stringify(db(f).TEMPLATES), row);
   assert.equal(audits(f), nAudit);
   assert.equal(f.svc.props.get('AR_IPD_VER'), ver);

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { installDom, fire, flush, xlsxFile } from '../helpers/fake-dom.js';
 
 const { mountSetupFiles } = await import('../../web/js/ar/setup-files.js');
-const { OWN_TEMPLATES_FAILED } = await import('../../web/js/ar/borrow.js');
+const { ownTemplatesFailed } = await import('../../web/js/ar/borrow.js');
 
 // Synthetic visits only: HN starts with 99, no 13-digit numbers.
 const ROWS = [['HN', 'วันที่', 'เวลา', 'สิทธิ', 'ภาระหนี้', 'ยอดสุทธิ'], ['990001', '2026-11-05', '08:30', 'UC ใน จังหวัด', 100, 90]];
@@ -279,12 +279,29 @@ test('a drop whose own template list fails says so on the line and on each file,
   const s = mountList(t, { others: { OPD_OFC: [GROSS] } });
   s.failList = true; // the own list fails once
   await s.drop(xlsxFile('a.xlsx', ROWS), xlsxFile('b.xlsx', ROWS));
-  assert.equal(s.msgEl.textContent, OWN_TEMPLATES_FAILED);
+  assert.equal(s.msgEl.textContent, ownTemplatesFailed('OPD_UC'));
   assert.ok(s.list.files().every((f) => f.ownFailed));
   const text = s.box.querySelector('#s-files').textContent;
   assert.equal(text.split('โหลดแม่แบบไม่สำเร็จ').length - 1, 2);
   assert.doesNotMatch(text, /ยังไม่มีแม่แบบที่ตรง/);
   await s.drop(xlsxFile('c.xlsx', ROWS));
+  assert.equal(s.msgEl.textContent, '');
+  assert.ok(s.list.files().every((f) => !f.ownFailed));
+  assert.doesNotMatch(s.box.querySelector('#s-files').textContent, /โหลดแม่แบบไม่สำเร็จ/);
+});
+
+test('a template saved from the column form after a failed drop clears the failure badge and the line once the list reloads', async (t) => {
+  const s = mountList(t, { others: { OPD_OFC: [GROSS] } });
+  s.failList = true; // the own list fails once, at the drop
+  await s.drop(xlsxFile('a.xlsx', ROWS), xlsxFile('b.xlsx', ROWS));
+  assert.equal(s.msgEl.textContent, ownTemplatesFailed('OPD_UC'));
+  s.box.querySelector('.ar-file-map').click();
+  const form = s.box.querySelector('#t-form');
+  form.querySelector('#t-acol').value = 'ยอดสุทธิ';
+  form.querySelector('#t-tpl').value = 'ใหม่';
+  form.querySelector('#t-save').click();
+  await flush();
+  assert.equal(s.saves.length, 1);
   assert.equal(s.msgEl.textContent, '');
   assert.ok(s.list.files().every((f) => !f.ownFailed));
   assert.doesNotMatch(s.box.querySelector('#s-files').textContent, /โหลดแม่แบบไม่สำเร็จ/);

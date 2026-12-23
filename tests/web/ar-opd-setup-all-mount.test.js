@@ -9,6 +9,7 @@ globalThis.location = { hash: '#/', hostname: 'example.org' };
 const { ApiError } = await import('../../web/js/api.js');
 const { STATE_TEXT, noOwnerHtml, mount } = await import('../../web/js/views/ar-opd-setup-all.js');
 const { AR_REGS, OPD_REGS } = await import('../../web/js/ar/registers.js');
+const { ownTemplatesFailed } = await import('../../web/js/ar/borrow.js');
 const { NO_ROWS_MSG } = await import('../../web/js/ar/view-util.js');
 
 const COUNT_UNKNOWN = 'อ่านจำนวนรายในทะเบียนไม่สำเร็จ จึงถือเป็นทะเบียนว่าง';
@@ -719,4 +720,12 @@ test('a register imported after its tick is not empty at the next check, even wh
   // the count read at the first check was 0: what keeps the register from reading empty is the cases its commit created
   pg.back.metas.OPD_OFC = new Error('ติดต่อไม่ได้');
   await checkedAgain(pg);
+});
+
+test('the all-registers page names OPD UC when its template list fails to load', async (t) => {
+  const pg = openPage(t, { mappings: { regs: {} }, metas: {}, fail: { 'ar.templates.list': { OPD_UC: new Error('down') } } });
+  await pg.open();
+  await pg.pick(visitsFile('UC'));
+  assert.equal(pg.$('#s-msg').textContent, ownTemplatesFailed('OPD_UC'));
+  assert.match(pg.$('#s-msg').textContent, /ทะเบียน OPD UC/);
 });

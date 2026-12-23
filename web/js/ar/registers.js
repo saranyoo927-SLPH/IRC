@@ -43,7 +43,8 @@ export function regTabsHtml(reg, page) {
   return html`<nav class="filters ar-reg-tabs" aria-label="เลือกทะเบียน OPD">${lead}${links}</nav>`;
 }
 
-// A right name with runs of whitespace collapsed (same as arNormRight_ in gas).
+// A right name with runs of whitespace collapsed. Same as arNormRight_ (gas) for text, which right names always are; it
+// differs only for numbers, which normText reads its own way.
 export const normRight = (s) => normText(s);
 
 // ar.mappings answer { regs: { [reg]: string[] } } -> Map of normRight(right) -> the register that has it, leaving out
