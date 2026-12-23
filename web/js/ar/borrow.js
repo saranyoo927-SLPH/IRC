@@ -42,6 +42,9 @@ export async function adoptTemplate(api, reg, t, ownNames) {
   return { ...rest, name };
 }
 
+// Said when this register's own template list could not be loaded, so "no template fits" is not known.
+export const OWN_TEMPLATES_FAILED = 'โหลดแม่แบบของทะเบียนนี้ไม่สำเร็จ จึงยังไม่รู้ว่ามีแม่แบบที่ตรงหรือไม่ — เลือกไฟล์อีกครั้ง หรือจับคอลัมน์';
+
 export const borrowLabel = (t) => `${t.name} (จากทะเบียน ${AR_REGS[t.from].short})`;
 
 // Adopts against this register's list as it is right now (a stale or failed page list could hide a name). The create-only

@@ -12,7 +12,7 @@ import {
   TYPE_TEXT, TEMPLATE_NAME_MAX, typedTemplateFormHtml, typedTemplateFromForm, confirmedSpec, readTypedForm, bindTypedForm,
   rowErrorsHtml, guessHeaderRow, headersAt, headerRowFrom, fileCandidates, sourceBarHtml,
 } from './opd-forms.js';
-import { loadBorrowed, adoptFresh, borrowLabel } from './borrow.js';
+import { loadBorrowed, adoptFresh, borrowLabel, OWN_TEMPLATES_FAILED } from './borrow.js';
 
 const TYPES = ['SETUP', 'CR'];
 const msgOf = (e, fallback) => (e && e.message) || fallback;
@@ -37,7 +37,7 @@ export function setupFilesHtml(files) {
     if (f.error) return html`<li><strong>${f.name}</strong> · <span class="badge badge-error">อ่านไม่ได้</span> ${f.error}</li>`;
     const own = f.candidates || [], borrowed = f.borrowed || [];
     const cands = [...own, ...borrowed]; // borrowed templates are only offered, never picked by themselves
-    const waiting = borrowed.length && !own.length ? 'ยังไม่มีแม่แบบของทะเบียนนี้ที่ตรง — เลือกแม่แบบจากทะเบียน OPD อื่น หรือจับคอลัมน์' : cands.length > 1 ? 'ตรงกับหลายแม่แบบ — เลือกแม่แบบ' : cands.length ? (autoCandidate(own) ? 'เลือกแม่แบบ' : 'เลือกแม่แบบ (แม่แบบยอดคงที่ต่อแถว ระบบไม่เลือกให้เอง)') : 'ยังไม่มีแม่แบบที่ตรง';
+    const waiting = borrowed.length && !own.length ? 'ยังไม่มีแม่แบบของทะเบียนนี้ที่ตรง — เลือกแม่แบบจากทะเบียน OPD อื่น หรือจับคอลัมน์' : cands.length > 1 ? 'ตรงกับหลายแม่แบบ — เลือกแม่แบบ' : cands.length ? (autoCandidate(own) ? 'เลือกแม่แบบ' : 'เลือกแม่แบบ (แม่แบบยอดคงที่ต่อแถว ระบบไม่เลือกให้เอง)') : f.ownFailed ? 'โหลดแม่แบบไม่สำเร็จ' : 'ยังไม่มีแม่แบบที่ตรง';
     const state = f.use
       ? html`<span class="badge badge-ok">${TYPE_TEXT[f.use.type]}</span> ${f.use.name ? `แม่แบบ "${f.use.name}"` : 'จับคอลัมน์เอง (ไม่ได้บันทึกแม่แบบ)'} · ${fmtNum(f.read.rows.length)} แถว${f.read.skipped ? ` · ข้าม ${fmtNum(f.read.skipped)} แถว` : ''}`
       : html`<span class="badge badge-warn">${waiting}</span>`;
@@ -124,7 +124,7 @@ export function mountSetupFiles(box, { api, reg, hint, msgEl, onChange = () => {
       try { st.templates = (await api('ar.templates.list', { reg })).templates || []; } catch { st.templates = []; st.ownFailed = true; }
       st.files = [];
       for (const f of files) {
-        const x = { name: f.name, lastModified: f.lastModified };
+        const x = { name: f.name, lastModified: f.lastModified, ownFailed: st.ownFailed };
         try {
           x.model = await readWorkbookModel(f);
           if (!x.model.sheetNames.length) throw new Error('ไม่พบชีตในไฟล์นี้');
@@ -133,7 +133,7 @@ export function mountSetupFiles(box, { api, reg, hint, msgEl, onChange = () => {
         st.files.push(x);
       }
       try { await offerBorrowed(); } catch { /* the register's own templates still work */ }
-      say('');
+      say(st.ownFailed ? OWN_TEMPLATES_FAILED : '');
     } finally { st.busy = false; renderFiles(); }
   }
 
