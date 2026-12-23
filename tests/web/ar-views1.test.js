@@ -60,6 +60,14 @@ test('conflictTableHtml escapes and checks selected', () => {
   assert.ok(!/data-i="4"[^>]*checked/.test(out));
 });
 
+test('conflictTableHtml says when the file CR replaces a CR split, and only then', () => {
+  const c = (i, crSplit) => ({ i, an: '99', name: 'y', old: { setup: 1000, cr: 0, right: 'UC' }, new: { setup: 750, cr: 250, right: 'UC' }, crSplit });
+  const out = conflictTableHtml([c(1, 300)], new Set());
+  assert.ok(out.includes('แทนยอดที่แยก CR ไว้ ฿300'), out);
+  assert.ok(!conflictTableHtml([c(1, 0)], new Set()).includes('แทนยอดที่แยก CR'));
+  assert.ok(!conflictTableHtml([{ ...c(1, 0), crSplit: undefined }], new Set()).includes('แทนยอดที่แยก CR'));
+});
+
 test('commitPayload', () => {
   assert.deepEqual(commitPayload('IPD', 'imp1', new Set([3]), false), { reg: 'IPD', importId: 'imp1', applyRows: [3] });
   assert.deepEqual(commitPayload('IPD', 'imp1', new Set([3]), true), { reg: 'IPD', importId: 'imp1', applyAll: true });

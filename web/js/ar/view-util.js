@@ -1,5 +1,5 @@
 import { html } from '../html.js';
-import { fmtNum, fmtDateTimeBE } from '../format.js';
+import { fmtNum, fmtBaht, fmtDateTimeBE } from '../format.js';
 import { workbookToModel } from '../dmis/xlsx-model.js';
 import { MAX_FILE_BYTES } from '../dmis/import-run.js';
 
@@ -12,6 +12,9 @@ export { arRegOf };
 export const fmtSigned = (n) => (Number(n) > 0 ? '+' : '') + fmtNum(n);
 
 export const NO_ROWS_MSG = 'ไม่พบแถวข้อมูลที่นำเข้าได้';
+
+// The CR cell's note in a setup conflict row: a staff CR split the file's CR replaces when the row is applied.
+export const crSplitNote = (c) => (Number(c.crSplit) > 0 ? html`<div class="imp-warn">แทนยอดที่แยก CR ไว้ ${fmtBaht(c.crSplit)}</div>` : '');
 
 // Spec 6.2: every AR page that loads ar.meta warns while some cases have a right missing from MAPPING (count only).
 export function unmappedBannerHtml(meta) {

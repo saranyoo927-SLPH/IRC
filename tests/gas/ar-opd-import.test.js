@@ -126,7 +126,7 @@ test('OPD SETUP: the same file again is same; a changed gross is one conflict na
   assert.deepEqual(s.preview.counts, { new: 0, same: 2, conflict: 1 });
   assert.deepEqual(s.preview.conflicts, [{
     i: 1, an: '990001 2026-11-05 14:00', name: G.maskName_('สมชาย ทดสอบ'),
-    old: { right: UC, setup: 450, cr: 0 }, new: { right: UC, setup: 500, cr: 0 },
+    old: { right: UC, setup: 450, cr: 0 }, new: { right: UC, setup: 500, cr: 0 }, crSplit: 0,
   }]);
   const exec = execPreview(f, s.importId);
   assert.equal(exec.conflicts[0].an, G.maskHn_('990001') + ' 2026-11-05 14:00');
@@ -140,6 +140,60 @@ test('OPD SETUP: the same file again is same; a changed gross is one conflict na
   assert.deepEqual(importAll(f, t, 'SETUP', changed).preview.counts, { new: 0, same: 3, conflict: 0 });
   assert.equal(db(f).CASES.length, 4);
   assertNoIds(f.sheets.core.AUDIT);
+});
+
+const RESETUP = 'ตั้งหนี้ใหม่ยอดเปลี่ยน';
+const CR_REPLACES = 'ใช้ยอด CR จากไฟล์แทนยอดที่แยกไว้';
+const amounts = (f, key) => [caseOf(f, key).setup_amount, caseOf(f, key).gross_amount, caseOf(f, key).adj_amount];
+const resetupLog = (f) => db(f).LOG.filter((x) => x.action === 'resetup').map((x) => [x.case_key, x.right, x.field, x.amount, x.before, x.after, x.reason]);
+
+test('OPD SETUP: a CR from the file replaces a staff CR split — MAIN gets the split back, the CR row takes the file cr', () => {
+  const f = fake();
+  const t = loginAs(f, G, 'CLAIM_STAFF');
+  const visit = { ...SETUP[0], gross: 1000, cr: 0 };
+  importAll(f, t, 'SETUP', [visit]);
+  ok(api(f, t, 'ar.cases.adjust', { id: caseOf(f, K1).case_id, op: 'splitCr', amount: 300, reason: 'แยก CR' }));
+  assert.deepEqual([amounts(f, K1), amounts(f, K1 + ':CR')], [['1000', '1000', '-300'], ['300', '', '0']]);
+
+  // a file with no CR for the visit leaves the staff split alone
+  assert.deepEqual(importAll(f, t, 'SETUP', [visit]).preview.counts, { new: 0, same: 1, conflict: 0 });
+
+  const withCr = [{ ...visit, cr: 250 }];
+  const s = importAll(f, t, 'SETUP', withCr, { commit: { applyAll: true } });
+  assert.deepEqual(s.preview.conflicts.map((c) => [c.old, c.new, c.crSplit]), [[
+    { right: UC, setup: 1000, cr: 0 }, { right: UC, setup: 750, cr: 250 }, 300,
+  ]]);
+  assert.deepEqual(s.result, { created: 0, crCreated: 0, same: 0, conflicts: 1, applied: 1, capacityWarn: false });
+  assert.deepEqual([amounts(f, K1), amounts(f, K1 + ':CR')], [['750', '1000', '0'], ['250', '', '0']]);
+  assert.deepEqual(resetupLog(f), [
+    [K1, UC, 'setup_amount', '-250', '1000', '750', RESETUP],
+    [K1, UC, 'adj_amount', '300', '-300', '0', CR_REPLACES],
+    [K1 + ':CR', CR_RIGHT, 'setup_amount', '-50', '300', '250', RESETUP],
+  ]);
+  assert.deepEqual(importAll(f, t, 'SETUP', withCr).preview.counts, { new: 0, same: 1, conflict: 0 });
+  assertNoIds(f.sheets.core.AUDIT);
+});
+
+test('OPD SETUP: a visit an earlier import counted twice shows as a conflict and is set right when applied', () => {
+  const f = fake();
+  const t = loginAs(f, G, 'CLAIM_STAFF');
+  const at = { an: '9911050830', hn: '990001', name: 'สมชาย ทดสอบ', admit_date: '2026-11-05', disch_date: '2026-11-05', origin_right: UC };
+  // the old commit's result: MAIN setup 1000 − 250 with the split's −300 still in adj; CR 300 + 250
+  seedAr(f, { cases: [
+    { ...at, case_key: K1, case_id: 'a1', kind: 'MAIN', right_name: UC, setup_amount: '750', gross_amount: '1000', adj_amount: '-300', source: 'SETUP' },
+    { ...at, case_key: K1 + ':CR', case_id: 'a2', kind: 'CR', right_name: CR_RIGHT, setup_amount: '550', gross_amount: '', adj_amount: '0', source: 'SPLIT' },
+  ] }, REG);
+  const file = [{ ...SETUP[0], gross: 1000, cr: 250 }];
+  const s = importAll(f, t, 'SETUP', file, { commit: { applyRows: [0] } });
+  assert.deepEqual(s.preview.conflicts.map((c) => [c.old, c.new, c.crSplit]), [[
+    { right: UC, setup: 750, cr: 250 }, { right: UC, setup: 750, cr: 250 }, 300,
+  ]]);
+  assert.deepEqual([amounts(f, K1), amounts(f, K1 + ':CR')], [['750', '1000', '0'], ['250', '', '0']]);
+  assert.deepEqual(resetupLog(f), [
+    [K1, UC, 'adj_amount', '300', '-300', '0', CR_REPLACES],
+    [K1 + ':CR', CR_RIGHT, 'setup_amount', '-300', '550', '250', RESETUP],
+  ]);
+  assert.deepEqual(importAll(f, t, 'SETUP', file).preview.counts, { new: 0, same: 1, conflict: 0 });
 });
 
 test('OPD SETUP rows: the key and its HN and date are checked by row number; a visit repeated in the file is refused', () => {

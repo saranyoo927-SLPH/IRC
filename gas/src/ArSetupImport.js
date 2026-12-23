@@ -4,6 +4,7 @@
 const AR_AN_RE = /^[0-9A-Za-z-]{1,20}$/;
 const AR_CONFLICTS_MAX = 500;
 const AR_RESETUP_REASON = 'ตั้งหนี้ใหม่ยอดเปลี่ยน';
+const AR_RESETUP_CR_REASON = 'ใช้ยอด CR จากไฟล์แทนยอดที่แยกไว้';
 const AR_REF_MAX = 64;
 const AR_RECEIPT_MAX = 40;
 
@@ -95,9 +96,11 @@ function arSetupTimeCr_(main, crRow) {
 }
 
 // Each SETUP row against CASES, keyed on its base (IPD the AN, OPD the visit key): new (neither base nor base:CR exists),
-// same (MAIN has setup = gross − cr, the same HOSxP right, origin_right, and the same setup-time cr, arSetupTimeCr_), else
-// conflict. The MAIN's right_name is not compared: a staff right change (right_name only) must not turn an overlapping
-// weekly file into conflicts. A base repeated in the import is refused ('AN ซ้ำ', OPD 'ครั้งบริการซ้ำ').
+// same (MAIN has setup = gross − cr, the same HOSxP right, origin_right, and the same setup-time cr, arSetupTimeCr_, and
+// crSplit is 0), else conflict. The MAIN's right_name is not compared: a staff right change (right_name only) must not
+// turn an overlapping weekly file into conflicts. crSplit is the split the CR row carries beyond the setup-time cr (a staff
+// "แยก CR", whose minus sits in the MAIN's adj) when the file has a cr for the base: that cr replaces the split. A file
+// without a cr leaves the split alone. A base repeated in the import is refused ('AN ซ้ำ', OPD 'ครั้งบริการซ้ำ').
 function arSetupPlan_(rows, cases, rule) {
   const byKey = Object.create(null);
   cases.forEach(function (c) { byKey[c.case_key] = c; });
@@ -114,10 +117,12 @@ function arSetupPlan_(rows, cases, rule) {
       cr: arSetupTimeCr_(main, crRow),
     };
     const next = { right: r.right_name, setup: arRound2_(r.gross - r.cr), cr: r.cr };
+    const split = main && crRow ? arRound2_((Number(crRow.setup_amount) || 0) - old.cr) : 0;
+    const crSplit = r.cr > 0 && split > 0 ? split : 0;
     let status = 'conflict';
     if (!main && !crRow) status = 'new';
-    else if (main && old.setup === next.setup && arNormRight_(old.right) === next.right && old.cr === next.cr) status = 'same';
-    return { i: i, row: r, status: status, main: main, crRow: crRow, old: old, next: next };
+    else if (main && old.setup === next.setup && arNormRight_(old.right) === next.right && old.cr === next.cr && crSplit === 0) status = 'same';
+    return { i: i, row: r, status: status, main: main, crRow: crRow, old: old, next: next, crSplit: crSplit };
   });
 }
 
@@ -149,6 +154,7 @@ function arSetupPreview_(job) {
     if (p.status === 'conflict' && conflicts.length < AR_CONFLICTS_MAX) {
       conflicts.push({
         i: p.i, an: arPreviewId_(job.rule, r.base, fullId), name: job.ctx.unmasked ? r.name : maskName_(r.name), old: p.old, new: p.next,
+        crSplit: p.crSplit,
       });
     }
   });
@@ -166,9 +172,11 @@ function arSetupPreview_(job) {
 // new → MAIN (setup gross − cr) and, when cr > 0, base:CR (right cr_right). A chosen conflict sets the MAIN's setup,
 // gross and origin_right, and its right_name only when the HOSxP right itself changed (old origin_right ≠ file right),
 // so a staff right change stands when only amounts differ; the CR row moves by new cr − setup-time cr (created with
-// the new cr when missing); adj_amount is never touched. Each change is logged as 'resetup': when right_name changes,
-// −due old under the old right_name and +due new under the new one; otherwise the setup difference under the current
-// right_name; a CR change logs its delta under cr_right.
+// the new cr when missing). adj_amount changes only to hand a replaced CR split back (arSetupPlan_ crSplit): the MAIN's
+// adj gains crSplit and the CR row loses it, so the CR row ends at the file's cr. Each change is logged as 'resetup':
+// when right_name changes, −due old under the old right_name and +due new under the new one (adj as it was);
+// otherwise the setup difference under the current right_name; a handed-back split logs +crSplit (field adj_amount)
+// under the MAIN's right_name after the change; a CR change logs its delta under cr_right.
 function arSetupCommit_(job, apply) {
   const store = job.store;
   const plan = arSetupPlan_(job.rows, store.read('CASES'), job.rule);
@@ -187,10 +195,10 @@ function arSetupCommit_(job, apply) {
       origin_right: r.right_name, kind: kind, setup_amount: setup, gross_amount: gross, adj_amount: 0, comp: 0,
     }, 'SETUP', importId, now);
   };
-  const logOf = function (key, right, amount, before, after) {
+  const logOf = function (key, right, amount, before, after, field, reason) {
     return {
-      ts: now, username: username, case_key: key, action: 'resetup', field: 'setup_amount', before: String(before),
-      after: String(after), amount: String(arRound2_(amount)), right: right, ref: '', reason: AR_RESETUP_REASON,
+      ts: now, username: username, case_key: key, action: 'resetup', field: field || 'setup_amount', before: String(before),
+      after: String(after), amount: String(arRound2_(amount)), right: right, ref: '', reason: reason || AR_RESETUP_REASON,
     };
   };
   plan.forEach(function (p) {
@@ -221,20 +229,26 @@ function arSetupCommit_(job, apply) {
       } else if (p.next.setup !== p.old.setup) {
         log.push(logOf(r.base, newRight, p.next.setup - p.old.setup, p.old.setup, p.next.setup));
       }
+      if (p.crSplit > 0) {
+        const nextAdj = arRound2_(adj + p.crSplit);
+        patches[r.base].adj_amount = String(nextAdj);
+        log.push(logOf(r.base, newRight, p.crSplit, adj, nextAdj, 'adj_amount', AR_RESETUP_CR_REASON));
+      }
     } else {
       added.push(caseOf(r, r.base, 'MAIN', r.right_name, p.next.setup, r.gross));
       if (p.next.setup !== 0) log.push(logOf(r.base, r.right_name, p.next.setup, 0, p.next.setup));
     }
-    // The CR row moves by the change of the setup-time cr, so a split it carries stays in it.
+    // The CR row moves by the change of the setup-time cr, less a split the file's cr replaces (handed back above); a
+    // split the file does not replace stays in it.
     const crKey = r.base + ':CR';
     const delta = arRound2_(p.next.cr - p.old.cr);
     if (p.crRow) {
       const before = arRound2_(Number(p.crRow.setup_amount) || 0);
-      const after = arRound2_(before + delta);
-      if (delta !== 0 || p.crRow.origin_right !== r.right_name) {
+      const after = arRound2_(before + delta - p.crSplit);
+      if (after !== before || p.crRow.origin_right !== r.right_name) {
         patches[crKey] = { setup_amount: String(after), origin_right: r.right_name, updated_at: now };
       }
-      if (delta !== 0) log.push(logOf(crKey, crRight, delta, before, after));
+      if (after !== before) log.push(logOf(crKey, crRight, after - before, before, after));
     } else if (r.cr > 0) {
       res.crCreated++;
       added.push(caseOf(r, crKey, 'CR', crRight, r.cr, ''));
