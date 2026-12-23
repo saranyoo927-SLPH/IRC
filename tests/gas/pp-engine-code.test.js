@@ -140,3 +140,25 @@ test('new exception types are known and ranked the same in sync and engine', () 
   assert.ok(rank['ktb-missing'] < rank.unpaid && rank['ktb-missing'] > rank['price-mismatch']);
   assert.ok(rank['pp-candidate'] < rank['price-mismatch']);
 });
+
+test('registry services with the same text but different _key both survive the duplicate guard', () => {
+  const base = { hn: '990009100', cid: '99000910000', item_detail: 'รายการเดียวกัน', service_type: 'รายการเดียวกัน', price_code: 'PPFS-062' };
+  const out = run([svc({ ...base, _key: 'DUP-A' }), svc({ ...base, _key: 'DUP-B' })]);
+  assert.equal(out.recon.length, 2);
+  assert.deepEqual(plain(out.recon.map((r) => r._key)).sort(), ['DUP-A', 'DUP-B']);
+  // the same _key still merges
+  assert.equal(run([svc({ ...base, _key: 'DUP-A' }), svc({ ...base, _key: 'DUP-A' })]).recon.length, 1);
+});
+
+test('a fund with only an ineligible unpaid row is not flagged and has no counts', () => {
+  const out = run([svc({ price_code: 'PPFS-062', ineligible: true, ineligible_reason: 'x' })]);
+  assert.equal(out.recon[0].matchStatus, 'ineligible');
+  assert.deepEqual(plain(out.E.aggregateFundPortfolio('')), []);
+  const ok = svc({ price_code: 'PPFS-062', fund_sub: 'กองอื่น', service_type: 'กองอื่น', source_sheet: 'กองอื่น' });
+  const mixed = run([svc({ price_code: 'PPFS-062', ineligible: true, ineligible_reason: 'x' }), ok], [stm(ok, 40)]);
+  const funds = plain(mixed.E.aggregateFundPortfolio(''));
+  assert.equal(funds.length, 1);
+  assert.equal(funds[0].count, 1);
+  assert.equal(funds[0].status.unpaid, 0);
+  assert.equal(funds[0].health, 'good');
+});

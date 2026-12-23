@@ -16,6 +16,8 @@ function aggregateFundPortfolio(month=''){
  let base=state.recon.filter(r=>!month||X.monthKey(r.date)===month),m=new Map();
  base.forEach(r=>{
    if(r._nonFinancialEvidenceOnly||r.matchStatus==='evidence-only')return;
+   // Ineligible items have no entitlement: they stay out of the fund's counts, money and status buckets (the services rows count them).
+   if(r.matchStatus==='ineligible'||r.matchStatus==='paid-ineligible')return;
    let key=fundAuditKey(r)||'ไม่ระบุ';
    if(!m.has(key))m.set(key,{key,count:0,people:new Set(),registered:0,registeredN:0,expected:0,expectedN:0,paid:0,status:{paid:0,partial:0,'rep-confirmed':0,ambiguous:0,unpaid:0}});
    let o=m.get(key);o.count++;if(r.cid||r.hn)o.people.add(r.cid||r.hn);
