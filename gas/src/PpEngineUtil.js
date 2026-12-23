@@ -192,8 +192,7 @@ function dedupeServiceRows(rows){
  (rows||[]).forEach((raw,idx)=>{
    let s={...raw};
    if(!Array.isArray(s.items))s.items=splitItems(s.ppfs);
-   // A registry service carries its own _key: only a row with the same _key merges with it, never by text.
-   let base=s._key?'K|'+s._key:serviceBaseKey(s);
+   let base=serviceBaseKey(s);
    if(!base||base.startsWith('|||')){out.push(s);return}
    let bucket=buckets.get(base)||[],hit=bucket.find(x=>sameServiceEvent(x.row,s));
    if(hit){
