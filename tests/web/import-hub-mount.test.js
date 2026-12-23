@@ -197,6 +197,28 @@ test('step 2 waits for step 1: gate text, then open after a commit', async (t) =
   assert.deepEqual(pg.imports().slice(4), ['begin REP OPD_UC']);
 });
 
+test('templates are asked of the registers MAPPING lists as installed, once it answers; one not installed is not "failed"', async (t) => {
+  const notInstalled = new ApiError('INTERNAL', 'ยังไม่ได้ติดตั้งทะเบียน');
+  const fail = { 'ar.templates.list': { OPD_LGO: notInstalled, OPD_SSS: notInstalled, OPD_OTH: notInstalled } };
+  const mapping = later();
+  const pg = openPage(t, { templates: { OPD_UC: [SETUP_T, STM_T], OPD_OFC: [] }, fail, wait: { 'ar.mappings': mapping.p } });
+  await pg.open();
+  await pg.drop(stm());
+  assert.deepEqual(pg.asked('ar.templates.list'), [], 'the drop waits for MAPPING');
+  assert.deepEqual(pg.listed(), []);
+  mapping.release(); await flush();
+  assert.deepEqual(pg.asked('ar.templates.list'), ['OPD_UC', 'OPD_OFC']);
+  assert.equal(pg.$('#h-tpl-warn'), null);
+  assert.equal(pg.$('#h-list tr.h-row').querySelectorAll('td')[2].textContent, 'STM UC OP', 'picked by itself');
+  assert.equal(pg.$('#h2-check').disabled, false);
+  // MAPPING that cannot be read: every OPD register is asked, and those that cannot answer are named
+  const off = openPage(t, { mappings: new Error('ติดต่อไม่ได้'), fail });
+  await off.open();
+  await off.drop(stm());
+  assert.deepEqual(off.asked('ar.templates.list'), ['OPD_UC', 'OPD_OFC', 'OPD_LGO', 'OPD_SSS', 'OPD_OTH']);
+  assert.match(off.$('#h-tpl-warn').textContent, /^โหลดแม่แบบของทะเบียน OPD อปท\., OPD ประกันสังคม, OPD อื่น ๆ ไม่สำเร็จ/);
+});
+
 test('skip step 1 cancels its stages and opens step 2; a changed file list closes the gate again', async (t) => {
   const pg = openPage(t);
   await pg.open();

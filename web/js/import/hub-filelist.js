@@ -16,8 +16,12 @@ const isSetup = (o) => !!o && SETUP_TYPES.includes(o.type);
 const isRep = (o) => !!o && o.type === 'REP';
 // No template fits (and the file could be read).
 const isUnknown = (f) => !f.error && !f.options.length;
-// Unknown while some register's templates could not be loaded: dropping it again reads it again (in its row).
-const retryable = (f) => isUnknown(f) && f.failed.length > 0;
+// Read while some register's templates could not be loaded (so it may fit them too, and nothing was picked for it):
+// dropping it again reads it again (in its row).
+const retryable = (f) => !f.error && f.failed.length > 0;
+const tplWarnText = (regs) => (regs.length
+  ? `โหลดแม่แบบของทะเบียน ${regs.map((reg) => AR_REGS[reg].short).join(', ')} ไม่สำเร็จ ไฟล์ที่อ่านตอนนั้นอาจเข้ากับแม่แบบของทะเบียนนั้นด้วย ระบบจึงไม่เลือกแม่แบบให้ — เลือกไฟล์อีกครั้ง`
+  : '');
 const optionText = (o) => `${o.name} (${TYPE_TEXT[o.type]} · ${o.type === 'REP' ? AR_REGS[o.reg].short : 'ชีต ' + o.sheet})`;
 const errorsOf = (o) => (o.type === 'REP'
   ? o.sheets.flatMap((s) => (s.read.errors || []).map((e) => `ชีต ${s.sheet}: ${e}`))
@@ -78,7 +82,9 @@ function refsHtml(files, refs) {
 // awaited before files are added or removed ('files') or a file's template changes ('template'); if it rejects, nothing
 // changes and msgEl says so. onChange() runs after each change of the list, when a period is typed, and whenever busy()
 // changes. lock(on) and setupSource.lock(on) (two locks: the list works only while both are off) turn off every control.
-export function mountHubFiles(box, { api, msgEl, maxBytes = MAX_FILE_BYTES, onChange = () => {}, beforeChange = async () => {} }) {
+// regs(): the OPD registers installed, or a promise of them, asked at each drop; only those are asked for templates.
+// null, or a regs() that throws or rejects, reads as unknown: every OPD register is asked.
+export function mountHubFiles(box, { api, msgEl, maxBytes = MAX_FILE_BYTES, regs = () => null, onChange = () => {}, beforeChange = async () => {} }) {
   box.innerHTML = html`<div id="h-drop" class="imp-drop" tabindex="0" role="button" aria-label="ลากไฟล์มาวางที่นี่ หรือกดเพื่อเลือกไฟล์">
       <p>ลากไฟล์มาวางที่นี่ ได้หลายไฟล์พร้อมกัน หรือ</p>
       <label class="btn btn-primary" for="h-file">เลือกไฟล์</label>
@@ -96,7 +102,8 @@ export function mountHubFiles(box, { api, msgEl, maxBytes = MAX_FILE_BYTES, onCh
   // files: hub files in the order dropped, each with `failed` (the registers whose templates did not load when it was
   // read) and, when it could not be read, `error`. refs: the period typed for each fixed-period option id.
   // busy: files are being read, or a change waits on beforeChange. drawn: the files as the table shows them (data-f).
-  const st = { files: [], history: [], refs: {}, busy: false, locks: { list: false, setup: false }, drawn: [], focusFile: null };
+  // tplWarn: the text #h-tpl-warn shows ('' none).
+  const st = { files: [], history: [], refs: {}, busy: false, locks: { list: false, setup: false }, drawn: [], focusFile: null, tplWarn: '' };
   const blocked = () => st.busy || st.locks.list || st.locks.setup;
 
   const sync = () => {
@@ -112,9 +119,13 @@ export function mountHubFiles(box, { api, msgEl, maxBytes = MAX_FILE_BYTES, onCh
     const file = st.focusFile || (inBox && a.classList.contains('h-pick') ? st.drawn[Number(a.dataset.f)] : null);
     const k = inBox && a.classList.contains('h-ref') ? a.dataset.k : null;
     st.focusFile = null;
-    const failed = OPD_REGS.filter((reg) => st.files.some((f) => isUnknown(f) && f.failed.includes(reg)));
-    warnEl.innerHTML = failed.length ? html`<div id="h-tpl-warn" class="imp-warn" role="status">${
-      `โหลดแม่แบบของทะเบียน ${failed.map((reg) => AR_REGS[reg].short).join(', ')} ไม่สำเร็จ ไฟล์ที่ใช้แม่แบบของทะเบียนนั้นจึงขึ้นว่าไม่รู้จัก — เลือกไฟล์อีกครั้ง`}</div>`.toString() : '';
+    // the registers that failed when a file still listed was read; drawn anew only when the text changes, since a
+    // live region is announced again each time it is drawn
+    const warn = tplWarnText(OPD_REGS.filter((reg) => st.files.some((f) => f.failed.includes(reg))));
+    if (warn !== st.tplWarn) {
+      st.tplWarn = warn;
+      warnEl.innerHTML = warn ? html`<div id="h-tpl-warn" class="imp-warn" role="status">${warn}</div>`.toString() : '';
+    }
     tableEl.innerHTML = listHtml(st.files, st.history);
     refsEl.innerHTML = refsHtml(st.files, st.refs);
     st.drawn = [...st.files];
@@ -136,6 +147,10 @@ export function mountHubFiles(box, { api, msgEl, maxBytes = MAX_FILE_BYTES, onCh
     try { if (await mayChange(kind)) apply(); } finally { st.busy = false; st.focusFile = focusFile; draw(); }
   }
 
+  async function installedRegs() {
+    try { return await regs(); } catch { return null; }
+  }
+
   async function readFile(file, templates) {
     const meta = { name: file.name, size: file.size, lastModified: file.lastModified };
     try {
@@ -146,9 +161,10 @@ export function mountHubFiles(box, { api, msgEl, maxBytes = MAX_FILE_BYTES, onCh
       return { ...meta, options: [], pick: null, choiceKey: '', failed: [], error: msgOf(e, 'อ่านไฟล์ไม่ได้') };
     }
   }
-  // A file with the templates of a file already picked takes that pick; a file read again takes its old row.
+  // A file with the templates of a file already picked takes that pick (not when it was read while some templates
+  // failed: those may fit it too); a file read again takes its old row.
   function put(x) {
-    const twin = x.choiceKey && x.pick === null ? st.files.find((g) => g.choiceKey === x.choiceKey && g.pick !== null) : null;
+    const twin = x.choiceKey && x.pick === null && !x.failed.length ? st.files.find((g) => g.choiceKey === x.choiceKey && g.pick !== null) : null;
     if (twin) { const j = x.options.findIndex((o) => o.id === chosen(twin).id); if (j >= 0) x.pick = j; }
     const at = st.files.findIndex((g) => retryable(g) && g.name === x.name && g.size === x.size);
     if (at >= 0) st.files[at] = x; else st.files.push(x);
@@ -165,7 +181,7 @@ export function mountHubFiles(box, { api, msgEl, maxBytes = MAX_FILE_BYTES, onCh
     try {
       if (!(await mayChange('files'))) return;
       say('กำลังอ่านไฟล์...');
-      const templates = await loadHubTemplates(api); // once per drop
+      const templates = await loadHubTemplates(api, await installedRegs()); // once per drop
       barEl.value = 0; readEl.hidden = false;
       for (let k = 0; k < add.length; k++) {
         say(`กำลังอ่านไฟล์ ${k + 1}/${add.length}: ${add[k].name}`);

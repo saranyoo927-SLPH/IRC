@@ -22,23 +22,25 @@ const MB25 = 25 * 1024 * 1024;
 const FAILED = 'ทำรายการไม่สำเร็จ';
 
 // The hub file list mounted in a page. `templates` are the saved templates of each OPD register; a register in
-// `s.down` fails its ar.templates.list. beforeChange records its kind and waits while `s.hold` is a promise; it
-// rejects while `s.fail` is set. onChange records busy() each time it runs.
-function mountList(t, { templates = { OPD_UC: [SETUP_T, STM_T] } } = {}) {
+// `s.down` fails its ar.templates.list; `regs` (when given) is the list's regs option, the registers installed;
+// s.asked records the register of each ar.templates.list. beforeChange records its kind and waits while `s.hold` is a
+// promise; it rejects while `s.fail` is set. onChange records busy() each time it runs.
+function mountList(t, { templates = { OPD_UC: [SETUP_T, STM_T] }, regs } = {}) {
   const dom = installDom();
   t.after(() => dom.uninstall());
   dom.root.innerHTML = '<div id="h-files"></div><p id="h-msg"></p>';
-  const s = { dom, templates, down: new Set(), hold: null, fail: false, log: [], changes: [], lists: 0 };
+  const s = { dom, templates, down: new Set(), hold: null, fail: false, log: [], changes: [], lists: 0, asked: [] };
   const api = async (action, p) => {
     if (action !== 'ar.templates.list') throw new Error(`unexpected ${action}`);
     s.lists++;
+    s.asked.push(p.reg);
     if (s.down.has(p.reg)) throw new Error('down');
     return { templates: s.templates[p.reg] || [] };
   };
   s.box = dom.root.querySelector('#h-files');
   s.msgEl = dom.root.querySelector('#h-msg');
   s.files = mountHubFiles(s.box, {
-    api, msgEl: s.msgEl, maxBytes: MB25,
+    api, msgEl: s.msgEl, maxBytes: MB25, ...(regs ? { regs } : {}),
     onChange: () => { s.changes.push(s.files ? s.files.busy() : null); s.log.push('change'); },
     beforeChange: async (kind) => {
       s.log.push(`before:${kind}`);
@@ -376,20 +378,69 @@ test('row errors of what the chosen template read are listed under the row, by s
   assert.match(s.under(0), /ชีต ข้อมูลปกติ: เวลาอ่านไม่ได้ แถวที่ 14/);
 });
 
-test('templates that failed to load are named only when a file is unknown', async (t) => {
-  const s = mountList(t);
+const TPL_WARN = 'โหลดแม่แบบของทะเบียน OPD จ่ายตรง, OPD อปท. ไม่สำเร็จ ไฟล์ที่อ่านตอนนั้นอาจเข้ากับแม่แบบของทะเบียนนั้นด้วย ระบบจึงไม่เลือกแม่แบบให้ — เลือกไฟล์อีกครั้ง';
+
+test('templates that failed to load are named while any file read then is listed, and no such file is picked by itself', async (t) => {
+  // the same REP template is saved in OPD_UC and OPD_OFC; OPD_OFC (and OPD_LGO) cannot answer
+  const s = mountList(t, { templates: { OPD_UC: [SETUP_T, STM_T], OPD_OFC: [STM_T] } });
   s.down.add('OPD_LGO'); s.down.add('OPD_OFC');
-  await s.drop(stm('stm.xls'));
-  assert.equal(s.box.querySelector('#h-tpl-warn'), null);
+  await s.drop(stm('stm.xls'), xlsxFile('hos.xls', HOS));
+  // each file has one way to read it now, but a select asks the clerk to confirm it
+  assert.deepEqual(s.rows().map((r) => r.slice(0, 3)), [['stm.xls', 'REP/Statement (3 ชีต)', '[เลือกแม่แบบ]'], ['hos.xls', 'ไฟล์ตั้งหนี้', '[เลือกแม่แบบ]']]);
+  assert.deepEqual(s.box.querySelector('.h-pick').options.map((o) => o.textContent), ['เลือกแม่แบบ', 'STM UC OP (REP/Statement · OPD UC)']);
+  assert.deepEqual(s.files.repFiles(), []);
+  assert.equal(s.files.hasSetup(), false);
+  assert.equal(s.files.setupSource.idle(), 1);
+  const warn = s.box.querySelector('#h-tpl-warn');
+  assert.equal(warn.textContent, TPL_WARN);
+  assert.equal(warn.getAttribute('role'), 'status');
+  // drawn again with the same text: the same element stays (a live region is not announced again)
+  s.files.setHistory([]);
   await s.drop(unknown('u.xlsx'));
-  assert.equal(s.box.querySelector('#h-tpl-warn').textContent,
-    'โหลดแม่แบบของทะเบียน OPD จ่ายตรง, OPD อปท. ไม่สำเร็จ ไฟล์ที่ใช้แม่แบบของทะเบียนนั้นจึงขึ้นว่าไม่รู้จัก — เลือกไฟล์อีกครั้ง');
-  // picked again once the templates load: read again in its row, not listed twice
+  assert.equal(s.box.querySelector('#h-tpl-warn'), warn);
+  // a pick by the clerk is taken; the warning stays while the file is listed
+  await s.pick(0, 0);
+  assert.deepEqual(s.files.repFiles().map((f) => [f.name, f.option.reg]), [['stm.xls', 'OPD_UC']]);
+  assert.equal(s.box.querySelector('#h-tpl-warn').textContent, TPL_WARN);
+  // dropped again once the templates load: each file is read again in its row, not listed twice
   s.down.clear();
-  await s.drop(unknown('u.xlsx'));
-  assert.deepEqual(s.rows().map((r) => r[0]), ['stm.xls', 'u.xlsx']);
-  assert.equal(s.box.querySelector('#h-tpl-warn'), null);
+  await s.drop(stm('stm.xls'), xlsxFile('hos.xls', HOS), unknown('u.xlsx'));
+  assert.deepEqual(s.rows().map((r) => r[0]), ['stm.xls', 'hos.xls', 'u.xlsx']);
   assert.equal(s.msgEl.textContent, '');
+  assert.equal(s.box.querySelector('#h-tpl-warn'), null);
+  // the setup file is picked by itself again; the STM file fits two registers now, so it waits for the clerk
+  assert.deepEqual(s.rows()[1].slice(2), ['ตั้งหนี้ HOSxP', 'ตั้งหนี้ OPD ทุกกลุ่ม']);
+  assert.equal(s.rows()[0][2], '[เลือกแม่แบบ]');
+  assert.equal(s.box.querySelector('.h-pick').options.length, 3);
+});
+
+test('a file read while some templates failed does not take the pick of a file with the same templates', async (t) => {
+  const s = mountList(t, { templates: { OPD_UC: [STM_T], OPD_OFC: [STM_T] } });
+  await s.drop(stm('s1.xls'));
+  await s.pick(0, 1); // OPD_OFC
+  s.down.add('OPD_LGO');
+  await s.drop(stm('s2.xls'));
+  assert.deepEqual(s.files.repFiles().map((f) => [f.name, f.option.reg]), [['s1.xls', 'OPD_OFC']]);
+  assert.equal(s.rows()[1][2], '[เลือกแม่แบบ]');
+  assert.match(s.box.querySelector('#h-tpl-warn').textContent, /โหลดแม่แบบของทะเบียน OPD อปท\. ไม่สำเร็จ/);
+});
+
+test('only the registers installed are asked: one not installed is never asked, not failed, and files are picked as before', async (t) => {
+  const s = mountList(t, { regs: () => ['OPD_OFC', 'OPD_UC'] });
+  s.down.add('OPD_LGO'); s.down.add('OPD_SSS'); s.down.add('OPD_OTH'); // not installed: they would fail if asked
+  await s.drop(xlsxFile('hos.xls', HOS), stm('stm.xls'));
+  assert.deepEqual(s.asked, ['OPD_UC', 'OPD_OFC']);
+  assert.equal(s.box.querySelector('#h-tpl-warn'), null);
+  assert.deepEqual(s.rows().map((r) => r[2]), ['ตั้งหนี้ HOSxP', 'STM UC OP']);
+  // the registers may come as a promise (the page's answer of MAPPING); one that cannot be had reads as unknown:
+  // every OPD register is asked
+  const p = mountList(t, { regs: async () => ['OPD_UC'] });
+  await p.drop(stm('stm.xls'));
+  assert.deepEqual(p.asked, ['OPD_UC']);
+  const q = mountList(t, { regs: () => { throw new Error('page'); } });
+  await q.drop(stm('stm.xls'));
+  assert.equal(q.asked.length, 5);
+  assert.equal(q.rows()[0][2], 'STM UC OP');
 });
 
 test('an unknown file read while every template loaded is a repeat when dropped again', async (t) => {

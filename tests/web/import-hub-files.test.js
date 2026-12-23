@@ -114,6 +114,43 @@ test('loadHubTemplates asks every OPD register at once and lists the ones that f
   assert.equal(r.rep.OPD_OFC.length, 1);
 });
 
+test('loadHubTemplates asks only the registers installed, in OPD_REGS order; one not installed is never asked and not failed', async () => {
+  const asked = [];
+  const api = async (op, args) => {
+    asked.push(args.reg);
+    if (args.reg === 'OPD_LGO') throw new Error('ยังไม่ได้ติดตั้งทะเบียน'); // never asked: it is not installed
+    return { templates: args.reg === 'OPD_UC' ? [SETUP_T, STM_T] : [STM_T] };
+  };
+  const r = await loadHubTemplates(api, ['OPD_OFC', 'OPD_UC']);
+  assert.deepEqual(asked, ['OPD_UC', 'OPD_OFC']);
+  assert.deepEqual(r.failed, []);
+  assert.deepEqual(r.setup.map((t) => t.name), ['ตั้งหนี้ HOSxP']);
+  assert.deepEqual(Object.keys(r.rep), OPD_REGS);
+  assert.deepEqual(r.rep.OPD_LGO, []);
+  assert.equal(r.rep.OPD_OFC.length, 1);
+  // an installed register that cannot answer is failed
+  asked.length = 0;
+  const r2 = await loadHubTemplates(api, ['OPD_UC', 'OPD_LGO']);
+  assert.deepEqual(asked, ['OPD_UC', 'OPD_LGO']);
+  assert.deepEqual(r2.failed, ['OPD_LGO']);
+  // none installed: nothing is asked
+  asked.length = 0;
+  assert.deepEqual((await loadHubTemplates(api, [])).failed, []);
+  assert.deepEqual(asked, []);
+});
+
+test('a file read while some register failed to load its templates is never picked by itself', () => {
+  const rep = tpl({ failed: ['OPD_OFC'] }); rep.rep.OPD_UC = [STM_T];
+  const f = classifyWorkbook(stmModel(), rep, meta);
+  assert.equal(f.options.length, 1);
+  assert.equal(f.pick, null, 'OPD_OFC might hold a template that fits it too');
+  const g = classifyWorkbook(model({ Sheet1: hosFile() }), tpl({ setup: [SETUP_T], failed: ['OPD_LGO'] }), meta);
+  assert.equal(g.options.length, 1);
+  assert.equal(g.pick, null);
+  // with every register loaded, the one way to read it is picked as before
+  assert.equal(classifyWorkbook(model({ Sheet1: hosFile() }), tpl({ setup: [SETUP_T] }), meta).pick, 0);
+});
+
 test('newFiles drops a file whose name and size are already listed or earlier in the same pick', () => {
   assert.deepEqual(
     newFiles([{ name: 'a.xls', size: 10 }], [{ name: 'a.xls', size: 10 }, { name: 'a.xls', size: 11 }, { name: 'b.xls', size: 1 }, { name: 'b.xls', size: 1 }]),

@@ -78,7 +78,9 @@ export async function mount(root) {
   // skipped: "ข้ามขั้นที่ 1" was pressed since the file list last changed.
   let skipped = false;
   // installed: the OPD registers of the MAPPING step 1 read last (undefined until it answers, null when it could not).
-  let installed, histSeq = 0;
+  // mappingRead settles once it answered or failed: a drop before that waits for it, as the templates asked follow it.
+  let installed, histSeq = 0, mappingAnswered = () => {};
+  const mappingRead = new Promise((resolve) => { mappingAnswered = resolve; });
   const quiet = (fn) => { try { fn(); } catch { /* a piece not mounted yet, or its own fault: the page goes on */ } };
   const filesBusy = () => !!files && files.busy();
   const setupWorking = () => !!setup && setup.working();
@@ -141,6 +143,8 @@ export async function mount(root) {
 
   files = mountHubFiles($('#h-files'), {
     api, msgEl: $('#h-msg'), maxBytes: HUB_MAX_FILE_BYTES,
+    // only the registers installed have templates to ask (null: MAPPING could not be read, so every one is asked)
+    regs: async () => { await mappingRead; return installed; },
     onChange: refreshAll,
     // New files or a template: what both steps staged is cancelled and their plans dropped; a skip no longer holds.
     beforeChange: async (kind) => {
@@ -161,7 +165,7 @@ export async function mount(root) {
   setup = mountOpdSetupStep($('#s-step'), {
     api, source, msgEl: $('#s-msg'), loadEl: $('#s-load'), unmappedEl: $('#ar-unmapped'),
     // the history waits on MAPPING: null (it could not be read) says so in the history card
-    onLoaded: (regs) => { installed = regs; loadHistory(); },
+    onLoaded: (regs) => { installed = regs; mappingAnswered(); loadHistory(); },
     onCommitted: (regs) => { installed = regs; loadHistory(); },
     onChange: () => { quiet(() => rep.refresh()); refreshPage(); },
   });

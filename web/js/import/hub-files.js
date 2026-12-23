@@ -15,12 +15,18 @@ export const destinationsOf = (option) => DESTINATIONS.filter((d) => d.types.inc
 const SETUP_TYPES = ['SETUP', 'CR'];
 const SEP = '\u0001';
 
-// Every OPD register's saved templates, asked at once. setup = SETUP/CR templates of OPD_UC only; rep[reg] = REP templates.
-export async function loadHubTemplates(api) {
-  const got = await Promise.all(OPD_REGS.map(async (reg) => {
-    try { return { reg, list: (await api('ar.templates.list', { reg })).templates || [] }; } catch { return { reg, list: null }; }
-  }));
-  const out = { setup: [], rep: {}, failed: [] };
+// The saved templates of the OPD registers installed (`regs`, in OPD_REGS order; every OPD register when it is not
+// known), asked at once. setup = SETUP/CR templates of OPD_UC only; rep[reg] = REP templates; failed = the registers
+// asked whose list could not be read. A register not installed is not asked, so it is never failed.
+export async function loadHubTemplates(api, regs = null) {
+  const asked = Array.isArray(regs) ? OPD_REGS.filter((reg) => regs.includes(reg)) : OPD_REGS;
+  // null: the load failed. Only installed registers are asked, so a refusal, a network failure or an answer that
+  // cannot be read all mean the same: this register's templates are unknown now.
+  const listOf = async (reg) => {
+    try { return (await api('ar.templates.list', { reg })).templates || []; } catch { return null; }
+  };
+  const got = await Promise.all(asked.map(async (reg) => ({ reg, list: await listOf(reg) })));
+  const out = { setup: [], rep: Object.fromEntries(OPD_REGS.map((reg) => [reg, []])), failed: [] };
   for (const { reg, list } of got) {
     if (!list) out.failed.push(reg);
     out.rep[reg] = (list || []).filter((t) => t.spec?.type === 'REP');
@@ -57,11 +63,14 @@ export function classifyWorkbook(model, templates, { name, size, lastModified })
       reps++;
     }
   }
+  // Picked by itself only when every register's templates loaded: a register that failed may hold a template that fits
+  // this file too, and a file that fits two must be picked by the clerk (spec 6.2).
+  const loaded = !(templates.failed || []).length;
   let pick = null;
-  if (!reps) {
+  if (loaded && !reps) {
     const auto = autoCandidate(setupOptions);
     pick = auto ? setupOptions.indexOf(auto) : null;
-  } else if (reps === 1 && options.length === 1) pick = 0;
+  } else if (loaded && reps === 1 && options.length === 1) pick = 0;
   const allRep = options.length > 1 && options.every((o) => o.type === 'REP');
   const choiceKey = allRep ? options.map((o) => o.id).sort().join(SEP) : '';
   return { name, size, lastModified, options, pick, choiceKey };
