@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { installDom, fire, flush, xlsxFile } from '../helpers/fake-dom.js';
+import { AR_REGS } from '../../web/js/ar/registers.js';
 
 globalThis.location = { hash: '#/', hostname: 'example.org' };
 
@@ -294,10 +295,69 @@ test('the rights no register has come first within the five shown', () => {
   assert.ok(out.includes('และอีก 2 สิทธิ'));
 });
 
-test('the OPD setup page asks ar.mappings and passes the owners', () => {
-  const src = readFileSync(new URL('../../web/js/views/ar-opd-setup.js', import.meta.url), 'utf8');
-  assert.ok(src.includes("'ar.mappings'"));
-  assert.ok(src.includes('skippedRightsHtml(combined.skippedRights, '));
+// Mounts the OPD_UC setup page with a file of two visits: one right in the register, one owned by OPD_OFC.
+// `mappings(resolve)` decides how ar.mappings answers; returns the page, its calls and the check button.
+async function mountWithFile(mappings) {
+  const { mount } = await import('../../web/js/views/ar-opd-setup.js');
+  const spec = { type: 'SETUP', key: { hn: 'HN', date: 'วันที่', time: 'เวลา' }, right: 'สิทธิ', amount: { col: 'ภาระหนี้' } };
+  const rows = [['HN', 'วันที่', 'เวลา', 'สิทธิ', 'ภาระหนี้'], ['990001', '2026-11-05', '08:30', 'UC ใน จังหวัด', 100], ['990002', '2026-11-05', '09:30', 'OFC สิทธิ', 200]];
+  const calls = [];
+  const answers = (p) => ({
+    'ar.meta': { mapping: [{ right_name: 'UC ใน จังหวัด' }], counts: { cases: 1, unmapped: 0 } },
+    'ar.imports.list': { imports: [] },
+    'ar.templates.list': { templates: p.reg === 'OPD_UC' ? [{ name: 'T', payer: '', spec }] : [] },
+    'ar.import.begin': { importId: 'imp1' },
+    'ar.import.chunk': {},
+    'ar.import.preview': { total: 2, counts: { new: 1, same: 0, conflict: 0 }, byAccount: [], unmapped: [], conflicts: [], conflictTotal: 0 },
+  });
+  const api = async (action, p) => {
+    calls.push(action);
+    if (action === 'ar.mappings') return mappings();
+    return answers(p)[action];
+  };
+  const dom = installDom({ api });
+  await mount(dom.root, { params: { reg: 'OPD_UC' } }); await flush();
+  const input = dom.root.querySelector('#s-file');
+  input.files = [xlsxFile('setup.xlsx', rows)];
+  fire(input, 'change'); await flush();
+  return { dom, calls, btn: dom.root.querySelector('#s-check') };
+}
+
+test('the OPD setup page waits for ar.mappings: a right owned by another register is named in the skipped box', async () => {
+  let release;
+  const { dom, btn } = await mountWithFile(() => new Promise((r) => { release = () => r({ regs: { OPD_UC: ['UC ใน จังหวัด'], OPD_OFC: ['OFC สิทธิ'] } }); }));
+  try {
+    fire(btn, 'click'); await flush();
+    release(); await flush();
+    const box = dom.root.querySelector('#s-combine').textContent;
+    assert.match(box, /OFC สิทธิ/);
+    assert.ok(box.includes(AR_REGS.OPD_OFC.short), box);
+    assert.equal(btn.disabled, false);
+  } finally { dom.uninstall(); }
+});
+
+test('two clicks on ตรวจสอบไฟล์ while ar.mappings loads start one import', async () => {
+  let release;
+  const { dom, calls, btn } = await mountWithFile(() => new Promise((r) => { release = () => r({ regs: { OPD_UC: ['UC ใน จังหวัด'], OPD_OFC: ['OFC สิทธิ'] } }); }));
+  try {
+    fire(btn, 'click'); await flush();
+    fire(btn, 'click'); await flush(); // fire skips the disabled check, so the page's own guard is what stops this one
+    release(); await flush();
+    assert.equal(calls.filter((a) => a === 'ar.import.begin').length, 1);
+    assert.equal(btn.disabled, false);
+  } finally { dom.uninstall(); }
+});
+
+test('a failed ar.mappings still lets the check run', async () => {
+  const { dom, calls, btn } = await mountWithFile(() => Promise.reject(new Error('down')));
+  try {
+    fire(btn, 'click'); await flush();
+    const box = dom.root.querySelector('#s-combine').textContent;
+    assert.match(box, /OFC สิทธิ/);
+    assert.ok(!box.includes('ไม่อยู่ในทะเบียน OPD ใดเลย') && !box.includes(AR_REGS.OPD_OFC.short));
+    assert.equal(calls.filter((a) => a === 'ar.import.begin').length, 1);
+    assert.equal(btn.disabled, false);
+  } finally { dom.uninstall(); }
 });
 
 test('F1 a file that adopted a borrowed template offers no borrowed option and shows the copy as its own', () => {
