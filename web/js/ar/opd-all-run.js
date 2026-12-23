@@ -1,9 +1,11 @@
 // Per-register state of the all-in-one OPD setup import: stage, commit, cancel and retry one register at a time.
 import { OPD_REGS } from './registers.js';
+import { ApiError } from '../api.js';
 import { runArImport, commitArImport, commitPayload } from './import-run.js';
 
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
-const msgOf = (e, fallback) => (e && e.message) || fallback;
+// Only an API error (a backend answer or a network failure) has words fit for the clerk; anything else is a fixed line.
+const msgOf = (e, fallback) => (e instanceof ApiError && e.message) || fallback;
 
 // Entry state: not-installed | no-mapping | no-rows | empty | pending | ready | failed | done | commit-failed
 // caseCounts: { [reg]: counts.cases | null (its ar.meta failed) }. A register with no count read is empty by the rule
@@ -100,6 +102,9 @@ export function setInclude(entry, on) {
     Object.assign(entry, { state: 'empty', error: '', importId: null, preview: null });
   }
 }
+
+// The registers (in entry order) whose failed or commit-failed entry still holds a stage on the backend.
+export const heldRegs = (entries) => entries.filter((e) => (e.state === 'failed' || e.state === 'commit-failed') && e.importId).map((e) => e.reg);
 
 export function retryRegs(entries) {
   const out = [];

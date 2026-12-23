@@ -33,7 +33,7 @@ export async function runArImport(apiFn, { reg, kind, fileNames, rows, meta }, {
     const preview = await withRetry(() => apiFn('ar.import.preview', { reg, importId }), opts);
     return { importId, preview };
   } catch (e) {
-    if (e && typeof e === 'object') e.importId = importId;
+    if (e && typeof e === 'object' && Object.isExtensible(e)) e.importId = importId;
     throw e;
   }
 }

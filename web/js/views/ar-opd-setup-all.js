@@ -13,7 +13,7 @@ import { NO_ROWS_MSG, importHistoryCells } from '../ar/view-util.js';
 import { skippedRightsHtml, opdSetupWarnings, crUnplacedHtml } from '../ar/opd-forms.js';
 import { rightOwnership, splitOpdSetup } from '../ar/opd-split.js';
 import {
-  planEntries, stageEntries, commitEntries, cancelEntries, setInclude, retryRegs, missingEntries, countsAfterCommit, anyImported,
+  planEntries, stageEntries, commitEntries, cancelEntries, setInclude, retryRegs, heldRegs, missingEntries, countsAfterCommit, anyImported,
 } from '../ar/opd-all-run.js';
 import { mountSetupFiles, packSetupFiles } from '../ar/setup-files.js';
 import { previewHtml } from './ar-opd-setup.js';
@@ -421,7 +421,7 @@ export async function mount(root) {
     if (!imported) sumEl.innerHTML = '';
     toast('ยกเลิกแล้ว');
   }));
-  retryBtn.addEventListener('click', () => run(async () => { const regs = retryRegs(entries); if (regs.length) await stage(regs); }));
+  retryBtn.addEventListener('click', () => run(async () => { await cancelEntries(api, entries, heldRegs(entries)); const regs = retryRegs(entries); if (regs.length) await stage(regs); }));
   regsEl.addEventListener('change', (ev) => {
     const t = ev.target;
     if (busy()) { if (t.type === 'checkbox') t.checked = !t.checked; return; } // nothing changes while the page is busy

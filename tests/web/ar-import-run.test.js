@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { ApiError } from '../../web/js/api.js';
 import { runArImport, commitArImport } from '../../web/js/ar/import-run.js';
 
 const rows = Array.from({ length: 1001 }, (_, i) => ({ an: '99' + String(i).padStart(5, '0'), ref: 'REP_1', comp: 1, cr: null }));
@@ -54,4 +55,11 @@ test('commitArImport passes the choices through', async () => {
   const res = await commitArImport(async (a, p) => { seen = [a, p]; return { ok: 1 }; }, { reg: 'IPD', importId: 'I1', applyRows: [2], applyAll: false });
   assert.deepEqual(res, { ok: 1 });
   assert.deepEqual(seen, ['ar.import.commit', { reg: 'IPD', importId: 'I1', applyRows: [2], applyAll: false }]);
+});
+
+test('runArImport: an error that cannot take an importId goes out as it is', async () => {
+  const frozen = Object.freeze(new ApiError('INVALID_INPUT', 'x'));
+  const apiFn = async (action) => { if (action === 'ar.import.begin') return { importId: 'IMP1' }; throw frozen; };
+  await assert.rejects(runArImport(apiFn, { reg: 'IPD', kind: 'REP', fileNames: [], rows, meta: {} }, { sleep: async () => {} }),
+    (e) => e === frozen && !('importId' in e));
 });
