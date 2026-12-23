@@ -67,6 +67,13 @@ function entryDetailsHtml(e, i, open) {
     rep.n ? html`<div class="imp-warn">${`ซ้ำในรอบนี้ ${fmtNum(rep.n)} แถว (ไม่ส่ง): ${refsText(rep.refs)}`}</div>` : ''}</details>`.toString();
 }
 
+// The payers whose every row repeats an earlier sheet (combineRepFiles' repeatsOnly): nothing of theirs is sent, so they
+// have no row in the table, but their repeats are named as every other repeat is.
+function repeatsOnlyHtml(list) {
+  return (list || []).map((g) => html`<div class="imp-warn">${
+    `ซ้ำในรอบนี้ ${fmtNum(g.dupInRound.n)} แถว (ไม่ส่ง) ของ ${short(g.reg)} ${g.payer}: ${refsText(g.dupInRound.refs)}`}</div>`).join('');
+}
+
 // The result of each entry imported, and the registers of the entries not imported (failed, waiting or still staged).
 export function repResultHtml(entries) {
   const list = entries || [];
@@ -109,8 +116,9 @@ export function mountRepStep(box, { api, msgEl, getFiles, idleFiles = () => 0, g
   // entries: the last check, one per register and payer (hub-rep-run.js). They stay after the import, so the table, the
   // previews and their exports are there until the next check, a cancel or a reset.
   let entries = [];
-  // checked: filesSignature of what the check that made `entries` read; idle: the files that waited for a pick then.
-  let checked = null, idle = 0;
+  // checked: filesSignature of what the check that made `entries` read; idle: the files that waited for a pick then;
+  // repeatsOnly: its payers with nothing to send (every row a repeat).
+  let checked = null, idle = 0, repeatsOnly = [];
   // stepBusy: checking, importing, cancelling, retrying or resetting here (working()). running: the last operation of the
   // step started (a reset included); a reset waits for it.
   let stepBusy = false, running = Promise.resolve();
@@ -131,11 +139,13 @@ export function mountRepStep(box, { api, msgEl, getFiles, idleFiles = () => 0, g
     retryBtn.disabled = off;
     for (const b of regsEl.querySelectorAll('button')) b.disabled = off;
   };
-  // The files the check left out, the table and each entry's <details>; a <details> the user opened stays open.
+  // The files the check left out, the table, the repeats of the payers not sent and each entry's <details>; a <details>
+  // the user opened stays open.
   const render = () => {
     const open = new Set([...regsEl.querySelectorAll('details')].filter((d) => d.open).map((d) => d.dataset.id));
     const unused = idle ? html`<div class="imp-warn">ไม่ได้ใช้ ${fmtNum(idle)} ไฟล์ (ยังไม่ได้เลือกแม่แบบ)</div>`.toString() : '';
-    regsEl.innerHTML = entries.length ? unused + repEntriesHtml(entries) + entries.map((e, i) => entryDetailsHtml(e, i, open.has(e.id))).join('') : '';
+    regsEl.innerHTML = entries.length ? unused + repEntriesHtml(entries) + repeatsOnlyHtml(repeatsOnly)
+      + entries.map((e, i) => entryDetailsHtml(e, i, open.has(e.id))).join('') : '';
     refresh();
   };
 
@@ -163,7 +173,7 @@ export function mountRepStep(box, { api, msgEl, getFiles, idleFiles = () => 0, g
     running = (async () => {
       try { await before; } catch { /* an operation that could not draw its end is over all the same */ }
       try { begin(); await cancelRepEntries(api, entries); } catch { /* the backend clears stale stages itself */ }
-      entries = []; checked = null; idle = 0;
+      entries = []; checked = null; idle = 0; repeatsOnly = [];
       try { end(); } catch { /* never reject */ }
     })();
     return running;
@@ -192,7 +202,7 @@ export function mountRepStep(box, { api, msgEl, getFiles, idleFiles = () => 0, g
   async function check() {
     if (entries.some(isReady) || gateNow() !== '') return; // the button is hidden or off then
     const files = getFiles();
-    const { groups, missingRef } = combineRepFiles(files);
+    const { groups, missingRef, repeatsOnly: notSent } = combineRepFiles(files);
     if (missingRef.length) { msgEl.textContent = `กรุณาพิมพ์เลขงวด (${missingRef.join(', ')})`; return; }
     if (!groups.length) { msgEl.textContent = NO_ROWS_MSG; return; }
     // No entry is ready here, but a failed one may still hold its stage: the new plan drops its importId.
@@ -200,6 +210,7 @@ export function mountRepStep(box, { api, msgEl, getFiles, idleFiles = () => 0, g
     entries = planRepEntries(groups);
     checked = filesSignature(files);
     idle = idleNow(); // read with the files: a pick since would have reset the step
+    repeatsOnly = notSent;
     msgEl.textContent = ''; sumEl.innerHTML = '';
     await stage();
   }
@@ -207,7 +218,7 @@ export function mountRepStep(box, { api, msgEl, getFiles, idleFiles = () => 0, g
   // Cancel's way: the stages held go and the plan is dropped; the files and the result stay.
   async function dropPlan() {
     await cancelRepEntries(api, entries);
-    entries = []; checked = null; idle = 0;
+    entries = []; checked = null; idle = 0; repeatsOnly = [];
   }
   // The files or a period changed since the check: the plan (read from the old ones) is dropped and the line asks for
   // a new check. true when it was dropped.

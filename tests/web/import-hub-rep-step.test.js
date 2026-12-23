@@ -218,6 +218,23 @@ test('files that wait for a template pick are named above the plan as not used',
   assert.ok(st2.$('#h2-regs table'));
 });
 
+test('a payer whose rows all repeat is not staged, and its repeats are named like every other repeat', async (t) => {
+  const files = [
+    file('S1.xls', opt([['ข้อมูลปกติ', [row('990001')]]])),
+    file('S3.xls', opt([['ข้อมูลปกติ', [row('990001')]], ['ข้อมูลอุทธรณ์', [row('990001')]]], UC_B)), // the visit and period of S1
+  ];
+  const st = openStep(t, { files });
+  await st.click('#h2-check');
+  assert.deepEqual(st.imports(), ['begin OPD_UC']);
+  assert.equal(st.table().length, 1);
+  const lines = st.$('#h2-regs').querySelectorAll('.imp-warn').map((d) => d.textContent);
+  assert.ok(lines.includes('ซ้ำในรอบนี้ 2 แถว (ไม่ส่ง) ของ OPD UC อื่น: S3.xls ชีต ข้อมูลปกติ แถวที่ 13 · S3.xls ชีต ข้อมูลอุทธรณ์ แถวที่ 13'), lines.join('\n'));
+  assertSafe(st.dom);
+  // the line goes with the plan
+  await st.click('#h2-cancel');
+  assert.equal(st.$('#h2-regs').innerHTML, '');
+});
+
 test('a missing period stops the check before any backend call', async (t) => {
   const fixed = opt([['ข้อมูลปกติ', [row('990001', 'ชั่วคราว')]]], { name: 'รายเดือน', needsRef: true });
   const st = openStep(t, { files: [file('S1.xls', fixed, '')] });

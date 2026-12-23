@@ -9,8 +9,10 @@ export const HUB_NOT_FOUND_HEADER = ['ไฟล์', 'ชีต', 'แถวท�
 const visitId = (r) => (r.key ?? `${r.hn}|${r.date}`) + '\u0001' + r.ref;
 
 // files: { name, option (REP option of hub-files), ref? }[] in the order dropped.
-// Returns { groups, missingRef }; a repeat is judged inside one register (all payers): the first sheet, in file then
-// sheet order, keeps the visit + period. The option's own rows are never changed (later rounds combine again).
+// Returns { groups, missingRef, repeatsOnly }; a repeat is judged inside one register (all payers): the first sheet, in
+// file then sheet order, keeps the visit + period. A group whose rows are all repeats is not in groups (it has nothing
+// to send: the backend refuses 0 rows); repeatsOnly keeps its repeats ({ id, reg, payer, dupInRound }) to report them,
+// in the same order. The option's own rows are never changed (later rounds combine again).
 export function combineRepFiles(files) {
   const byId = new Map();
   const seen = Object.fromEntries(OPD_REGS.map((r) => [r, new Set()]));
@@ -54,15 +56,17 @@ export function combineRepFiles(files) {
     }
   }
   const rank = (reg) => { const k = OPD_REGS.indexOf(reg); return k < 0 ? OPD_REGS.length : k; };
-  const groups = [...byId.values()]
-    .filter((g) => g.rows.length > 0) // a group of only repeats has nothing to send (the backend refuses 0 rows)
+  const ordered = [...byId.values()]
     .map((g, k) => ({ g, k }))
     .sort((a, b) => rank(a.g.reg) - rank(b.g.reg) || a.k - b.k)
-    .map(({ g }) => {
-      const { templates, ...rest } = g;
-      return { ...rest, template: templates.join(', ').slice(0, TEMPLATE_NAME_MAX) };
-    });
-  return { groups, missingRef };
+    .map(({ g }) => g);
+  const groups = ordered.filter((g) => g.rows.length > 0).map((g) => {
+    const { templates, ...rest } = g;
+    return { ...rest, template: templates.join(', ').slice(0, TEMPLATE_NAME_MAX) };
+  });
+  const repeatsOnly = ordered.filter((g) => !g.rows.length)
+    .map(({ id, reg, payer, dupInRound }) => ({ id, reg, payer, dupInRound }));
+  return { groups, missingRef, repeatsOnly };
 }
 
 // Backend positions (1-based into the rows sent) -> the refs of those rows; outside the rows sent is dropped.
