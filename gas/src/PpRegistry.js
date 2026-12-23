@@ -304,7 +304,7 @@ function ppBuildRegistry_(args) {
       }
       if (!reason && lim.everyDays) {
         s = get(pat + '|E|' + it.code);
-        if (s.n && ppRegDay_(it.date) - ppRegDay_(s.last) < lim.everyDays) reason = 'นับไปแล้วเมื่อ ' + ppThaiDate_(s.last) + ' (' + lim.everyText + ')';
+        if (s.n && ppRegDay_(it.date) - ppRegDay_(s.last) <= lim.everyDays) reason = 'นับไปแล้วเมื่อ ' + ppThaiDate_(s.last) + ' (' + lim.everyText + ')';
       }
       if (!reason && lim.lifetime) {
         s = get(pat + '|L|' + it.code);

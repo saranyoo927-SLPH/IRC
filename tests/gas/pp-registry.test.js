@@ -132,19 +132,21 @@ test('FPG age 34 and 60 out "อายุไม่อยู่ในเกณฑ
 test('TC/HDL again after 1,825 days counts, within 1,825 days "(ทุก 5 ปี)"; FIT within 730 days "(ทุก 2 ปี)"; CBC once per person', () => {
   const tc = (date) => w({ bh: [BH.tchdl], age: '50-00-00', date });
   const d1 = '2026-10-05';
-  let r = build([tc(d1), tc(addDays(d1, 1825))]);
+  let r = build([tc(d1), tc(addDays(d1, 1826))]);
   assert.deepEqual(byCode(r, 'PPFS-063').map((i) => i.status), ['counted', 'counted']);
-  r = build([tc(d1), tc(addDays(d1, 1824))]);
+  r = build([tc(d1), tc(addDays(d1, 1825))]);
   const t = byCode(r, 'PPFS-063');
   assert.equal(t[1].status, 'ineligible'); assert.equal(t[1].reason, 'นับไปแล้วเมื่อ 5 ต.ค. 2569 (ทุก 5 ปี)');
-  // an over item does not move the window: counted at d1, over at +1000, counts at +1825
-  r = build([tc(d1), tc(addDays(d1, 1000)), tc(addDays(d1, 1825))]);
+  // an over item does not move the window: counted at d1, over at +1000, counts at +1826
+  r = build([tc(d1), tc(addDays(d1, 1000)), tc(addDays(d1, 1826))]);
   assert.deepEqual(byCode(r, 'PPFS-063').map((i) => i.status), ['counted', 'ineligible', 'counted']);
   const fit = (date) => w({ pdx: 'Z12.1', age: '55-00-00', date });
-  r = build([fit(d1), fit(addDays(d1, 729)), fit(addDays(d1, 1459))]);
+  r = build([fit(d1), fit(addDays(d1, 730)), fit(addDays(d1, 1461))]);
   const f = byCode(r, 'PPFS-070');
   assert.deepEqual(f.map((i) => i.status), ['counted', 'ineligible', 'counted']);
   assert.equal(f[1].reason, 'นับไปแล้วเมื่อ 5 ต.ค. 2569 (ทุก 2 ปี)');
+  r = build([fit(d1), fit(addDays(d1, 731))]);
+  assert.deepEqual(byCode(r, 'PPFS-070').map((i) => i.status), ['counted', 'counted']);
   const cbc = (date) => w({ bh: [BH.cbc], age: '20-00-00', date });
   r = build([cbc(d1), cbc('2028-03-01')]);
   const c = byCode(r, 'PPFS-067');
