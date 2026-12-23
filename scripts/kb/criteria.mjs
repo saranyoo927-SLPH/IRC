@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url';
 
 const FOOTER = 'NationalHealthSecurityOffice–NHSO–www.nhso.go.th';
 const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
+const LONG_DIGITS = /\d{13,}/g;
 const SPLIT_SARA_AM = /([ก-ฮ])([่-๋]?) ([่-๋]?)า/g;
 const LEFTOVER_SARA_AM = /[ก-ฮ][่-๋]? [่-๋]?า/;
 const MIN_TEXT = 30;
@@ -20,6 +21,7 @@ export function cleanCriteriaText(raw) {
     .filter((line) => line.replace(/\s+/g, '') !== FOOTER)
     .join('\n')
     .replace(EMAIL, '[อีเมล]')
+    .replace(LONG_DIGITS, '[ตัวเลขยาว]')
     .split('\n')
     .map((line) => line.replace(/[ \t]+/g, ' ').trim())
     .filter(Boolean)

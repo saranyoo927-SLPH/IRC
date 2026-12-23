@@ -13,6 +13,12 @@ test('cleanCriteriaText drops the slide footer, emails and blank lines', () => {
   const raw = 'หัวข้อ\n\nNational Health Security Office – NHSO – www.nhso.go.th\nNationalHealthSecurityOffice–NHSO–www.nhso.go.th\nติดต่อ someone.x@example.go.th\n  อัตราจ่าย   360  บาท  ';
   assert.equal(cleanCriteriaText(raw), 'หัวข้อ\nติดต่อ [อีเมล]\nอัตราจ่าย 360 บาท');
 });
+test('cleanCriteriaText masks digit runs of 13 or more', () => {
+  const digits = (n) => '9'.repeat(n);
+  assert.equal(cleanCriteriaText('files/' + digits(18) + '.pdf'), 'files/[ตัวเลขยาว].pdf');
+  assert.equal(cleanCriteriaText('เลข ' + digits(13) + ' ท้าย'), 'เลข [ตัวเลขยาว] ท้าย');
+  assert.equal(cleanCriteriaText('รหัส ' + digits(12) + ' ราคา 1,600'), 'รหัส ' + digits(12) + ' ราคา 1,600');
+});
 test('buildCriteriaDoc marks empty pages and checkCriteriaDoc reports problems', () => {
   const meta = { id: 'nhso-t', label: 'ทดสอบ', fy: 2569, source: 'x.pdf', skipped: [2],
     sections: [{ id: 'nhso-t:a', title: 'เรื่อง ก', pages: [1, 1], keywords: ['ก'] }] };
@@ -24,7 +30,7 @@ test('buildCriteriaDoc marks empty pages and checkCriteriaDoc reports problems',
 });
 test('checkCriteriaDoc flags duplicate ids, a leftover 13-digit number and a leftover split sara am', () => {
   const sec = (id) => ({ id, title: 't', pages: [1, 1], keywords: ['k'] });
-  const doc = { id: 'd', pages: [{ n: 1, text: 'เลข 9912345678901 และ ประจ าที่' }], skipped: [], sections: [sec('d:a'), sec('d:a')] };
+  const doc = { id: 'd', pages: [{ n: 1, text: 'เลข ' + '99' + '12345678901' + ' และ ประจ าที่' }], skipped: [], sections: [sec('d:a'), sec('d:a')] };
   const problems = checkCriteriaDoc(doc);
   assert.ok(problems.some((p) => p.includes('d:a')));
   assert.ok(problems.length >= 3);
