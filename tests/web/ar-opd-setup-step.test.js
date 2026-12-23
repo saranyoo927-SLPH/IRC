@@ -248,3 +248,30 @@ test('the all-registers page asks the history of every register installed at the
   assert.deepEqual(asked(from), ['OPD_UC', 'OPD_OFC']);
   assert.equal($('#s-hist').hasAttribute('aria-busy'), false);
 });
+
+test('holds() is true only while a register is staged and waits for its import: not before a check, not after a cancel or the import', async (t) => {
+  const st = openStep(t);
+  await flush();
+  assert.equal(st.step.holds(), false, 'before a check');
+  await st.click('#s-check');
+  assert.equal(st.step.holds(), true, 'staged, waiting for the import');
+  await st.click('#s-cancel');
+  assert.equal(st.step.holds(), false, 'after a cancel');
+  await st.click('#s-check');
+  assert.equal(st.step.holds(), true);
+  await st.click('#s-go');
+  assert.equal(st.step.holds(), false, 'after the import');
+  assert.equal(st.seen.committed.length, 1);
+});
+
+test('holds() leaves out a register whose commit failed (its stage is never imported without a retry); the retry stages it again', async (t) => {
+  const st = openStep(t, { fail: { 'ar.import.commit': { OPD_OFC: refused('นำเข้าไม่ได้') } } });
+  await flush();
+  await st.click('#s-check');
+  await st.click('#s-go');
+  assert.equal(st.$('#s-retry').hidden, false, 'OPD_OFC failed and keeps its stage');
+  assert.equal(st.step.holds(), false);
+  st.back.fail = {};
+  await st.click('#s-again');
+  assert.equal(st.step.holds(), true, 'staged again, waiting for the import');
+});

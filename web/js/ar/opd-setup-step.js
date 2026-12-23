@@ -135,6 +135,10 @@ export function crUnusedHtml(hasCr, entries) {
 // runs once, when ar.mappings answers (the OPD registers installed) or fails (null); onCommitted(installed) after a
 // commit that imported at least one register (installed: the registers of the MAPPING read at that check); onChange()
 // when a load or an operation of the step ends (refresh() never calls it, so pieces of a page can refresh each other).
+// Returns { reset(kind), cancelAll(), refresh(), working(), anyImported(), holds() }; holds() is true while a register is
+// staged and waits for its import (ready). A register whose stage failed or whose commit failed may still hold a stage on
+// the backend, but it is not imported without a retry, so it does not count: a page that stages other imports of the
+// same registers waits only while holds() is true (the backend keeps one pending import per register).
 export function mountOpdSetupStep(box, { api, source, msgEl, loadEl, unmappedEl, onLoaded = () => {}, onCommitted = () => {}, onChange = () => {} }) {
   box.innerHTML = html`<div id="s-act" hidden><button type="button" class="btn btn-primary" id="s-check">ตรวจสอบไฟล์</button></div>
     <div id="s-combine"></div>
@@ -401,5 +405,6 @@ export function mountOpdSetupStep(box, { api, source, msgEl, loadEl, unmappedEl,
     refresh,
     working: () => stepBusy,
     anyImported: () => imported,
+    holds: () => entries.some(isReady),
   };
 }

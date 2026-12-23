@@ -9,7 +9,7 @@ import { installDom, fire, flush, xlsxFile } from '../helpers/fake-dom.js';
 globalThis.location = { hash: '#/', hostname: 'example.org' };
 
 const { ApiError } = await import('../../web/js/api.js');
-const { mount, hubHistoryHtml, STEP2_GATE, HUB_MAX_FILE_BYTES } = await import('../../web/js/views/import-hub.js');
+const { mount, hubHistoryHtml, STEP2_GATE, STEP1_HELD, REP_HELD, HUB_MAX_FILE_BYTES } = await import('../../web/js/views/import-hub.js');
 const { parseHash, matchRoute } = await import('../../web/js/router.js');
 const { AR_REGS } = await import('../../web/js/ar/registers.js');
 const { fmtDateTimeBE } = await import('../../web/js/format.js');
@@ -144,7 +144,7 @@ test('the page head, its cards and the file cap; nothing dropped shows neither s
   assert.equal(pg.$('.phead .eyebrow').textContent, 'นำเข้าข้อมูล');
   assert.equal(pg.$('.phead h1').textContent, 'ศูนย์นำเข้าไฟล์');
   assert.equal(pg.$('.phead p').textContent, 'วางไฟล์ HOSxP และ STM ครั้งเดียว ระบบส่งเข้าทุกงานที่ใช้');
-  for (const id of ['h-files', 'h-msg', 's-load', 'ar-unmapped', 's-msg', 's-step', 'h-skip', 'h2-msg', 'h2-step', 'h-hist']) assert.ok(pg.$(`#${id}`), id);
+  for (const id of ['h-files', 'h-msg', 's-load', 'ar-unmapped', 's-msg', 'h-s1-wait', 's-step', 'h-skip', 'h2-msg', 'h2-step', 'h-hist']) assert.ok(pg.$(`#${id}`), id);
   const heads = pg.dom.root.querySelectorAll('h2').map((h) => h.textContent);
   for (const h of ['ขั้นที่ 1 ตั้งหนี้ OPD', 'ขั้นที่ 2 REP / Statement']) assert.ok(heads.includes(h), h);
   assert.equal(pg.$('#h-skip').textContent, 'ข้ามขั้นที่ 1');
@@ -178,6 +178,7 @@ test('step 2 waits for step 1: gate text, then open after a commit', async (t) =
   await pg.click('#s-check');
   assert.deepEqual(pg.imports(), ['begin SETUP OPD_UC', 'begin SETUP OPD_OFC']);
   assert.equal(pg.$('#h2-check').disabled, true, 'staged is not imported yet');
+  assert.equal(pg.$('#h2-gate').textContent, STEP1_HELD);
   await pg.click('#s-go');
   assert.deepEqual(pg.imports().slice(2), ['commit SETUP OPD_UC', 'commit SETUP OPD_OFC']);
   // every register is in: the setup file goes, the STM file stays, and step 1's result is still shown
@@ -282,11 +283,13 @@ test('one operation at a time: while step 1 stages, step 2 and the file list are
   assert.equal(pg.$('#h-file').disabled, true);
   hold.release(); await flush();
   delete pg.back.wait['ar.import.chunk'];
-  assert.equal(pg.$('#h2-check').disabled, false);
+  // the stage is over: the file list is back; step 2 still waits for step 1's check to be imported or cancelled
   assert.ok(pg.removeButtons().every((x) => !x.disabled));
   assert.equal(pg.$('#h-file').disabled, false);
-  // and the other way: while step 2 stages, step 1 and the file list are locked
+  assert.equal(pg.$('#h2-check').disabled, true);
   await pg.click('#s-cancel');
+  assert.equal(pg.$('#h2-check').disabled, false);
+  // and the other way: while step 2 stages, step 1 and the file list are locked
   const hold2 = later();
   pg.back.wait['ar.import.chunk'] = hold2.p;
   await pg.click('#h2-check');
@@ -295,9 +298,86 @@ test('one operation at a time: while step 1 stages, step 2 and the file list are
   assert.ok(pg.removeButtons().every((x) => x.disabled));
   assert.equal(pg.$('#h-file').disabled, true);
   hold2.release(); await flush();
-  assert.equal(pg.$('#s-check').disabled, false);
   assert.ok(pg.removeButtons().every((x) => !x.disabled));
   assert.equal(pg.$('#h-file').disabled, false);
+  assert.equal(pg.$('#s-check').disabled, true, 'step 1 waits for the REP check to be imported or cancelled');
+  await pg.click('#h2-cancel');
+  assert.equal(pg.$('#s-check').disabled, false);
+});
+
+test('step 2 cannot begin while step 1 holds a check: after a skip, a new check of step 1 shuts step 2 until it is imported or cancelled', async (t) => {
+  const pg = openPage(t);
+  await pg.open();
+  await pg.drop(hos(), stm());
+  await pg.click('#h-skip');
+  assert.equal(pg.$('#h2-check').disabled, false);
+  await pg.click('#s-check');
+  assert.equal(pg.$('#h2-check').disabled, true);
+  assert.equal(pg.$('#h2-gate').hidden, false);
+  assert.equal(pg.$('#h2-gate').textContent, STEP1_HELD);
+  assert.equal(STEP1_HELD, 'นำเข้าหรือยกเลิกขั้นที่ 1 ที่ตรวจไว้ก่อน');
+  const from = pg.dom.calls.length;
+  await pg.click('#h2-check');
+  assert.deepEqual(pg.imports(from), [], 'no REP begin while step 1 holds its stages');
+  // cancelled: step 2 opens again (the skip still holds)
+  await pg.click('#s-cancel');
+  assert.equal(pg.$('#h2-check').disabled, false);
+  assert.equal(pg.$('#h2-gate').hidden, true);
+  // checked again and imported: step 2 opens
+  await pg.click('#s-check');
+  assert.equal(pg.$('#h2-check').disabled, true);
+  await pg.click('#s-go');
+  assert.equal(pg.$('#h2-check').disabled, false);
+  assert.equal(pg.$('#h2-gate').hidden, true);
+  await pg.click('#h2-check');
+  assert.deepEqual(pg.imports(from).slice(-1), ['begin REP OPD_UC']);
+});
+
+test('step 1 waits while step 2 holds a check: its check is off and a line says why, until the REP is imported or cancelled', async (t) => {
+  const pg = openPage(t);
+  await pg.open();
+  await pg.drop(hos(), stm());
+  assert.equal(pg.$('#h-s1-wait').hidden, true);
+  await pg.click('#h-skip');
+  await pg.click('#h2-check');
+  assert.equal(pg.$('#s-check').disabled, true);
+  assert.ok(visible(pg.$('#h-s1-wait')));
+  assert.equal(pg.$('#h-s1-wait').textContent, REP_HELD);
+  assert.equal(REP_HELD, 'นำเข้าหรือยกเลิก REP ที่ตรวจไว้ก่อน');
+  await pg.click('#h2-cancel');
+  assert.equal(pg.$('#s-check').disabled, false);
+  assert.equal(pg.$('#h-s1-wait').hidden, true);
+  await pg.click('#h2-check');
+  assert.equal(pg.$('#s-check').disabled, true);
+  assert.equal(pg.$('#h-s1-wait').hidden, false);
+  await pg.click('#h2-go');
+  assert.equal(pg.$('#s-check').disabled, false);
+  assert.equal(pg.$('#h-s1-wait').hidden, true);
+  const from = pg.dom.calls.length;
+  await pg.click('#s-check');
+  assert.deepEqual(pg.imports(from), ['begin SETUP OPD_UC', 'begin SETUP OPD_OFC']);
+});
+
+test("step 1's retry waits while step 2 holds a check, and step 2 waits while the retry's stage holds", async (t) => {
+  const pg = openPage(t, { fail: { 'ar.import.commit': { OPD_OFC: refused('มีผู้อื่นกำลังนำเข้าทะเบียนนี้') } } });
+  await pg.open();
+  await pg.drop(hos(), stm());
+  await pg.click('#s-check');
+  await pg.click('#s-go'); // OPD_UC in, OPD_OFC refused: step 2 opens and step 1 offers a retry
+  assert.ok(visible(pg.$('#s-again')));
+  assert.equal(pg.$('#s-again').disabled, false);
+  await pg.click('#h2-check');
+  assert.equal(pg.$('#s-again').disabled, true);
+  assert.ok(visible(pg.$('#h-s1-wait')));
+  await pg.click('#h2-cancel');
+  assert.equal(pg.$('#s-again').disabled, false);
+  assert.equal(pg.$('#h-s1-wait').hidden, true);
+  delete pg.back.fail['ar.import.commit'];
+  const from = pg.dom.calls.length;
+  await pg.click('#s-again');
+  assert.deepEqual(pg.imports(from), ['cancel SETUP OPD_OFC', 'begin SETUP OPD_OFC']);
+  assert.equal(pg.$('#h2-gate').textContent, STEP1_HELD);
+  assert.equal(pg.$('#h2-check').disabled, true);
 });
 
 test('history lists SETUP and REP of every installed register, newest first, and warns on a file imported before', async (t) => {
@@ -409,4 +489,20 @@ test('no HN, VN, name or 13-digit number in the page', async (t) => {
     assert.ok(!h.includes('ผู้ป่วยทดสอบ'), `a name in page ${i}`);
     assert.ok(!/\d{13}/.test(h), `a 13-digit number in page ${i}`);
   }
+});
+
+test("step 2's retry waits while step 1 holds a check", async (t) => {
+  const pg = openPage(t);
+  await pg.open();
+  await pg.drop(hos(), stm());
+  await pg.click('#h-skip');
+  pg.back.fail = { 'ar.import.begin': { OPD_UC: refused('ติดงานอื่น') } };
+  await pg.click('#h2-check'); // the REP begin is refused: step 2 offers a retry and holds nothing
+  assert.ok(visible(pg.$('#h2-again')));
+  assert.equal(pg.$('#h2-again').disabled, false);
+  pg.back.fail = {};
+  await pg.click('#s-check');
+  assert.equal(pg.$('#h2-again').disabled, true, 'a REP begin now would cancel the stage step 1 holds');
+  await pg.click('#s-cancel');
+  assert.equal(pg.$('#h2-again').disabled, false);
 });

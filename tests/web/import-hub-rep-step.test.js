@@ -519,3 +519,34 @@ test('repEntriesHtml and repResultHtml escape what they draw and name each regis
   assert.ok(res.includes('นำเข้าไม่ครบ: OPD UC<'), res);
   assert.ok(res.includes('พื้นที่เก็บข้อมูลของทะเบียน OPD UC ใกล้เต็ม'));
 });
+
+test('holds() is true only while an entry is staged and waits for its import: not before a check, not after a cancel or the import', async (t) => {
+  const st = openStep(t, { files: [file('S1.xls', opt([['ข้อมูลปกติ', [row('990001')]]]))] });
+  assert.equal(st.step.holds(), false, 'before a check');
+  await st.click('#h2-check');
+  assert.equal(st.step.holds(), true, 'staged, waiting for the import');
+  await st.click('#h2-cancel');
+  assert.equal(st.step.holds(), false, 'after a cancel');
+  await st.click('#h2-check');
+  assert.equal(st.step.holds(), true);
+  await st.click('#h2-go');
+  assert.equal(st.step.holds(), false, 'after the import');
+  assert.equal(st.seen.committed, 1);
+});
+
+test('holds() counts the next payer staged after a commit and leaves out an entry whose commit failed', async (t) => {
+  const files = [
+    file('S1.xls', opt([['ข้อมูลปกติ', [row('990001')]]])),
+    file('S3.xls', opt([['ข้อมูลปกติ', [row('990003')]]], UC_B)),
+    file('O1.xls', opt([['ข้อมูลปกติ', [row('990005')]]], OFC)),
+  ];
+  const st = openStep(t, { files, fail: { 'ar.import.commit': { OPD_OFC: refused('นำเข้าไม่ได้') } } });
+  await st.click('#h2-check');
+  assert.equal(st.step.holds(), true);
+  await st.click('#h2-go');
+  assert.deepEqual(st.table().map((r) => r.at(-1)), ['นำเข้าแล้ว', 'พร้อมนำเข้า', 'นำเข้าไม่ได้']);
+  assert.equal(st.step.holds(), true, "UC's next payer is staged and waits for the next click");
+  await st.click('#h2-go');
+  assert.deepEqual(st.table().map((r) => r.at(-1)), ['นำเข้าแล้ว', 'นำเข้าแล้ว', 'นำเข้าไม่ได้']);
+  assert.equal(st.step.holds(), false, 'OFC keeps its stage but waits for a retry, not for the import');
+});

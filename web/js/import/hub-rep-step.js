@@ -88,7 +88,10 @@ export function repResultHtml(entries) {
 // lock(on): an operation of this step starts (true) or ends (false); the page locks the file list and the other step.
 // onChange(): an operation ended (refresh() never calls it, so the pieces of a page can refresh each other).
 // onCommitted(): a commit imported at least one entry. A page callback that throws never leaves the step busy, and a
-// gate or pageBusy that throws reads as closed.
+// gate or pageBusy that throws reads as closed. Returns { working(), holds(), reset(), refresh() }; holds() is true while
+// an entry is staged and waits for its import (ready, a register's next payer included). An entry whose stage or commit
+// failed may still hold a stage on the backend, but it is not imported without a retry, so it does not count: a page
+// that stages other imports of the same registers waits only while holds() is true (one pending import per register).
 export function mountRepStep(box, { api, msgEl, getFiles, gate, pageBusy, lock = () => {}, onChange = () => {}, onCommitted = () => {} }) {
   box.innerHTML = html`<p id="h2-gate" class="muted" hidden></p>
     <div id="h2-act"><button type="button" class="btn btn-primary" id="h2-check">ตรวจ REP</button></div>
@@ -258,5 +261,5 @@ export function mountRepStep(box, { api, msgEl, getFiles, gate, pageBusy, lock =
   });
   refresh();
 
-  return { working: () => stepBusy, reset, refresh };
+  return { working: () => stepBusy, holds: () => entries.some(isReady), reset, refresh };
 }

@@ -20,6 +20,11 @@ import { mountRepStep } from '../import/hub-rep-step.js';
 export const HUB_MAX_FILE_BYTES = 25 * 1024 * 1024;
 // Why step 2 cannot be checked yet (shown above its check button).
 export const STEP2_GATE = 'ตรวจ REP ได้หลังนำเข้าขั้นที่ 1 แล้ว หรือกด "ข้ามขั้นที่ 1"';
+// The two steps never hold staged imports at once: the backend keeps one pending import per register, and a begin of one
+// step would cancel the other's stage. While step 1 holds, step 2's check waits with this reason ...
+export const STEP1_HELD = 'นำเข้าหรือยกเลิกขั้นที่ 1 ที่ตรวจไว้ก่อน';
+// ... and while step 2 holds, step 1 is shut and its card says so.
+export const REP_HELD = 'นำเข้าหรือยกเลิก REP ที่ตรวจไว้ก่อน';
 
 const HISTORY_MAX = 30;
 const HISTORY_FAILED = 'โหลดประวัติการนำเข้าไม่สำเร็จ';
@@ -53,6 +58,7 @@ export async function mount(root) {
       <div id="s-load"></div>
       <div id="ar-unmapped"></div>
       <p id="s-msg" class="muted" aria-live="polite"></p>
+      <p id="h-s1-wait" class="muted" hidden>${REP_HELD}</p>
       <div id="s-step"></div>
       <div><button type="button" class="btn" id="h-skip" hidden>ข้ามขั้นที่ 1</button></div>
     </div>
@@ -63,7 +69,7 @@ export async function mount(root) {
     </div>
     <div class="card" id="h-hist" aria-busy="true"><p class="muted">กำลังโหลด...</p></div>`.toString();
   const $ = (s) => root.querySelector(s);
-  const step1El = $('#h-step1'), step2El = $('#h-step2'), skipBtn = $('#h-skip'), histEl = $('#h-hist');
+  const step1El = $('#h-step1'), step2El = $('#h-step2'), waitEl = $('#h-s1-wait'), skipBtn = $('#h-skip'), histEl = $('#h-hist');
 
   // The three pieces read each other's state and refresh each other; each is mounted after the one before, so every
   // callback below works (and never throws) while a later piece does not exist yet. A refresh only redraws: it never
@@ -79,19 +85,28 @@ export async function mount(root) {
   const repWorking = () => !!rep && rep.working();
   const hasSetup = () => !!files && files.hasSetup();
   const imported = () => !!setup && setup.anyImported();
+  const setupHolds = () => !!setup && setup.holds();
+  const repHolds = () => !!rep && rep.holds();
+  // Step 1 can run nothing while the file list or step 2 works, or while step 2 holds staged imports.
+  const setupBlocked = () => filesBusy() || repWorking() || repHolds();
 
-  // Shows the cards and the skip button for the state of the pieces. Step 1's card stays while it has imported, so its
-  // result is still seen once its files leave the list.
+  // Shows the cards, step 1's wait line and the skip button for the state of the pieces. Step 1's card stays while it has
+  // imported, so its result is still seen once its files leave the list. The skip runs step 1's cancel, which does
+  // nothing while step 1 is blocked or working, so it is off then.
   function refreshPage() {
     try {
       step1El.hidden = !(hasSetup() || imported());
       step2El.hidden = !(files && files.hasRep());
+      waitEl.hidden = !repHolds();
       skipBtn.hidden = !hasSetup() || skipped || imported();
-      skipBtn.disabled = filesBusy() || setupWorking() || repWorking();
+      skipBtn.disabled = setupBlocked() || setupWorking();
     } catch { /* never throws */ }
   }
   const refreshAll = () => { quiet(() => setup.refresh()); quiet(() => rep.refresh()); refreshPage(); };
-  const gate = () => (!hasSetup() || imported() || skipped ? '' : STEP2_GATE);
+  const gate = () => {
+    if (setupHolds()) return STEP1_HELD;
+    return !hasSetup() || imported() || skipped ? '' : STEP2_GATE;
+  };
 
   // The SETUP and REP history of the registers installed, one register at a time; it feeds the file list's warnings too.
   // Never rejects; an older load that comes back after a newer one started is dropped.
@@ -134,12 +149,13 @@ export async function mount(root) {
       skipped = false;
     },
   });
-  // Step 1 reads the list's setup files; it is busy while step 2 works too, and its lock refreshes step 2 and the page.
+  // Step 1 reads the list's setup files; it is busy while step 2 works or holds staged imports too, and its lock
+  // refreshes step 2 and the page.
   const source = {
     ready: () => files.setupSource.ready(),
     idle: () => files.setupSource.idle(),
     clear: () => files.setupSource.clear(),
-    busy: () => filesBusy() || repWorking(),
+    busy: setupBlocked,
     lock: (on) => { quiet(() => files.setupSource.lock(on)); quiet(() => rep.refresh()); refreshPage(); },
   };
   setup = mountOpdSetupStep($('#s-step'), {
@@ -151,7 +167,7 @@ export async function mount(root) {
   });
   rep = mountRepStep($('#h2-step'), {
     api, msgEl: $('#h2-msg'), getFiles: () => files.repFiles(), gate,
-    pageBusy: () => filesBusy() || setupWorking(),
+    pageBusy: () => filesBusy() || setupWorking() || setupHolds(),
     lock: (on) => { quiet(() => files.lock(on)); quiet(() => setup.refresh()); refreshPage(); },
     onChange: () => { quiet(() => setup.refresh()); refreshPage(); },
     // the registers last known; before MAPPING answers, its own load is still to come
@@ -160,7 +176,7 @@ export async function mount(root) {
 
   // "ข้ามขั้นที่ 1": step 1's stages are cancelled (its cancel), step 2 opens, and the focus goes to its check.
   skipBtn.addEventListener('click', async () => {
-    if (filesBusy() || setupWorking() || repWorking()) return;
+    if (setupBlocked() || setupWorking()) return;
     try { await setup.cancelAll(); } catch { /* cancelAll never rejects */ }
     skipped = true;
     refreshAll();
