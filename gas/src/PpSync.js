@@ -9,7 +9,7 @@
 
 // The engine's type ranking (typeRank in buildExceptionItems, PpEngineExceptions.js, local there): the type a case
 // takes when several jobs fold into it. pp-sync.test.js checks this copy against the engine's.
-const PP_SYNC_TYPE_RANK = { 'residual': 95, 'statement-unmatched': 90, 'rep-confirmed': 85, 'ambiguous': 80, 'partial': 75, 'unpaid': 72, 'data-error': 65, 'price-mismatch': 50 };
+const PP_SYNC_TYPE_RANK = { 'residual': 95, 'statement-unmatched': 90, 'rep-confirmed': 85, 'ambiguous': 80, 'partial': 75, 'unpaid': 72, 'ktb-missing': 70, 'data-error': 65, 'price-mismatch': 50, 'pp-candidate': 40 };
 
 // Longest JSON kept in the patternCandidates AGG cell (a cell holds 50,000 characters).
 const PP_SYNC_CANDIDATES_MAX_CHARS = 45000;

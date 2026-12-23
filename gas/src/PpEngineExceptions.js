@@ -13,7 +13,9 @@ const EXCEPTION_META={
  'data-error':{label:'ข้อมูลไม่สมบูรณ์และยังจับคู่ไม่ได้',short:'Data Quality',css:'data',base:78,desc:'ข้อมูลสำคัญในทะเบียนไม่ครบ และยังไม่มีหลักฐาน Statement ที่ยืนยันการจับคู่',action:'แก้ CID/HN/REP/SEQ หรือข้อมูลอ้างอิงในทะเบียนต้นทาง แล้วประมวลผลใหม่'},
  'price-mismatch':{label:'ราคา / Rule ต้องตรวจ',short:'Price / Rule',css:'price',base:60,desc:'ไม่มีราคาทางการที่ชัดเจน หรือยอดทะเบียนไม่สอดคล้องกับอัตรา PPFS69',action:'ตรวจ PPFS Rule Master, วันที่มีผลบังคับใช้ และอัตราเรียกเก็บของบริการ'},
  'statement-unmatched':{label:'Statement ผูกบริการไม่ได้',short:'STM Unmatched',css:'stm',base:68,desc:'มี PP(AI) ใน Statement แต่ยังไม่พบบริการต้นทางที่จับคู่ได้',action:'ตรวจช่วงวันที่นำเข้าทะเบียนบริการ, HN/CID/REP และค้นว่าบริการอยู่ในชีตอื่นหรือไม่'},
- 'residual':{label:'ยอดคงเหลืออธิบายไม่ได้',short:'Residual',css:'residual',base:80,desc:'ระบบอธิบายยอด PP(AI) ได้บางส่วน แต่ยังเหลือยอดที่ไม่สามารถผูกบริการได้',action:'ตรวจองค์ประกอบบริการที่อาจตกหล่นและ Rule/ราคา PPFS69 ของยอดคงเหลือ'}
+ 'residual':{label:'ยอดคงเหลืออธิบายไม่ได้',short:'Residual',css:'residual',base:80,desc:'ระบบอธิบายยอด PP(AI) ได้บางส่วน แต่ยังเหลือยอดที่ไม่สามารถผูกบริการได้',action:'ตรวจองค์ประกอบบริการที่อาจตกหล่นและ Rule/ราคา PPFS69 ของยอดคงเหลือ'},
+ 'ktb-missing':{label:'ยังไม่พบใน KTB',short:'ยังไม่พบ KTB',css:'unpaid',base:85,desc:'รายการรหัสที่เบิกทาง Krungthai Digital Health ยังไม่พบหลักฐานการจ่ายใน REP DKTP',action:'ตรวจว่าส่งเบิกผ่าน Krungthai Digital Health แล้วหรือยัง และนำเข้า REP DKTP ล่าสุดที่ Seamless For DMIS'},
+ 'pp-candidate':{label:'อาจตกหล่นจาก PP Fee schedule',short:'อาจตกหล่น',css:'data',base:50,desc:'ครั้งบริการนี้มีรหัสโรคหรือรายการที่เข้าข่ายบริการ PP แต่ยังไม่มีรายการ PP ใน HOSxP',action:'ตรวจเวชระเบียนว่าเป็นบริการ PP หรือไม่ ถ้าใช่ ให้แก้ PP Fee schedule ใน HOSxP แล้วนำเข้าไฟล์เดือนนั้นใหม่'}
 };
 function primaryClaimEvidence(r){
  let claims=Array.isArray(r.claims)?r.claims:[];
@@ -248,6 +250,7 @@ function buildExceptionItems(){
  let arr=[];
  for(let r of state.recon){
    if(r._nonFinancialEvidenceOnly||r.matchStatus==='evidence-only')continue;
+   if(r.ineligible===true)continue;
    let exp=exceptionExpectedAmount(r),paid=X.num(r.paid);
    let dataProblems=dataQualityProblems(r);
    let noStatementEvidence=!hasStatementEvidence(r);
@@ -306,7 +309,7 @@ function buildExceptionItems(){
    addException(arr,'residual',pseudo,0,residual,x.analysisNote||'มี PP(AI) ที่ยังอธิบายองค์ประกอบไม่ได้')
  }
  let merged=new Map();
- const typeRank={'residual':95,'statement-unmatched':90,'rep-confirmed':85,'ambiguous':80,'partial':75,'unpaid':72,'data-error':65,'price-mismatch':50};
+ const typeRank={'residual':95,'statement-unmatched':90,'rep-confirmed':85,'ambiguous':80,'partial':75,'unpaid':72,'ktb-missing':70,'data-error':65,'price-mismatch':50,'pp-candidate':40};
  for(const x of arr){
    let key=x.serviceId ? ('SERVICE|'+x.serviceId) : ('ITEM|'+x.id);
    if(!merged.has(key)){merged.set(key,x);continue}

@@ -8,7 +8,8 @@ import { makePpDevSources, seedPpDev } from '../../scripts/dev-data.mjs';
 const { ctx: G, ev } = loadGas();
 // 'data-error' is in EXCEPTION_META but the engine only emits it for a row that is paid, partial or rep-confirmed and still has no Statement
 // evidence, which cannot happen (each of those states is set from evidence), so no input can open one. Reported as a concern in Task 20.
-const NEVER_EMITTED = ['data-error'];
+// 'ktb-missing' and 'pp-candidate' come from the registry and KTB steps (Tasks 7-8); the dev data is rebuilt for them in a later task, so drop this entry then.
+const NEVER_EMITTED = ['data-error', 'ktb-missing', 'pp-candidate'];
 const TYPES = Object.keys(plain(ev('ppEngineBuild_')({ fy: 2569, nowMs: 0, prices: [] }).EXCEPTION_META)).filter((t) => !NEVER_EMITTED.includes(t));
 
 function build() {

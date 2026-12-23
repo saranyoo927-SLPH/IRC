@@ -17,7 +17,7 @@ test('pp rules: 2569 prices reproduce every legacy rate and total encoded in rul
   b.composite.forEach((r) => assert.equal(r.total, idTotal(r.id), r.id));
   b.composite.forEach((r) => r.components.forEach((c) => assert.ok(c.rate > 0, r.id)));
   b.aux.forEach((r) => assert.equal(r.rate, idTotal(r.id), r.id));
-  assert.equal(b.alias.length, 18);
+  assert.equal(b.alias.length, 22);
   assert.equal(b.basket.length, 16);
   assert.equal(b.composite.length, 6);
   assert.equal(b.aux.length, 8);
@@ -49,7 +49,7 @@ test('pp rules: a deleted price row disables the rule and everything built on it
   });
   assert.equal(d('FP_IMPLANT_INSERT_REMOVE_2500').kind, 'composite');
   assert.equal(b.disabled.length, 6);
-  assert.equal(b.alias.length, 17);
+  assert.equal(b.alias.length, 21);
   assert.equal(b.basket.length, 13);
   assert.equal(b.composite.length, 5);
   assert.ok(!b.aux.some((r) => r.id === 'FP_IMPLANT_REMOVE_350'));
@@ -102,12 +102,27 @@ test('pp seed: 81 rows, codes PPFS-001..PPFS-081, no 13-digit numbers', () => {
 
 test('pp rules: the engine exposes the bound tables under the legacy names', () => {
   const X = plain(G.ppEngineBuild_({ fy: 2569, nowMs: Date.parse(PP_FIXED_NOW_ISO), prices: seed() }));
-  assert.equal(X.OFFICIAL_SERVICE_ALIAS_RULES.length, 18);
+  assert.equal(X.OFFICIAL_SERVICE_ALIAS_RULES.length, 22);
   assert.equal(X.VALIDATED_STATEMENT_BASKET_RULES.length, 16);
   assert.equal(X.AUXILIARY_SERVICE_EVIDENCE_RULES.length, 8);
   assert.equal(X.COMPOSITE_CLAIM_RULES.length, 6);
   assert.deepEqual(X.RULE_HEALTH.disabled, []);
   const none = plain(G.ppEngineBuild_({ fy: 2569, nowMs: 0, prices: [] }));
   assert.equal(none.OFFICIAL_SERVICE_ALIAS_RULES.length, 0);
-  assert.equal(none.RULE_HEALTH.disabled.length, 48);
+  assert.equal(none.RULE_HEALTH.disabled.length, 52);
+});
+
+test('pp rules: the four code-only aliases bind by code, match no text, and name their official row exactly', () => {
+  const b = plain(G.ppBindRules_(seed()));
+  const want = { DENTAL_ANC_500: 'PPFS-005', FPG_40: 'PPFS-062', TC_HDL_160: 'PPFS-063', CBC_ANEMIA_65: 'PPFS-067' };
+  Object.entries(want).forEach(([id, code]) => {
+    const a = ev('PP_ALIAS_RULE_DEFS_').find((d) => d.id === id);
+    const row = PPFS.find((p) => p.code === code);
+    assert.equal(a.priceCode, code, id);
+    assert.ok(a.officialName.test(row.name), id);
+    assert.equal(a.officialName.source, '^' + row.name.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&') + '$', id);
+    assert.equal(a.canonicalService, row.name, id);
+    assert.deepEqual([a.fundPatterns.length, a.itemPatterns.length], [0, 0], id);
+    assert.equal(b.alias.find((r) => r.id === id).rate, row.rate, id);
+  });
 });

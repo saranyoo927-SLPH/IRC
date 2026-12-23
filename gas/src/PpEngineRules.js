@@ -148,6 +148,34 @@ const PP_ALIAS_RULE_DEFS_ = [
   priceCode:'PPFS-005',
   canonicalFund:'ขูดและขัดฟัน',
   canonicalService:'ตรวจและทำความสะอาดฟัน'
+ },
+ {
+  id:'DENTAL_ANC_500',
+  fundPatterns:[],itemPatterns:[],
+  officialName:/^ตรวจและทำความสะอาดฟัน$/i,
+  priceCode:'PPFS-005',requireItemMatch:true,
+  canonicalFund:'บริการ 1 บริการฝากครรภ์',canonicalService:'ตรวจและทำความสะอาดฟัน'
+ },
+ {
+  id:'FPG_40',
+  fundPatterns:[],itemPatterns:[],
+  officialName:/^ผู้มีอายุ 35 – 59 ปี-Fasting Plasma Glucose: FPG$/i,
+  priceCode:'PPFS-062',requireItemMatch:true,
+  canonicalFund:'บริการ 15 บริการคัดกรองเบาหวานและไขมันในเลือด',canonicalService:'ผู้มีอายุ 35 – 59 ปี-Fasting Plasma Glucose: FPG'
+ },
+ {
+  id:'TC_HDL_160',
+  fundPatterns:[],itemPatterns:[],
+  officialName:/^ผู้มีอายุ 45 – 70 ปี-ตรวจวัด Total Cholesterol และ HDL$/i,
+  priceCode:'PPFS-063',requireItemMatch:true,
+  canonicalFund:'บริการ 15 บริการคัดกรองเบาหวานและไขมันในเลือด',canonicalService:'ผู้มีอายุ 45 – 70 ปี-ตรวจวัด Total Cholesterol และ HDL'
+ },
+ {
+  id:'CBC_ANEMIA_65',
+  fundPatterns:[],itemPatterns:[],
+  officialName:/^บริการเจาะเลือดและตรวจนับเม็ดเลือด\(CBC\)$/i,
+  priceCode:'PPFS-067',requireItemMatch:true,
+  canonicalFund:'บริการ 17 บริการคัดกรองโลหิตจางจากการขาดธาตุเหล็ก',canonicalService:'บริการเจาะเลือดและตรวจนับเม็ดเลือด(CBC)'
  }
 ];
 

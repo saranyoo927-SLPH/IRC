@@ -106,7 +106,9 @@ function recomputeAll(){
  state.services.forEach(s=>{if(X.num(s.paid)>0){let e=X.expectedForService(s);s.matchStatus=(e!=null&&X.num(s.paid)+0.009<e)?'partial':'paid'}});
  state.recon=state.services.filter(s=>!s._supersededByCompositeClaim).map(s=>{
  let items=Array.isArray(s.items)&&s.items.length?s.items:X.splitItems(s.ppfs),pc=X.priceForItems(items),ei=X.expectedInfoForService(s),bd=X.serviceBreakdown(s,items,s.paid,ei);
- return {...s,items,expected:ei.amount,expectedSource:ei.source,officialPrice:ei.price||null,priceRule:ei.price?._deterministicRule||'',registeredCharge:ei.registeredCharge??null,reimbursementRule:!!ei.reimbursementRule,priceRuleCanonicalFund:ei.price?._canonicalFund||'',priceRuleCanonicalService:ei.price?._canonicalService||'',priceMismatch:!!ei.mismatch,registeredExpected:ei.registered??(X.num(s.claim_expected)>0?X.num(s.claim_expected):null),priceMissing:ei.amount!=null?[]:pc.missing,breakdown:bd}
+ // An ineligible item is allocated like any other (above), then shows no entitlement: the money is kept, no job is raised.
+ let inel=s.ineligible===true;
+ return {...s,items,expected:inel?0:ei.amount,...(inel?{matchStatus:X.num(s.paid)>0?'paid-ineligible':'ineligible'}:{}),expectedSource:ei.source,officialPrice:ei.price||null,priceRule:ei.price?._deterministicRule||'',registeredCharge:ei.registeredCharge??null,reimbursementRule:!!ei.reimbursementRule,priceRuleCanonicalFund:ei.price?._canonicalFund||'',priceRuleCanonicalService:ei.price?._canonicalService||'',priceMismatch:!!ei.mismatch,registeredExpected:ei.registered??(X.num(s.claim_expected)>0?X.num(s.claim_expected):null),priceMissing:ei.amount!=null?[]:(s.price_code&&!pc.missing.length?[s.price_code]:pc.missing),breakdown:bd}
 });
 }
 
