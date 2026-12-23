@@ -17,7 +17,7 @@ import { mountOpdSetupStep } from '../ar/opd-setup-step.js';
 import { mountRepStep } from '../import/hub-rep-step.js';
 
 // The file cap of this page; the other import pages keep theirs.
-export const HUB_MAX_FILE_BYTES = 25 * 1024 * 1024;
+export const HUB_MAX_FILE_BYTES = 50 * 1024 * 1024;
 // Why step 2 cannot be checked yet (shown above its check button).
 export const STEP2_GATE = 'ตรวจ REP ได้หลังนำเข้าขั้นที่ 1 แล้ว หรือกด "ข้ามขั้นที่ 1"';
 // The two steps never hold staged imports at once: the backend keeps one pending import per register, and a begin of one
