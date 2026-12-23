@@ -8,7 +8,7 @@ import { toast } from '../ui/toast.js';
 import { loginBox, noteBox as note } from '../dmis/view-util.js';
 import { pageHead } from '../ui/page.js';
 import { AR_REGS, arRegOf, regTabsHtml, rightOwners } from '../ar/registers.js';
-import { crSplitNote, fmtSigned, importHistoryHtml, NO_ROWS_MSG, unmappedBannerHtml } from '../ar/view-util.js';
+import { conflictCrCell, fmtSigned, importHistoryHtml, NO_ROWS_MSG, unmappedBannerHtml } from '../ar/view-util.js';
 import { runArImport, commitArImport } from '../ar/import-run.js';
 import { combineOpdSetup } from '../ar/opd-map.js';
 import { skippedRightsHtml, opdSetupWarnings, visitLabelBE, crUnplacedHtml } from '../ar/opd-forms.js';
@@ -26,7 +26,7 @@ const rightChange = (o, n) => (o.right !== n.right ? html`<div class="imp-warn">
 export function opdConflictTableHtml(conflicts, selected) {
   const body = (conflicts || []).map((c) => html`<tr><td><input type="checkbox" class="cf-sel" data-i="${c.i}" ${selected.has(c.i) ? raw('checked') : ''} aria-label="ปรับตามไฟล์ใหม่"></td>
     <td>${visitLabelBE(c.an)}</td><td>${c.name}</td><td class="num">${fmtBaht(c.old.setup)}</td><td class="num">${fmtBaht(c.new.setup)}</td>
-    <td class="num">${fmtSigned(c.new.setup - c.old.setup)}</td><td class="num">${fmtBaht(c.old.cr)} → ${fmtBaht(c.new.cr)}${crSplitNote(c)}${rightChange(c.old, c.new)}</td></tr>`);
+    <td class="num">${fmtSigned(c.new.setup - c.old.setup)}</td><td class="num">${conflictCrCell(c)}${rightChange(c.old, c.new)}</td></tr>`);
   return html`<div class="table-wrap"><table><thead><tr><th><span class="sr-only">เลือก</span></th><th>ครั้งบริการ</th><th>ชื่อ-สกุล</th><th class="num">ยอดเดิม</th>
     <th class="num">ยอดใหม่</th><th class="num">ผลต่าง</th><th class="num">CR</th></tr></thead><tbody>${body}</tbody></table></div>`.toString();
 }

@@ -13,8 +13,13 @@ export const fmtSigned = (n) => (Number(n) > 0 ? '+' : '') + fmtNum(n);
 
 export const NO_ROWS_MSG = 'ไม่พบแถวข้อมูลที่นำเข้าได้';
 
-// The CR cell's note in a setup conflict row: a staff CR split the file's CR replaces when the row is applied.
-export const crSplitNote = (c) => (Number(c.crSplit) > 0 ? html`<div class="imp-warn">แทนยอดที่แยก CR ไว้ ${fmtBaht(c.crSplit)}</div>` : '');
+// The CR cell of a setup conflict row: old cr → new cr. With a staff CR split the file's cr replaces (crSplit), the old
+// side is the CR row as it is now (setup-time cr + split) and a note says the split goes back to the MAIN row.
+export function conflictCrCell(c) {
+  const split = Number(c.crSplit) > 0 ? Number(c.crSplit) : 0;
+  const note = split ? html`<div class="imp-warn">คืนยอดที่แยก CR ไว้ ${fmtBaht(split)} ให้แถวหลัก</div>` : '';
+  return html`${fmtBaht(c.old.cr + split)} → ${fmtBaht(c.new.cr)}${note}`;
+}
 
 // Spec 6.2: every AR page that loads ar.meta warns while some cases have a right missing from MAPPING (count only).
 export function unmappedBannerHtml(meta) {

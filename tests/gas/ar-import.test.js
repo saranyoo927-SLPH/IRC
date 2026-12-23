@@ -286,7 +286,7 @@ test('SETUP (R5): a staff right change stands — compared on origin_right; righ
   ]);
 });
 
-test('SETUP (R6): setup-time cr = gross − setup of the MAIN; splits stay same without a file cr; a file cr replaces a CR split', () => {
+test('SETUP (R6): setup-time cr = gross − setup of the MAIN; splits stay same without a file cr; a CR row not made by a staff split moves by the delta', () => {
   const f = fake();
   const claim = loginAs(f, G, 'CLAIM_STAFF');
   const at = (an, right) => ({ an, right_name: right, origin_right: right, disch_date: '2026-11-05' });
@@ -314,24 +314,23 @@ test('SETUP (R6): setup-time cr = gross − setup of the MAIN; splits stay same 
   const s = importAll(f, claim, rows, { applyRows: [2] });
   assert.deepEqual(s.preview.counts, { new: 0, same: 3, conflict: 1 });
   assert.deepEqual(s.preview.conflicts.map((c) => [c.i, c.old, c.new, c.crSplit]), [[2,
-    { right: 'สิทธิลึกลับ', setup: 6720, cr: 5280 }, { right: 'สิทธิลึกลับ', setup: 6220, cr: 5780 }, 1000]]);
+    { right: 'สิทธิลึกลับ', setup: 6720, cr: 5280 }, { right: 'สิทธิลึกลับ', setup: 6220, cr: 5780 }, 0]]);
   assert.deepEqual(s.result, { created: 0, crCreated: 0, same: 3, conflicts: 1, applied: 1, capacityWarn: false });
 
   const amounts = (key) => [caseOf(f, key).setup_amount, caseOf(f, key).gross_amount, caseOf(f, key).adj_amount];
   assert.deepEqual(amounts('9900001'), ['12000', '12000', '-1000']);
   assert.deepEqual(amounts('9900001:CR'), ['1000', '', '0']);
   assert.deepEqual(amounts('9900002:CR'), ['5280', '', '0']);
-  // (c) the file's cr 5780 replaces the 1000 split: MAIN adj gets it back, the CR row ends at 5780
-  assert.deepEqual(amounts('9900003'), ['6220', '12000', '0']);
-  assert.deepEqual(amounts('9900003:CR'), ['5780', '', '0']);
+  // (c) its CR row came from SETUP, not a staff "แยก CR": nothing is handed back, it moves by the delta
+  assert.deepEqual(amounts('9900003'), ['6220', '12000', '-1000']);
+  assert.deepEqual(amounts('9900003:CR'), ['6780', '', '0']);
   assert.deepEqual(db(f).LOG.map((r) => [r.case_key, r.right, r.field, r.amount, r.before, r.after]), [
     ['9900003', 'สิทธิลึกลับ', 'setup_amount', '-500', '6720', '6220'],
-    ['9900003', 'สิทธิลึกลับ', 'adj_amount', '1000', '-1000', '0'],
-    ['9900003:CR', CR_RIGHT, 'setup_amount', '-500', '6280', '5780'],
+    ['9900003:CR', CR_RIGHT, 'setup_amount', '500', '6280', '6780'],
   ]);
   assert.deepEqual(importAll(f, claim, rows).preview.counts, { new: 0, same: 4, conflict: 0 });
 
-  // legacy MAIN without gross: the CR row's setup is its setup-time cr, so it carries no split to replace
+  // legacy MAIN without gross and a migrated CR row: the CR row's setup is its setup-time cr, nothing to replace
   const legacy = stage(f, claim, [{ ...ROWS[0], an: '9900004', gross: 12000, cr: 4280 }]).preview;
   assert.deepEqual(legacy.conflicts.map((c) => [c.old, c.crSplit]), [[{ right: 'UC ใน จังหวัด', setup: 6720, cr: 5280 }, 0]]);
 });
