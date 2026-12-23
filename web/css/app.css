@@ -582,6 +582,7 @@ body:has(.iris-fab) #toasts { bottom:84px; }
 .iris-head .iris-close { display:grid; border-color:transparent; background:transparent; } /* .iconbtn ซ่อนบนจอกว้าง */
 .iris-head .iris-close:hover { background:var(--brand-bg); color:var(--brand-ink); }
 .iris-log { position:relative; flex:1; min-height:0; overflow-y:auto; display:flex; flex-direction:column; gap:12px; padding:16px; background:var(--surface-2); overscroll-behavior:contain; }
+.iris-log:focus-visible { outline:none; } /* ที่พักโฟกัสระหว่างรอคำตอบ (tabindex=-1) ไม่ใช่ปุ่ม: ฟอง "กำลังหาคำตอบ…" บอกสถานะอยู่แล้ว */
 .iris-msg { display:flex; align-items:flex-start; gap:8px; }
 .iris-avatar { width:28px; height:28px; flex-shrink:0; margin-top:2px; }
 .iris-bubble { min-width:0; padding:10px 14px; border:1px solid var(--line); border-radius:16px; background:var(--surface); }

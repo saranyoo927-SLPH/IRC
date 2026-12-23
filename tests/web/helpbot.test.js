@@ -51,13 +51,13 @@ function setup(t, { api = async (a) => { throw new Error('unexpected ' + a); }, 
   };
 }
 
-// help.ask answers held until released (by request number, oldest first).
+// help.ask answers held until released (by request number, oldest first); a reply that throws fails that request.
 function held(reply) {
   const waiting = [];
   return {
     api: (action, params) => {
       if (action !== 'help.ask') throw new Error('unexpected ' + action);
-      return new Promise((resolve) => waiting.push(() => resolve(reply(params))));
+      return new Promise((resolve, reject) => waiting.push(() => { try { resolve(reply(params)); } catch (e) { reject(e); } }));
     },
     release: async (i) => { waiting[i](); await flush(); },
   };
@@ -269,6 +269,54 @@ test('one request at a time; a late answer after เริ่มใหม่ or 
   await p.open();
   assert.deepEqual(p.users(), []);
   assert.deepEqual(p.bots(), []);
+});
+
+test('while a question waits, focus stays inside the panel and Esc closes it', async (t) => {
+  let n = 0;
+  const h = held((prm) => { n += 1; if (n === 2) throw apiError('UPSTREAM_FAILED', NOT_READY); return ok('ตอบ ' + prm.question); });
+  const p = setup(t, { api: h.api });
+  const doc = p.dom.document;
+  const panel = p.$('#iris-panel');
+  const inPanel = () => panel.contains(doc.activeElement);
+  // Keys go where the browser sends them: to the focused element.
+  const key = (k) => fire(doc.activeElement, 'keydown', { key: k });
+  await p.open();
+
+  key('Enter'); // nothing typed: nothing sent
+  p.$('.iris-q').value = 'ข้อแรก';
+  key('Enter');
+  await flush();
+  assert.equal(p.$('.iris-q').disabled, true);
+  assert.equal(inPanel(), true, 'the box was disabled, focus moved inside the panel');
+  assert.equal(doc.activeElement, p.$('.iris-log'));
+  key('Escape');
+  assert.equal(panel.hidden, true, 'Esc closes the panel during the wait');
+  assert.equal(doc.activeElement, p.$('.iris-fab'));
+
+  await p.open();
+  assert.equal(inPanel(), true, 'opened during the wait: focus inside, not on the disabled box');
+  assert.equal(doc.activeElement, p.$('.iris-log'));
+  await h.release(0);
+  assert.equal(doc.activeElement, p.$('.iris-q'), 'the answer gives the box its focus back');
+
+  p.$('.iris-reset').click();
+  const ex = p.$$('.iris-example')[0];
+  ex.focus(); // a click focuses the button in Chrome
+  ex.click();
+  await flush();
+  assert.equal(ex.isConnected, false, 'the examples go');
+  assert.equal(doc.activeElement, p.$('.iris-log'));
+  await h.release(1);
+  const retry = p.$('.iris-retry');
+  retry.focus();
+  retry.click();
+  await flush();
+  assert.equal(retry.isConnected, false, 'the failed turn goes');
+  assert.equal(inPanel(), true);
+  key('Escape');
+  assert.equal(panel.hidden, true);
+  await h.release(2);
+  assert.deepEqual(p.bots().map((b) => b.querySelector('.iris-text').textContent), ['ตอบ ' + EXAMPLES[0]]);
 });
 
 test('admin sees picked; Esc closes; reopening keeps the conversation', async (t) => {

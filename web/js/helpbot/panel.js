@@ -34,7 +34,7 @@ function frameHtml() {
     <div class="iris-title"><h2>IRIS</h2><small>มองเห็นทุกบาท ไม่พลาดทุกเคลม</small></div>
     <button type="button" class="btn btn-ghost iris-reset"><i data-lucide="rotate-ccw"></i>เริ่มใหม่</button>
     <button type="button" class="iconbtn iris-close" aria-label="ปิด"><i data-lucide="close-circle"></i></button></header>
-  <div class="iris-log" role="log" aria-live="polite"></div>
+  <div class="iris-log" role="log" aria-live="polite" tabindex="-1"></div>
   <div class="iris-form">
     <div class="iris-input"><textarea class="iris-q" rows="2" maxlength="${Q_MAX}" placeholder="พิมพ์คำถาม…" aria-label="คำถาม" aria-describedby="iris-hint"></textarea>
       <button type="button" class="btn btn-primary iris-send" aria-label="ส่งคำถาม"><i data-lucide="send"></i></button></div>
@@ -117,11 +117,17 @@ function setWarn(text) {
   createIcons(ui.warn);
 }
 
+// While a question waits the box and the send button are disabled, and a clicked example or ลองใหม่ is removed: a
+// browser then drops focus to <body>, where Esc no longer reaches the panel. Focus waits on the conversation instead
+// (tabindex="-1"), inside the panel.
+const holdFocus = () => ui?.log.focus({ preventScroll: true });
+
 async function ask(text) {
   const question = String(text ?? '').trim();
   if (!ui || pending !== null || !question) return;
   const my = gen;
   pending = question;
+  holdFocus();
   ui.ta.value = '';
   setWarn('');
   setBusy(true);
@@ -154,6 +160,7 @@ function retry(id) {
   const i = messages.findIndex((m) => m.id === id);
   if (pending !== null || i < 1 || !messages[i].error) return;
   const { question } = messages[i];
+  holdFocus(); // before the focused ลองใหม่ goes
   for (const m of messages.splice(i - 1, 2)) ui?.log.querySelector(`[data-m="${m.id}"]`)?.remove();
   ask(question);
 }
@@ -187,7 +194,8 @@ function openPanel() {
   ui.panel.hidden = false;
   ui.fab.setAttribute('aria-expanded', 'true');
   loadLabels();
-  ui.ta.focus();
+  if (pending !== null) holdFocus(); // the box is disabled until the answer comes
+  else ui.ta.focus();
 }
 
 function hidePanel(focusButton) {

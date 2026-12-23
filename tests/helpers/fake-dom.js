@@ -8,8 +8,8 @@
 // addEventListener / dispatchEvent with bubbling; click() (a clerk's click: nothing when the element is disabled or
 // not shown, i.e. it or an ancestor is hidden, or it is in a closed <details>; a checkbox toggles and fires input
 // and change; a <summary> toggles its <details>); focus() / blur() and document.activeElement, which falls back to
-// <body> when the focused element leaves the tree. focus() does nothing on an element that cannot take focus or is
-// not shown.
+// <body> for good, as a browser's does, when the focused element (or an ancestor) leaves the tree or the element is
+// disabled. focus() does nothing on an element that cannot take focus or is not shown.
 // Not supported: layout, CSS and style, capture listeners, focus/blur/toggle events, form submission (fire 'submit'
 // on the form), labels, radio groups, HTML's implied end tags, <script>/<textarea> content rules.
 //
@@ -44,7 +44,7 @@ class FakeNode {
   get isConnected() { return docOf(this) !== null; }
   remove() {
     const p = this.parentNode;
-    if (p) { p.childNodes.splice(p.childNodes.indexOf(this), 1); this.parentNode = null; }
+    if (p) { dropFocusIn(this); p.childNodes.splice(p.childNodes.indexOf(this), 1); this.parentNode = null; }
   }
   after(...nodes) {
     const p = this.parentNode;
@@ -92,6 +92,12 @@ class FakeText extends FakeNode {
 
 const toNode = (n) => (typeof n === 'string' ? new FakeText(n) : n);
 const docOf = (n) => { let x = n; while (x && !(x instanceof FakeDocument)) x = x.parentNode; return x || null; };
+// A node leaving the tree takes the focus with it when the focused element is the node or inside it.
+const dropFocusIn = (n) => {
+  const doc = docOf(n);
+  if (!doc?.focused) return;
+  for (let x = doc.focused; x; x = x.parentNode) if (x === n) { doc.focused = null; return; }
+};
 const FOCUSABLE = new Set(['input', 'select', 'textarea', 'button', 'summary']);
 // Shown: no hidden ancestor, and not in a closed <details> other than as its summary.
 const shown = (e) => {
@@ -115,7 +121,11 @@ class FakeElement extends FakeNode {
   get previousElementSibling() { const s = this.parentNode?.children ?? []; return s[s.indexOf(this) - 1] || null; }
 
   getAttribute(n) { const v = this.attrs.get(String(n).toLowerCase()); return v === undefined ? null : v; }
-  setAttribute(n, v) { this.attrs.set(String(n).toLowerCase(), String(v)); }
+  setAttribute(n, v) {
+    const k = String(n).toLowerCase();
+    this.attrs.set(k, String(v));
+    if (k === 'disabled') { const doc = docOf(this); if (doc && doc.focused === this) doc.focused = null; } // a disabled control loses focus
+  }
   removeAttribute(n) { this.attrs.delete(String(n).toLowerCase()); }
   hasAttribute(n) { return this.attrs.has(String(n).toLowerCase()); }
 
@@ -161,7 +171,7 @@ class FakeElement extends FakeNode {
   set innerHTML(s) { this.replaceChildren(); parseInto(this, String(s ?? '')); }
   get outerHTML() { return serialize(this); }
   append(...nodes) { for (const n of nodes.map(toNode)) { n.remove(); n.parentNode = this; this.childNodes.push(n); } }
-  replaceChildren(...nodes) { for (const n of this.childNodes) n.parentNode = null; this.childNodes = []; this.append(...nodes); }
+  replaceChildren(...nodes) { for (const n of this.childNodes) { dropFocusIn(n); n.parentNode = null; } this.childNodes = []; this.append(...nodes); }
 
   matches(sel) { return parseSelector(sel).some((parts) => matchesComplex(this, parts)); }
   closest(sel) {
