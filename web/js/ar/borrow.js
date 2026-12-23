@@ -35,8 +35,10 @@ export function adoptName(name, ownNames, from, max = TEMPLATE_NAME_MAX) {
 
 // Saves a borrowed template into this register -> the template under its new name, no source tag. The save is create-only:
 // the backend refuses (CONFLICT) a name that exists, so a copy never overwrites a template (an old backend ignores the flag).
-export async function adoptTemplate(api, reg, t, ownNames) {
-  const name = adoptName(t.name, ownNames, t.from);
+export const adoptTemplate = (api, reg, t, ownNames) => saveCopy(api, reg, t, adoptName(t.name, ownNames, t.from));
+
+// The create-only save of `t` under `name` -> the template under that name, no source tag.
+async function saveCopy(api, reg, t, name) {
   await api('ar.templates.save', { reg, name, payer: t.payer || '', spec: t.spec, createOnly: true });
   const { from, ...rest } = t; // eslint-disable-line no-unused-vars
   return { ...rest, name };
@@ -65,13 +67,12 @@ export async function adoptFresh(api, reg, t) {
   let template;
   for (let attempt = 1; ; attempt++) {
     before = (await api('ar.templates.list', { reg })).templates;
-    if (!Array.isArray(before)) throw new Error('โหลดแม่แบบของทะเบียนนี้ไม่สำเร็จ');
+    if (!Array.isArray(before)) throw new Error(`โหลดแม่แบบของทะเบียน ${AR_REGS[reg].short} ไม่สำเร็จ`);
     const same = before.find((x) => key(x) === key(t));
     if (same) return { template: { ...rest, name: same.name }, templates: before };
-    const names = [...before.map((x) => x.name), ...conflicted];
-    const name = adoptName(t.name, names, t.from);
+    const name = adoptName(t.name, [...before.map((x) => x.name), ...conflicted], t.from);
     try {
-      template = await adoptTemplate(api, reg, t, names);
+      template = await saveCopy(api, reg, t, name);
       break;
     } catch (e) {
       if (!e || e.code !== 'CONFLICT' || e.message !== TEMPLATE_NAME_TAKEN || attempt >= 3) throw e;

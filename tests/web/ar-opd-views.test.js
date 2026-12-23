@@ -348,6 +348,34 @@ test('two clicks on ตรวจสอบไฟล์ while ar.mappings loads st
   } finally { dom.uninstall(); }
 });
 
+test('a check clears the old message line while it waits for ar.mappings', async () => {
+  let release;
+  const { dom, btn } = await mountWithFile(() => new Promise((r) => { release = () => r({ regs: { OPD_UC: ['UC ใน จังหวัด'] } }); }));
+  try {
+    const msg = dom.root.querySelector('#s-msg');
+    msg.textContent = 'ข้อความจากรอบก่อน';
+    fire(btn, 'click'); await flush();
+    assert.equal(msg.textContent, '', 'no stale line while ar.mappings loads');
+    release(); await flush();
+  } finally { dom.uninstall(); }
+});
+
+test('an ar.mappings that fails after the check started still lets the check run once', async () => {
+  let fail;
+  const { dom, calls, btn } = await mountWithFile(() => new Promise((res, rej) => { fail = () => rej(new Error('down')); }));
+  try {
+    fire(btn, 'click'); await flush();
+    assert.equal(calls.filter((a) => a === 'ar.import.begin').length, 0, 'waits for ar.mappings');
+    assert.equal(btn.disabled, true);
+    fail(); await flush();
+    const box = dom.root.querySelector('#s-combine').textContent;
+    assert.match(box, /OFC สิทธิ/);
+    assert.ok(!box.includes(AR_REGS.OPD_OFC.short), box);
+    assert.equal(calls.filter((a) => a === 'ar.import.begin').length, 1);
+    assert.equal(btn.disabled, false);
+  } finally { dom.uninstall(); }
+});
+
 test('a failed ar.mappings still lets the check run', async () => {
   const { dom, calls, btn } = await mountWithFile(() => Promise.reject(new Error('down')));
   try {

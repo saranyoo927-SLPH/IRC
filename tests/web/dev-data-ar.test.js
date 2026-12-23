@@ -278,9 +278,10 @@ test('makeArOpdSetupDev: every right has two visits at least, CR rows match visi
   assert.notDeepEqual(makeArOpdSetupDev({ seed: 7 }), makeArOpdSetupDev({ seed: 8 }));
 });
 
-test('arOpdDevMapping gives the MAPPING rows makeArOpdDev uses, without visits', () => {
-  const rights = AR_OPD_OTHER_DEV_RIGHTS.OPD_OFC;
+test('arOpdDevMapping gives the MAPPING header and one copied row per right, without visits', () => {
+  const rights = [['สิทธิ ก', 'กลุ่ม ก', '1102050101.401', '4301020104.401'], ['สิทธิ ข', 'กลุ่ม ข', '1102050101.402', '4301020104.402']];
   const rows = arOpdDevMapping(rights);
-  assert.deepEqual(rows, makeArOpdDev({ rights }).mapping);
-  assert.equal(rows.length, rights.length + 1);
+  assert.deepEqual(rows, [['ชื่อสิทธิ HOSxP', 'ชื่อสิทธิการเงิน', 'ลูกหนี้ OPD', 'รายรับ OPD'], ...rights]);
+  rows[1][0] = 'แก้แล้ว';
+  assert.equal(rights[0][0], 'สิทธิ ก', 'the rows are copies');
 });

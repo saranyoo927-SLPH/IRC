@@ -122,8 +122,9 @@ export async function mount(root, { params = {} } = {}) {
     if (st.mapping === null) { msgEl.textContent = 'กำลังโหลด MAPPING ของทะเบียนนี้ กรุณารอสักครู่'; return; }
     if (st.mapping === false) { msgEl.textContent = 'โหลด MAPPING ของทะเบียนนี้ไม่สำเร็จ กรุณารีเฟรชหน้า'; return; }
     if (!st.mapping.length) { msgEl.textContent = NO_MAPPING_MSG; return; }
-    // busy before the wait, so a second click on ตรวจสอบไฟล์ returns at the guard above
+    // busy before the wait, so a second click on ตรวจสอบไฟล์ returns at the guard above; the old line goes at once
     setBusy(true);
+    msgEl.textContent = '';
     try { await ownersReady; } catch { /* already caught above */ }
     try {
       const used = files.ready();
