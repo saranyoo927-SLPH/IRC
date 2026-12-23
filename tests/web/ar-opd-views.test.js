@@ -228,6 +228,9 @@ test('opdConflictTableHtml names the visit, not an AN, with the date in B.E.', (
   assert.ok(out.includes('99xx01 05/11/2569 08:30'));
   assert.match(out, /data-i="3" checked/);
   assert.ok(!opdConflictTableHtml([c], new Set()).includes('checked'));
+  assert.ok(!opdConflictTableHtml([c], new Set()).includes('คืนยอด'));
+  const split = opdConflictTableHtml([{ ...c, old: { setup: 750, cr: 250, right: 'UC' }, new: { setup: 750, cr: 250, right: 'UC' }, crSplit: 300 }], new Set());
+  assert.ok(split.includes('฿550 → ฿250') && split.includes('คืนยอดที่แยก CR ไว้ ฿300 ให้แถวหลัก'), split);
 });
 
 test('setupFilesHtml shows each file state; file text escaped', () => {

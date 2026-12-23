@@ -60,6 +60,16 @@ test('conflictTableHtml escapes and checks selected', () => {
   assert.ok(!/data-i="4"[^>]*checked/.test(out));
 });
 
+test('conflictTableHtml: a CR split the file replaces shows the CR row as it is now and the hand-back, and only then', () => {
+  const c = (i, crSplit) => ({ i, an: '99', name: 'y', old: { setup: 1000, cr: 0, right: 'UC' }, new: { setup: 750, cr: 250, right: 'UC' }, crSplit });
+  const out = conflictTableHtml([c(1, 300)], new Set());
+  assert.ok(out.includes('฿300 → ฿250'), out);
+  assert.ok(out.includes('คืนยอดที่แยก CR ไว้ ฿300 ให้แถวหลัก'), out);
+  const plain = conflictTableHtml([c(1, 0)], new Set());
+  assert.ok(plain.includes('฿0 → ฿250') && !plain.includes('คืนยอด'), plain);
+  assert.ok(!conflictTableHtml([{ ...c(1, 0), crSplit: undefined }], new Set()).includes('คืนยอด'));
+});
+
 test('commitPayload', () => {
   assert.deepEqual(commitPayload('IPD', 'imp1', new Set([3]), false), { reg: 'IPD', importId: 'imp1', applyRows: [3] });
   assert.deepEqual(commitPayload('IPD', 'imp1', new Set([3]), true), { reg: 'IPD', importId: 'imp1', applyAll: true });
