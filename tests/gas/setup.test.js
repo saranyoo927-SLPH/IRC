@@ -144,10 +144,15 @@ test('setup: IRC-PP provisioned, 30 prices for 2569, nightly triggers at 2 and 3
   assert.equal(prices.length, 30);
   assert.ok(prices.every((p) => p.fy === '2569' && p.updated_by === 'setup'));
   assert.equal(st.read('SETTINGS').length, 0);
+  const dataId = store.PP_DATA_SPREADSHEET_ID;
+  assert.ok(dataId && dataId !== id);
+  assert.equal(stub.books.get(dataId).title, 'IRC-PP-DATA');
+  assert.deepEqual(stub.books.get(dataId).api.getSheets().map((s) => s.getName()), ['STAGE']);
   const mine = () => sa.triggers.filter((t) => t.handler === 'ppNightlySync');
   assert.deepEqual(mine().map((t) => [t.kind, t.days, t.hour]), [['time', 1, 2], ['time', 1, 3]]);
   GG.setup();
   assert.equal(store.PP_SPREADSHEET_ID, id);
+  assert.equal(store.PP_DATA_SPREADSHEET_ID, dataId);
   assert.equal(st.read('PRICES').length, 30);
   assert.deepEqual(mine().map((t) => t.hour), [2, 3]);
   // a trigger deleted by hand is restored without duplicating the other

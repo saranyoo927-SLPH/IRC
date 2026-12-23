@@ -1,6 +1,7 @@
 // Shared PP Claim test data. Every identifier is synthetic: HNs start with 99, ID numbers are at most 9 digits,
 // and 13-digit IDs are built at run time by cid13().
 import { PP_PII } from './pp.js';
+import { loadGas } from './gas.js';
 
 // The 21 BH labels exactly as the HOSxP export writes them (spec 2.3), double space before "(AB001-3" included.
 export const BH = {
@@ -50,4 +51,31 @@ export function visit(o = {}) {
   VISIT_COLUMNS.forEach((c) => { r[c] = m[c] !== undefined ? m[c] : ''; });
   Object.keys(m).forEach((k) => { if (!(k in r)) r[k] = m[k]; });
   return r;
+}
+
+// Mirrors Task 4's PP_STMROW_COLUMNS (same keys, same order).
+const STMROW_COLUMNS = ['stm_key', 'fy', 'rep', 'tran', 'hn', 'cid', 'name', 'date', 'maininscl', 'pp_paid', 'total_paid', 'source', 'seq', 'pp_col', 'file', 'sheet', 'import_id'];
+let stmEngine = null;
+// One Statement row as the store keeps it. stm_key is the engine's own natural key of the row.
+export function stmRow(o = {}) {
+  const m = { rep: '690000000001', hn: '990000301', cid: '99003011', date: '2026-10-05', pp_paid: '360', ...o };
+  if (m.fy === undefined) m.fy = fyOf(m.date);
+  if (!stmEngine) stmEngine = loadGas().ctx.ppEngineBuild_({ fy: 2569, nowMs: 0, prices: [] });
+  m.stm_key = o.stm_key !== undefined ? o.stm_key : stmEngine.statementNaturalKey(m);
+  const r = {};
+  STMROW_COLUMNS.forEach((c) => { r[c] = m[c] !== undefined ? m[c] : ''; });
+  return r;
+}
+
+// Writes visits and Statement rows into IRC-PP-DATA the way an import commit does, one FY at a time.
+export function seedPpData(f, G, { visits = [], stm = [] } = {}) {
+  const byFy = new Map();
+  const add = (kind, rows) => rows.forEach((r) => {
+    const k = kind + '|' + r.fy;
+    if (!byFy.has(k)) byFy.set(k, { kind, fy: Number(r.fy), rows: [] });
+    byFy.get(k).rows.push(r);
+  });
+  add('VISITS', visits);
+  add('STMROWS', stm);
+  return G.ppDataCommitWrites_(f.svc, [...byFy.values()], 'seed');
 }

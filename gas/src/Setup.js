@@ -96,6 +96,7 @@ function setup() {
   const pp = provisionSpreadsheet_(props, 'PP_SPREADSHEET_ID', 'IRC-PP', SCHEMA.pp, log);
   seedIfEmpty_(pp.ss, 'PRICES', ppSeedPriceRows_(2569), log, SCHEMA.pp);
   ppMigratePrices_(props.getProperty('PP_SPREADSHEET_ID'), log);
+  provisionSpreadsheet_(props, 'PP_DATA_SPREADSHEET_ID', 'IRC-PP-DATA', SCHEMA.ppdata, log);
   ppEnsureNightlyTriggers_(log);
 
   if (!props.getProperty('PIN_PEPPER')) {

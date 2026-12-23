@@ -4,7 +4,7 @@ import { makeFakeSvc } from '../helpers/fakes.js';
 const { ctx: G, ev } = loadGas();
 
 test('pp store: SCHEMA.pp and PP_RESULT_COLUMNS and CONFIG values', () => {
-  assert.deepEqual(Object.keys(plain(ev('SCHEMA.pp'))), ['SETTINGS', 'PRICES', 'CASES', 'CASE_LOG', 'VERIFY', 'PATTERNS', 'SYNC_LOG']);
+  assert.deepEqual(Object.keys(plain(ev('SCHEMA.pp'))), ['SETTINGS', 'PRICES', 'CASES', 'CASE_LOG', 'VERIFY', 'PATTERNS', 'SYNC_LOG', 'IMPORTS']);
   assert.equal(plain(ev('SCHEMA.pp.PRICES'))[0], 'fy');
   assert.deepEqual(Object.keys(plain(ev('PP_RESULT_COLUMNS'))), ['SVC', 'STM', 'EXC', 'AGG']);
   const c = plain(ev('CONFIG'));

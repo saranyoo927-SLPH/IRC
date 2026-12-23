@@ -18,11 +18,12 @@ export function makeFakeSvc({ now = '2026-12-15T10:00:00+07:00', props = {}, fet
   const sheets = {
     core: { USERS: [], AUDIT: [], SETTINGS: [] },
     pp: Object.fromEntries(Object.keys(SCHEMA.pp).map((n) => [n, []])),
+    'pp:data': Object.fromEntries(Object.keys(SCHEMA.ppdata).map((n) => [n, []])),
     dmis: { REPS: [], CASES: [], CASE_LOG: [], DENY_CODES: [], FUNDS: [], AGG: [], IMPORTS: [] },
     ...Object.fromEntries(Object.keys(gasEv('AR_REGISTERS')).map((reg) => ['ar:' + reg, Object.fromEntries(Object.keys(SCHEMA.ar).map((n) => [n, []]))])),
   };
   const sheetColumns = (db0, sheet) => { const db = db0 === 'pp:raw' ? 'pp' : db0; return sheetColumnsOf(db, sheet); };
-  const sheetColumnsOf = (db, sheet) => (db === 'dmis' && sheet.startsWith('ITEMS_') ? ITEM_COLUMNS : ((db.startsWith('ar:') ? SCHEMA.ar : SCHEMA[db]) && (db.startsWith('ar:') ? SCHEMA.ar : SCHEMA[db])[sheet]) || extraColumns[db + '.' + sheet] || []);
+  const sheetColumnsOf = (db, sheet) => (db === 'dmis' && sheet.startsWith('ITEMS_') ? ITEM_COLUMNS : ((db.startsWith('ar:') ? SCHEMA.ar : SCHEMA[db === 'pp:data' ? 'ppdata' : db]) && (db.startsWith('ar:') ? SCHEMA.ar : SCHEMA[db === 'pp:data' ? 'ppdata' : db])[sheet]) || extraColumns[db + '.' + sheet] || []);
   const extraColumns = {};
   const cacheMap = new Map(); // key -> { value, exp }
   const propsMap = new Map(Object.entries(props));
@@ -64,7 +65,7 @@ export function makeFakeSvc({ now = '2026-12-15T10:00:00+07:00', props = {}, fet
       const raw = db === 'pp:raw';
       const db_ = sheets[raw ? 'pp' : db];
       if (!db_) throw new Error('unknown db: ' + db);
-      const wrap = (inner) => (raw ? inner : GAS.lockedStore_(inner, lock));
+      const wrap = (inner) => (raw || db === 'pp:data' ? inner : GAS.lockedStore_(inner, lock));
       return wrap({
         read: (sheet) => db_[sheet].map((r) => ({ ...r })),
         append: (sheet, rows) => {

@@ -173,6 +173,27 @@ test('services: store pp without PP_SPREADSHEET_ID says to run setup; pp is lock
   assert.deepEqual(opened, ['pp1', 'pp1']);
 });
 
+test('services: store pp:data needs PP_DATA_SPREADSHEET_ID, is not locked, and sizes its sheets to the schema', async () => {
+  const { makeSheetsStub } = await import('../helpers/sheets-stub.js');
+  const stub = makeSheetsStub();
+  const book = stub.SpreadsheetApp.create('IRC-PP-DATA');
+  const propsObj = { CORE_SPREADSHEET_ID: 'core1' };
+  const { ctx: GG } = loadGas({
+    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => propsObj[k] || null }) },
+    CacheService: { getScriptCache: () => ({}) },
+    LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock: () => {} }) },
+    SpreadsheetApp: stub.SpreadsheetApp,
+  });
+  assert.throws(() => GG.makeServices_().store('pp:data'), (e) => e.apiCode === 'INTERNAL' && e.apiMessage === 'ยังไม่ได้ติดตั้งส่วนข้อมูล PP กรุณารัน setup อีกครั้ง');
+  propsObj.PP_DATA_SPREADSHEET_ID = book.getId();
+  const svc = GG.makeServices_();
+  const st = svc.store('pp:data');
+  assert.equal(svc.store('pp:data'), st);
+  st.ensureSheet('VISITS_2570_A', ['visit_key', 'fy']);
+  const sh = book.getSheetByName('VISITS_2570_A');
+  assert.deepEqual([sh.getMaxRows(), sh.getMaxColumns()], [2, 2]);
+});
+
 test('services: only the pp:raw store sizes its sheets to the schema', async () => {
   const { makeSheetsStub } = await import('../helpers/sheets-stub.js');
   const stub = makeSheetsStub();
