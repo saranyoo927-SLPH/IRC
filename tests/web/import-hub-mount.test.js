@@ -553,6 +553,21 @@ test('hubHistoryHtml: newest first, the first 30, escaped; empty says so', () =>
   assert.match(hubHistoryHtml(null), /ประวัติการนำเข้า \(ทุกงาน\)/);
 });
 
+test("the manual card tells what the page asks of the clerk: the period box, the next payer, files left out, a template-load warning", async () => {
+  const { default: topic } = await import('../../web/js/help/topics/ar-opd.js');
+  const card = topic.pages.find((p) => p.href === '#/import');
+  const text = [...card.steps, ...card.notes].join('\n');
+  for (const words of [
+    'งวดของแม่แบบ', // the period box of a fixed-period template
+    'กด "นำเข้า REP" อีกครั้ง', // the next payer of the same register
+    'ไม่ได้ใช้', // files left out while their template is not picked
+    'เลือกแม่แบบของไฟล์ในตาราง "ไฟล์ที่เลือก" ก่อน',
+    'โหลดแม่แบบของทะเบียน', // what to do after a template-load warning
+    'วางไฟล์เดิมอีกครั้ง',
+    'ไม่ตรงกับเวลาใน VN (ราว 0.1%)', // spec 6.11
+  ]) assert.ok(text.includes(words), words);
+});
+
 test('the page is routed at #/import', () => {
   const app = readFileSync(new URL('../../web/js/app.js', import.meta.url), 'utf8');
   const routes = [...app.matchAll(/pattern: '([^']*)', view: \(\) => import\('([^']+)'\)/g)].map((m) => ({ pattern: m[1], view: m[2] }));
