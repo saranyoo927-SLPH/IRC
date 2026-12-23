@@ -21,6 +21,9 @@ import {
 // show English, so it reads as the fallback.
 const msgOf = (e, fallback) => (e instanceof ApiError && e.message) || fallback;
 const short = (reg) => AR_REGS[reg].short;
+// An entry (register and payer) as the details, the result and the messages name it: the payer apart from the
+// register, since a payer often reads as its register does ("OPD UC · ผู้จ่าย UC").
+const entryLabel = (e) => `${short(e.reg)} · ผู้จ่าย ${e.payer}`;
 const isReady = (e) => e.state === 'ready';
 const isDone = (e) => e.state === 'done';
 const isFailed = (e) => e.state === 'failed' || e.state === 'commit-failed';
@@ -60,7 +63,7 @@ function entryDetailsHtml(e, i, open) {
   const pv = e.preview, amb = pv?.ambiguous, rep = e.dupInRound;
   if (!pv && !rep.n) return '';
   const ambRefs = amb?.n > 0 ? refsAt(amb.rows, e.sent?.refs) : [];
-  return html`<details data-id="${e.id}"${open ? raw(' open') : ''}><summary>${short(e.reg)} ${e.payer}</summary>${
+  return html`<details data-id="${e.id}"${open ? raw(' open') : ''}><summary>${entryLabel(e)}</summary>${
     pv ? raw(repPreviewHtml(pv, { exportId: EXPORT_PREFIX + i })) : ''}${
     amb?.n > 0 ? html`<div class="imp-warn">${`กำกวม ${fmtNum(amb.n)} แถว ไม่ลงผล: ${refsText(ambRefs)}`}${
       amb.n > ambRefs.length ? ` (แสดง ${fmtNum(ambRefs.length)} แถวแรก)` : ''}</div>` : ''}${
@@ -71,7 +74,7 @@ function entryDetailsHtml(e, i, open) {
 // have no row in the table, but their repeats are named as every other repeat is.
 function repeatsOnlyHtml(list) {
   return (list || []).map((g) => html`<div class="imp-warn">${
-    `ซ้ำในรอบนี้ ${fmtNum(g.dupInRound.n)} แถว (ไม่ส่ง) ของ ${short(g.reg)} ${g.payer}: ${refsText(g.dupInRound.refs)}`}</div>`).join('');
+    `ซ้ำในรอบนี้ ${fmtNum(g.dupInRound.n)} แถว (ไม่ส่ง) ของ ${entryLabel(g)}: ${refsText(g.dupInRound.refs)}`}</div>`).join('');
 }
 
 // The result of each entry imported, and the registers of the entries not imported (failed, waiting or still staged).
@@ -81,7 +84,7 @@ export function repResultHtml(entries) {
   const miss = [...new Set(list.filter((e) => !isDone(e)).map((e) => short(e.reg)))];
   const lines = done.map((e) => {
     const r = e.result || {};
-    return html`<li>${`${short(e.reg)} ${e.payer}: บันทึกผล ${fmtNum(r.results)} รายการ · ปรับยอดทะเบียน ${fmtNum(r.cases)} รายการ · ไม่พบใน IRC ${fmtNum(r.notFound)} · กำกวม (ไม่ลง) ${fmtNum(r.ambiguous)} · ซ้ำ (ข้าม) ${fmtNum(r.dup)}`}</li>`;
+    return html`<li>${`${entryLabel(e)}: บันทึกผล ${fmtNum(r.results)} รายการ · ปรับยอดทะเบียน ${fmtNum(r.cases)} รายการ · ไม่พบใน IRC ${fmtNum(r.notFound)} · กำกวม (ไม่ลง) ${fmtNum(r.ambiguous)} · ซ้ำ (ข้าม) ${fmtNum(r.dup)}`}</li>`;
   });
   const full = [...new Set(done.filter((e) => e.result?.capacityWarn).map((e) => short(e.reg)))]
     .map((s) => html`<div class="imp-warn">พื้นที่เก็บข้อมูลของทะเบียน ${s} ใกล้เต็ม</div>`);

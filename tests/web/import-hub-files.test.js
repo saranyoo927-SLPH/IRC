@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DESTINATIONS, destinationsOf, loadHubTemplates, classifyWorkbook, newFiles, priorImportText } from '../../web/js/import/hub-files.js';
 import { OPD_REGS } from '../../web/js/ar/registers.js';
+import { fmtDateTimeBE } from '../../web/js/format.js';
 
 const model = (sheets) => ({ sheetNames: Object.keys(sheets), sheets: Object.fromEntries(Object.entries(sheets).map(([k, v]) => [k, { rows: v }])) });
 const meta = { name: 'a.xls', size: 100, lastModified: 1 };
@@ -9,7 +10,7 @@ const meta = { name: 'a.xls', size: 100, lastModified: 1 };
 const HOS_HEAD = ['วันที่รับบริการ', 'เวลา', 'Visit No.', 'HN', 'ชื่อ-สกุล', 'สิทธิหลัก', 'รวมค่ารักษา', 'ชำระเงินแล้ว'];
 const hosFile = (extra = []) => [[...HOS_HEAD, ...extra], ['05/11/2569', '08:30', 'V1', '990001', 'ผู้ป่วย ก', 'UCS', 100, 0], ['05/11/2569', '09:30', 'V2', '990002', 'ผู้ป่วย ข', 'OFC', 200, 0]];
 const SETUP_T = { name: 'ตั้งหนี้ HOSxP', payer: '', spec: { type: 'SETUP', key: { hn: 'HN', date: 'วันที่รับบริการ', time: 'เวลา' }, right: 'สิทธิหลัก', amount: { col: 'รวมค่ารักษา' } } };
-const STM_T = { name: 'STM UC OP', payer: 'สปสช.', spec: { type: 'REP', key: { hn: 'HN', date: 'วันที่', time: 'เวลา' }, ref: { col: 'REP' }, comp: ['ยอดชดเชยทั้งสิ้น'] } };
+const STM_T = { name: 'STM UC OP', payer: 'UC', spec: { type: 'REP', key: { hn: 'HN', date: 'วันที่', time: 'เวลา' }, ref: { col: 'REP' }, comp: ['ยอดชดเชยทั้งสิ้น'] } };
 const STM_HEAD = ['HN', 'วันที่', 'เวลา', 'REP', 'ยอดชดเชยทั้งสิ้น'];
 const detail = () => [['รายงาน'], [], [], [], [], [], [], [], [], [], [], STM_HEAD, ['990001', '05/11/2569', '08:30', 'R1', 100]];
 const stmModel = () => model({ รายงานสรุป: [['สรุป']], ข้อมูลปกติ: detail(), ข้อมูลอุทธรณ์: detail(), 'ผู้พิการ D1': detail() });
@@ -34,7 +35,7 @@ test('an STM file is one REP option over its three detail sheets, in workbook or
   const f = classifyWorkbook(stmModel(), t, meta);
   assert.equal(f.options.length, 1);
   assert.equal(f.options[0].type, 'REP');
-  assert.equal(f.options[0].payer, 'สปสช.');
+  assert.equal(f.options[0].payer, 'UC');
   assert.equal(f.options[0].needsRef, false);
   assert.deepEqual(f.options[0].sheets.map((s) => s.sheet), ['ข้อมูลปกติ', 'ข้อมูลอุทธรณ์', 'ผู้พิการ D1']);
   assert.equal(f.options[0].sheets[0].headerRow, 11);
@@ -79,7 +80,7 @@ test('a key-only setup template is offered, never picked by itself (autoCandidat
 });
 
 test('a file that fits a setup and a REP template waits for a pick', () => {
-  const rep = { name: 'REP ใน HOS', payer: 'x', spec: { type: 'REP', key: { hn: 'HN', date: 'วันที่รับบริการ', time: 'เวลา' }, ref: { col: 'Visit No.' }, comp: ['รวมค่ารักษา'] } };
+  const rep = { name: 'REP ใน HOS', payer: 'UC', spec: { type: 'REP', key: { hn: 'HN', date: 'วันที่รับบริการ', time: 'เวลา' }, ref: { col: 'Visit No.' }, comp: ['รวมค่ารักษา'] } };
   const t = tpl({ setup: [SETUP_T] }); t.rep.OPD_UC = [rep];
   const f = classifyWorkbook(model({ S: hosFile() }), t, meta);
   assert.equal(f.options.length, 2);
@@ -160,16 +161,19 @@ test('newFiles drops a file whose name and size are already listed or earlier in
 test('priorImportText warns of the newest done import of this destination only', () => {
   const at = '2026-12-01T03:00:00.000Z';
   const setupOpt = { type: 'SETUP', reg: 'OPD_UC' };
+  const older = '2026-11-02T03:00:00.000Z', newer = '2026-12-05T03:00:00.000Z';
   const h = [
+    { kind: 'SETUP', reg: 'OPD_UC', state: 'done', file_names: 'y.xls', started_at: older },
     { kind: 'SETUP', reg: 'OPD_OFC', state: 'done', file_names: 'x.xls, y.xls', started_at: at },
-    { kind: 'SETUP', reg: 'OPD_OFC', state: 'cancelled', file_names: 'z.xls', started_at: at },
+    { kind: 'SETUP', reg: 'OPD_OFC', state: 'cancelled', file_names: 'y.xls, z.xls', started_at: newer },
   ];
-  assert.ok(priorImportText(setupOpt, h, 'y.xls').startsWith('เคยนำเข้าตั้งหนี้ OPDแล้วเมื่อ '));
+  // the newest done one, the cancelled one left out; spaces around the destination
+  assert.equal(priorImportText(setupOpt, h, 'y.xls'), `เคยนำเข้า ตั้งหนี้ OPD แล้วเมื่อ ${fmtDateTimeBE(at)}`);
   assert.equal(priorImportText(setupOpt, h, 'z.xls'), '');
   assert.equal(priorImportText(setupOpt, h, 'q.xls'), '');
   const rep = { type: 'REP', reg: 'OPD_UC' };
-  const hr = [{ kind: 'REP', reg: 'OPD_OFC', state: 'done', file_names: 'x.xls', started_at: at }];
+  const hr = [{ kind: 'REP', reg: 'OPD_OFC', state: 'done', file_names: 'x.xls', started_at: newer }];
   assert.equal(priorImportText(rep, hr, 'x.xls'), '');
   hr.push({ kind: 'REP', reg: 'OPD_UC', state: 'done', file_names: 'x.xls', started_at: at });
-  assert.ok(priorImportText(rep, hr, 'x.xls').startsWith('เคยนำเข้าREP ทะเบียน OPD UCแล้วเมื่อ '));
+  assert.equal(priorImportText(rep, hr, 'x.xls'), `เคยนำเข้า REP ทะเบียน OPD UC แล้วเมื่อ ${fmtDateTimeBE(at)}`);
 });

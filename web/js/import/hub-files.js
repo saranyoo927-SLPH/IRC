@@ -98,5 +98,5 @@ export function priorImportText(option, history, fileName) {
     if (isRep ? !(h.kind === 'REP' && h.reg === option.reg) : h.kind !== 'SETUP') continue;
     if (!best || String(h.started_at) > String(best.started_at)) best = h;
   }
-  return best ? `เคยนำเข้า${label}แล้วเมื่อ ${fmtDateTimeBE(best.started_at)}` : '';
+  return best ? `เคยนำเข้า ${label} แล้วเมื่อ ${fmtDateTimeBE(best.started_at)}` : '';
 }

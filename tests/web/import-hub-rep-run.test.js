@@ -12,9 +12,9 @@ const grp = (reg, payer, n = 1, fileNames = ['S1.xls']) => ({
   rows: Array.from({ length: n }, (_, i) => rep(i + 1)), refs: Array.from({ length: n }, (_, i) => ({ file: fileNames[0], sheet: 'A', row: i + 2 })),
   dupInRound: { n: 0, refs: [] },
 });
-const gUcA = grp('OPD_UC', 'สปสช.', 1, ['S1.xls', 'S2.xls']);
-const gUcB = grp('OPD_UC', 'อื่น');
-const gOfc = grp('OPD_OFC', 'กรมบัญชีกลาง');
+const gUcA = grp('OPD_UC', 'UC', 1, ['S1.xls', 'S2.xls']);
+const gUcB = grp('OPD_UC', 'อื่น ๆ');
+const gOfc = grp('OPD_OFC', 'จ่ายตรง');
 
 function fakeApi({ failBegin = {}, failCommit = {}, failCancel = false } = {}) {
   const calls = [];
@@ -37,11 +37,11 @@ test('one REP import per group, with every file name and the payer and template'
   const prog = [];
   await stageRepEntries(api, e, { onProgress: (p) => prog.push(p) });
   assert.deepEqual(api.calls.find((c) => c[0] === 'ar.import.begin')[1],
-    { reg: 'OPD_UC', kind: 'REP', fileNames: ['S1.xls', 'S2.xls'], rowCount: 1, meta: { payer: 'สปสช.', template: 'STM สปสช.' } });
+    { reg: 'OPD_UC', kind: 'REP', fileNames: ['S1.xls', 'S2.xls'], rowCount: 1, meta: { payer: 'UC', template: 'STM UC' } });
   assert.equal(e[0].state, 'ready');
   assert.ok(e[0].importId);
   assert.deepEqual(e[0].sent, { rows: gUcA.rows, refs: gUcA.refs });
-  assert.deepEqual(prog.at(-1), { id: 'OPD_UC|สปสช.', n: 1, of: 1, sent: 1, total: 1 });
+  assert.deepEqual(prog.at(-1), { id: 'OPD_UC|UC', n: 1, of: 1, sent: 1, total: 1 });
   assert.equal(REP_STATE_TEXT.waiting, 'รอนำเข้าผู้จ่ายก่อนหน้า');
 });
 
@@ -52,7 +52,7 @@ test('a second payer of the same register waits until the first is committed', a
   await stageRepEntries(api, e);
   assert.deepEqual(api.begun(), ['OPD_UC', 'OPD_OFC']);
   const next = await commitRepEntries(api, e);
-  assert.deepEqual(next.map((x) => x.id), ['OPD_UC|อื่น']);
+  assert.deepEqual(next.map((x) => x.id), ['OPD_UC|อื่น ๆ']);
   assert.deepEqual(e.map((x) => x.state), ['done', 'pending', 'done']);
   await stageRepEntries(api, e);
   assert.deepEqual(api.begun(), ['OPD_UC', 'OPD_OFC', 'OPD_UC']);
@@ -60,7 +60,7 @@ test('a second payer of the same register waits until the first is committed', a
 
 test('a register over the row cap fails alone; the others stage', async () => {
   const api = fakeApi({ failBegin: { OPD_UC: new ApiError('INVALID_INPUT', 'จำนวนแถวต้องอยู่ระหว่าง 1 ถึง 30000') } });
-  const e = planRepEntries([grp('OPD_UC', 'สปสช.', 30001), gOfc]);
+  const e = planRepEntries([grp('OPD_UC', 'UC', 30001), gOfc]);
   await stageRepEntries(api, e);
   assert.equal(e[0].state, 'failed');
   assert.ok(e[0].error.endsWith(SPLIT_MONTH_HINT));
@@ -74,7 +74,7 @@ test('a commit that fails leaves the others done; retry re-stages only the faile
   await commitRepEntries(api, e);
   assert.deepEqual(e.map((x) => x.state), ['done', 'commit-failed']);
   assert.equal(e[1].error, 'นำเข้าไม่ได้');
-  assert.deepEqual(retryRepIds(e), ['OPD_OFC|กรมบัญชีกลาง']);
+  assert.deepEqual(retryRepIds(e), ['OPD_OFC|จ่ายตรง']);
   assert.equal(e[0].state, 'done');
   assert.equal(e[1].state, 'pending');
   assert.equal(e[1].importId, null);
@@ -112,7 +112,7 @@ test('a failed entry keeps its state and error when its stage is cancelled', asy
   const api = fakeApi();
   const e = planRepEntries([gUcA]);
   Object.assign(e[0], { state: 'failed', error: 'เสีย', importId: 'I-9' });
-  assert.deepEqual(heldRepIds(e), ['OPD_UC|สปสช.']);
+  assert.deepEqual(heldRepIds(e), ['OPD_UC|UC']);
   await cancelRepEntries(api, e, heldRepIds(e));
   assert.deepEqual(api.calls.at(-1), ['ar.import.cancel', { reg: 'OPD_UC', importId: 'I-9' }]);
   assert.equal(e[0].state, 'failed');
@@ -125,7 +125,7 @@ test('the page retry sequence re-stages only the failed and commit-failed entrie
   const failBegin = { OPD_LGO: new ApiError('CONFLICT', 'ติดงานอื่น') };
   const failCommit = { OPD_OFC: new ApiError('INTERNAL', 'x') };
   const api = fakeApi({ failBegin, failCommit });
-  const e = planRepEntries([gUcA, gOfc, grp('OPD_LGO', 'ท้องถิ่น')]);
+  const e = planRepEntries([gUcA, gOfc, grp('OPD_LGO', 'อปท.')]);
   await stageRepEntries(api, e);
   await commitRepEntries(api, e);
   assert.deepEqual(e.map((x) => x.state), ['done', 'commit-failed', 'failed']);
@@ -138,7 +138,7 @@ test('the page retry sequence re-stages only the failed and commit-failed entrie
     await stageRepEntries(api, e, { ids: r });
     return r;
   })();
-  assert.deepEqual(await ids, ['OPD_OFC|กรมบัญชีกลาง', 'OPD_LGO|ท้องถิ่น']);
+  assert.deepEqual(await ids, ['OPD_OFC|จ่ายตรง', 'OPD_LGO|อปท.']);
   assert.deepEqual(api.calls.filter((c) => c[0] === 'ar.import.cancel').map((c) => c[1].reg), ['OPD_OFC']);
   assert.deepEqual(api.begun(), ['OPD_OFC', 'OPD_LGO']);
   assert.equal(e[0].state, 'done');

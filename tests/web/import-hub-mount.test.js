@@ -28,7 +28,7 @@ const STM_SHEETS = {
 const stm = (name = 'stm.xls') => xlsxFile(name, STM_SHEETS);
 const unknown = (name = 'more.xlsx') => xlsxFile(name, [['x', 'y'], [1, 2]]);
 const SETUP_T = { name: 'ตั้งหนี้ HOSxP', payer: '', spec: { type: 'SETUP', key: { hn: 'HN', date: 'วันที่รับบริการ', time: 'เวลา' }, right: 'สิทธิหลัก', amount: { col: 'รวมค่ารักษา' } } };
-const STM_T = { name: 'STM UC OP', payer: 'สปสช.', spec: { type: 'REP', key: { hn: 'HN', date: 'วันที่', time: 'เวลา' }, ref: { col: 'REP' }, comp: ['ยอดชดเชยทั้งสิ้น'] } };
+const STM_T = { name: 'STM UC OP', payer: 'UC', spec: { type: 'REP', key: { hn: 'HN', date: 'วันที่', time: 'เวลา' }, ref: { col: 'REP' }, comp: ['ยอดชดเชยทั้งสิ้น'] } };
 const cases = (n) => ({ counts: { cases: n, unmapped: 0 } });
 const refused = (message) => new ApiError('INVALID_INPUT', message);
 // A promise the test settles when it wants: an answer of the fake backend waits on it.
@@ -465,7 +465,7 @@ test('history lists SETUP and REP of every installed register, newest first, and
   ]);
   // the file list reads the history: a file imported before is warned about, and can still be imported
   await pg.drop(stm(), hos());
-  assert.match(pg.under('stm.xls'), /เคยนำเข้าREP ทะเบียน OPD UCแล้วเมื่อ /);
+  assert.equal(pg.under('stm.xls'), `เคยนำเข้า REP ทะเบียน OPD UC แล้วเมื่อ ${fmtDateTimeBE('2026-12-03T03:00:00Z')}`);
   assert.equal(pg.under('hos.xls'), '', 'hos.xls was never imported (hos-2.xls was cancelled anyway)');
   // after step 1's commit the history is read again, for the registers of the MAPPING read at the check
   pg.back.mappings = { regs: { OPD_UC: ['UCS'], OPD_OFC: ['OFC'], OPD_SSS: ['SSS'] } };
@@ -516,7 +516,7 @@ test('an older history answer never overwrites a newer one', async (t) => {
   assert.deepEqual(pg.hist().map((r) => r[4]), ['stm.xls']);
   first.release(); await flush();
   assert.deepEqual(pg.hist().map((r) => r[4]), ['stm.xls'], 'the first load came back late and is dropped');
-  assert.match(pg.under('stm.xls'), /เคยนำเข้าREP ทะเบียน OPD UCแล้วเมื่อ /, 'the file list keeps the newer history');
+  assert.equal(pg.under('stm.xls'), `เคยนำเข้า REP ทะเบียน OPD UC แล้วเมื่อ ${fmtDateTimeBE('2026-12-04T03:00:00Z')}`, 'the file list keeps the newer history');
 });
 
 test('hubHistoryHtml: newest first, the first 30, escaped; empty says so', () => {

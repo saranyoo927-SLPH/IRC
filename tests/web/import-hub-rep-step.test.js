@@ -18,15 +18,15 @@ const { fmtBaht } = await import('../../web/js/format.js');
 // sheets [[name, rows]], the rows from sheet row 13 on.
 const row = (hn, ref = 'REP1', comp = 100) => ({ key: `${hn}|2026-10-05|0830`, ref, comp, cr: null });
 const opt = (sheets, o = {}) => ({
-  id: o.name || 'STM UC', type: 'REP', reg: 'OPD_UC', name: 'STM UC', payer: 'สปสช.', spec: {}, needsRef: false,
+  id: o.name || 'STM UC', type: 'REP', reg: 'OPD_UC', name: 'STM UC', payer: 'UC', spec: {}, needsRef: false,
   sheets: sheets.map(([sheet, rows]) => ({ sheet, headerRow: 12, read: { rows, rowNos: rows.map((_, i) => 13 + i), skipped: 0, errors: [] } })),
   ...o,
 });
 // A file as repFiles() of the file list gives it.
 const file = (name, option, ref) => ({ name, option, ref: option.needsRef ? ref : undefined });
-const UC_B = { payer: 'อื่น', name: 'STM UC อื่น' };
-const OFC = { reg: 'OPD_OFC', payer: 'กรมบัญชีกลาง', name: 'STM OFC' };
-const LGO = { reg: 'OPD_LGO', payer: 'ท้องถิ่น', name: 'STM LGO' };
+const UC_B = { payer: 'อื่น ๆ', name: 'STM UC อื่น' };
+const OFC = { reg: 'OPD_OFC', payer: 'จ่ายตรง', name: 'STM OFC' };
+const LGO = { reg: 'OPD_LGO', payer: 'อปท.', name: 'STM LGO' };
 const GATE = 'ตรวจ REP ได้หลังนำเข้าขั้นที่ 1 แล้ว หรือกด "ข้ามขั้นที่ 1"';
 const refused = (message) => new ApiError('INVALID_INPUT', message);
 // A promise the test settles when it wants: an answer of the fake backend waits on it.
@@ -153,18 +153,18 @@ test('rows from two files and three sheets go in one import; the table shows eac
   assert.equal(st.seen.changes, 1);
   assert.equal(st.$('#h2-prog').hidden, true);
   assert.deepEqual(st.begins(), [
-    { reg: 'OPD_UC', kind: 'REP', fileNames: ['S1.xls', 'S2.xls'], rowCount: 4, meta: { payer: 'สปสช.', template: 'STM UC' } },
-    { reg: 'OPD_OFC', kind: 'REP', fileNames: ['O1.xls'], rowCount: 1, meta: { payer: 'กรมบัญชีกลาง', template: 'STM OFC' } },
+    { reg: 'OPD_UC', kind: 'REP', fileNames: ['S1.xls', 'S2.xls'], rowCount: 4, meta: { payer: 'UC', template: 'STM UC' } },
+    { reg: 'OPD_OFC', kind: 'REP', fileNames: ['O1.xls'], rowCount: 1, meta: { payer: 'จ่ายตรง', template: 'STM OFC' } },
   ]);
   assert.equal(st.$('#h2-regs h2').textContent, 'ตรวจก่อนนำเข้า REP');
   assert.deepEqual(st.$('#h2-regs table').querySelectorAll('th').map((th) => th.textContent),
     ['ทะเบียน', 'ผู้จ่าย', 'แถว', 'จับคู่ได้', 'ไม่พบ', 'กำกวม', 'ซ้ำ', 'ซ้ำในรอบนี้', 'ยอดชดเชย (จับคู่ได้)', 'สถานะ']);
   assert.deepEqual(st.table(), [
-    ['OPD UC', 'สปสช.', '4', '4', '0', '0', '0', '0', fmtBaht(350), 'พร้อมนำเข้า'],
-    ['OPD จ่ายตรง', 'กรมบัญชีกลาง', '1', '1', '0', '0', '0', '0', fmtBaht(100), 'พร้อมนำเข้า'],
+    ['OPD UC', 'UC', '4', '4', '0', '0', '0', '0', fmtBaht(350), 'พร้อมนำเข้า'],
+    ['OPD จ่ายตรง', 'จ่ายตรง', '1', '1', '0', '0', '0', '0', fmtBaht(100), 'พร้อมนำเข้า'],
   ]);
   // each register's REP preview under its own <details>
-  assert.deepEqual(st.$('#h2-regs').querySelectorAll('details > summary').map((s) => s.textContent), ['OPD UC สปสช.', 'OPD จ่ายตรง กรมบัญชีกลาง']);
+  assert.deepEqual(st.$('#h2-regs').querySelectorAll('details > summary').map((s) => s.textContent), ['OPD UC · ผู้จ่าย UC', 'OPD จ่ายตรง · ผู้จ่าย จ่ายตรง']);
   assert.equal(st.$('#h2-act').hidden, true, 'nothing to check while registers wait for the import');
   assert.equal(st.$('#h2-commit').hidden, false);
   assert.equal(st.$('#h2-retry').hidden, true);
@@ -228,7 +228,7 @@ test('a payer whose rows all repeat is not staged, and its repeats are named lik
   assert.deepEqual(st.imports(), ['begin OPD_UC']);
   assert.equal(st.table().length, 1);
   const lines = st.$('#h2-regs').querySelectorAll('.imp-warn').map((d) => d.textContent);
-  assert.ok(lines.includes('ซ้ำในรอบนี้ 2 แถว (ไม่ส่ง) ของ OPD UC อื่น: S3.xls ชีต ข้อมูลปกติ แถวที่ 13 · S3.xls ชีต ข้อมูลอุทธรณ์ แถวที่ 13'), lines.join('\n'));
+  assert.ok(lines.includes('ซ้ำในรอบนี้ 2 แถว (ไม่ส่ง) ของ OPD UC · ผู้จ่าย อื่น ๆ: S3.xls ชีต ข้อมูลปกติ แถวที่ 13 · S3.xls ชีต ข้อมูลอุทธรณ์ แถวที่ 13'), lines.join('\n'));
   assertSafe(st.dom);
   // the line goes with the plan
   await st.click('#h2-cancel');
@@ -294,20 +294,20 @@ test('commit imports every ready register, stages the next payer, and calls onCo
   const st = openStep(t, { files });
   await st.click('#h2-check');
   assert.deepEqual(st.imports(), ['begin OPD_UC', 'begin OPD_OFC']);
-  assert.deepEqual(st.table().map((r) => [r[1], r.at(-1)]), [['สปสช.', 'พร้อมนำเข้า'], ['อื่น', 'รอนำเข้าผู้จ่ายก่อนหน้า'], ['กรมบัญชีกลาง', 'พร้อมนำเข้า']]);
-  st.$('#h2-regs details > summary').click(); // UC สปสช. opened: it stays open when the step is drawn again
+  assert.deepEqual(st.table().map((r) => [r[1], r.at(-1)]), [['UC', 'พร้อมนำเข้า'], ['อื่น ๆ', 'รอนำเข้าผู้จ่ายก่อนหน้า'], ['จ่ายตรง', 'พร้อมนำเข้า']]);
+  st.$('#h2-regs details > summary').click(); // UC's payer UC opened: it stays open when the step is drawn again
   let from = st.dom.calls.length;
   await st.click('#h2-go');
   assert.deepEqual(st.$('#h2-regs').querySelectorAll('details').map((d) => d.open), [true, false, false]);
   // both ready registers are committed; UC's next payer is staged at once, and waits for the next click
   assert.deepEqual(st.imports(from), ['commit OPD_UC', 'commit OPD_OFC', 'begin OPD_UC']);
-  assert.equal(st.begins().at(-1).meta.payer, 'อื่น');
+  assert.equal(st.begins().at(-1).meta.payer, 'อื่น ๆ');
   assert.equal(st.seen.committed, 1);
   assert.deepEqual(st.table().map((r) => r.at(-1)), ['นำเข้าแล้ว', 'พร้อมนำเข้า', 'นำเข้าแล้ว']);
   const sum = st.text('#h2-sum');
   assert.ok(sum.includes('สรุปผลการนำเข้า REP'));
-  assert.ok(sum.includes('OPD UC สปสช.: บันทึกผล 1 รายการ · ปรับยอดทะเบียน 1 รายการ · ไม่พบใน IRC 0 · กำกวม (ไม่ลง) 0 · ซ้ำ (ข้าม) 0'), sum);
-  assert.ok(sum.includes('OPD จ่ายตรง กรมบัญชีกลาง: บันทึกผล 1 รายการ'), sum);
+  assert.ok(sum.includes('OPD UC · ผู้จ่าย UC: บันทึกผล 1 รายการ · ปรับยอดทะเบียน 1 รายการ · ไม่พบใน IRC 0 · กำกวม (ไม่ลง) 0 · ซ้ำ (ข้าม) 0'), sum);
+  assert.ok(sum.includes('OPD จ่ายตรง · ผู้จ่าย จ่ายตรง: บันทึกผล 1 รายการ'), sum);
   assert.ok(sum.includes('นำเข้าไม่ครบ: OPD UC'), sum);
   assert.ok(!st.dom.toasts().includes('นำเข้าแล้ว'));
   assert.equal(st.$('#h2-commit').hidden, false);
@@ -318,7 +318,7 @@ test('commit imports every ready register, stages the next payer, and calls onCo
   assert.equal(st.seen.committed, 2);
   const sum2 = st.text('#h2-sum');
   assert.ok(!sum2.includes('นำเข้าไม่ครบ'), sum2);
-  assert.ok(sum2.includes('OPD UC อื่น: บันทึกผล 1 รายการ'), sum2);
+  assert.ok(sum2.includes('OPD UC · ผู้จ่าย อื่น ๆ: บันทึกผล 1 รายการ'), sum2);
   assert.equal(st.$('#h2-commit').hidden, true);
   assert.equal(st.$('#h2-act').hidden, false);
   assertSafe(st.dom);
@@ -353,7 +353,7 @@ test('a register that fails can be retried alone; done registers are not touched
   assert.deepEqual(st.imports(from).slice(3), ['commit OPD_OFC', 'commit OPD_LGO']);
   assert.ok(st.dom.toasts().includes('นำเข้าแล้ว'));
   const sum = st.text('#h2-sum');
-  for (const line of ['OPD UC สปสช.: บันทึกผล 1', 'OPD จ่ายตรง กรมบัญชีกลาง: บันทึกผล 1', 'OPD อปท. ท้องถิ่น: บันทึกผล 1']) assert.ok(sum.includes(line), line);
+  for (const line of ['OPD UC · ผู้จ่าย UC: บันทึกผล 1', 'OPD จ่ายตรง · ผู้จ่าย จ่ายตรง: บันทึกผล 1', 'OPD อปท. · ผู้จ่าย อปท.: บันทึกผล 1']) assert.ok(sum.includes(line), line);
   assertSafe(st.dom);
 });
 
@@ -371,7 +371,7 @@ test('a failed first payer keeps the next payer of its register waiting; the ret
   await st.click('#h2-go');
   assert.deepEqual(st.table().map((r) => r.at(-1)), ['นำเข้าแล้ว', 'พร้อมนำเข้า']);
   await st.click('#h2-go');
-  assert.deepEqual(st.begins().map((p) => p.meta.payer), ['สปสช.', 'สปสช.', 'อื่น']);
+  assert.deepEqual(st.begins().map((p) => p.meta.payer), ['UC', 'UC', 'อื่น ๆ']);
   assert.ok(st.dom.toasts().includes('นำเข้าแล้ว'));
 });
 
@@ -383,10 +383,10 @@ test('reset cancels the held stages and keeps the result of what was imported', 
   ];
   const st = openStep(t, { files });
   await st.click('#h2-check');
-  await st.click('#h2-go'); // UC สปสช. and OFC in; UC อื่น staged
+  await st.click('#h2-go'); // UC's payer UC and OFC in; UC's payer อื่น ๆ staged
   const held = st.begins().length;
   const sum = st.$('#h2-sum').innerHTML;
-  assert.ok(sum.includes('OPD UC สปสช.'));
+  assert.ok(sum.includes('OPD UC · ผู้จ่าย UC'));
   const from = st.dom.calls.length, locks = st.seen.locks.length, changes = st.seen.changes;
   await st.step.reset();
   assert.deepEqual(st.imports(from), ['cancel OPD_UC']);
@@ -410,7 +410,7 @@ test('a period typed again after the check drops the plan instead of importing i
   const fixed = opt([['ข้อมูลปกติ', [row('990003', 'ชั่วคราว')]]], { ...UC_B, needsRef: true });
   const st = openStep(t, { files: [plain, file('S3.xls', fixed, '2569-10')] });
   await st.click('#h2-check');
-  await st.click('#h2-go'); // UC สปสช. in; UC อื่น staged with the period 2569-10
+  await st.click('#h2-go'); // UC's payer UC in; UC's payer อื่น ๆ staged with the period 2569-10
   const sum = st.$('#h2-sum').innerHTML;
   const staged = `I-OPD_UC-${st.begins().length}`;
   // the period box typed again: the file list only calls onChange, the step is not reset
@@ -516,7 +516,7 @@ test('cancel drops the plan and the stages, and keeps the result', async (t) => 
   await st.click('#h2-check');
   await st.click('#h2-go');
   const sum = st.$('#h2-sum').innerHTML;
-  assert.ok(sum.includes('OPD UC สปสช.'));
+  assert.ok(sum.includes('OPD UC · ผู้จ่าย UC'));
   from = st.dom.calls.length;
   const changes = st.seen.changes;
   await st.click('#h2-cancel');
@@ -548,14 +548,14 @@ test('repEntriesHtml and repResultHtml escape what they draw and name each regis
   const e = (o) => ({ id: o.reg + '|' + o.payer, rows: [{}], dupInRound: { n: 0, refs: [] }, preview: null, result: null, error: '', ...o });
   const entries = [
     e({ reg: 'OPD_UC', payer: '<b>', state: 'done', result: { results: 2, cases: 1, notFound: 0, ambiguous: 0, dup: 1, capacityWarn: true } }),
-    e({ reg: 'OPD_UC', payer: 'อื่น', state: 'failed', error: '<i>' }),
-    e({ reg: 'OPD_UC', payer: 'ที่สาม', state: 'waiting' }),
+    e({ reg: 'OPD_UC', payer: 'อื่น ๆ', state: 'failed', error: '<i>' }),
+    e({ reg: 'OPD_UC', payer: 'ชำระเงิน', state: 'waiting' }),
   ];
   const table = repEntriesHtml(entries);
   assert.ok(table.includes('&lt;b&gt;') && table.includes('&lt;i&gt;') && !table.includes('<b>') && !table.includes('<i>'));
   assert.ok(table.includes('รอนำเข้าผู้จ่ายก่อนหน้า'));
   const res = repResultHtml(entries);
-  assert.ok(res.includes('OPD UC &lt;b&gt;: บันทึกผล 2 รายการ · ปรับยอดทะเบียน 1 รายการ · ไม่พบใน IRC 0 · กำกวม (ไม่ลง) 0 · ซ้ำ (ข้าม) 1'), res);
+  assert.ok(res.includes('OPD UC · ผู้จ่าย &lt;b&gt;: บันทึกผล 2 รายการ · ปรับยอดทะเบียน 1 รายการ · ไม่พบใน IRC 0 · กำกวม (ไม่ลง) 0 · ซ้ำ (ข้าม) 1'), res);
   assert.ok(res.includes('นำเข้าไม่ครบ: OPD UC<'), res);
   assert.ok(res.includes('พื้นที่เก็บข้อมูลของทะเบียน OPD UC ใกล้เต็ม'));
 });

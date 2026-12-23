@@ -5,14 +5,15 @@ import { installDom, fire, flush, xlsxFile } from '../helpers/fake-dom.js';
 const { mountHubFiles } = await import('../../web/js/import/hub-filelist.js');
 const { packSetupFiles } = await import('../../web/js/ar/setup-files.js');
 const { combineRepFiles } = await import('../../web/js/import/hub-rep.js');
+const { fmtDateTimeBE } = await import('../../web/js/format.js');
 
 // Synthetic visits only: HN starts with 99, no 13-digit numbers.
 const HOS_HEAD = ['วันที่รับบริการ', 'เวลา', 'Visit No.', 'HN', 'ชื่อ-สกุล', 'สิทธิหลัก', 'รวมค่ารักษา', 'ชำระเงินแล้ว'];
 const HOS = [HOS_HEAD, ['05/11/2569', '08:30', 'V1', '990001', 'ผู้ป่วย ก', 'UCS', 100, 0], ['05/11/2569', '09:30', 'V2', '990002', 'ผู้ป่วย ข', 'OFC', 200, 0]];
 const SETUP_T = { name: 'ตั้งหนี้ HOSxP', payer: '', spec: { type: 'SETUP', key: { hn: 'HN', date: 'วันที่รับบริการ', time: 'เวลา' }, right: 'สิทธิหลัก', amount: { col: 'รวมค่ารักษา' } } };
 const CR_KEY_ONLY = { name: 'CR คงที่', payer: '', spec: { type: 'CR', key: { hn: 'HN', date: 'วันที่รับบริการ', time: 'เวลา' }, amount: { fixed: 50 } } };
-const STM_T = { name: 'STM UC OP', payer: 'สปสช.', spec: { type: 'REP', key: { hn: 'HN', date: 'วันที่', time: 'เวลา' }, ref: { col: 'REP' }, comp: ['ยอดชดเชยทั้งสิ้น'] } };
-const FIXED_T = { name: 'ราย', payer: 'สปสช.', spec: { ...STM_T.spec, ref: { fixed: true } } };
+const STM_T = { name: 'STM UC OP', payer: 'UC', spec: { type: 'REP', key: { hn: 'HN', date: 'วันที่', time: 'เวลา' }, ref: { col: 'REP' }, comp: ['ยอดชดเชยทั้งสิ้น'] } };
+const FIXED_T = { name: 'ราย', payer: 'UC', spec: { ...STM_T.spec, ref: { fixed: true } } };
 const CR_ROWS = [['HN', 'วันที่รับบริการ', 'เวลา'], ['990001', '05/11/2569', '08:30']];
 const STM_HEAD = ['HN', 'วันที่', 'เวลา', 'REP', 'ยอดชดเชยทั้งสิ้น'];
 const detail = (rows = [['990001', '05/11/2569', '08:30', 'R1', 100]]) => [['รายงาน'], [], [], [], [], [], [], [], [], [], [], STM_HEAD, ...rows];
@@ -376,8 +377,8 @@ test('setHistory adds the warning of a file already imported to that destination
     { kind: 'SETUP', reg: 'OPD_OFC', state: 'done', file_names: 'other.xls, hos.xls', started_at: at },
     { kind: 'REP', reg: 'OPD_OFC', state: 'done', file_names: 'hos.xls', started_at: at },
   ]);
-  assert.match(s.under(0), /เคยนำเข้าตั้งหนี้ OPDแล้วเมื่อ /);
-  assert.match(s.under(1), /เคยนำเข้าREP ทะเบียน OPD UCแล้วเมื่อ /);
+  assert.equal(s.under(0), `เคยนำเข้า ตั้งหนี้ OPD แล้วเมื่อ ${fmtDateTimeBE(at)}`);
+  assert.equal(s.under(1), `เคยนำเข้า REP ทะเบียน OPD UC แล้วเมื่อ ${fmtDateTimeBE(at)}`);
   assert.ok(s.box.querySelectorAll('#h-list .badge-warn').length === 2);
   assert.deepEqual(s.log, []); // the history is not a change of the list
   // a file dropped later is checked against the history too

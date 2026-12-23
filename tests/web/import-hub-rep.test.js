@@ -6,7 +6,7 @@ const row = (hn, ref = 'REP1', comp = 100) => ({ key: `${hn}|2026-10-05|0830`, r
 const r1 = row('990001');
 // sheets: [[sheetName, rows, rowNos?]]
 const opt = (sheets, o = {}) => ({
-  id: 'x', type: 'REP', reg: 'OPD_UC', name: 'STM UC', payer: 'สปสช.', spec: {}, needsRef: false,
+  id: 'x', type: 'REP', reg: 'OPD_UC', name: 'STM UC', payer: 'UC', spec: {}, needsRef: false,
   sheets: sheets.map(([sheet, rows, rowNos]) => ({ sheet, headerRow: 12, read: { rows, rowNos: rowNos || rows.map((_, i) => 13 + i), skipped: 0, errors: [] } })),
   ...o,
 });
@@ -45,21 +45,21 @@ test('rows without a time repeat on HN + date + period', () => {
 test('a repeat is found across payers of the same register, not across registers', () => {
   const { groups } = combineRepFiles([
     { name: 'a.xls', option: opt([['ก', [r1]]]) },
-    { name: 'b.xls', option: opt([['ก', [r1]]], { payer: 'อื่น' }) },
-    { name: 'c.xls', option: opt([['ก', [r1]]], { reg: 'OPD_OFC', payer: 'กรมบัญชีกลาง' }) },
+    { name: 'b.xls', option: opt([['ก', [r1]]], { payer: 'อื่น ๆ' }) },
+    { name: 'c.xls', option: opt([['ก', [r1]]], { reg: 'OPD_OFC', payer: 'จ่ายตรง' }) },
   ]);
-  assert.deepEqual(groups.map((g) => [g.id, g.rows.length, g.dupInRound.n]), [['OPD_UC|สปสช.', 1, 0], ['OPD_OFC|กรมบัญชีกลาง', 1, 0]]);
+  assert.deepEqual(groups.map((g) => [g.id, g.rows.length, g.dupInRound.n]), [['OPD_UC|UC', 1, 0], ['OPD_OFC|จ่ายตรง', 1, 0]]);
 });
 
 test('a group whose every row repeats an earlier sheet is absent from groups; its repeats are kept in repeatsOnly', () => {
   const { groups, repeatsOnly } = combineRepFiles([
-    { name: 'o.xls', option: opt([['ก', [row('990009')]]], { reg: 'OPD_OFC', payer: 'กรมบัญชีกลาง' }) },
+    { name: 'o.xls', option: opt([['ก', [row('990009')]]], { reg: 'OPD_OFC', payer: 'จ่ายตรง' }) },
     { name: 'a.xls', option: opt([['ก', [r1]]]) },
-    { name: 'b.xls', option: opt([['ก', [r1]], ['ข', [r1]]], { payer: 'อื่น' }) },
+    { name: 'b.xls', option: opt([['ก', [r1]], ['ข', [r1]]], { payer: 'อื่น ๆ' }) },
   ]);
-  assert.deepEqual(groups.map((g) => g.id), ['OPD_UC|สปสช.', 'OPD_OFC|กรมบัญชีกลาง']);
+  assert.deepEqual(groups.map((g) => g.id), ['OPD_UC|UC', 'OPD_OFC|จ่ายตรง']);
   assert.deepEqual(repeatsOnly, [
-    { id: 'OPD_UC|อื่น', reg: 'OPD_UC', payer: 'อื่น', dupInRound: { n: 2, refs: [ref('b.xls', 'ก', 13), ref('b.xls', 'ข', 13)] } },
+    { id: 'OPD_UC|อื่น ๆ', reg: 'OPD_UC', payer: 'อื่น ๆ', dupInRound: { n: 2, refs: [ref('b.xls', 'ก', 13), ref('b.xls', 'ข', 13)] } },
   ]);
   assert.deepEqual(combineRepFiles([{ name: 'a.xls', option: opt([['ก', [r1]]]) }]).repeatsOnly, []);
 });
@@ -67,13 +67,13 @@ test('a group whose every row repeats an earlier sheet is absent from groups; it
 test('one group per register and payer, in OPD_REGS order; template names joined within 60 characters', () => {
   const long = 'ก'.repeat(40);
   const { groups } = combineRepFiles([
-    { name: 'a.xls', option: opt([['ก', [row('990003')]]], { reg: 'OPD_OFC', payer: 'กรมบัญชีกลาง', name: 'OFC' }) },
+    { name: 'a.xls', option: opt([['ก', [row('990003')]]], { reg: 'OPD_OFC', payer: 'จ่ายตรง', name: 'OFC' }) },
     { name: 'b.xls', option: opt([['ก', [row('990001')]]], { name: long }) },
-    { name: 'c.xls', option: opt([['ก', [row('990002')]]], { payer: 'อื่น', name: 'T2' }) },
+    { name: 'c.xls', option: opt([['ก', [row('990002')]]], { payer: 'อื่น ๆ', name: 'T2' }) },
     { name: 'd.xls', option: opt([['ก', [row('990004')]]], { name: long + 'ข' }) },
     { name: 'e.xls', option: opt([['ก', [row('990005')]]], { name: long }) },
   ]);
-  assert.deepEqual(groups.map((g) => g.id), ['OPD_UC|สปสช.', 'OPD_UC|อื่น', 'OPD_OFC|กรมบัญชีกลาง']);
+  assert.deepEqual(groups.map((g) => g.id), ['OPD_UC|UC', 'OPD_UC|อื่น ๆ', 'OPD_OFC|จ่ายตรง']);
   assert.ok(groups[0].template.length <= 60);
   assert.equal(groups[0].template, (long + ', ' + long + 'ข').slice(0, 60));
   assert.equal(groups[1].template, 'T2');
