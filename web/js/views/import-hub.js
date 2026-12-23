@@ -27,6 +27,8 @@ export const STEP1_HELD = 'นำเข้าหรือยกเลิกข�
 export const REP_HELD = 'นำเข้าหรือยกเลิก REP ที่ตรวจไว้ก่อน';
 // A setup file waits for its template (it fits several, or none by itself): step 1 cannot use it yet, so step 2 waits.
 export const SETUP_PICK_GATE = 'เลือกแม่แบบของไฟล์ในตาราง "ไฟล์ที่เลือก" ก่อน หรือกด "ข้ามขั้นที่ 1"';
+// Only CR files are picked for step 1: it has nothing to check (CR rows are placed on the visits of a setup file).
+export const CR_ALONE = 'ไฟล์แถว CR ต้องใช้คู่กับไฟล์ตั้งหนี้';
 
 const HISTORY_MAX = 30;
 const HISTORY_FAILED = 'โหลดประวัติการนำเข้าไม่สำเร็จ';
@@ -60,6 +62,7 @@ export async function mount(root) {
       <div id="s-load"></div>
       <div id="ar-unmapped"></div>
       <p id="s-msg" class="muted" aria-live="polite"></p>
+      <div id="h-s1-cr" class="imp-warn" hidden>${CR_ALONE}</div>
       <p id="h-s1-wait" class="muted" hidden>${REP_HELD}</p>
       <div id="s-step"></div>
       <div><button type="button" class="btn" id="h-skip" hidden>ข้ามขั้นที่ 1</button></div>
@@ -71,7 +74,8 @@ export async function mount(root) {
     </div>
     <div class="card" id="h-hist" aria-busy="true"><p class="muted">กำลังโหลด...</p></div>`.toString();
   const $ = (s) => root.querySelector(s);
-  const step1El = $('#h-step1'), step2El = $('#h-step2'), waitEl = $('#h-s1-wait'), skipBtn = $('#h-skip'), histEl = $('#h-hist');
+  const step1El = $('#h-step1'), step2El = $('#h-step2'), crEl = $('#h-s1-cr'), waitEl = $('#h-s1-wait'), skipBtn = $('#h-skip'),
+    histEl = $('#h-hist');
 
   // The three pieces read each other's state and refresh each other; each is mounted after the one before, so every
   // callback below works (and never throws) while a later piece does not exist yet. A refresh only redraws: it never
@@ -90,22 +94,28 @@ export async function mount(root) {
   const hasSetup = () => !!files && files.hasSetup();
   // a setup file in the list that waits for its template (step 1 does not use it until it is picked)
   const pendingSetup = () => !!files && files.setupSource.idle() > 0;
+  // the files picked for step 1 are CR files only
+  const crAlone = () => {
+    const picked = files ? files.setupSource.ready() : [];
+    return picked.length > 0 && picked.every((f) => f.use.type === 'CR');
+  };
   const imported = () => !!setup && setup.anyImported();
   const setupHolds = () => !!setup && setup.holds();
   const repHolds = () => !!rep && rep.holds();
   // Step 1 can run nothing while the file list or step 2 works, or while step 2 holds staged imports.
   const setupBlocked = () => filesBusy() || repWorking() || repHolds();
 
-  // Shows the cards, step 1's wait line and the skip button for the state of the pieces. Step 1's card shows while a
-  // setup file is picked or waits for its pick, and stays while it has imported, so its result is still seen once its
-  // files leave the list. The skip runs step 1's cancel, which does nothing while step 1 is blocked or working, so it is
-  // off then.
+  // Shows the cards, step 1's lines and the skip button for the state of the pieces. Step 1's card shows while a setup
+  // file is picked or waits for its pick, and stays while it has imported, so its result is still seen once its files
+  // leave the list; its wait line shows only while it has files to use. The skip runs step 1's cancel, which does
+  // nothing while step 1 is blocked or working, so it is off then.
   function refreshPage() {
     try {
       const setupFiles = hasSetup() || pendingSetup();
       step1El.hidden = !(setupFiles || imported());
       step2El.hidden = !(files && files.hasRep());
-      waitEl.hidden = !repHolds();
+      crEl.hidden = !crAlone();
+      waitEl.hidden = !(repHolds() && setupFiles);
       skipBtn.hidden = !setupFiles || skipped || imported();
       skipBtn.disabled = setupBlocked() || setupWorking();
     } catch { /* never throws */ }

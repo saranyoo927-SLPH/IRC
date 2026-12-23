@@ -19,6 +19,7 @@ const isUnknown = (f) => !f.error && !f.options.length;
 // Read while some register's templates could not be loaded (so it may fit them too, and nothing was picked for it):
 // dropping it again reads it again (in its row).
 const retryable = (f) => !f.error && f.failed.length > 0;
+const WAIT_DROP = 'รอให้งานที่ทำอยู่เสร็จก่อน แล้ววางไฟล์อีกครั้ง';
 const tplWarnText = (regs) => (regs.length
   ? `โหลดแม่แบบของทะเบียน ${regs.map((reg) => AR_REGS[reg].short).join(', ')} ไม่สำเร็จ ไฟล์ที่อ่านตอนนั้นอาจเข้ากับแม่แบบของทะเบียนนั้นด้วย ระบบจึงไม่เลือกแม่แบบให้ — เลือกไฟล์อีกครั้ง`
   : '');
@@ -69,12 +70,13 @@ function listHtml(files, history) {
     })}</tbody></table></div>`.toString();
 }
 
-// One period box per chosen fixed-period option: the period typed there goes with every file read through it.
+// One period box per chosen fixed-period option: the period typed there goes with every file read through it. Its
+// label names the register too, since two registers may hold templates of the same name.
 function refsHtml(files, refs) {
   const seen = new Map();
   for (const f of files) { const o = chosen(f); if (o?.needsRef && !seen.has(o.id)) seen.set(o.id, o); }
   if (!seen.size) return '';
-  return html`<div class="filters">${[...seen.values()].map((o, n) => html`<div class="field"><label for="h-ref-${n}">งวดของแม่แบบ "${o.name}"</label>
+  return html`<div class="filters">${[...seen.values()].map((o, n) => html`<div class="field"><label for="h-ref-${n}">งวดของแม่แบบ "${o.name}" (${AR_REGS[o.reg].short})</label>
     <input id="h-ref-${n}" class="h-ref" data-k="${o.id}" value="${refs[o.id] || ''}" autocomplete="off"></div>`)}</div>`.toString();
 }
 
@@ -102,8 +104,10 @@ export function mountHubFiles(box, { api, msgEl, maxBytes = MAX_FILE_BYTES, regs
   // files: hub files in the order dropped, each with `failed` (the registers whose templates did not load when it was
   // read) and, when it could not be read, `error`. refs: the period typed for each fixed-period option id.
   // busy: files are being read, or a change waits on beforeChange. drawn: the files as the table shows them (data-f).
-  // tplWarn: the text #h-tpl-warn shows ('' none).
-  const st = { files: [], history: [], refs: {}, busy: false, locks: { list: false, setup: false }, drawn: [], focusFile: null, tplWarn: '' };
+  // tplWarn: the text #h-tpl-warn shows ('' none). refused: a drop came while the list could not take it.
+  const st = {
+    files: [], history: [], refs: {}, busy: false, locks: { list: false, setup: false }, drawn: [], focusFile: null, tplWarn: '', refused: false,
+  };
   const blocked = () => st.busy || st.locks.list || st.locks.setup;
 
   const sync = () => {
@@ -170,10 +174,13 @@ export function mountHubFiles(box, { api, msgEl, maxBytes = MAX_FILE_BYTES, regs
     if (at >= 0) st.files[at] = x; else st.files.push(x);
   }
 
+  // A drop while the list is locked or busy is not taken: the line says so, and says it again when a reading that was
+  // under way ends (its own lines replace it meanwhile).
   async function handleFiles(list) {
-    if (blocked()) return;
     const picked = [...(list || [])];
     if (!picked.length) return;
+    if (blocked()) { st.refused = true; say(WAIT_DROP); return; }
+    st.refused = false;
     const { add, dup } = newFiles(st.files.filter((f) => !retryable(f)), picked);
     const dupText = dup.length ? `ข้ามไฟล์ซ้ำ: ${dup.join(', ')}` : '';
     if (!add.length) { say(dupText); return; }
@@ -189,7 +196,7 @@ export function mountHubFiles(box, { api, msgEl, maxBytes = MAX_FILE_BYTES, regs
         put(await readFile(add[k], templates));
         render();
       }
-      say(dupText);
+      say([dupText, st.refused ? WAIT_DROP : ''].filter(Boolean).join(' · '));
     } finally { readEl.hidden = true; st.busy = false; draw(); }
   }
 

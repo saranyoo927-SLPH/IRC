@@ -21,6 +21,7 @@ const stm = (name, o) => xlsxFile(name, { รายงานสรุป: [['ส
 const unknown = (name = 'xxx.xlsx') => xlsxFile(name, [['x', 'y'], [1, 2]]);
 const MB25 = 25 * 1024 * 1024;
 const FAILED = 'ทำรายการไม่สำเร็จ';
+const WAIT_DROP = 'รอให้งานที่ทำอยู่เสร็จก่อน แล้ววางไฟล์อีกครั้ง';
 
 // The hub file list mounted in a page. `templates` are the saved templates of each OPD register; a register in
 // `s.down` fails its ar.templates.list; `regs` (when given) is the list's regs option, the registers installed;
@@ -262,7 +263,7 @@ test('a fixed-period template asks for the period once; repFiles carries it', as
   const refs = s.box.querySelectorAll('.h-ref');
   assert.equal(refs.length, 1);
   assert.equal(refs[0].dataset.k, 'REP|OPD_UC|ราย|');
-  assert.equal(s.box.querySelector(`label[for="${refs[0].id}"]`).textContent, 'งวดของแม่แบบ "ราย"');
+  assert.equal(s.box.querySelector(`label[for="${refs[0].id}"]`).textContent, 'งวดของแม่แบบ "ราย" (OPD UC)');
   assert.deepEqual(s.files.repFiles().map((f) => f.ref), ['', '']);
   assert.deepEqual(combineRepFiles(s.files.repFiles()).missingRef, ['ราย']);
   s.log.length = 0;
@@ -337,11 +338,45 @@ test('lock(true) and setupSource.lock(true) turn off every control of the list u
   assert.ok(controls().every((e) => e.disabled));
   s.log.length = 0;
   await s.drop(stm('s2.xls'));
+  assert.equal(s.msgEl.textContent, WAIT_DROP, 'a drop while locked is refused with a word');
   await s.remove(0);
   assert.deepEqual(s.log, []);
   assert.deepEqual(s.rows().map((r) => r[0]), ['s1.xls']);
   s.files.setupSource.lock(false);
   assert.ok(controls().every((e) => !e.disabled));
+});
+
+test('a drop while files are read is refused, and the line still says so once the reading ends', async (t) => {
+  const s = mountList(t);
+  const held = gate();
+  const slow = { ...xlsxFile('a.xls', HOS), arrayBuffer: async () => { await held.p; return { fakeSheets: { Sheet1: HOS } }; } };
+  await s.drop(slow);
+  await s.drop(stm('b.xls'));
+  assert.equal(s.msgEl.textContent, WAIT_DROP);
+  held.open();
+  await flush();
+  assert.deepEqual(s.rows().map((r) => r[0]), ['a.xls']);
+  assert.equal(s.msgEl.textContent, WAIT_DROP);
+  // dropped again: read, and the line clears
+  await s.drop(stm('b.xls'));
+  assert.deepEqual(s.rows().map((r) => r[0]), ['a.xls', 'b.xls']);
+  assert.equal(s.msgEl.textContent, '');
+  // a refused drop and repeats in the same reading are both named
+  const held2 = gate();
+  await s.drop({ ...xlsxFile('c.xls', HOS), arrayBuffer: async () => { await held2.p; return { fakeSheets: { Sheet1: HOS } }; } }, stm('b.xls'));
+  await s.drop(stm('d.xls'));
+  held2.open();
+  await flush();
+  assert.equal(s.msgEl.textContent, `ข้ามไฟล์ซ้ำ: b.xls · ${WAIT_DROP}`);
+});
+
+test('the period boxes of two registers whose fixed-period templates share a name tell the registers apart', async (t) => {
+  const FIXED_NET = { name: 'ราย', payer: 'จ่ายตรง', spec: { ...FIXED_T.spec, comp: ['ชดเชยสุทธิ'] } };
+  const s = mountList(t, { templates: { OPD_UC: [FIXED_T], OPD_OFC: [FIXED_NET] } });
+  const net = xlsxFile('net.xls', { ข้อมูลปกติ: [['รายงาน'], [], [], [], [], [], [], [], [], [], [], ['HN', 'วันที่', 'เวลา', 'ชดเชยสุทธิ'], ['990001', '05/11/2569', '08:30', 100]] });
+  await s.drop(stm('s1.xls'), net);
+  const labels = s.box.querySelectorAll('.h-ref').map((r) => s.box.querySelector(`label[for="${r.id}"]`).textContent);
+  assert.deepEqual(labels, ['งวดของแม่แบบ "ราย" (OPD UC)', 'งวดของแม่แบบ "ราย" (OPD จ่ายตรง)']);
 });
 
 test('setupSource.clear removes only the setup files, keeps the STM files and never calls beforeChange', async (t) => {
@@ -487,7 +522,7 @@ test('the names drawn are escaped', async (t) => {
   await s.pick(0, 0);
   assert.deepEqual(s.box.querySelectorAll('i, b'), []);
   assert.match(s.box.textContent, /<i>a<\/i>\.xls/);
-  assert.match(s.box.textContent, /งวดของแม่แบบ "<b>x<\/b>"/);
+  assert.match(s.box.textContent, /งวดของแม่แบบ "<b>x<\/b>" \(OPD UC\)/);
   assert.equal(s.box.querySelector('.h-ref').dataset.k, 'REP|OPD_UC|<b>x</b>|');
 });
 

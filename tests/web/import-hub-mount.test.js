@@ -195,6 +195,26 @@ test('step 2 waits for step 1: gate text, then open after a commit', async (t) =
   assert.equal(pg.$('#h-skip').hidden, true);
   await pg.click('#h2-check');
   assert.deepEqual(pg.imports().slice(4), ['begin REP OPD_UC']);
+  // step 2 holds its check, but step 1 is over: nothing there waits for it
+  assert.ok(visible(pg.$('#h-step1')));
+  assert.equal(pg.$('#h-s1-wait').hidden, true);
+});
+
+test('a CR file picked with no setup file: step 1 says the CR file needs a setup file', async (t) => {
+  const CR_T = { name: 'แถว CR', payer: '', spec: { type: 'CR', key: { hn: 'HN', date: 'วันที่รับบริการ', time: 'เวลา' }, amount: { col: 'ยอด CR', factor: 1 } } };
+  const pg = openPage(t, { templates: { OPD_UC: [SETUP_T, CR_T, STM_T] } });
+  await pg.open();
+  const note = pg.$('#h-s1-cr');
+  assert.equal(note.textContent, 'ไฟล์แถว CR ต้องใช้คู่กับไฟล์ตั้งหนี้');
+  assert.equal(note.hidden, true);
+  await pg.drop(xlsxFile('cr.xls', [['HN', 'วันที่รับบริการ', 'เวลา', 'ยอด CR'], ['990001', '05/11/2569', '08:30', 50]]));
+  assert.equal(pg.$('#h-list tr.h-row').querySelectorAll('td')[1].textContent, 'ไฟล์แถว CR');
+  assert.ok(visible(pg.$('#h-step1')));
+  assert.equal(visible(pg.$('#s-check')), false, 'nothing to check without a setup file');
+  assert.ok(visible(note));
+  await pg.drop(hos());
+  assert.equal(note.hidden, true);
+  assert.ok(visible(pg.$('#s-check')));
 });
 
 test('a setup file waiting for its template keeps step 2 shut and step 1 shown, until it is picked or step 1 is skipped', async (t) => {

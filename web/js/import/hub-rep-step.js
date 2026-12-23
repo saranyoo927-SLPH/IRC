@@ -77,6 +77,9 @@ function repeatsOnlyHtml(list) {
     `ซ้ำในรอบนี้ ${fmtNum(g.dupInRound.n)} แถว (ไม่ส่ง) ของ ${entryLabel(g)}: ${refsText(g.dupInRound.refs)}`}</div>`).join('');
 }
 
+// After a commit, a register's next payer is staged and waits: the line says what to do, as a step on, not a failure.
+const nextPayerText = (list) => `ผู้จ่ายถัดไปของทะเบียนเดียวกันพร้อมนำเข้าแล้ว: ${list.map(entryLabel).join(', ')} กด "นำเข้า REP" อีกครั้ง (ทะเบียนหนึ่งนำเข้าได้ทีละผู้จ่าย)`;
+
 // The result of each entry imported, and the registers of the entries not imported (failed, waiting or still staged).
 export function repResultHtml(entries) {
   const list = entries || [];
@@ -120,8 +123,9 @@ export function mountRepStep(box, { api, msgEl, getFiles, idleFiles = () => 0, g
   // previews and their exports are there until the next check, a cancel or a reset.
   let entries = [];
   // checked: filesSignature of what the check that made `entries` read; idle: the files that waited for a pick then;
-  // repeatsOnly: its payers with nothing to send (every row a repeat).
-  let checked = null, idle = 0, repeatsOnly = [];
+  // repeatsOnly: its payers with nothing to send (every row a repeat). hint: the line that asks for the click of a
+  // register's next payer ('' none), cleared with the plan.
+  let checked = null, idle = 0, repeatsOnly = [], hint = '';
   // stepBusy: checking, importing, cancelling, retrying or resetting here (working()). running: the last operation of the
   // step started (a reset included); a reset waits for it.
   let stepBusy = false, running = Promise.resolve();
@@ -176,7 +180,7 @@ export function mountRepStep(box, { api, msgEl, getFiles, idleFiles = () => 0, g
     running = (async () => {
       try { await before; } catch { /* an operation that could not draw its end is over all the same */ }
       try { begin(); await cancelRepEntries(api, entries); } catch { /* the backend clears stale stages itself */ }
-      entries = []; checked = null; idle = 0; repeatsOnly = [];
+      forgetPlan();
       try { end(); } catch { /* never reject */ }
     })();
     return running;
@@ -218,10 +222,16 @@ export function mountRepStep(box, { api, msgEl, getFiles, idleFiles = () => 0, g
     await stage();
   }
 
+  // The plan and what goes with it are dropped; the line no longer asks for the next payer's click.
+  function forgetPlan() {
+    entries = []; checked = null; idle = 0; repeatsOnly = [];
+    if (hint && msgEl.textContent === hint) msgEl.textContent = '';
+    hint = '';
+  }
   // Cancel's way: the stages held go and the plan is dropped; the files and the result stay.
   async function dropPlan() {
     await cancelRepEntries(api, entries);
-    entries = []; checked = null; idle = 0; repeatsOnly = [];
+    forgetPlan();
   }
   // The files or a period changed since the check: the plan (read from the old ones) is dropped and the line asks for
   // a new check. true when it was dropped.
@@ -232,23 +242,27 @@ export function mountRepStep(box, { api, msgEl, getFiles, idleFiles = () => 0, g
     return true;
   }
 
-  // Imports every ready entry; a register's next payer is staged at once and waits for the next click.
+  // Imports every ready entry; a register's next payer is staged at once and waits for the next click, which the line
+  // asks for.
   async function commit() {
     const sent = entries.filter(isReady);
     if (!sent.length || await dropIfStale()) return;
-    msgEl.textContent = '';
+    msgEl.textContent = ''; hint = '';
     showProgress();
     let next;
     try { next = await commitRepEntries(api, entries, { onProgress: onCommitProgress }); } finally { hideProgress(); }
     sumEl.innerHTML = repResultHtml(entries);
     if (next.length) await stage(next.map((e) => e.id));
+    const waiting = next.filter(isReady);
+    if (waiting.length) { hint = nextPayerText(waiting); msgEl.textContent = hint; }
     if (entries.every(isDone)) toast('นำเข้าแล้ว', 'success');
     if (sent.some(isDone)) quiet(onCommitted);
   }
 
+  // Runs through run(), so a second click while the audit is written does nothing: one audit, one file.
   async function exportNotFound(i) {
     const e = entries[i];
-    if (!e || !e.sent || !e.preview || busy()) return;
+    if (!e || !e.sent || !e.preview) return;
     if (!globalThis.XLSX) { toast('ไม่พบไลบรารีส่งออก Excel', 'error'); return; }
     const rows = hubNotFoundRows(e.sent, e.preview.notFound);
     try {
@@ -274,9 +288,17 @@ export function mountRepStep(box, { api, msgEl, getFiles, idleFiles = () => 0, g
     const ids = retryRepIds(entries);
     if (ids.length) await stage(ids);
   }));
+  // An export is an operation of the step: the plan is drawn again after it, so a focus lost with its button goes back
+  // to the button drawn anew.
   regsEl.addEventListener('click', (ev) => {
     const id = ev.target?.id || '';
-    if (id.startsWith(EXPORT_PREFIX)) exportNotFound(Number(id.slice(EXPORT_PREFIX.length)));
+    if (!id.startsWith(EXPORT_PREFIX)) return;
+    run(() => exportNotFound(Number(id.slice(EXPORT_PREFIX.length)))).then(() => {
+      const doc = globalThis.document;
+      if (doc && doc.activeElement !== doc.body) return;
+      const again = [...regsEl.querySelectorAll('button')].find((b) => b.id === id);
+      if (again) again.focus();
+    });
   });
   refresh();
 

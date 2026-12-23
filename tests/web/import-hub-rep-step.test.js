@@ -28,6 +28,8 @@ const UC_B = { payer: 'อื่น ๆ', name: 'STM UC อื่น' };
 const OFC = { reg: 'OPD_OFC', payer: 'จ่ายตรง', name: 'STM OFC' };
 const LGO = { reg: 'OPD_LGO', payer: 'อปท.', name: 'STM LGO' };
 const GATE = 'ตรวจ REP ได้หลังนำเข้าขั้นที่ 1 แล้ว หรือกด "ข้ามขั้นที่ 1"';
+// After a commit, the next payer of a register is staged and waits for the next click of "นำเข้า REP".
+const NEXT_PAYER_LINE = 'ผู้จ่ายถัดไปของทะเบียนเดียวกันพร้อมนำเข้าแล้ว: OPD UC · ผู้จ่าย อื่น ๆ กด "นำเข้า REP" อีกครั้ง (ทะเบียนหนึ่งนำเข้าได้ทีละผู้จ่าย)';
 const refused = (message) => new ApiError('INVALID_INPUT', message);
 // A promise the test settles when it wants: an answer of the fake backend waits on it.
 const later = () => { let release; const p = new Promise((r) => { release = r; }); return { p, release }; };
@@ -285,6 +287,31 @@ test('export of not-found rows writes the audit first, then the file with file, 
   assertSafe(st.dom);
 });
 
+test('a double click on the export writes one audit and one file; the step is busy meanwhile and the focus stays on the button', async (t) => {
+  const files = [file('S1.xls', opt([['ข้อมูลปกติ', [row('990001')]]]))];
+  const st = openStep(t, { files, preview: { OPD_UC: { notFoundTotal: 1, notFound: [{ i: 0, an: 'xx0001 2026-10-05 08:30' }] } } });
+  await st.click('#h2-check');
+  st.$('#h2-regs details > summary').click();
+  const written = [];
+  globalThis.XLSX = {
+    utils: { aoa_to_sheet: (a) => a, book_new: () => ({ sheets: [] }), book_append_sheet: (wb, ws) => { wb.sheets.push(ws); } },
+    writeFile: (wb, name) => { written.push(name); },
+  };
+  const audit = later();
+  st.back.wait['audit.export'] = audit.p;
+  st.$('#h2-export-0').focus();
+  st.$('#h2-export-0').click();
+  st.$('#h2-export-0').click();
+  await flush();
+  assert.equal(st.step.working(), true, 'one operation at a time');
+  assert.equal(st.$('#h2-go').disabled, true);
+  audit.release(); await flush();
+  assert.equal(st.dom.calls.filter(([a]) => a === 'audit.export').length, 1);
+  assert.equal(written.length, 1);
+  assert.equal(st.step.working(), false);
+  assert.equal(st.dom.document.activeElement, st.$('#h2-export-0'));
+});
+
 test('commit imports every ready register, stages the next payer, and calls onCommitted', async (t) => {
   const files = [
     file('S1.xls', opt([['ข้อมูลปกติ', [row('990001')]]])),
@@ -311,9 +338,12 @@ test('commit imports every ready register, stages the next payer, and calls onCo
   assert.ok(sum.includes('นำเข้าไม่ครบ: OPD UC'), sum);
   assert.ok(!st.dom.toasts().includes('นำเข้าแล้ว'));
   assert.equal(st.$('#h2-commit').hidden, false);
+  // the line says what to do next, as a step on, not a failure
+  assert.equal(st.text('#h2-msg'), NEXT_PAYER_LINE);
   from = st.dom.calls.length;
   await st.click('#h2-go');
   assert.deepEqual(st.imports(from), ['commit OPD_UC']);
+  assert.equal(st.text('#h2-msg'), '');
   assert.ok(st.dom.toasts().includes('นำเข้าแล้ว'));
   assert.equal(st.seen.committed, 2);
   const sum2 = st.text('#h2-sum');
@@ -387,10 +417,12 @@ test('reset cancels the held stages and keeps the result of what was imported', 
   const held = st.begins().length;
   const sum = st.$('#h2-sum').innerHTML;
   assert.ok(sum.includes('OPD UC · ผู้จ่าย UC'));
+  assert.equal(st.text('#h2-msg'), NEXT_PAYER_LINE);
   const from = st.dom.calls.length, locks = st.seen.locks.length, changes = st.seen.changes;
   await st.step.reset();
   assert.deepEqual(st.imports(from), ['cancel OPD_UC']);
   assert.equal(st.dom.calls.at(-1)[1].importId, `I-OPD_UC-${held}`);
+  assert.equal(st.text('#h2-msg'), '', 'nothing waits for the next click now');
   assert.equal(st.$('#h2-regs').innerHTML, '');
   assert.equal(st.$('#h2-commit').hidden, true);
   assert.equal(st.$('#h2-retry').hidden, true);
@@ -517,10 +549,12 @@ test('cancel drops the plan and the stages, and keeps the result', async (t) => 
   await st.click('#h2-go');
   const sum = st.$('#h2-sum').innerHTML;
   assert.ok(sum.includes('OPD UC · ผู้จ่าย UC'));
+  assert.equal(st.text('#h2-msg'), NEXT_PAYER_LINE);
   from = st.dom.calls.length;
   const changes = st.seen.changes;
   await st.click('#h2-cancel');
   assert.deepEqual(st.imports(from), ['cancel OPD_UC']);
+  assert.equal(st.text('#h2-msg'), '');
   assert.equal(st.$('#h2-regs').innerHTML, '');
   assert.equal(st.$('#h2-sum').innerHTML, sum);
   assert.equal(st.seen.changes, changes + 1);
