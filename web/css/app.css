@@ -214,6 +214,7 @@ select:disabled, input:disabled { opacity:.7; }
 .form-error { color:var(--coral-ink); min-height:1.4em; margin:4px 0 0; font-size:13px; }
 .filters { display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end; margin-bottom:14px; }
 .filters .field { margin-bottom:0; }
+.filters .field-pair { display:flex; gap:10px; align-items:flex-end; } /* ช่วงวันที่ ตั้งแต่–ถึง ตัดบรรทัดไปด้วยกัน */
 .ar-reg-tabs { gap:8px; align-items:center; }
 /* แถบตัวกรองแบบจัดแถว: ช่องค้นหายืดได้ · ทุกช่องสูงเท่ากัน · คำแนะนำอยู่บรรทัดล่าง ไม่ดันปุ่มให้เหลื่อม */
 .filters-bar { gap:12px; padding-bottom:14px; border-bottom:1px solid var(--line); }
