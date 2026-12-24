@@ -7,8 +7,17 @@ const HELPBOT_HIST_ITEMS_MAX = 6;
 const HELPBOT_HIST_TEXT_MAX = 1500;
 const HELPBOT_ANS_TTL_SEC = 3600;
 
+// One document: "ในคู่มือและ<label>"; several: "ในคู่มือ <label> <label> และ<label>" (one "และ", before the last).
 function helpbotNotFound_(kb) {
-  return 'IRIS ไม่พบเรื่องนี้ในคู่มือและ' + kb.labels.join(' และ ') + ' ค่ะ ลองถามให้เจาะจงขึ้น หรือติดต่อผู้ดูแลระบบนะคะ';
+  const labels = kb.labels;
+  const where = labels.length < 2 ? 'คู่มือ' + (labels.length ? 'และ' + labels[0] : '')
+    : 'คู่มือ ' + labels.slice(0, -1).join(' ') + ' และ' + labels[labels.length - 1];
+  return 'IRIS ไม่พบเรื่องนี้ใน' + where + ' ค่ะ ลองถามให้เจาะจงขึ้น หรือติดต่อผู้ดูแลระบบนะคะ';
+}
+
+// Topic keys and section ids kept beside a cached answer (never any text of the user's), for the audit of a cache hit.
+function helpbotIds_(v) {
+  return Array.isArray(v) ? v.filter(function (x) { return typeof x === 'string'; }) : [];
 }
 
 function helpbotParams_(params) {
@@ -59,7 +68,8 @@ function helpbotAsk_(params, ctx, svc) {
     cacheKey = 'hb:ans:' + aiHash_(ctx.role + '|' + kb.version + '|' + question.toLowerCase().replace(/\s+/g, ' '));
     const hit = cacheGetJson_(svc, cacheKey);
     if (hit && typeof hit === 'object' && typeof hit.answer === 'string') {
-      return helpbotDone_(svc, ctx, { found: hit.found === true, answer: hit.answer, sources: Array.isArray(hit.sources) ? hit.sources : [], cached: true }, null);
+      return helpbotDone_(svc, ctx, { found: hit.found === true, answer: hit.answer, sources: Array.isArray(hit.sources) ? hit.sources : [], cached: true },
+        { topics: helpbotIds_(hit.topics), sections: helpbotIds_(hit.sections) });
     }
   }
   helpbotThrottle_(svc, ctx);
@@ -67,7 +77,8 @@ function helpbotAsk_(params, ctx, svc) {
   const finish = function (found, answer, sources, chosen, picked) {
     const res = { found: found, answer: answer, sources: sources, cached: false };
     if (cacheKey) {
-      try { cachePutJson_(svc, cacheKey, { found: found, answer: answer, sources: sources }, HELPBOT_ANS_TTL_SEC); } catch (e) { /* best effort */ }
+      const ids = { found: found, answer: answer, sources: sources, topics: chosen.topics, sections: chosen.sections };
+      try { cachePutJson_(svc, cacheKey, ids, HELPBOT_ANS_TTL_SEC); } catch (e) { /* best effort */ }
     }
     if (ctx.role === 'ADMIN' && picked) res.picked = picked;
     return helpbotDone_(svc, ctx, res, chosen);
@@ -80,7 +91,8 @@ function helpbotAsk_(params, ctx, svc) {
   const route = helpbotRouteNormalize_(aiJsonParse_(r1.text), visible, kb.docs);
   if (!route) throw apiError_('UPSTREAM_FAILED', AI_FAILED);
   if (route.offTopic) return finish(false, HELPBOT_OFF_TOPIC, [], { topics: [], sections: [] }, null);
-  if (!route.topics.length && !route.sections.length) return finish(false, helpbotNotFound_(kb), [], { topics: [], sections: [] }, null);
+  // nothing picked: an admin still sees the (empty) pick, so the trial can tell it from an answer not found in the pages
+  if (!route.topics.length && !route.sections.length) return finish(false, helpbotNotFound_(kb), [], { topics: [], sections: [] }, { topics: [], sections: [] });
 
   const topics = visible.filter(function (t) { return route.topics.indexOf(t.key) !== -1; });
   const pages = [];

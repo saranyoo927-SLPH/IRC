@@ -11,6 +11,7 @@ const HELPBOT_TOPICS_MAX = 3;
 const HELPBOT_SECTIONS_MAX = 4;
 const HELPBOT_ANSWER_MAX = 2000;
 const HELPBOT_ROUTE_HISTORY_MAX = 4;
+const HELPBOT_ANSWER_HISTORY_MAX = 6;
 
 function helpbotEsc_(s) {
   return String(s === undefined || s === null ? '' : s).replace(/</g, '\\u003c');
@@ -53,9 +54,10 @@ function helpbotRoutePrompt_(topics, docs, history, question) {
 
 function helpbotRouteNormalize_(obj, topics, docs) {
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return null;
-  const keys = {};
+  // maps keyed by KB keys and ids have no prototype, so a key like "__proto__" or "constructor" is an ordinary key
+  const keys = Object.create(null);
   (topics || []).forEach(function (t) { keys[t.key] = true; });
-  const ids = {};
+  const ids = Object.create(null);
   (docs || []).forEach(function (d) { (d.sections || []).forEach(function (s) { ids[s.id] = true; }); });
   const pick = function (v, known, max) {
     const out = [];
@@ -102,16 +104,16 @@ function helpbotAnswerPrompt_(roleTh, topics, pages, history, question) {
     (multi ? '10. ' + multi : '') +
     '<MANUAL>\n' + helpbotEsc_(man) + '\n</MANUAL>\n' +
     '<CRITERIA>\n' + helpbotEsc_(crit) + '\n</CRITERIA>\n' +
-    '<HISTORY>\n' + helpbotHistoryText_(history, 6) + '\n</HISTORY>\n' +
+    '<HISTORY>\n' + helpbotHistoryText_(history, HELPBOT_ANSWER_HISTORY_MAX) + '\n</HISTORY>\n' +
     '<QUESTION>\n' + helpbotEsc_(question) + '\n</QUESTION>\n' +
-    'ใน sources ใส่เฉพาะที่ใช้ตอบจริง: card คือเลขการ์ดข้างต้น, pages คือ [หน้าแรก, หน้าสุดท้าย] ของเล่ม doc (doc คือรหัสเล่ม ' + helpbotEsc_(docIds.join(', ')) + ')\n' +
+    'ใน sources ใส่เฉพาะที่ใช้ตอบจริง: card ต้องเป็นเลขการ์ดที่ให้ไว้ข้างต้นเท่านั้น, pages คือ [หน้าแรก, หน้าสุดท้าย] ของเล่ม doc (doc คือรหัสเล่ม ' + helpbotEsc_(docIds.join(', ')) + ')\n' +
     'ตอบเป็น JSON อย่างเดียว: {"found":true,"answer":"","sources":[{"kind":"manual","topic":"","card":0},{"kind":"criteria","doc":"","pages":[0,0]}]}';
 }
 
 // Per document, join sent page ranges that touch or overlap (next.from <= prev.to + 1), so a citation that spans
 // two adjacent sent sections is accepted. A gap between two sent sections stays a gap.
 function helpbotMergeRanges_(ranges) {
-  const byDoc = {};
+  const byDoc = Object.create(null);
   const order = [];
   ranges.forEach(function (r) {
     if (!r || typeof r.doc !== 'string' || !Number.isInteger(r.from) || !Number.isInteger(r.to)) return;
@@ -136,13 +138,13 @@ function helpbotAnswerNormalize_(obj, sentTopics, sentRanges) {
   const notFound = { found: false, answer: '', sources: [] };
   const answer = aiStr_(obj.answer, HELPBOT_ANSWER_MAX);
   if (obj.found !== true || answer === '' || !Array.isArray(obj.sources)) return notFound;
-  const cards = {};
+  const cards = Object.create(null);
   (sentTopics || []).forEach(function (t) {
     cards[t.key] = (t.cards || []).map(function (c) { return c.i; });
   });
   const ranges = helpbotMergeRanges_(Array.isArray(sentRanges) ? sentRanges : []);
   const sources = [];
-  const seen = {};
+  const seen = Object.create(null);
   obj.sources.forEach(function (s) {
     if (!s || typeof s !== 'object') return;
     let out = null;

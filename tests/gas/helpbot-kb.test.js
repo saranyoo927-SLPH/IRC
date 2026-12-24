@@ -15,7 +15,7 @@ const fetch = (url) => {
 const mk = (props) => makeFakeSvc({ props: { PIN_PEPPER: 'pep', ...props }, fetch: (u) => fetch(u) });
 let h;
 beforeEach(() => { files = { ...KB_FILES }; h = mk({ HELPBOT_KB_URL: 'https://x/kb' }); });
-const msg = (e) => e.apiMessage === NOT_READY;
+const msg = (e) => e.apiCode === 'UPSTREAM_FAILED' && e.apiMessage === NOT_READY;
 
 test('helpbotKb_ loads index, manual and docs, then serves from cache', () => {
   const r = G.helpbotKb_(h.svc);
@@ -96,4 +96,36 @@ test('geminiCall_ uses opt.key in the header and opt.model in the URL', () => {
   G.geminiCall_(b.svc, 'q', {}, { key: 'K9' });
   assert.match(b.aiCalls[0].url, /models\/gemini-2\.5-flash:/);
   assert.throws(() => G.geminiCall_(b.svc, 'q', {}), (e) => e.apiMessage === 'ยังไม่ได้ตั้งค่า AI กรุณาติดต่อผู้ดูแลระบบ');
+});
+
+// PR #53 deferred items
+test('the KB cache is per URL: a new HELPBOT_KB_URL loads the new KB at once, the key holds only a hash', () => {
+  G.helpbotKb_(h.svc);
+  const other = { ...KB_FILES, 'index.json': JSON.stringify({ ...JSON.parse(KB_FILES['index.json']), docs: [{ ...JSON.parse(KB_FILES['index.json']).docs[0], label: 'หลักเกณฑ์ใหม่' }] }) };
+  files = other;
+  h.svc.props.set('HELPBOT_KB_URL', 'https://y/kb2');
+  assert.deepEqual(plain(G.helpbotKb_(h.svc).labels), ['หลักเกณฑ์ใหม่']);
+  assert.equal(h.fetchCalls.at(-1), 'https://y/kb2/criteria-t.json');
+  const keys = Array.from(h.cacheMap.keys()).filter((k) => k.startsWith('hb:kb'));
+  assert.ok(keys.length && keys.every((k) => k.length < 250 && !k.includes('https') && !k.includes('kb2')), keys.join(' '));
+  h.svc.props.set('HELPBOT_KB_URL', 'https://x/kb');
+  const n = h.fetchCalls.length;
+  assert.deepEqual(plain(G.helpbotKb_(h.svc).labels), ['หลักเกณฑ์ทดสอบ']);
+  assert.equal(h.fetchCalls.length, n, 'the first URL is still cached under its own key');
+});
+test('a document without a label, a non-200 index or a doc without pages or sections means not-ready', () => {
+  const idx = JSON.parse(KB_FILES['index.json']);
+  files['index.json'] = JSON.stringify({ ...idx, docs: [{ ...idx.docs[0], label: undefined }] });
+  assert.throws(() => G.helpbotKb_(mk({ HELPBOT_KB_URL: 'https://x/kb/' }).svc), msg);
+  files['index.json'] = JSON.stringify({ ...idx, docs: [{ ...idx.docs[0], label: '  ' }] });
+  assert.throws(() => G.helpbotKb_(mk({ HELPBOT_KB_URL: 'https://x/kb/' }).svc), msg);
+  files = { ...KB_FILES }; delete files['index.json'];
+  assert.throws(() => G.helpbotKb_(mk({ HELPBOT_KB_URL: 'https://x/kb/' }).svc), msg);
+  const doc = JSON.parse(KB_FILES['criteria-t.json']);
+  for (const bad of [{ ...doc, pages: undefined }, { ...doc, sections: undefined }, { ...doc, sections: [null] },
+    { ...doc, sections: [{ ...doc.sections[0], pages: [1] }] }, { ...doc, sections: [{ ...doc.sections[0], pages: [1, 2.5] }] },
+    { ...doc, sections: [{ ...doc.sections[0], id: 7 }] }]) {
+    files = { ...KB_FILES, 'criteria-t.json': JSON.stringify(bad) };
+    assert.throws(() => G.helpbotKb_(mk({ HELPBOT_KB_URL: 'https://x/kb/' }).svc), msg, JSON.stringify(bad.sections));
+  }
 });
