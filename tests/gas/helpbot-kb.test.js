@@ -129,3 +129,16 @@ test('a document without a label, a non-200 index or a doc without pages or sect
     assert.throws(() => G.helpbotKb_(mk({ HELPBOT_KB_URL: 'https://x/kb/' }).svc), msg, JSON.stringify(bad.sections));
   }
 });
+test('the shipped web/kb loads through helpbotKb_ (index, manual and every document pass its checks)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const dir = new URL('../../web/kb/', import.meta.url);
+  const t = makeFakeSvc({ props: { HELPBOT_KB_URL: 'https://site/kb' }, fetch: (u) => {
+    const name = String(u).split('/').pop();
+    try { return { status: 200, text: readFileSync(new URL(name, dir), 'utf8') }; } catch (e) { return { status: 404, text: '' }; }
+  } });
+  const kb = G.helpbotKb_(t.svc);
+  const index = JSON.parse(readFileSync(new URL('index.json', dir), 'utf8'));
+  assert.deepEqual(plain(kb.labels), index.docs.map((d) => d.label));
+  assert.equal(kb.manual.version, JSON.parse(readFileSync(new URL('manual.json', dir), 'utf8')).version);
+  assert.ok(kb.manual.topics.length > 0 && kb.docs.every((d) => d.sections.length > 0));
+});

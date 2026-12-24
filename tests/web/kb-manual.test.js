@@ -22,3 +22,22 @@ test('manual kb carries caps and who-can-open text', async () => {
   assert.match(kb.version, /^[0-9a-f]{12}$/);
   assert.doesNotMatch(JSON.stringify(kb), /\d{13}/);
 });
+
+// PR #53 deferred items
+test('cards are numbered 0..n-1 in each topic; a card without a link has href null and an empty who', async () => {
+  const kb = await buildManualKb();
+  for (const t of kb.topics) assert.deepEqual(t.cards.map((c) => c.i), t.cards.map((_, k) => k), t.key);
+  const bare = kb.topics.flatMap((t) => t.cards).filter((c) => !c.href);
+  assert.ok(bare.length > 0, 'some card has no page');
+  for (const c of bare) { assert.equal(c.href, null); assert.equal(c.who, ''); }
+  assert.doesNotMatch(JSON.stringify(kb), /AIza/);
+});
+test('importing the script writes nothing', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const { statSync } = await import('node:fs');
+  const file = new URL('../../web/kb/manual.json', import.meta.url);
+  const before = statSync(file).mtimeMs;
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', "await import('./scripts/kb-manual.mjs')"], { encoding: 'utf8', cwd: new URL('../../', import.meta.url) });
+  assert.equal(r.status, 0, r.stderr); assert.equal(r.stdout, '');
+  assert.equal(statSync(file).mtimeMs, before);
+});
