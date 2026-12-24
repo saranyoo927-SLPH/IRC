@@ -11,6 +11,12 @@ import { fmtNum } from '../format.js';
 // The backend's CONFLICT text while a sync or another import holds PP_SYNC_LEASE (PP_IMPORT_BUSY in gas/src/PpImport.js).
 export const PP_BUSY_TEXT = 'PP กำลังซิงก์หรือนำเข้าอยู่ ลองใหม่อีกครั้งภายหลัง';
 export const PP_KIND_TEXT = { visits: 'ทะเบียนบริการ', statement: 'Statement' };
+// pp.import.begin takes at most this many rows (CONFIG.PP_IMPORT_MAX_ROWS); a bigger part is refused here, with the
+// backend's words (ppImportTooManyText_ in gas/src/PpImport.js), before anything is sent.
+export const PP_IMPORT_MAX_ROWS = 30000;
+export const ppTooManyText = (kind) => (kind === 'statement'
+  ? `นำเข้า Statement ได้ครั้งละไม่เกิน ${fmtNum(PP_IMPORT_MAX_ROWS)} แถว ให้แบ่งไฟล์ STM เป็นหลายรอบ (ประมาณ 3 เดือนต่อรอบ)`
+  : `นำเข้าครั้งบริการได้ครั้งละไม่เกิน ${fmtNum(PP_IMPORT_MAX_ROWS)} แถว ให้แบ่งไฟล์ HOSxP เป็นหลายรอบ`);
 
 const defaultSleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const msgOf = (e, fallback) => (e instanceof ApiError && e.message) || fallback;
@@ -114,9 +120,11 @@ async function withRetry(fn, { retries, sleep }) {
 }
 
 // begin (not retried: its refusal is for the clerk) -> chunks of CHUNK_SIZE in order (a resent seq is safe) -> preview.
+// Over PP_IMPORT_MAX_ROWS rows it refuses (INVALID_INPUT) and calls nothing.
 // A visits import of 0 rows sends no chunk: its ranges still clear the stored visits in them. A failure after the begin
 // goes out with the importId, so the caller can cancel the stage.
 export async function runPpImport(apiFn, { kind, fileNames, rows, ranges }, { onProgress = () => {}, retries = 3, sleep = defaultSleep } = {}) {
+  if (rows.length > PP_IMPORT_MAX_ROWS) throw new ApiError('INVALID_INPUT', ppTooManyText(kind));
   const opts = { retries, sleep };
   const params = { kind, fileNames, rowCount: rows.length };
   if (kind === 'visits') params.ranges = ranges;

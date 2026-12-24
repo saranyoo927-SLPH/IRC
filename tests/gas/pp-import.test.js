@@ -314,6 +314,21 @@ test('begin validates kind, rowCount, ranges and file names', () => {
   assert.equal(chunk(f, t, begin(f, t, { kind: 'visits', rowCount: 1, ranges: r }).data.importId, 0, []).ok, false);
 });
 
+test('begin refuses more than 30,000 rows with words that say how to split the file; 30,000 go through', () => {
+  const f = fake(); const t = staff(f);
+  const r = [{ from: '2026-10-01', to: '2026-10-31' }];
+  const stm = begin(f, t, { kind: 'statement', rowCount: 30001 });
+  assert.equal(stm.error.code, 'INVALID_INPUT');
+  assert.equal(stm.error.message, 'นำเข้า Statement ได้ครั้งละไม่เกิน 30,000 แถว ให้แบ่งไฟล์ STM เป็นหลายรอบ (ประมาณ 3 เดือนต่อรอบ)');
+  const vis = begin(f, t, { kind: 'visits', rowCount: 30001, ranges: r });
+  assert.equal(vis.error.code, 'INVALID_INPUT');
+  assert.equal(vis.error.message, 'นำเข้าครั้งบริการได้ครั้งละไม่เกิน 30,000 แถว ให้แบ่งไฟล์ HOSxP เป็นหลายรอบ');
+  // a count that is not a whole number, or under the least, keeps the range words
+  assert.equal(begin(f, t, { kind: 'statement', rowCount: 0 }).error.message, 'จำนวนแถวต้องอยู่ระหว่าง 1 ถึง 30000');
+  assert.equal(begin(f, t, { kind: 'visits', rowCount: 1.5, ranges: r }).error.message, 'จำนวนแถวต้องอยู่ระหว่าง 0 ถึง 30000');
+  assert.equal(begin(f, t, { kind: 'statement', rowCount: 30000 }).ok, true);
+});
+
 test('begin clears the stage of finished, cancelled and stale imports', () => {
   const f = fake(); const t = staff(f);
   const a = stageVisits(f, t, [raw()], [{ from: '2026-10-01', to: '2026-10-31' }]);

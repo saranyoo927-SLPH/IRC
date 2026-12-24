@@ -377,6 +377,45 @@ test('"ยกเลิก" after the visits went in: the Statement stage is canc
   assert.equal(visible(pg.$('#hp-again')), false);
 });
 
+test('a PP part over 30,000 rows is refused before pp.import.begin with words that say how to split the file', async (t) => {
+  const STM_OVER = 'นำเข้า Statement ได้ครั้งละไม่เกิน 30,000 แถว ให้แบ่งไฟล์ STM เป็นหลายรอบ (ประมาณ 3 เดือนต่อรอบ)';
+  const VISITS_OVER = 'นำเข้าครั้งบริการได้ครั้งละไม่เกิน 30,000 แถว ให้แบ่งไฟล์ HOSxP เป็นหลายรอบ';
+  const big = (name, n) => xlsxFile(name, { ข้อมูลปกติ: detail(STM_HEAD, Array.from({ length: n }, (_, i) =>
+    [`99${String(i + 1).padStart(5, '0')}`, '05/11/2569', '08:30', 'R1', 100, '', '05/11/2569', 0])) });
+  const pg = openPage(t);
+  await pg.open();
+  await pg.drop(hos(), big('stm-big.xls', 30001));
+  await pg.click('#hp-check');
+  assert.equal(pg.$('#hp-msg').textContent, STM_OVER);
+  assert.deepEqual(pg.pp(), [], 'no part of the check reaches the backend, the visits included');
+  assert.ok(visible(pg.$('#hp-check')), 'the PP check can be pressed again');
+
+  const pg2 = openPage(t);
+  await pg2.open();
+  await pg2.drop(hos('hos-big.xls', 30001));
+  await pg2.click('#hp-check');
+  assert.equal(pg2.$('#hp-msg').textContent, VISITS_OVER);
+  assert.deepEqual(pg2.pp(), []);
+
+  // 30,000 Statement rows go through
+  const pg3 = openPage(t);
+  await pg3.open();
+  await pg3.drop(big('stm-30k.xls', 30000));
+  await pg3.click('#hp-check');
+  assert.equal(pg3.pp()[0], 'begin statement 30000');
+});
+
+test('runPpImport refuses more than 30,000 rows without calling the backend', async () => {
+  const calls = [];
+  const api = async (a) => { calls.push(a); return { importId: 'P1' }; };
+  const rows = Array.from({ length: 30001 }, () => ({}));
+  await assert.rejects(runPpImport(api, { kind: 'statement', fileNames: ['s.xls'], rows }),
+    (e) => e instanceof ApiError && e.code === 'INVALID_INPUT' && e.message === 'นำเข้า Statement ได้ครั้งละไม่เกิน 30,000 แถว ให้แบ่งไฟล์ STM เป็นหลายรอบ (ประมาณ 3 เดือนต่อรอบ)');
+  await assert.rejects(runPpImport(api, { kind: 'visits', fileNames: ['h.xls'], rows, ranges: [{ from: '2026-11-01', to: '2026-11-30' }] }),
+    (e) => e.message === 'นำเข้าครั้งบริการได้ครั้งละไม่เกิน 30,000 แถว ให้แบ่งไฟล์ HOSxP เป็นหลายรอบ');
+  assert.deepEqual(calls, []);
+});
+
 test('a failing PP step leaves the AR steps working', async (t) => {
   const pg = openPage(t);
   pg.back.answers['pp.import.begin'] = [new ApiError('INVALID_INPUT', 'ช่วงวันที่ของไฟล์ยาวเกิน 366 วัน')];

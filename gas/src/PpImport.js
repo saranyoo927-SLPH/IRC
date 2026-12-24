@@ -39,6 +39,15 @@ function ppImportBadRow_(i, col) {
 }
 
 // A real calendar date written yyyy-mm-dd.
+// The refusal of a file over CONFIG.PP_IMPORT_MAX_ROWS rows: it says how to split it (web/js/import/pp-import-run.js
+// ppTooManyText says the same words before it calls pp.import.begin).
+function ppImportTooManyText_(kind) {
+  const max = String(CONFIG.PP_IMPORT_MAX_ROWS).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return kind === 'statement'
+    ? 'นำเข้า Statement ได้ครั้งละไม่เกิน ' + max + ' แถว ให้แบ่งไฟล์ STM เป็นหลายรอบ (ประมาณ 3 เดือนต่อรอบ)'
+    : 'นำเข้าครั้งบริการได้ครั้งละไม่เกิน ' + max + ' แถว ให้แบ่งไฟล์ HOSxP เป็นหลายรอบ';
+}
+
 function ppImportIsoOk_(s) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(typeof s === 'string' ? s : '');
   if (!m) return false;
@@ -163,9 +172,10 @@ function ppImportBegin_(params, ctx, svc) {
   const rowCount = p.rowCount;
   // A visits file whose rows hold no PP visit still has a date range: it removes the stored visits in that range.
   const minRows = kind === 'visits' ? 0 : 1;
-  if (typeof rowCount !== 'number' || !Number.isInteger(rowCount) || rowCount < minRows || rowCount > CONFIG.PP_IMPORT_MAX_ROWS) {
+  if (typeof rowCount !== 'number' || !Number.isInteger(rowCount) || rowCount < minRows) {
     throw apiError_('INVALID_INPUT', 'จำนวนแถวต้องอยู่ระหว่าง ' + minRows + ' ถึง ' + CONFIG.PP_IMPORT_MAX_ROWS);
   }
+  if (rowCount > CONFIG.PP_IMPORT_MAX_ROWS) throw apiError_('INVALID_INPUT', ppImportTooManyText_(kind));
   return svc.lock.withLock(function () {
   const store = svc.store('pp');
   const now = svc.clock.nowIso();

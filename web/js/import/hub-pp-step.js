@@ -8,7 +8,7 @@ import { fmtNum, fmtBaht, fmtDateBE } from '../format.js';
 import { toast } from '../ui/toast.js';
 import {
   PP_BUSY_TEXT, PP_KIND_TEXT, ppSourcesOf, ppVisitsPayload, ppStatementPayload, ppRowErrorText, runPpImport, commitPpImport,
-  cancelPpImport, ppChangedFys, ppSyncOutcome, ppSkippedText,
+  cancelPpImport, ppChangedFys, ppSyncOutcome, ppSkippedText, PP_IMPORT_MAX_ROWS, ppTooManyText,
 } from './pp-import-run.js';
 
 const msgOf = (e, fallback) => (e instanceof ApiError && e.message) || fallback;
@@ -159,6 +159,9 @@ export function mountPpStep(box, { api, msgEl, getFiles, pageBusy, lock = () => 
     const statement = ppStatementPayload(src.statement);
     if (statement.rows.length) plan.push(statement);
     if (!plan.length) { msgEl.textContent = PP_NO_ROWS; return; }
+    // a part over the backend's limit: refused before any part is sent
+    const over = plan.find((p) => p.rows.length > PP_IMPORT_MAX_ROWS);
+    if (over) { msgEl.textContent = ppTooManyText(over.kind); return; }
     // a failed sync waits for its own button; what the last import did goes with the new check
     msgEl.textContent = ''; done = []; synced = new Map([...synced].filter(([fy]) => unsynced.includes(fy)));
     render();
