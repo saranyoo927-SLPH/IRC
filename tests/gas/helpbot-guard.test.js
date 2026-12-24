@@ -44,3 +44,20 @@ test('years, dates, amounts and codes still pass', () => {
     assert.equal(G.helpbotHasPatientData_(s), false, s);
   }
 });
+
+// PR #53 follow-up: an ID cannot start right after "digit." nor end right before ".digit" (two full account codes
+// joined by a space or dash), and a dash date (d-m-yyyy, BE 25xx or CE 20xx) is never the start of a phone number,
+// so a date followed by a time or a second date passes.
+test('two account codes and a dash date with a time or a second date pass', () => {
+  for (const s of ['1102050101.103 1102050102.101', '1102050101.103-1102050101.201', 'รหัส 1102050101.103 และ 1102050102.101',
+    '01-10-2568 08:30', 'บริการ 01-10-2568 08.30 น. เบิก UCEP ได้ไหม', '01-10-2568 30-09-2569', '01-10-2568-30-09-2569',
+    '01-1-2568 08:30', '01-10-2025 08:30', 'วันที่ 05-11-2569 เวลา 08:30']) {
+    assert.equal(G.helpbotHasPatientData_(s), false, s);
+  }
+});
+test('IDs and phones next to a date or code are still caught', () => {
+  for (const s of ['01-10-2568 0812345678', '01-10-2568 081-234-5678', 'โทร 02-123-4567', 'โทร 043-511-123', 'โทร 081 234 5678',
+    'เลข.' + rep('9', 13), 'เลข ' + ID.join('-') + ' วันที่ 01-10-2568', '1102050101.103 ' + ID.join('-')]) {
+    assert.equal(G.helpbotHasPatientData_(s), true, s);
+  }
+});
