@@ -323,6 +323,18 @@ test('esc closes only the overlay and returns focus', async () => {
   fire(document, 'keydown', { key: 'Escape' });
 });
 
+test('focus returns to the report button when the opener is gone or was <body>', async () => {
+  env = setup({ api: async () => result() });
+  mountIris(env.root, adapter());
+  const btn = env.root.querySelector('#iris-report');
+  btn.click(); // nothing focused: the opener is <body>
+  await flush();
+  assert.ok(overlay());
+  fire(document, 'keydown', { key: 'Escape' });
+  assert.equal(overlay(), null);
+  assert.equal(document.activeElement, btn);
+});
+
 test('the no-key text is the one the hub sends', () => {
   const src = readFileSync(new URL('../../gas/src/Ai.js', import.meta.url), 'utf8');
   const m = src.match(/const AI_NOKEY = '([^']+)'/);

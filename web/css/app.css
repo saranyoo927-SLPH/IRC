@@ -527,8 +527,8 @@ tr.row-warn td { background:var(--amber-bg); }
 .ai-rec { color:var(--ink); }
 .ai-disclaimer { margin-top:14px; }
 .iris-card { position:relative; }
-.iris-head { display:flex; align-items:center; gap:10px; margin-bottom:8px; }
-.iris-logo { width:40px; height:40px; }
+.iris-card-head { display:flex; align-items:center; gap:10px; margin-bottom:8px; } /* not .iris-head: the help chatbot panel owns that name */
+.iris-card-logo { width:40px; height:40px; }
 .iris-mini { width:18px; height:18px; vertical-align:-3px; }
 .iris-report figure { margin:8px 0; }
 .iris-report img { max-width:100%; height:auto; }

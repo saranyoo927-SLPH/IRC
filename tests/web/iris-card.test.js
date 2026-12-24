@@ -31,6 +31,15 @@ test('card has header, action prefix, ordered list, meta and the two buttons', (
   assert.ok(!s.includes(IRIS_TEXT.filterNote));
 });
 
+test('card header classes do not collide with the help chatbot panel (.iris-head / .iris-logo)', () => {
+  const s = irisCardHtml({ result: {}, model: 'm' }).toString();
+  assert.ok(s.includes('class="iris-card-head"') && s.includes('class="iris-card-logo"'));
+  assert.ok(!/class="iris-head"|class="iris-logo"/.test(s));
+  const css = readFileSync(new URL('../../web/css/app.css', import.meta.url), 'utf8');
+  assert.match(css, /\.iris-card-head \{/);
+  assert.match(css, /\.iris-card-logo \{/);
+});
+
 test('asOfText wins over asOf; no asOf at all leaves the part out; filterNote shows', () => {
   const a = irisCardHtml({ result: {}, model: 'm', asOf: '2026-12-18T03:00:00.000Z' }, { asOfText: 'ข้อมูล ณ ของหน้า', filterNote: IRIS_TEXT.filterNote }).toString();
   assert.ok(a.includes('ข้อมูล ณ ของหน้า') && a.includes(IRIS_TEXT.filterNote));

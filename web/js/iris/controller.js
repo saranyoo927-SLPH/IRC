@@ -122,9 +122,9 @@ export function mountIris(root, adapter) {
   }
 
   // ---- report window ----
-  function openReport(rm, images) {
+  // opener: what had focus when "สร้างรายงาน" was pressed, taken before setBusy disables the button (a disabled control loses focus).
+  function openReport(rm, images, opener) {
     me.closeReport?.();
-    const opener = document.activeElement;
     const el = document.createElement('div');
     el.className = 'iris-report-overlay';
     el.setAttribute('role', 'dialog');
@@ -146,7 +146,7 @@ export function mountIris(root, adapter) {
       el.remove();
       document.removeEventListener('keydown', onKey);
       if (me.closeReport === close) me.closeReport = null;
-      const back = opener && opener.isConnected ? opener : rep;
+      const back = opener && opener !== document.body && opener.isConnected ? opener : rep;
       back?.focus?.();
     }
     me.closeReport = close;
@@ -176,6 +176,7 @@ export function mountIris(root, adapter) {
 
   async function report() {
     if (busy || adapter.params() === null) return;
+    const opener = document.activeElement;
     setBusy(true);
     try {
       if (!adapter.report()) { showStatus(html`${NOT_READY}`); return; }
@@ -190,7 +191,7 @@ export function mountIris(root, adapter) {
       let images = [];
       try { images = await renderChartPngs(rm.charts); } catch { images = []; }
       if (!alive()) return;
-      openReport(rm, images);
+      openReport(rm, images, opener);
     } catch {
       if (alive()) showStatus(html`${REPORT_FAILED}`);
     } finally {
