@@ -128,6 +128,19 @@ test('AI markdown and emoji never reach the copied text, the Word model or the p
   assert.ok(!all.includes('**') && !/\p{Extended_Pictographic}/u.test(all));
 });
 
+test('flag, keycap and subdivision-flag emoji never reach the report either', () => {
+  const ai = { model: 'm', result: { summary: 'ไทย 🇹🇭 ข้อ 1️⃣ ธง 🏴󠁧󠁢󠁳󠁣󠁴󠁿 จบ', status: 'green', statusText: '🇹🇭 ดี', reportText: [], findings: [], recommendations: ['#️⃣ ข้อเสนอ'] } };
+  const rm = base({ iris: ai });
+  const all = reportPlainText(rm) + JSON.stringify(reportDocxModel(rm));
+  assert.ok(!/\p{Regional_Indicator}|\u20E3|[\u{E0020}-\u{E007F}]|\uFE0F|\p{Extended_Pictographic}/u.test(all));
+  assert.ok(all.includes('ไทย ข้อ 1 ธง จบ') && all.includes('สถานะภาพรวม: ดี'));
+});
+
+test('a table row shorter or longer than the header is padded or cut', () => {
+  const rm = base({ page: { ...page(), tables: [{ title: 't', columns: ['a', 'b'], rows: [['1'], ['1', '2', '3'], null, ['x', null]] }] } });
+  assert.deepEqual(rm.tables[0].rows, [['1', ''], ['1', '2'], ['', ''], ['x', '']]);
+});
+
 test('section 1 reads reportText; summary only when reportText is empty', () => {
   const mk = (reportText) => base({ iris: { model: 'm', result: { summary: 'SUM-ONLY-7', status: 'green', reportText, findings: [], recommendations: [] } } });
   const a = mk(['RT-ONE', 'RT-TWO']);

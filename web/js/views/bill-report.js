@@ -8,6 +8,7 @@ import { createIcons } from '../icons.js';
 import { billFyNote } from '../bill/model.js';
 import { billReportModel, billChartSpecs, billReportFy, billReportHasData, NO_DATA } from '../bill/report.js';
 import { loadDocx, buildBillDocx, renderChartPngs, downloadBlob } from '../bill/docx.js';
+import { wordErrorText } from '../report/docx.js';
 
 let loadSeq = 0;
 
@@ -115,7 +116,7 @@ export async function mount(root) {
       downloadBlob(blob, withCharts ? model.fileNameCharts : model.fileName);
       status.textContent = 'สร้างไฟล์ Word เรียบร้อย';
     } catch (err) {
-      status.textContent = (err && err.message) || 'สร้างไฟล์ Word ไม่สำเร็จ';
+      status.textContent = wordErrorText(err);
     } finally {
       wordBusy = false;
       wordBtns.forEach((b) => { b.disabled = false; });

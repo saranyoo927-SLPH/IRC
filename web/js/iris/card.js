@@ -22,6 +22,12 @@ export const IRIS_TEXT = {
 const own = (t, k) => (typeof k === 'string' && Object.prototype.hasOwnProperty.call(t, k) ? t[k] : null);
 const str = (v) => (typeof v === 'string' ? v : '');
 
+// "ข้อมูล ณ": the page's own line when it has one, else the time of the data the hub analysed (DMIS, IP charts).
+export function irisAsOfText(asOfText, res) {
+  if (asOfText) return asOfText;
+  return res && typeof res.asOf === 'string' && res.asOf ? 'ข้อมูล ณ ' + fmtDateTimeBE(res.asOf) + ' น.' : '';
+}
+
 export function irisActionsHtml({ loggedIn, returnTo } = {}) {
   if (!loggedIn) return html`<a class="btn" href="${'#/login?returnTo=' + encodeURIComponent(returnTo || '#/')}">${IRIS_TEXT.login}</a>`;
   return html`<button class="btn btn-primary" type="button" id="iris-go"><img class="iris-mini" src="img/iris/iris-small.svg" alt=""> ${IRIS_TEXT.button}</button>
@@ -41,7 +47,7 @@ export function irisCardHtml(res, { at, scopeLabel, asOfText, filterNote } = {})
   const statText = str(r.statusText) || stat.text;
   const findings = Array.isArray(r.findings) ? r.findings : [];
   const recs = Array.isArray(r.recommendations) ? r.recommendations.filter((x) => typeof x === 'string' && x) : [];
-  const asOf = asOfText || (res && res.asOf ? 'ข้อมูล ณ ' + fmtDateTimeBE(res.asOf) : '');
+  const asOf = irisAsOfText(asOfText, res);
   const meta = ['รุ่น ' + (str(res && res.model) || '—'), 'วิเคราะห์เมื่อ ' + (at ? fmtDateTimeBE(at) : '—'), asOf, str(scopeLabel)].filter(Boolean).join(' · ');
   return html`<div class="ai-result iris-card">
     <div class="iris-card-head"><img class="iris-card-logo" src="img/iris/iris.svg" alt=""> <strong>${[IRIS_TEXT.done, str(scopeLabel)].filter(Boolean).join(' · ')}</strong></div>
@@ -50,7 +56,7 @@ export function irisCardHtml(res, { at, scopeLabel, asOfText, filterNote } = {})
     ${findings.length ? html`<h3>ข้อสังเกต</h3>${findings.map(findingHtml)}` : ''}
     ${recs.length ? html`<h3>ข้อเสนอแนะ</h3><ol>${recs.map((x) => html`<li>${x}</li>`)}</ol>` : ''}
     <p class="muted ai-meta">${meta}</p>
-    ${filterNote ? html`<p class="muted">${filterNote}</p>` : ''}
+    <p class="muted" data-iris-note>${str(filterNote)}</p>
     <p class="muted ai-disclaimer">${IRIS_TEXT.disclaimer}</p>
     <p><button class="btn" type="button" data-iris-copy>${IRIS_TEXT.copy}</button> <button class="btn" type="button" data-iris-close>${IRIS_TEXT.close}</button></p></div>`;
 }

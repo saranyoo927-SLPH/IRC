@@ -78,6 +78,20 @@ test('save sends the typed key, empties the field and renders the returned state
   assert.ok(!/localStorage/.test(src));
 });
 
+test('the page shows the tail the hub returns for the key typed, and no more of the key', async (t) => {
+  const typed = 'abcdefghij0123456789KLMNOPQR';
+  const dom = setup(t, { handlers: { 'admin.ai.save': (p, st) => (st.cur = { ...WITHKEY, keyTail: p.key.slice(-4) }) } });
+  await mount(dom.root);
+  await flush();
+  dom.root.querySelector('#ai-key').value = typed;
+  dom.root.querySelector('#ai-save').click();
+  await flush();
+  const status = dom.root.querySelector('#ai-status').textContent;
+  assert.match(status, /^ตั้งค่าแล้ว · ลงท้าย …OPQR( |$)/);
+  const page = dom.document.body.innerHTML;
+  for (let n = 5; n <= typed.length; n++) assert.ok(!page.includes(typed.slice(-n)), String(n));
+});
+
 test('save with an empty key keeps the old key (no key param)', async (t) => {
   const dom = setup(t);
   await mount(dom.root);

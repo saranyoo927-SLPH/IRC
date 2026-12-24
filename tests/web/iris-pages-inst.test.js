@@ -45,6 +45,23 @@ test('charts: month trend plus the filled top lists; empty lists are not drawn',
   assert.deepEqual(R.charts[1].datasets[0].data, [5, 3]);
 });
 
+test('charts keep the page colours, in the report picture too', async () => {
+  const { TOPS } = await import('../../web/js/views/inst-dashboard.js');
+  const { chartConfig } = await import('../../web/js/report/docx.js');
+  const { CHART_COLORS } = await import('../../web/js/ui/charts.js');
+  assert.deepEqual(R.charts[0].datasets.map((d) => d.color), [CHART_COLORS[0], CHART_COLORS[2]]);
+  for (const c of R.charts.slice(1)) {
+    const top = TOPS.find((t) => t[2] === c.title);
+    assert.ok(top, c.title);
+    assert.equal(c.datasets[0].color, top[4], c.title);
+    const cfg = chartConfig(c);
+    assert.ok(cfg.data.datasets[0].backgroundColor.every((x) => x === top[4]), c.title);
+  }
+  // a Claim Center bar (no colour given) keeps its own palette
+  const bill = chartConfig({ id: 'b', title: 't', type: 'bar', labels: ['a', 'b'], datasets: [{ data: [1, 2], highlightLast: true }], width: 800, height: 400 });
+  assert.notEqual(bill.data.datasets[0].backgroundColor[0], bill.data.datasets[0].backgroundColor[1]);
+});
+
 test('table: one row per month, strings only', () => {
   const t = R.tables[0];
   assert.equal(t.title, 'รายเดือน');

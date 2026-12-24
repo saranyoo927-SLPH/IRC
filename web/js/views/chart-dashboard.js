@@ -8,6 +8,7 @@ import { pageHead } from '../ui/page.js';
 import { tlmKpiTileHtml } from './tlm-dashboard.js';
 import { mountIris } from '../iris/controller.js';
 import { chartIrisReport } from '../iris/pages/chart.js';
+import { IRIS_NO_DATA } from '../iris/report.js';
 
 const n = (v) => Number(v) || 0;
 
@@ -42,6 +43,19 @@ export function chartMonthSeries(months, monthly, month) {
   return out;
 }
 
+// The series of the page's charts, shared with the IRIS report (iris/pages/chart.js) so both carry the same legend.
+export const chartBarSeries = (ms) => [
+  { label: 'ส่งแล้ว', data: ms.sent, color: CHART_COLORS[1] },
+  { label: 'รอส่ง (ยังไม่เกินกำหนด)', data: ms.waiting, color: CHART_COLORS[2] },
+  { label: 'ค้างส่ง', data: ms.overdue, color: CHART_COLORS[3] },
+];
+export const chartPctSeries = (ms) => [
+  { label: 'ส่งทันเวลา (%)', data: ms.onTimePct, color: CHART_COLORS[0] },
+  { label: 'ชาร์ตช้า (%)', data: ms.latePct, color: CHART_COLORS[3] },
+];
+export const CHART_PIE = { title: 'ส่งทันเวลา / ชาร์ตช้า', labels: ['ส่งทันเวลา', 'ชาร์ตช้า'], colors: [CHART_COLORS[0], CHART_COLORS[3]] };
+export const CHART_HIST = { title: 'จำนวนวันที่เกินกำหนด', label: 'จำนวนชาร์ต', color: CHART_COLORS[4] };
+
 // Histogram of days past due: labels 'n วัน' in numeric order.
 export function chartHistSeries(dist) {
   const d = dist && typeof dist === 'object' ? dist : {};
@@ -53,6 +67,8 @@ const skeleton = () => html`<div aria-busy="true"><div class="kpi-grid">${Array.
   html`<div class="card kpi-tile"><div class="skeleton" style="height:1rem;width:60%"></div><div class="skeleton" style="height:1.8rem;margin:.5rem 0"></div><div class="skeleton" style="height:.9rem"></div></div>`)}</div></div>`;
 
 const noData = () => '<p class="muted">ยังไม่มีข้อมูล</p>';
+// a chart with nothing to draw keeps its card and says so (the IRIS report says the same: IRIS_NO_DATA)
+const emptyCard = (title) => html`<div class="card"><h2>${title}</h2><p class="muted">${IRIS_NO_DATA}</p></div>`;
 const chartCard = (title, id, label) => html`<div class="card"><h2>${title}</h2><div class="chart-box" id="${id + '-box'}"><canvas id="${id}" role="img" aria-label="${label}"></canvas></div></div>`;
 
 const charts = chartRegistry();
@@ -67,27 +83,20 @@ function drawBody(body, s, month) {
   const share = n(stat.onTime) + n(stat.late);
   body.innerHTML = html`<div class="kpi-grid">${tiles.map(tlmKpiTileHtml)}</div>
     ${chartCard('ส่งชาร์ตรายเดือน', 'chart-bar', 'กราฟแท่งซ้อนส่งแล้ว รอส่ง ค้างส่ง รายเดือน')}
-    ${share > 0 ? chartCard('ส่งทันเวลา / ชาร์ตช้า', 'chart-pie', 'กราฟโดนัทส่งทันเวลาและชาร์ตช้า') : html`<div class="card"><h2>ส่งทันเวลา / ชาร์ตช้า</h2>${raw(noData())}</div>`}
+    ${share > 0 ? chartCard(CHART_PIE.title, 'chart-pie', 'กราฟโดนัทส่งทันเวลาและชาร์ตช้า') : emptyCard(CHART_PIE.title)}
     ${chartCard('สัดส่วนส่งทันเวลารายเดือน (%)', 'chart-pct', 'กราฟแท่งร้อยละส่งทันเวลาและช้า รายเดือน')}
-    ${hist.labels.length ? chartCard('จำนวนวันที่เกินกำหนด', 'chart-hist', 'กราฟแท่งจำนวนชาร์ตตามวันที่เกินกำหนด') : html`<div class="card"><h2>จำนวนวันที่เกินกำหนด</h2>${raw(noData())}</div>`}`.toString();
+    ${hist.labels.length ? chartCard(CHART_HIST.title, 'chart-hist', 'กราฟแท่งจำนวนชาร์ตตามวันที่เกินกำหนด') : emptyCard(CHART_HIST.title)}`.toString();
 
   const hide = (id, c) => { if (!c) body.querySelector('#' + id + '-box')?.remove(); };
   const q = (id) => body.querySelector('#' + id);
   if (q('chart-bar')) {
-    hide('chart-bar', charts.track(barChart(q('chart-bar'), { labels: ms.labels, stacked: true, series: [
-      { label: 'ส่งแล้ว', data: ms.sent, color: CHART_COLORS[1] },
-      { label: 'รอส่ง (ยังไม่เกินกำหนด)', data: ms.waiting, color: CHART_COLORS[2] },
-      { label: 'ค้างส่ง', data: ms.overdue, color: CHART_COLORS[3] },
-    ], yUnit: '' })));
+    hide('chart-bar', charts.track(barChart(q('chart-bar'), { labels: ms.labels, stacked: true, series: chartBarSeries(ms), yUnit: '' })));
   }
-  if (q('chart-pie')) hide('chart-pie', charts.track(doughnutChart(q('chart-pie'), { labels: ['ส่งทันเวลา', 'ชาร์ตช้า'], values: [n(stat.onTime), n(stat.late)], colors: [CHART_COLORS[0], CHART_COLORS[3]] })));
+  if (q('chart-pie')) hide('chart-pie', charts.track(doughnutChart(q('chart-pie'), { labels: CHART_PIE.labels, values: [n(stat.onTime), n(stat.late)], colors: CHART_PIE.colors })));
   if (q('chart-pct')) {
-    hide('chart-pct', charts.track(barChart(q('chart-pct'), { labels: ms.labels, stacked: true, yMax: 100, yUnit: '%', series: [
-      { label: 'ส่งทันเวลา (%)', data: ms.onTimePct, color: CHART_COLORS[0] },
-      { label: 'ชาร์ตช้า (%)', data: ms.latePct, color: CHART_COLORS[3] },
-    ] })));
+    hide('chart-pct', charts.track(barChart(q('chart-pct'), { labels: ms.labels, stacked: true, yMax: 100, yUnit: '%', series: chartPctSeries(ms) })));
   }
-  if (q('chart-hist')) hide('chart-hist', charts.track(barChart(q('chart-hist'), { labels: hist.labels, yUnit: '', series: [{ label: 'จำนวนชาร์ต', data: hist.values, color: CHART_COLORS[4] }] })));
+  if (q('chart-hist')) hide('chart-hist', charts.track(barChart(q('chart-hist'), { labels: hist.labels, yUnit: '', series: [{ label: CHART_HIST.label, data: hist.values, color: CHART_HIST.color }] })));
 }
 
 let loadSeq = 0;

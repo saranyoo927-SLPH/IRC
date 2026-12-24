@@ -4,9 +4,9 @@ import { html } from '../html.js';
 import { api } from '../api.js';
 import { getSession, hasCap } from '../session.js';
 import { createIcons } from '../icons.js';
-import { IRIS_TEXT, irisActionsHtml, irisCardHtml } from './card.js';
+import { IRIS_TEXT, irisActionsHtml, irisCardHtml, irisAsOfText } from './card.js';
 import { buildIrisReport, reportDocxModel, reportPreviewHtml, reportPlainText } from './report.js';
-import { loadDocx, renderChartPngs, buildReportDocx, downloadBlob } from '../report/docx.js';
+import { loadDocx, renderChartPngs, buildReportDocx, downloadBlob, wordErrorText } from '../report/docx.js';
 
 // The hub sends a missing key as UPSTREAM_FAILED with this text (gas/src/Ai.js AI_NOKEY; a test keeps the two equal).
 export const IRIS_NOKEY_TEXT = 'ยังไม่ได้ตั้งค่า AI กรุณาติดต่อผู้ดูแลระบบ';
@@ -16,7 +16,6 @@ const NOT_READY = 'ข้อมูลของหน้ายังโหลด�
 const REPORT_FAILED = 'สร้างรายงานไม่สำเร็จ กรุณาลองใหม่อีกครั้งค่ะ';
 const PRINT_STYLE = '@page { size: A4 portrait; margin: 15mm; }';
 const PDF_HINT = 'เลือก "บันทึกเป็น PDF" ในหน้าต่างพิมพ์';
-const WORD_FAILED = 'สร้างไฟล์ Word ไม่สำเร็จ กรุณาลองใหม่';
 const errText = (err, fallback) => (err && typeof err.message === 'string' && err.message ? err.message : fallback);
 
 const instances = new WeakMap(); // root -> its current mount; an older mount's late results are dropped
@@ -33,7 +32,7 @@ export function mountIris(root, adapter) {
   let shownKey = null; // the scope the card or status line was shown for
 
   // ---- placement ----
-  root.querySelectorAll('[data-iris-actions], #iris-card').forEach((n) => n.remove());
+  root.querySelectorAll('[data-iris-actions], #iris-card, [data-iris-live]').forEach((n) => n.remove());
   const phead = root.querySelector('.phead');
   let actionsBox = phead ? phead.querySelector('.phead-actions') : null;
   if (phead && !actionsBox) { actionsBox = document.createElement('div'); actionsBox.className = 'phead-actions'; phead.append(actionsBox); }
@@ -44,8 +43,16 @@ export function mountIris(root, adapter) {
   const card = document.createElement('div');
   card.id = 'iris-card';
   card.hidden = true;
-  card.innerHTML = '<p id="iris-status" class="muted" role="status" aria-live="polite"></p><div id="iris-out"></div>';
+  card.innerHTML = '<p id="iris-status" class="muted"></p><div id="iris-out"></div>';
   if (phead) phead.after(card); else root.append(card);
+  // The status line sits in a card that is hidden until there is something to say, and a live region that appears
+  // together with its text is often not read out: screen readers hear this one, which is in the page from the start.
+  const live = document.createElement('span');
+  live.className = 'sr-only';
+  live.setAttribute('role', 'status');
+  live.setAttribute('aria-live', 'polite');
+  live.setAttribute('data-iris-live', '');
+  card.after(live);
   createIcons(holder);
 
   const go = holder.querySelector('#iris-go');
@@ -59,10 +66,14 @@ export function mountIris(root, adapter) {
     if (rep) rep.disabled = off;
   };
   const setBusy = (v) => { busy = v; refresh(); };
-  const showStatus = (h) => { status.innerHTML = String(h); card.hidden = false; shownKey = keyOf(); };
+  const say = () => { live.textContent = status.textContent; };
+  const setStatus = (t) => { status.textContent = t; say(); };
+  const showStatus = (h) => { status.innerHTML = String(h); say(); card.hidden = false; shownKey = keyOf(); };
   // the busy line of a report that waited for IRIS: gone once the window (or its reason line) shows; a result card stays
-  const clearWait = () => { status.textContent = ''; if (out.innerHTML === '') { card.hidden = true; shownKey = null; } };
-  const hideCard = () => { card.hidden = true; status.textContent = ''; out.innerHTML = ''; shownKey = null; };
+  const clearWait = () => { setStatus(''); if (out.innerHTML === '') { card.hidden = true; shownKey = null; } };
+  const hideCard = () => { card.hidden = true; setStatus(''); out.innerHTML = ''; shownKey = null; };
+  // the filter note of a card already shown follows the filters (the analysis never uses them; see IRIS_TEXT.filterNote)
+  const syncNote = () => { const note = out.querySelector('[data-iris-note]'); if (note) note.textContent = adapter.filterNote() || ''; };
 
   function failureHtml(err) {
     const msg = errText(err, FAILED);
@@ -82,7 +93,7 @@ export function mountIris(root, adapter) {
   }
 
   function reportModel(res, irisError) {
-    return buildIrisReport({ page: adapter.report(), scopeLabel: adapter.scopeLabel(), asOfText: adapter.asOfText(), nowIso: new Date().toISOString(), filterNote: adapter.filterNote(), iris: res, irisError });
+    return buildIrisReport({ page: adapter.report(), scopeLabel: adapter.scopeLabel(), asOfText: irisAsOfText(adapter.asOfText(), res), nowIso: new Date().toISOString(), filterNote: adapter.filterNote(), iris: res, irisError });
   }
 
   async function copyText(text, setMsg) {
@@ -96,12 +107,13 @@ export function mountIris(root, adapter) {
 
   function renderCard(res, at) {
     out.innerHTML = irisCardHtml(res, { at, scopeLabel: adapter.scopeLabel(), asOfText: adapter.asOfText(), filterNote: adapter.filterNote() }).toString();
-    status.textContent = '';
+    setStatus(IRIS_TEXT.done);
+    status.textContent = ''; // the card's own heading says it on screen; the live region keeps the words for screen readers
     card.hidden = false;
     shownKey = keyOf();
     out.querySelector('[data-iris-copy]')?.addEventListener('click', () => {
       if (!cached || !adapter.report()) return;
-      copyText(reportPlainText(reportModel(cached.res, '')), (m) => { status.textContent = m; });
+      copyText(reportPlainText(reportModel(cached.res, '')), setStatus);
     });
     out.querySelector('[data-iris-close]')?.addEventListener('click', hideCard);
   }
@@ -143,12 +155,40 @@ export function mountIris(root, adapter) {
     document.body.append(el);
     const msg = el.querySelector('#iris-report-status');
     const setMsg = (m) => { msg.textContent = m; };
-    const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
+    const head = el.querySelector('.iris-report h2');
+    // Tab and Shift+Tab stay in the window: the heading (focused on open) sits after the bar's buttons, so Tab from it
+    // or from the last button goes back to the first, and Shift+Tab from the first goes to the last.
+    function trapTab(e) {
+      const items = Array.from(el.querySelectorAll('button, a[href]')).filter((b) => !b.disabled);
+      if (!items.length) return;
+      const first = items[0], last = items[items.length - 1];
+      const at = document.activeElement;
+      const inside = el.contains(at);
+      const to = e.shiftKey ? (!inside || at === first ? last : null) : (!inside || at === last || at === head ? first : null);
+      if (to) { e.preventDefault(); to.focus(); }
+    }
+    const onKey = (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); close(); } else if (e.key === 'Tab') trapTab(e);
+    };
     const onHash = () => close(false); // the report must not outlive a move to another page
+    // Printing while the window is open prints the report on A4, from the PDF button or from the browser (Ctrl+P):
+    // beforeprint/afterprint set the same class and page size the button does.
+    let printStyle = null;
+    const printOn = () => {
+      if (printStyle) return;
+      printStyle = document.createElement('style');
+      printStyle.textContent = PRINT_STYLE; // scoped to this print, so other pages keep the browser's own paper choice
+      document.head.append(printStyle);
+      document.body.classList.add('iris-printing');
+    };
+    const printOff = () => { document.body.classList.remove('iris-printing'); printStyle?.remove(); printStyle = null; };
     function close(refocus = true) {
       el.remove();
       document.removeEventListener('keydown', onKey);
       globalThis.removeEventListener?.('hashchange', onHash);
+      globalThis.removeEventListener?.('beforeprint', printOn);
+      globalThis.removeEventListener?.('afterprint', printOff);
+      printOff();
       if (me.closeReport === close) me.closeReport = null;
       if (!refocus) return;
       const back = opener && opener !== document.body && opener.isConnected ? opener : rep;
@@ -157,6 +197,8 @@ export function mountIris(root, adapter) {
     me.closeReport = close;
     document.addEventListener('keydown', onKey);
     globalThis.addEventListener?.('hashchange', onHash);
+    globalThis.addEventListener?.('beforeprint', printOn);
+    globalThis.addEventListener?.('afterprint', printOff);
     el.querySelector('#iris-close').addEventListener('click', () => close());
     el.querySelector('#iris-copy').addEventListener('click', () => copyText(reportPlainText(rm), setMsg));
     const word = el.querySelector('#iris-word');
@@ -167,16 +209,12 @@ export function mountIris(root, adapter) {
       try {
         const D = await loadDocx();
         downloadBlob(await buildReportDocx(reportDocxModel(rm, images), images, D), rm.fileName);
-      } catch (err) { setMsg(errText(err, WORD_FAILED)); } finally { word.disabled = false; }
+      } catch (err) { setMsg(wordErrorText(err)); } finally { word.disabled = false; }
     });
     el.querySelector('#iris-pdf').addEventListener('click', () => {
-      const style = document.createElement('style');
-      style.textContent = PRINT_STYLE; // scoped to this print, so other pages keep the browser's own paper choice
-      document.head.append(style);
-      document.body.classList.add('iris-printing');
-      try { globalThis.print(); } catch { setMsg(PDF_HINT); } finally { document.body.classList.remove('iris-printing'); style.remove(); }
+      printOn();
+      try { globalThis.print(); } catch { setMsg(PDF_HINT); } finally { printOff(); }
     });
-    const head = el.querySelector('.iris-report h2');
     if (head) { head.setAttribute('tabindex', '-1'); head.focus(); }
   }
 
@@ -217,6 +255,7 @@ export function mountIris(root, adapter) {
       if (!alive()) return;
       if (cached && cached.key !== keyOf()) cached = null;
       if (shownKey !== null && shownKey !== keyOf()) hideCard();
+      else syncNote();
       refresh();
     },
   };

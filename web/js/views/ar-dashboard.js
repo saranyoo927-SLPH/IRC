@@ -66,7 +66,7 @@ const ageRank = (v) => {
   const i = AGE_ORDER.indexOf(String(v ?? '').replace(/\s+/g, ' ').trim());
   return i >= 0 ? i : AGE_ORDER.length;
 };
-const ageCompare = (a, b) => ageRank(a) - ageRank(b) || String(a).localeCompare(String(b), 'th');
+export const ageCompare = (a, b) => ageRank(a) - ageRank(b) || String(a).localeCompare(String(b), 'th');
 
 // Distinct values per filter key, without 'ไม่ระบุ'.
 export function arFilterOptions(rows) {
@@ -153,7 +153,19 @@ export function arTiles(t) {
 const skeleton = () => html`<div aria-busy="true"><div class="kpi-grid ar-kpi">${Array.from({ length: 4 }, () =>
   html`<div class="card kpi-tile"><div class="skeleton" style="height:1rem;width:60%"></div><div class="skeleton" style="height:1.8rem;margin:.5rem 0"></div><div class="skeleton" style="height:.9rem"></div></div>`)}</div></div>`;
 
-const cut = (s, k) => (String(s).length > k ? String(s).slice(0, k) + '…' : String(s));
+export const cut = (s, k) => (String(s).length > k ? String(s).slice(0, k) + '…' : String(s));
+
+// The series of the fund and month charts, shared with the IRIS report (iris/pages/ar-ipd.js) so both carry the same legend.
+export const arFundSeries = (fund) => [
+  { label: 'ภาระหนี้', data: fund.map((d) => d.db), color: CHART_COLORS[0] },
+  { label: 'ประมาณการชดเชย', data: fund.map((d) => d.cp), color: CHART_COLORS[4] },
+  { label: 'รับชำระ', data: fund.map((d) => d.pd), color: CHART_COLORS[1] },
+  { label: 'คงเหลือ', data: fund.map((d) => d.ou), color: CHART_COLORS[2] },
+];
+export const arMonthSeries = (month) => [
+  { label: 'ภาระหนี้ตั้งต้น', data: month.map((d) => d.db), color: CHART_COLORS[0] },
+  { label: 'ยอดคงเหลือปัจจุบัน', data: month.map((d) => d.ou), color: CHART_COLORS[2] },
+];
 const chartCard = (title, id, label) => html`<div class="card"><h2>${title}</h2><div class="chart-box" id="${id + '-box'}"><canvas id="${id}" role="img" aria-label="${label}"></canvas></div></div>`;
 
 const charts = chartRegistry();
@@ -183,12 +195,7 @@ function drawBody(body, rows) {
   const hide = (id, c) => { if (!c) body.querySelector('#' + id + '-box')?.remove(); else charts.track(c); };
   const fund = arAgg(rows, 'fn', 10);
   if (q('ar-gauge')) hide('ar-gauge', gaugeChart(q('ar-gauge'), t.pPaid));
-  hide('ar-fund', barChart(q('ar-fund'), { labels: fund.map((d) => cut(d.name, 20)), series: [
-    { label: 'ภาระหนี้', data: fund.map((d) => d.db), color: CHART_COLORS[0] },
-    { label: 'ประมาณการชดเชย', data: fund.map((d) => d.cp), color: CHART_COLORS[4] },
-    { label: 'รับชำระ', data: fund.map((d) => d.pd), color: CHART_COLORS[1] },
-    { label: 'คงเหลือ', data: fund.map((d) => d.ou), color: CHART_COLORS[2] },
-  ] }));
+  hide('ar-fund', barChart(q('ar-fund'), { labels: fund.map((d) => cut(d.name, 20)), series: arFundSeries(fund) }));
   hide('ar-rate', barChart(q('ar-rate'), { labels: fund.map((d) => cut(d.name, 15)), horizontal: true, yUnit: '%',
     series: [{ label: 'อัตราจัดเก็บ (%)', data: fund.map((d) => pct1(d.pd, d.cp)), color: CHART_COLORS[1] }] }));
   const age = arAgg(rows, 'ag').sort((a, b) => ageCompare(a.name, b.name));
@@ -196,10 +203,7 @@ function drawBody(body, rows) {
   const claim = arAgg(rows, 'cl', 10);
   hide('ar-claim', barChart(q('ar-claim'), { labels: claim.map((d) => cut(d.name, 15)), series: [{ label: 'คงเหลือ (รอเคลม)', data: claim.map((d) => d.ou), color: CHART_COLORS[3] }] }));
   const month = arAgg(rows, 'md').sort((a, b) => parseMonthYear(a.name) - parseMonthYear(b.name));
-  hide('ar-month', lineChart(q('ar-month'), { labels: month.map((d) => d.name), series: [
-    { label: 'ภาระหนี้ตั้งต้น', data: month.map((d) => d.db), color: CHART_COLORS[0] },
-    { label: 'ยอดคงเหลือปัจจุบัน', data: month.map((d) => d.ou), color: CHART_COLORS[2] },
-  ] }));
+  hide('ar-month', lineChart(q('ar-month'), { labels: month.map((d) => d.name), series: arMonthSeries(month) }));
 }
 
 let loadSeq = 0;

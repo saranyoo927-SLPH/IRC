@@ -1,13 +1,13 @@
 import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { installDom, flush, fire } from '../helpers/fake-dom.js';
+import { arDashRow as rw } from '../helpers/ar.js';
 
 const { arIrisReport } = await import('../../web/js/iris/pages/ar-ipd.js');
 const V = await import('../../web/js/views/ar-dashboard.js');
 const { fmtNum } = await import('../../web/js/format.js');
 const { _resetDocxLoader } = await import('../../web/js/report/docx.js');
 
-const rw = (o) => ({ fn: 'UCS', db: 1000, cp: 800, pd: 300, ou: 500, md: '04/2567', st: 'ค้างชำระ', ag: '30 วัน', cl: 'ส่งแล้ว', ...o });
 const RAW = [
   rw({}), rw({ fn: 'SSS', db: 200, cp: 150, pd: 50, ou: 100, md: '05/2567', ag: '90 วัน' }),
   rw({ fn: 'LGO', md: '10/2568', ag: 'เกิน 1 ปี', cl: 'รอส่ง', db: 700, ou: 250 }), rw({ fn: 'OFC', md: '11/2568', db: 90, cp: 0, pd: 0, ou: 90, ag: 'ไม่เกิน 1 ปี' }),

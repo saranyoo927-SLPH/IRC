@@ -52,6 +52,34 @@ test('subtitle: lines follow the title, centred', async () => {
   }
   const none = await R.buildReportDocx({ ...model, subtitle: undefined }, [], D);
   assert.equal(none.doc.o.sections[0].children.length, 1);
+  // a single string is one line; anything else adds none
+  const one = await R.buildReportDocx({ ...model, subtitle: 'บรรทัดเดียว' }, [], D);
+  assert.equal(one.doc.o.sections[0].children.length, 2);
+  assert.equal(txt(one.doc.o.sections[0].children[1]).text, 'บรรทัดเดียว');
+  for (const bad of [42, { a: 1 }, null, '']) assert.equal((await R.buildReportDocx({ ...model, subtitle: bad }, [], D)).doc.o.sections[0].children.length, 1, String(bad));
+});
+
+test('table: a short row is padded and a long row cut to the header', async () => {
+  const mk = (name) => class { constructor(o) { this.name = name; this.o = o; } };
+  const D = {};
+  for (const n of ['Document', 'Paragraph', 'TextRun', 'Table', 'TableRow', 'TableCell', 'ImageRun']) D[n] = mk(n);
+  D.Packer = { toBlob: async (doc) => ({ doc }) };
+  D.AlignmentType = { CENTER: 'center', RIGHT: 'right' };
+  D.WidthType = { DXA: 'dxa' }; D.BorderStyle = { SINGLE: 'single' }; D.ShadingType = { CLEAR: 'clear' };
+  const model = { title: 't', sections: [{ heading: 'h', paragraphs: [], table: { columns: ['ก', 'ข', 'ค'], rows: [['1'], ['1', '2', '3', '4'], null] } }], notes: [], footer: [] };
+  const { doc } = await R.buildReportDocx(model, [], D);
+  const table = doc.o.sections[0].children.find((k) => k.name === 'Table');
+  assert.deepEqual(table.o.rows.map((r) => r.o.children.length), [3, 3, 3, 3]);
+  const text = (r, i) => r.o.children[i].o.children[0].o.children[0].o.text;
+  assert.deepEqual([0, 1, 2].map((i) => text(table.o.rows[1], i)), ['1', '', '']);
+  assert.deepEqual([0, 1, 2].map((i) => text(table.o.rows[2], i)), ['1', '2', '3']);
+  const noRows = await R.buildReportDocx({ ...model, sections: [{ heading: 'h', paragraphs: [], table: { columns: ['ก'], rows: undefined } }] }, [], D);
+  assert.equal(noRows.doc.o.sections[0].children.find((k) => k.name === 'Table').o.rows.length, 1);
+});
+
+test('wordErrorText: Thai messages pass, anything else becomes the Thai line', () => {
+  assert.equal(R.wordErrorText(new Error('โหลดตัวสร้างไฟล์ Word ไม่สำเร็จ')), 'โหลดตัวสร้างไฟล์ Word ไม่สำเร็จ');
+  for (const e of [new Error('Failed to fetch'), new TypeError('x is undefined'), null, undefined, 'text', { message: 42 }]) assert.equal(R.wordErrorText(e), R.WORD_FAILED);
 });
 
 test('dataUrl: renderChartPngs returns the same PNG as a data URL', async () => {
