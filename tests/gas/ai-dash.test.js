@@ -97,7 +97,7 @@ test('prompt', () => {
   assert.ok(prompt.includes('Claim Center'));
   assert.ok(prompt.includes('JSON') && prompt.includes('ไม่ลงท้ายด้วย "ค่ะ"'));
   const gc = aiCalls[0].body.generationConfig;
-  assert.equal(gc.responseMimeType, 'application/json'); assert.equal(gc.temperature, 0.2); assert.equal(gc.maxOutputTokens, 8192);
+  assert.equal(gc.responseMimeType, 'application/json'); assert.equal(gc.temperature, 0.2); assert.equal(gc.maxOutputTokens, 16384);
 });
 
 test('prompt escapes <', () => {

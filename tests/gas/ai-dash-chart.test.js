@@ -69,7 +69,8 @@ test('each month has its own cache key; the same scope is served from cache', ()
   assert.equal(aiCalls.length, 3);
   assert.equal(new Set(keys().map((k) => k.replace(/:(0|n)$/, ''))).size, 3);
   assert.ok(keys().some((k) => k.includes(':2570:all:')));
-  assert.ok(keys().some((k) => k.includes(':2570:ต.ค.69:')));
+  assert.ok(keys().some((k) => k.includes(':2570:' + encodeURIComponent('ต.ค.69') + ':')));
+  assert.ok(keys().every((k) => /^[\x21-\x7e]+$/.test(k)), 'cache keys are ASCII');
   assert.ok(promptOf(1).includes('เดือน ต.ค.69 ของปีงบประมาณ 2570'));
 });
 

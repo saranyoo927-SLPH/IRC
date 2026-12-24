@@ -26,6 +26,8 @@ beforeEach(() => build(true));
 const call = (p) => G.handle_({ action: 'erp.ai', kind: 'dashAnalysis', page: 'pp', fy: 2569, token: tok, ...p }, f.svc);
 const promptOf = (i) => aiCalls[i].body.contents[0].parts[0].text;
 const data = (month) => plain(G.irisDataPp_(f.svc, { user: { username: 'viewer1' } }, 2569, month));
+const TH_MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+const thaiMonth = (k) => TH_MONTHS[Number(k.slice(5, 7)) - 1] + ' ' + (Number(k.slice(0, 4)) + 543);
 
 test('pp data: cards, months, funds and the top services; asOf is the sync time', () => {
   const r = data('');
@@ -73,7 +75,20 @@ test('whole year and a month each analyse; the prompt names the month', () => {
   Array.from(f.cacheMap.keys()).filter((k) => k.startsWith('iris:cool:')).forEach((k) => f.cacheMap.delete(k));
   assert.equal(call({ month }).ok, true);
   assert.equal(aiCalls.length, 2);
-  assert.ok(promptOf(1).includes('เดือน ' + month + ' ของปีงบประมาณ 2569'));
+  assert.ok(promptOf(1).includes('เดือน ' + thaiMonth(month) + ' ของปีงบประมาณ 2569'), 'the prompt says the month in Thai');
+  assert.ok(!promptOf(1).includes('เดือน ' + month));
+  const keys = Array.from(f.cacheMap.keys()).filter((k) => k.startsWith('ai:dash:pp:'));
+  assert.ok(keys.some((k) => k.includes(':2569:' + month + ':')) && keys.every((k) => /^[\x21-\x7e]+$/.test(k)));
+});
+
+test('payload months carry Thai labels (CE yyyy-mm keys never reach the prompt data)', () => {
+  const raw = plain(G.ppDashboard_({ fy: 2569 }, {}, f.svc)).months;
+  const r = data('');
+  assert.equal(r.data.months.length, raw.length);
+  r.data.months.forEach((m, i) => {
+    assert.equal(m.month, thaiMonth(raw[i].month));
+    assert.deepEqual({ ...m, month: raw[i].month }, raw[i]);
+  });
 });
 
 test('syncedBy and the run log never reach the prompt', () => {

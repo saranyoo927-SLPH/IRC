@@ -31,7 +31,7 @@ const IRIS_PAGE_INFO_ = {
   pp: {
     name: 'PP Claim — แดชบอร์ดเงินชดเชยบริการส่งเสริมสุขภาพและป้องกันโรค',
     about: 'การเบิกชดเชยบริการ PP Fee Schedule: มูลค่าตามสิทธิ (expected) เทียบกับ PP(AI) ที่ได้รับจริง (paid) แยกตามกองทุนและตามบริการ รายเดือนในปีงบประมาณ และ Revenue at Risk, อัตราจับคู่ (matchRate), งานวิกฤต (critical) ใน cards ใช้ตามเดือนที่เลือก ถ้าไม่ระบุเดือนคือทั้งปีงบ',
-    units: 'ยอดเงินเป็นบาท; expected คือมูลค่าตามสิทธิ, paid คือ PP(AI) ที่ได้รับ, outstanding คือยอดค้างรับ, recovery คือร้อยละที่ได้รับ; count คือจำนวนรายการ, people คือจำนวนคน; rate คืออัตราจับคู่เป็นร้อยละ; alertLevel คือระดับ Executive Alert ของกองทุน (critical, high, watch, normal; ว่างคือไม่มี); price คือราคา PPFS ต่อรายการ (null คือไม่มีราคาเดียว)',
+    units: 'ยอดเงินเป็นบาท; expected คือมูลค่าตามสิทธิ, paid คือ PP(AI) ที่ได้รับ, outstanding คือยอดค้างรับ, recovery คือร้อยละที่ได้รับ; count คือจำนวนรายการ, people คือจำนวนคน; rate คืออัตราจับคู่เป็นร้อยละ; alertLevel คือระดับ Executive Alert ของกองทุน (critical, high, watch, normal; ว่างคือไม่มี); price คือราคา PPFS ต่อรายการ (null คือไม่มีราคาเดียว); months[].month คือเดือน (ชื่อเดือนย่อและปี พ.ศ.)',
   },
 };
 
@@ -149,7 +149,13 @@ function irisDataPp_(svc, ctx, fy, month) {
     .slice(0, 10).map(function (s) {
       return { service: s.service, price: s.price === undefined ? null : s.price, count: s.count, rate: s.rate, expected: s.expected, paid: s.paid };
     });
-  const data = { cards: d.cards || {}, months: Array.isArray(d.months) ? d.months : [], funds: funds, services: services };
+  // months say their month in Thai ('พ.ย. 2568'), as the prompt's period does, not as CE 'yyyy-mm' keys
+  const months = (Array.isArray(d.months) ? d.months : []).map(function (m) {
+    const o = {};
+    Object.keys(m || {}).forEach(function (k) { o[k] = k === 'month' ? irisMonthText_(m[k]) : m[k]; });
+    return o;
+  });
+  const data = { cards: d.cards || {}, months: months, funds: funds, services: services };
   return { usable: funds.length > 0 || services.length > 0, data: data, asOf: d.syncedAt || null };
 }
 
