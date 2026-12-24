@@ -85,6 +85,9 @@ function ppRunEngine_(input) {
   state.stm = statements;
   state.prices = input.prices || [];
   X.recomputeAll();
+  // IRC: a sync labels registry rows with their PRICES category and name; the rows the engine makes itself still carry
+  // the legacy Sheets-era labels, so with labelByPrice they take those of their PRICES row, before the jobs are built.
+  if (input.labelByPrice) ppLabelByPrice_(X);
   // Services a verification names, counted against every row the run ended with (derived rows included).
   if (namedServiceKeys.length) {
     const known = new Set(state.services.map(function (s) { return X.humanServiceKey(s); }));
@@ -155,6 +158,40 @@ function ppStatementGroupKeys_(E) {
   keyOf.forEach(function (key, id) { byId.set(id, idsOf.get(key) > 1 ? key + '#' + id : key); });
   E._ppStatementGroupKeys = { unmatched: u, residual: r, n: u.length + r.length, byId: byId };
   return byId;
+}
+
+// Rows the engine makes itself: logical rows of a validated basket, composite virtual components, family-planning split
+// halves and the other derived kinds ppRefSummary_ skips. Registry rows never carry these flags.
+function ppEngineMadeRow_(s) {
+  return !!(s && (s._derivedFromValidatedBasket || s._derivedFromCompositeClaim || s._derivedFromDirectServiceEvidence
+    || s._derivedFromAuxEvidence || s._derivedFromStatementComponent));
+}
+
+// The PRICES row of an engine-made row: the alias rule the row's own text binds to (a price code a split half inherits
+// from its registry row is set aside), then the priced row of that rule's code. By code, not by name: some rules'
+// official-name patterns do not match the price names (30013 vs 'แล็บ2'). null when nothing binds.
+function ppEngineMadePrice_(X, s) {
+  const bound = X.deterministicOfficialPriceForService(Object.assign({}, s, { price_code: '' }));
+  const rule = bound && bound._deterministicRule ? X.aliasRuleById(bound._deterministicRule) : null;
+  if (!rule || !rule.priceCode) return null;
+  return (X.state.prices || []).filter(function (p) {
+    return p.code === rule.priceCode && X.num(p.rate) > 0 && !!p.category && !!p.name;
+  })[0] || null;
+}
+
+// labelByPrice (ppRunEngine_): each engine-made row of the run (recon and services) takes the category and name of its
+// PRICES row, as a registry row has them (ppItemToService_). A row nothing binds keeps its labels.
+function ppLabelByPrice_(X) {
+  const relabel = function (s) {
+    if (!ppEngineMadeRow_(s)) return;
+    const p = ppEngineMadePrice_(X, s);
+    if (!p) return;
+    s.fund_sub = p.category;
+    s.source_sheet = p.category;
+    s.service_type = p.name;
+  };
+  (X.state.recon || []).forEach(relabel);
+  (X.state.services || []).forEach(relabel);
 }
 
 // Registry services by where their REP/SEQ came from, in the order enrichAllClaimReferences prefers:
