@@ -4,25 +4,41 @@
 // IRIS's own earlier answers can never cause a refusal.
 // Both functions read one rule list so they cannot drift apart.
 
-var HELPBOT_PREFIX_ = '(?:นางสาว|นาง(?!พยาบาล)|(?<!มิถุ|ทำ|เจ้า|(?<!บา)ท)นาย(?!จ้าง|ทะเบียน|แพทย์|ก(?:เทศมนตรี|รัฐมนตรี|สมาคม|องค์การ|อบ[ตจ](?![\\u0E01-\\u0E4E])|ฯ|(?![\\u0E01-\\u0E4E]))|หน้า|ทุน|อำเภอ)|น\\.ส\\.|ด\\.ช\\.|ด\\.ญ\\.)';
+// A bare นางสาว (no word after it) is not a title before a name, and นาง inside it is not one either.
+var HELPBOT_PREFIX_ = '(?:นางสาว|นาง(?!พยาบาล|แบบ|สาว(?!\\s?[\\u0E01-\\u0E4E]))|(?<!มิถุ|ทำ|เจ้า|(?<!บา)ท)นาย(?!จ้าง|ทะเบียน|แพทย์|ช่าง|ทหาร|ตำรวจ|ก(?:เทศมนตรี|รัฐมนตรี|สมาคม|องค์การ|สภา|คน|เมือง|อบ[ตจ](?![\\u0E01-\\u0E4E])|ฯ|(?![\\u0E01-\\u0E4E]))|หน้า|ทุน|อำเภอ)|น\\.ส\\.|ด\\.ช\\.|ด\\.ญ\\.)';
+// Between two digits of an ID: one space or dash, " - " (a dash with a space on either side or both), or two spaces.
+var HELPBOT_SEP_ = '(?: ?- ?| {1,2})';
+// A compact date (BE 25xx or CE 20xx, month 01-12, day 01-31) and an ISO date written with dashes.
+var HELPBOT_YMD_ = '(?:25|20)\\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\\d|3[01])';
+var HELPBOT_MD_ = '(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])';
+var HELPBOT_ISO_ = '(?:25|20)\\d{2}-' + HELPBOT_MD_;
+// The rest of an ISO date (or a range of two joined by a dash) that ends there: no digit follows, even after a space or dash.
+var HELPBOT_ISO_END_ = '(?:-' + HELPBOT_ISO_ + ')?(?![ -]?\\d)';
 
 var HELPBOT_RULES_ = [
-  // long digit run, unless part of an amount (after . or , or before .digit)
-  { re: /(?<![.,\d])\d{6,}(?!\d)(?!\.\d)/, to: '[ตัวเลข]' },
+  // long digit run, unless part of an amount (after . or , or before .digit), a compact date (25681001) or a pair of
+  // years (25682569, 20252026)
+  { re: new RegExp('(?<![.,\\d])(?!(?:' + HELPBOT_YMD_ + '|25\\d{2}25\\d{2}|20\\d{2}20\\d{2})(?!\\d))\\d{6,}(?!\\d)(?!\\.\\d)'), to: '[ตัวเลข]' },
   // ID card and phone numbers with separators: 13 digits in any grouping (space or dash between any two digits), the dotted 1.4.5.2.1 shape,
   // a Thai phone number of 9-10 digits starting with 0, and +66 numbers.
   // The 13-digit rule never ends right before ".digit", so two full account codes joined by a space or dash
   // (1102050101.103 1102050102.101) pass; a plain 13-digit run and the 1-4-5-2-1 shape are caught whatever follows them.
   // A phone number never starts at a dash date (d-m-yyyy, BE 25xx or CE 20xx), nor at the minutes of a time
   // followed by one, so a date with a time or a second date (01-10-2568 08:30, 09:00 03-10-2568) passes.
-  { re: /(?<!\d)\d(?:[ -]?\d){12}(?!\d)(?!\.\d)/, to: '[ตัวเลข]' },
+  // Nor at the month or day of an ISO date (2568-10-01, or a range 2568-10-01-2569-09-30) that ends there.
+  { re: new RegExp('(?<!\\d)\\d(?:' + HELPBOT_SEP_ + '?\\d){12}(?!\\d)(?!\\.\\d)'), to: '[ตัวเลข]' },
   { re: /(?<!\d)\d{13}(?!\d)/, to: '[ตัวเลข]' },
-  { re: /(?<!\d)\d[ -]\d{4}[ -]\d{5}[ -]\d{2}[ -]\d(?!\d)/, to: '[ตัวเลข]' },
+  { re: new RegExp('(?<!\\d)\\d' + HELPBOT_SEP_ + '\\d{4}' + HELPBOT_SEP_ + '\\d{5}' + HELPBOT_SEP_ + '\\d{2}' + HELPBOT_SEP_ + '\\d(?!\\d)'), to: '[ตัวเลข]' },
   { re: /(?<!\d)\d\.\d{4}\.\d{5}\.\d{2}\.\d(?!\d)/, to: '[ตัวเลข]' },
-  { re: /(?<!\d)(?!\d{1,2}[ -]\d{1,2}[ -](?:25|20)\d{2}(?!\d)|(?<=\d[:.])\d{2}[ -]\d{1,2}[ -]\d{1,2}[ -](?:25|20)\d{2}(?!\d))0(?:[ -]?\d){8,9}(?!\d)/, to: '[ตัวเลข]' },
+  { re: new RegExp('(?<!\\d)(?!\\d{1,2}[ -]\\d{1,2}[ -](?:25|20)\\d{2}(?!\\d)|(?<=\\d[:.])\\d{2}[ -]\\d{1,2}[ -]\\d{1,2}[ -](?:25|20)\\d{2}(?!\\d)' +
+      '|(?<=(?<!\\d)(?:25|20)\\d{2}-)' + HELPBOT_MD_ + HELPBOT_ISO_END_ +
+      '|(?<=(?<!\\d)(?:25|20)\\d{2}-(?:0[1-9]|1[0-2])-)(?:0[1-9]|[12]\\d|3[01])' + HELPBOT_ISO_END_ + ')0(?:[ -]?\\d){8,9}(?!\\d)'), to: '[ตัวเลข]' },
   { re: /\+66[ -]?\d(?:[ -]?\d){7,8}(?!\d)/, to: '[ตัวเลข]' },
-  // HN / AN followed by a number
-  { re: /(?<![A-Za-z])(?:H\.N\.?|HN|AN)\s*[:.]?\s*\d+/i, to: '[ตัวเลข]' },
+  // a mobile number written with 66 and no + (66 81 234 5678)
+  { re: /(?<![\d+])66[ -]?[689](?:[ -]?\d){8}(?!\d)/, to: '[ตัวเลข]' },
+  // HN / AN followed by a number of two digits or more (a space or dash may sit between them): "an 3" or "AN 5 ข้อ"
+  // names no patient.
+  { re: /(?<![A-Za-z])(?:H\.N\.?|HN|AN)\s*[:.]?\s*\d(?:[ -]?\d)+/i, to: '[ตัวเลข]' },
   // title + Thai word (นายจ้าง, นายก… as an office title, etc. are accepted exceptions; นายกิตติ is still a name).
   // นาย inside an ordinary word is not a title: the lookbehind skips มิถุนายน, ทำนาย, เจ้านาย and ทนาย(ความ).
   // The (?<!บา)ท form keeps '…บาทนายสมชาย' refused: บาท ends in ท too.

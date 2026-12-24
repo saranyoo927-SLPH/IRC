@@ -22,7 +22,7 @@ test('นาย inside ordinary words passes, real titles still block', () => {
   for (const s of ['บริการเดือนมิถุนายน 2569', 'มิถุนายน', 'ค่าทนายความเบิกได้ไหม', 'ทำนายยอดเบิกปีหน้า', 'เจ้านายถามยอดลูกหนี้']) {
     assert.equal(G.helpbotHasPatientData_(s), false, s);
   }
-  for (const s of ['ผู้ป่วยนายสมชาย', '100 บาทนายสมชาย', 'นายสมชาย ใจดี', 'นาย สมชาย', 'นายช่าง', 'นางแบบ']) {
+  for (const s of ['ผู้ป่วยนายสมชาย', '100 บาทนายสมชาย', 'นายสมชาย ใจดี', 'นาย สมชาย']) {
     assert.equal(G.helpbotHasPatientData_(s), true, s);
   }
 });
@@ -89,4 +89,59 @@ test('a phone after โทร. and a name after นายกอบ are caught; a
     assert.equal(G.helpbotHasPatientData_(s), true, s);
   }
   for (const s of ['นายกอบต.', 'นายกอบจ.', 'นายกอบต', 'เวลา 10:05 01-10-2568']) assert.equal(G.helpbotHasPatientData_(s), false, s);
+});
+
+// PR #53 deferred items. Over-refusals that are not patient data now pass; the leaks below are caught.
+// Kept on purpose (the owner chose refusing over sending): space-separated numbers that add up to 13 digits
+// (page lists), and a bare run of 6 or more digits that is not a date.
+test('ISO dates and ranges pass; a phone after an ISO date is still caught', () => {
+  for (const s of ['2568-10-01-2569-09-30', '2568-01-15-2569-09-30', 'ช่วง 2568-10-01 ถึง 2569-09-30', '2025-10-01', '2568-10-01 08:30']) {
+    assert.equal(G.helpbotHasPatientData_(s), false, s);
+  }
+  for (const s of ['2568-0812345678', '2568-10-0812345678', '2568-10-01 0812345678', '2568-10-01-081-234-5678']) {
+    assert.equal(G.helpbotHasPatientData_(s), true, s);
+  }
+});
+test('office and job words after นาย/นาง pass; a name after them is still caught', () => {
+  for (const s of ['นายกคนใหม่', 'นายกสภามหาวิทยาลัย', 'นายกเมืองพัทยา', 'ขอนายช่างมาดูเครื่อง', 'นายทหารเบิกได้ไหม', 'นายตำรวจ',
+    'นางแบบในโปสเตอร์', 'ใช้คำนำหน้านางสาว', 'นางสาว/นาง', 'นายก.']) {
+    assert.equal(G.helpbotHasPatientData_(s), false, s);
+  }
+  for (const s of ['นางสาว มาลี', 'นางสาวมาลี', 'นายกสิณ ใจดี', 'นายกมล', 'นางงามตา']) assert.equal(G.helpbotHasPatientData_(s), true, s);
+});
+test('AN or HN with one digit passes; with two or more, even spaced, it is caught', () => {
+  for (const s of ['an 3', 'AN 5 ข้อ', 'HN 1']) assert.equal(G.helpbotHasPatientData_(s), false, s);
+  for (const s of ['HN 12', 'AN 1 2345', 'hn:99123', 'H.N. 12345']) assert.equal(G.helpbotHasPatientData_(s), true, s);
+});
+test('a compact date (yyyymmdd) and a pair of years pass; other 8-digit runs are still caught', () => {
+  for (const s of ['ข้อมูลวันที่ 25681001', '20251001', 'ปีงบ 25682569', '20252026', 'วันที่ 25681001 ถึง 25681031']) {
+    assert.equal(G.helpbotHasPatientData_(s), false, s);
+  }
+  for (const s of ['25681301', '25681032', '25680001', '19681001', '256810011', 'เลข 12345678', '99' + rep('1', 6)]) {
+    assert.equal(G.helpbotHasPatientData_(s), true, s);
+  }
+});
+test('an ID with " - " or double spaces and a +66-less mobile number are caught', () => {
+  for (const s of [ID.join(' - '), ID.join('  '), ID.join(' -'), ID.join('- '), '66 81 234 5678', '66812345678', 'โทร 66-81-234-5678']) {
+    assert.equal(G.helpbotHasPatientData_(s), true, s);
+  }
+  for (const s of ['ปี 2566 812', '01-10-2568 - 30-09-2569', '1102050101.103 - 1102050102.101', '2568 - 2569']) {
+    assert.equal(G.helpbotHasPatientData_(s), false, s);
+  }
+});
+test('the guard takes null and Thai-digit money; the scrub is idempotent and per rule', () => {
+  assert.equal(G.helpbotHasPatientData_(null), false);
+  assert.equal(G.helpbotHasPatientData_(undefined), false);
+  assert.equal(G.helpbotScrubBotText_(null), '');
+  assert.equal(G.helpbotHasPatientData_('อัตรา ๑,๖๐๐ บาท'), false);
+  assert.equal(G.helpbotScrubBotText_('นายสมชาย ใจดี'), '[ชื่อ] ใจดี');
+  assert.equal(G.helpbotScrubBotText_('บัตร ' + ID.join('-')), 'บัตร [ตัวเลข]');
+  assert.equal(G.helpbotScrubBotText_('โทร 081-234-5678'), 'โทร [ตัวเลข]');
+  assert.equal(G.helpbotScrubBotText_('โทร +66 81 234 5678'), 'โทร [ตัวเลข]');
+  assert.equal(G.helpbotScrubBotText_('HN 12345'), '[ตัวเลข]');
+  for (const s of ['นายสมชาย ใจดี โทร 081-234-5678', 'บัตร ' + ID.join(' - '), 'HN 991234 และ ' + thai(rep('9', 13))]) {
+    const once = G.helpbotScrubBotText_(s);
+    assert.equal(G.helpbotScrubBotText_(once), once, s);
+    assert.equal(G.helpbotHasPatientData_(once), false, s);
+  }
 });
