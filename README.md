@@ -1,6 +1,6 @@
-# Intelligence Revenue Center (IRC)
+# Intelligent Revenue Insight System (IRIS)
 
-ศูนย์รวมข้อมูลรายได้และการเบิกจ่ายของ รพ.เสลภูมิ ประกอบด้วยหลังบ้าน Google Apps Script ("IRC Hub")
+ศูนย์รวมข้อมูลรายได้และการเบิกจ่ายของ รพ.เสลภูมิ (ชื่อเดิม Intelligence Revenue Center หรือ IRC ชื่อนี้ยังใช้ในโค้ด ชื่อไฟล์ Google Sheet และหลังบ้าน) ประกอบด้วยหลังบ้าน Google Apps Script ("IRC Hub")
 ที่มีล็อกอิน บทบาท การปิดข้อมูลส่วนบุคคล และประวัติการใช้งาน
 กับหน้าเว็บ static (ES modules ไม่มี build step) ที่เผยแพร่บน GitHub Pages
 

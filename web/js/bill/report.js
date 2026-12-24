@@ -5,7 +5,7 @@ import { isNum, arr, billFundCards, billDqNote, OP_FIELDS } from './model.js';
 import { billTables, billHasData } from './tables.js';
 
 export const NO_DATA = 'ยังไม่มีข้อมูล';
-const AUTHOR = 'จัดทำโดย: Intelligence Revenue Center รพ.เสลภูมิ';
+const AUTHOR = 'จัดทำโดย: Intelligent Revenue Insight System รพ.เสลภูมิ';
 
 const f2 = fmtNum; // whole numbers without decimals, others with 2
 const f0 = fmtNum;
@@ -201,7 +201,7 @@ export function billReportModel(d, fy, nowMs = Date.now()) {
     if (T.other) notes.push('ข้อ 12 (กองทุนอื่นๆ): ใช้ผลบวกรายกองทุนย่อย แทนยอดรวมจากต้นทาง');
     const dq = billDqNote(d);
     if (dq) notes.push(`คุณภาพข้อมูล SMT: ${dq}`);
-    notes.push(`ตัวเลขทั้งหมดมาจากข้อมูลการเรียกเก็บ สปสช. ปีงบประมาณ ${fy} ผ่าน IRC Hub`);
+    notes.push(`ตัวเลขทั้งหมดมาจากข้อมูลการเรียกเก็บ สปสช. ปีงบประมาณ ${fy} ผ่านระบบ IRIS`);
   }
 
   const ipMonth = billMonthFull(lastMonth(d && d.ip));
