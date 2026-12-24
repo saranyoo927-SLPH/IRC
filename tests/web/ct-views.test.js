@@ -185,3 +185,26 @@ test('items: filters and search are sent to ct.items; query status preselects th
   assert.equal(last.status, '');
   assert.equal(last.page, 1);
 });
+
+test('items: changing the fiscal year does not apply until ค้นหา; export and paging keep the applied filters', async (t) => {
+  const p = await mountItems(t, { query: { fy: '2570', month: '2026-11' }, pages: {
+    1: { total: 150, page: 1, pageSize: 100, rows: [ROW('990000001')] },
+    2: { total: 150, page: 2, pageSize: 100, rows: [ROW('990000077')] },
+  } });
+  globalThis.XLSX = { utils: { book_new: () => ({}), aoa_to_sheet: (a) => a, book_append_sheet: () => {} }, writeFile: () => {} };
+  const itemCalls = () => p.calls.filter((c) => c[0] === 'ct.items').map((c) => c[1]);
+  p.q('#ci-fy').value = '2569'; fire(p.q('#ci-fy'), 'change'); await flush();
+  assert.match(p.q('#ci-month').textContent, /ต.ค. 2568/, 'month choices follow the picked year');
+  p.q('[data-pg="1"]').click(); await flush();
+  p.q('#ct-export').click(); await flush();
+  const before = itemCalls();
+  assert.equal(before.length, 3);
+  assert.ok(before.every((c) => c.fy === 2570 && c.month === '2026-11'), 'still the applied year and month');
+  assert.equal(before.at(-1).all, true);
+  assert.equal(before.at(-2).page, 2);
+  fire(p.q('#ct-form'), 'submit'); await flush();
+  const after = itemCalls().at(-1);
+  assert.equal(after.fy, 2569);
+  assert.equal(after.month, '');
+  assert.equal(after.page, 1);
+});

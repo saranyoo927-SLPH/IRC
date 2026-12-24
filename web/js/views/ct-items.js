@@ -49,11 +49,11 @@ export async function mount(root, { query = {} } = {}) {
   const fyOpts = fyList(fyNow).map(String);
   if (fy0 !== 'all' && !fyOpts.includes(fy0)) fyOpts.push(fy0);
   const sel = (id, label, opts, cur) => html`<div class="field"><label for="${id}">${label}</label><select id="${id}">${opts.map(([v, t]) => html`<option value="${v}" ${v === cur ? raw('selected') : ''}>${t}</option>`)}</select></div>`;
-  const monthOpts = () => [['', 'ทุกเดือน'], ...ctFyMonths(f.fy).map((m) => [m, monthLabelBE(m)])];
+  const monthOpts = (fy) => [['', 'ทุกเดือน'], ...ctFyMonths(fy).map((m) => [m, monthLabelBE(m)])];
   root.innerHTML = html`${pageHead({ eyebrow: 'ระบบติดตาม CT Scan', title: 'รายการ CT', desc: 'หนึ่งแถวต่อหนึ่งแอดมิทหรือครั้งบริการ', actions: html`<button class="btn" type="button" id="ct-export">ส่งออก Excel</button>` })}
     <div class="card"><form id="ct-form" class="filters">
       ${sel('ci-fy', 'ปีงบ', fyOpts.map((y) => [y, y]), f.fy)}
-      <div id="ci-month-box">${sel('ci-month', 'เดือน', monthOpts(), f.month)}</div>
+      <div id="ci-month-box">${sel('ci-month', 'เดือน', monthOpts(f.fy), f.month)}</div>
       ${sel('ci-type', 'ประเภท', [['', 'ทั้งหมด'], ['IP', 'IP'], ['OP', 'OP']], f.type)}
       ${sel('ci-main', 'สิทธิหลัก', [['', 'ทั้งหมด'], ...CT_MAIN_RIGHTS.map((r) => [r, r]), ['ไม่ระบุ', 'ไม่ระบุ']], f.main)}
       ${sel('ci-status', 'สถานะ', [['', 'ทั้งหมด'], ...CT_STATUSES.map((c) => [c, CT_STATUS_TEXT[c]])], f.status)}
@@ -118,8 +118,8 @@ export async function mount(root, { query = {} } = {}) {
     f.below = $('ci-below').checked; f.zero = $('ci-zero').checked; f.nocost = $('ci-nocost').checked; f.q = $('ci-q').value.trim();
   };
   $('ci-fy').addEventListener('change', () => {
-    f.fy = $('ci-fy').value; f.month = '';
-    $('ci-month-box').innerHTML = sel('ci-month', 'เดือน', monthOpts(), '').toString();
+    // Only the month choices follow the picked year; the applied filters (f) change on ค้นหา alone.
+    $('ci-month-box').innerHTML = sel('ci-month', 'เดือน', monthOpts($('ci-fy').value), '').toString();
   });
   $('ct-form').addEventListener('submit', (e) => { e.preventDefault(); if (busy || exporting) return; read(); page = 1; load(); });
 
