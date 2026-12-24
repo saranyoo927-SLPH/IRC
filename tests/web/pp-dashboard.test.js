@@ -153,6 +153,8 @@ test('pp dashboard view: shows the stale-source banner, missing months, criteria
   assert.ok(svc.split('<tr>').find((r) => r.includes('<td>ฝากครรภ์</td>')).includes('<td>4</td>'));
   assert.ok(svc.split('<tr>').find((r) => r.includes('<td>FPG</td>')).includes('จ่ายแล้วทาง KTB'));
   assert.ok(fund.includes('<th>ผ่าน KTB</th>') && fund.split('<tr>').find((r) => r.includes('<td>ANC</td>')).includes('<td>5</td>'));
+  // the fund rows are PPFS price categories, not insurance funds: the first column is named หมวดบริการ
+  assert.ok(fund.includes('<thead><tr><th>หมวดบริการ</th>') && !fund.includes('<th>กองทุน</th>'));
   assert.ok(month.includes('<th>ผ่าน KTB</th>') && month.includes('ต.ค. 2568') && month.includes('พ.ย. 2568'));
   assert.ok(month.split('<tr>').find((r) => r.includes('ต.ค. 2568')).includes('<td>3</td>'));
   // money paid for items outside the criteria shows under "PP(AI) ที่ได้รับ", only where there is some

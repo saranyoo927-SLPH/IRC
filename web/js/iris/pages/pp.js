@@ -20,7 +20,7 @@ export function ppIrisReport(m, month) {
     tiles: m.cards.map((c) => ({ label: c.label, value: c.value, sub: c.unit })),
     charts,
     tables: [
-      { title: 'รายกองทุน', columns: ['กองทุน', 'รายการ', 'จำนวนคน', 'มูลค่าตามสิทธิ', 'PP(AI) ที่ได้รับ', 'ค้างรับ', '% ได้รับ', 'Executive Alert'],
+      { title: 'รายกองทุน', columns: ['หมวดบริการ', 'รายการ', 'จำนวนคน', 'มูลค่าตามสิทธิ', 'PP(AI) ที่ได้รับ', 'ค้างรับ', '% ได้รับ', 'Executive Alert'],
         rows: m.funds.map((f) => [String(f.fund), fmtNum(f.count), fmtNum(f.people), fmtBaht(f.expected), fmtBaht(f.paid), fmtBaht(f.outstanding), fmtPct(f.recovery), alertCell(f.alert).text]), moreHref: '#/pp' },
       { title: 'PP(AI) รายบริการ', columns: ['บริการ', 'ราคา PPFS', 'รายการ', 'อัตราจับคู่', 'มูลค่าตามสิทธิ', 'PP(AI) ที่ได้รับ', 'สถานะเด่น'],
         rows: m.services.map((s) => [String(s.service), priceText(s.price), fmtNum(s.count), fmtPct(s.rate), fmtBaht(s.expected), paidCell(s), statusText(s.topStatus)]), moreHref: '#/pp' },

@@ -84,7 +84,7 @@ export function bodyHtml(m, month = '') {
     <div class="card"><h2>รายเดือน (มูลค่าตามสิทธิ / PP(AI) ที่ได้รับ)</h2>
       <div class="chart-box" id="pp-chart-box"><canvas id="pp-chart" role="img" aria-label="กราฟแท่งมูลค่าตามสิทธิและ PP(AI) ที่ได้รับรายเดือน"></canvas></div>
       ${months.length ? html`<div class="table-wrap"><table><thead><tr><th>เดือน</th><th>รายการ</th><th>มูลค่าตามสิทธิ</th><th>PP(AI) ที่ได้รับ</th><th>ผ่าน KTB</th></tr></thead><tbody>${months}</tbody></table></div>` : ''}</div>
-    ${table('รายกองทุน', html`<thead><tr><th>กองทุน</th><th>รายการ</th><th>จำนวนคน</th><th>มูลค่าตามสิทธิ</th><th>PP(AI) ที่ได้รับ</th><th>ค้างรับ</th><th>% ได้รับ</th><th>ผ่าน KTB</th><th>Executive Alert</th></tr></thead>`, funds)}
+    ${table('รายกองทุน', html`<thead><tr><th>หมวดบริการ</th><th>รายการ</th><th>จำนวนคน</th><th>มูลค่าตามสิทธิ</th><th>PP(AI) ที่ได้รับ</th><th>ค้างรับ</th><th>% ได้รับ</th><th>ผ่าน KTB</th><th>Executive Alert</th></tr></thead>`, funds)}
     ${table('PP(AI) รายบริการ', html`<thead><tr><th>บริการ</th><th>ราคา PPFS</th><th>รายการ</th><th>ไม่นับ</th><th>อัตราจับคู่</th><th>มูลค่าตามสิทธิ</th><th>PP(AI) ที่ได้รับ</th><th>ผ่าน KTB</th><th>สถานะเด่น</th></tr></thead>`, services)}`;
 }
 
