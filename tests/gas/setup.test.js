@@ -221,3 +221,33 @@ test('setup migrates PRICES of every FY once and logs counts; later runs change 
   assert.deepEqual(plain(brca()), [['2569', 'admin1']]);
   assert.ok(!logs.some((l) => l.includes('PP PRICES')), logs.join('|'));
 });
+
+test('setup seeds KTB_MAP only when it makes the sheet: a map the admin emptied stays empty', async () => {
+  const { makeSheetsStub } = await import('../helpers/sheets-stub.js');
+  const stub = makeSheetsStub();
+  const store = { ADMIN_USERNAME: 'admin', PIN_PEPPER: 'pep', ADMIN_PIN: '123456' };
+  const { ctx: GG, ev } = loadGas({
+    SpreadsheetApp: stub.SpreadsheetApp,
+    ScriptApp: makeScriptAppStub().ScriptApp,
+    PropertiesService: { getScriptProperties: () => ({
+      getProperty: (k) => (k in store ? store[k] : null),
+      setProperty: (k, v) => { store[k] = String(v); },
+      deleteProperty: (k) => { delete store[k]; },
+    }) },
+    Logger: { log: () => {} },
+    Utilities: { getUuid: () => 'u' },
+  });
+  GG.makeServices_ = () => makeFakeSvc({ props: { PIN_PEPPER: 'pep' } }).svc;
+  GG.setup();
+  const st = GG.makeSheetStore_(store.PP_SPREADSHEET_ID);
+  const seed = plain(ev('PP_KTB_MAP_SEED_')).map((r) => r.ppfs_code);
+  assert.deepEqual(plain(st.read('KTB_MAP')).map((r) => [r.ppfs_code, r.active, r.updated_by]), seed.map((c) => [c, 'Y', 'setup']));
+  // The admin saves an empty map on the settings page.
+  const f = makeFakeSvc({ props: { PIN_PEPPER: 'pep' } });
+  const coreStore = f.svc.store;
+  f.svc.store = (db) => (db === 'pp' ? st : coreStore.call(f.svc, db));
+  assert.equal(call(f, GG, loginAs(f, GG, 'ADMIN'), 'pp.ktbMap.save', { rows: [] }).ok, true);
+  assert.deepEqual(plain(st.read('KTB_MAP')), []);
+  GG.setup();
+  assert.deepEqual(plain(st.read('KTB_MAP')), []);
+});

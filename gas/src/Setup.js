@@ -102,7 +102,8 @@ function setup() {
 
   const pp = provisionSpreadsheet_(props, 'PP_SPREADSHEET_ID', 'IRC-PP', SCHEMA.pp, log);
   seedIfEmpty_(pp.ss, 'PRICES', ppSeedPriceRows_(2569), log, SCHEMA.pp);
-  seedIfEmpty_(pp.ss, 'KTB_MAP', ppKtbSeedRows_(), log, SCHEMA.pp);
+  // Seeded only by the run that makes the sheet: an admin may empty the map on purpose.
+  if (pp.made.indexOf('KTB_MAP') >= 0) seedIfEmpty_(pp.ss, 'KTB_MAP', ppKtbSeedRows_(), log, SCHEMA.pp);
   ppMigratePrices_(props, props.getProperty('PP_SPREADSHEET_ID'), log);
   provisionSpreadsheet_(props, 'PP_DATA_SPREADSHEET_ID', 'IRC-PP-DATA', SCHEMA.ppdata, log);
   ppEnsureNightlyTriggers_(log);
