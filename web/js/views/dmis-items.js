@@ -12,9 +12,10 @@ const FUND_RE = /^(OVERVIEW|[A-Z]{2,8})$/;
 const PAGE_SIZE = 100;
 const MAX_EXPORT_PAGES = 50;
 const Q_MAX = 100;
+const ITEM_MAX = 100;
 const YMD_RE = /^\d{4}-\d{2}-\d{2}$/;
 const REP_NO_RE = /^[A-Z]{2,8}\d{2}\d{2}\d{2}\d{5}$/;
-const FILTER_KEYS = ['rep', 'status', 'code', 'right', 'from', 'to', 'q'];
+const FILTER_KEYS = ['rep', 'status', 'code', 'right', 'item', 'from', 'to', 'q'];
 
 export const ITEM_HEADERS = ['เลข REP', 'Trans ID', 'PID', 'ชื่อ-สกุล', 'HN', 'AN', 'สิทธิ', 'วันที่รับบริการ', 'รายการ',
   'เรียกเก็บ', 'ชดเชย', 'ไม่ชดเชย', 'จ่ายเพิ่ม', 'เรียกคืน', 'สถานะ', 'รหัส', 'หมายเหตุ STM'];
@@ -67,7 +68,7 @@ export async function mount(root, { params = {}, query = {} } = {}) {
   // q (may be a PID) lives only in state; the hash keeps just the page number.
   const state = {
     page: Math.max(1, Math.floor(Number(query.page)) || 1), masked: true,
-    f: { rep: '', status: '', code: '', right: '', from: '', to: '', q: typeof query.trans === 'string' ? query.trans.slice(0, Q_MAX) : '' },
+    f: { rep: '', status: '', code: '', right: '', item: '', from: '', to: '', q: typeof query.trans === 'string' ? query.trans.slice(0, Q_MAX) : '' },
   };
   root.innerHTML = html`${pageHead({ eyebrow: fund === 'OVERVIEW' ? 'Seamless For DMIS' : fund,
     title: `รายงานรายบุคคล · ${fund === 'OVERVIEW' ? 'ภาพรวมทุกกองทุน' : fund}`,
@@ -78,8 +79,9 @@ export async function mount(root, { params = {}, query = {} } = {}) {
         <div class="field"><label for="i-status">สถานะ</label><select id="i-status"><option value="">ทั้งหมด</option><option value="ชดเชย">ชดเชย</option><option value="ไม่ชดเชย">ไม่ชดเชย</option></select></div>
         <div class="field"><label for="i-code">รหัส</label><select id="i-code"><option value="">ทั้งหมด</option></select></div>
         <div class="field"><label for="i-right">สิทธิ</label><input id="i-right" maxlength="40" autocomplete="off"></div>
-        <div class="field"><label for="i-from">วันรับบริการ ตั้งแต่</label><input id="i-from" type="date"></div>
-        <div class="field"><label for="i-to">ถึง</label><input id="i-to" type="date"></div>
+        <div class="field"><label for="i-item">รายการ</label><input id="i-item" list="i-item-list" maxlength="${ITEM_MAX}" autocomplete="off"><datalist id="i-item-list"></datalist></div>
+        <div class="field-pair"><div class="field"><label for="i-from">วันรับบริการ ตั้งแต่</label><input id="i-from" type="date"></div>
+          <div class="field"><label for="i-to">ถึง</label><input id="i-to" type="date"></div></div>
         <div class="field"><label for="i-q">ค้นหา PID / Trans ID</label><input id="i-q" type="search" maxlength="${Q_MAX}" autocomplete="off" value="${state.f.q}"></div>
         <button class="btn btn-primary" type="submit">ค้นหา</button>
         <button class="btn" type="button" id="i-export">ส่งออก Excel</button>
@@ -91,7 +93,7 @@ export async function mount(root, { params = {}, query = {} } = {}) {
   const $ = (s) => root.querySelector(s);
   const listEl = $('#i-list'), pagerEl = $('#i-pager'), maskEl = $('#i-mask'), exportBtn = $('#i-export');
   const form = $('#i-form'), submitBtn = form.querySelector('button[type=submit]');
-  const inputs = { rep: $('#i-rep'), status: $('#i-status'), code: $('#i-code'), right: $('#i-right'), from: $('#i-from'), to: $('#i-to'), q: $('#i-q') };
+  const inputs = { rep: $('#i-rep'), status: $('#i-status'), code: $('#i-code'), right: $('#i-right'), item: $('#i-item'), from: $('#i-from'), to: $('#i-to'), q: $('#i-q') };
 
   const syncHash = () => {
     globalThis.history?.replaceState(null, '', `#/dmis/${fund}/items` + (state.page > 1 ? `?page=${state.page}` : ''));
@@ -139,7 +141,7 @@ export async function mount(root, { params = {}, query = {} } = {}) {
     const v = (k) => String(inputs[k].value || '').trim();
     const repErr = repFilterError(v('rep'));
     if (repErr) { toast(repErr, 'error'); return; }
-    state.f = { rep: v('rep'), status: v('status'), code: v('code'), right: v('right'),
+    state.f = { rep: v('rep'), status: v('status'), code: v('code'), right: v('right'), item: v('item').slice(0, ITEM_MAX),
       from: YMD_RE.test(v('from')) ? v('from') : '', to: YMD_RE.test(v('to')) ? v('to') : '', q: v('q').slice(0, Q_MAX) };
     state.page = 1;
     syncHash(); load();
@@ -168,4 +170,8 @@ export async function mount(root, { params = {}, query = {} } = {}) {
     const codes = Array.isArray(d.codes) ? d.codes : [];
     inputs.code.innerHTML = html`<option value="">ทั้งหมด</option>${codes.map((c) => html`<option value="${c.code}">${c.code}</option>`)}`.toString();
   }).catch(() => { /* code filter stays at "all" */ });
+  api('dmis.itemNames', { fund }).then((d) => {
+    const names = Array.isArray(d.names) ? d.names : [];
+    $('#i-item-list').innerHTML = html`${names.map((n) => html`<option value="${n}"></option>`)}`.toString();
+  }).catch(() => { /* no suggestions; the box still filters */ });
 }

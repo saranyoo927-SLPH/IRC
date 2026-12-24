@@ -1,5 +1,6 @@
-// Hub-side Gemini. The key lives in a Script Property and travels only in a header; the prompt is built here from the
-// whitelisted billing data, so a caller can never pose a free question through the hub.
+// Hub-side Gemini. The key lives in a Script Property and travels only in a header. BILL/EXEC prompts are built here from
+// whitelisted summary data. The one exception is IRIS (help.ask, HelpBot.js): a user's own question reaches Gemini, guarded
+// by the patient-data check, the answer-source check, role limits and quotas.
 
 const AI_DEFAULT_MODEL = 'gemini-2.5-flash';
 const AI_MODEL_RE = /^[a-z0-9][a-z0-9.-]{2,59}$/;
@@ -24,9 +25,9 @@ function geminiKey_(svc) {
 
 // Shared Gemini call; gen is merged over the default generationConfig. Never relays Gemini's own text or error:
 // every failure becomes one of the fixed Thai messages.
-function geminiCall_(svc, prompt, gen) {
-  const key = geminiKey_(svc);
-  const model = geminiModel_(svc);
+function geminiCall_(svc, prompt, gen, opt) {
+  const key = (opt && opt.key) || geminiKey_(svc);
+  const model = (opt && opt.model) || geminiModel_(svc);
   const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent';
   const body = {
     contents: [{ role: 'user', parts: [{ text: String(prompt) }] }],

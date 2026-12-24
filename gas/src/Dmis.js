@@ -1,4 +1,4 @@
-// Seamless For DMIS — read actions (fund cards, dashboard, compare, REP list, items, search, codes) and the home card.
+// Seamless For DMIS — read actions (fund cards, dashboard, compare, REP list, items, item names, search, codes) and the home card.
 // Everything reads REPS through dmisActiveReps_: a REP still 'importing' counts nowhere.
 
 const DMIS_FY_MONTHS = ['ต.ค.', 'พ.ย.', 'ธ.ค.', 'ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.'];
@@ -316,10 +316,10 @@ function dmisParseItemsParams_(p) {
   const pick = function (k, d) { return src[k] === undefined ? d : src[k]; };
   const f = {
     fund: dmisParseFund_(pick('fund', 'OVERVIEW')), rep: pick('rep', ''), status: pick('status', ''), code: pick('code', ''),
-    right: pick('right', ''), from: pick('from', ''), to: pick('to', ''), q: pick('q', ''), page: pick('page', 1),
+    right: pick('right', ''), item: pick('item', ''), from: pick('from', ''), to: pick('to', ''), q: pick('q', ''), page: pick('page', 1),
   };
-  ['rep', 'code', 'right', 'q'].forEach(function (k) {
-    if (typeof f[k] !== 'string' || f[k].length > (k === 'q' ? 100 : 40)) throw apiError_('INVALID_INPUT');
+  ['rep', 'code', 'right', 'item', 'q'].forEach(function (k) {
+    if (typeof f[k] !== 'string' || f[k].length > (k === 'q' || k === 'item' ? 100 : 40)) throw apiError_('INVALID_INPUT');
   });
   if (f.rep !== '' && !dmisParseRepNo_(f.rep)) throw apiError_('INVALID_INPUT', 'เลข REP ไม่ถูกต้อง');
   if (f.status !== '' && f.status !== 'ชดเชย' && f.status !== 'ไม่ชดเชย') throw apiError_('INVALID_INPUT');
@@ -328,6 +328,7 @@ function dmisParseItemsParams_(p) {
   });
   if (typeof f.page !== 'number' || !Number.isInteger(f.page) || f.page < 1) throw apiError_('INVALID_INPUT');
   f.q = f.q.trim();
+  f.item = dmisNormItem_(f.item).toLowerCase(); // part of a รายการ name, any case, any spacing
   return f;
 }
 
@@ -336,6 +337,7 @@ function dmisItemMatches_(r, f, ctx) {
   if (f.status && r.status !== f.status) return false;
   if (f.code && r.deny_code !== f.code) return false;
   if (f.right && r.right !== f.right) return false;
+  if (f.item && dmisNormItem_(r.item).toLowerCase().indexOf(f.item) === -1) return false;
   if (f.from && r.service_date < f.from) return false;
   if (f.to && r.service_date > f.to) return false;
   if (f.q && !dmisCaseMatchesQuery_({ trans_ids: r.trans_id, pid: r.pid }, f.q, ctx)) return false;
@@ -382,6 +384,25 @@ function dmisItems_(params, ctx, svc) {
   const out = rows.slice(start, start + size).map(function (r) { return dmisMaskItem_(r, ctx); });
   audit_(svc, ctx, 'view.individual', 'dmis.items', f.fund, { rep: f.rep, page: f.page, hasQuery: f.q !== '' });
   return { rows: out, total: rows.length, page: f.page, pageSize: size };
+}
+
+// The รายการ names (as AGG keeps them: trimmed, single spaces) of the funds whose items the caller may read, most rows
+// first. No person data, so no AUDIT; the cache key carries whether the caller sees DNAP, so OVERVIEW lists never mix.
+function dmisItemNames_(params, ctx, svc) {
+  const p = params || {};
+  const fund = dmisParseFund_(p.fund === undefined ? 'OVERVIEW' : p.fund);
+  const reps = dmisActiveReps_(svc);
+  const funds = dmisItemFunds_(reps, fund, ctx);
+  return dmisCached_(svc, ctx, 'dmis.itemNames', [fund, dmisCanSeeFund_(ctx, 'DNAP') ? 'dnap' : 'nodnap'], function () {
+    const repNos = Object.create(null);
+    reps.forEach(function (r) { if (funds.indexOf(r.fund) !== -1) repNos[r.rep_no] = true; });
+    const aggRows = svc.store('dmis').read('AGG').filter(function (a) { return repNos[a.rep_no] === true; });
+    const names = dmisGroupAgg_(aggRows, 'item').filter(function (g) { return g.key !== ''; }).sort(function (a, b) {
+      if (a.n !== b.n) return b.n - a.n;
+      return a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
+    }).slice(0, CONFIG.DMIS_ITEM_NAMES_MAX).map(function (g) { return g.key; });
+    return { names: names };
+  });
 }
 
 // 12-digit trans_id, or a whole PID: 13 digits, or letters and digits at least 8 long (separators ignored).

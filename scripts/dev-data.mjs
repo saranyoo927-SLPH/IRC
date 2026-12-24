@@ -1,4 +1,7 @@
 // 100% synthetic TLM upstream payload for the local dev hub. Deterministic per seed.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { toTabs } from '../tests/helpers/pp.js';
 import { loginAs, call } from '../tests/helpers/dmis.js';
 import { plain } from '../tests/helpers/gas.js';
@@ -523,10 +526,34 @@ export function makeGeminiFake() {
     ],
     reportText: ['[ตัวอย่างจากระบบทดลอง] ย่อหน้าตัวอย่างของรายงานจากข้อมูลสมมติ', '[ตัวอย่างจากระบบทดลอง] ย่อหน้าที่สองของรายงานตัวอย่าง'],
   };
+  const ok = (t) => ({ status: 200, text: JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(t) }] }, finishReason: 'STOP' }] }) });
   return (url, body) => {
     const isJson = !!(body && body.generationConfig && body.generationConfig.responseMimeType === 'application/json');
+    if (isJson) {
+      // IRIS help bot: route step picks topic `start` + the first criteria section id shown in the prompt; answer step cites start card 0.
+      const prompt = String(body.contents && body.contents[0] && body.contents[0].parts && body.contents[0].parts[0] && body.contents[0].parts[0].text || '');
+      if (prompt.startsWith('IRIS-STEP: route')) {
+        const m = /^- ([a-z0-9-]+:[^\s|]+) \|/m.exec(prompt);
+        return ok({ topics: ['start'], sections: m ? [m[1]] : [], offTopic: false });
+      }
+      if (prompt.startsWith('IRIS-STEP: answer')) {
+        return ok({ found: true, answer: '[ตัวอย่างจากระบบทดลอง] เข้าสู่ระบบด้วยชื่อผู้ใช้และรหัส PIN ของคุณที่หน้าแรกค่ะ', sources: [{ kind: 'manual', topic: 'start', card: 0 }] });
+      }
+    }
     const t = isJson ? JSON.stringify(json) : text;
     return { status: 200, text: JSON.stringify({ candidates: [{ content: { parts: [{ text: t }] }, finishReason: 'STOP' }] }) };
+  };
+}
+
+// Serves web/kb/*.json for URLs under `base` (dev help bot knowledge base); every other URL goes to `inner`.
+const KB_DIR_DEFAULT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../web/kb');
+export function makeKbFetch(base, inner, dir = KB_DIR_DEFAULT) {
+  return (url, init) => {
+    const u = String(url);
+    if (!u.startsWith(base)) return inner(url, init);
+    const name = u.slice(base.length);
+    if (!/^[a-z0-9-]+\.json$/.test(name)) return { status: 404, text: '' };
+    try { return { status: 200, text: fs.readFileSync(path.join(dir, name), 'utf8') }; } catch (e) { return { status: 404, text: '' }; }
   };
 }
 

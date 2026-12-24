@@ -58,6 +58,7 @@ function actionTable_() {
     'erp.exec': { fn: execErp_, cap: 'view.summary' },
     'erp.budget': { fn: stratBudgetErp_, cap: 'view.summary' },
     'erp.ai': { fn: aiErp_, cap: 'view.reports' },
+    'help.ask': { fn: helpbotAsk_, cap: 'account' },
     'chart.summary': { fn: chartSummary_, cap: 'view.summary' },
     'chart.patients': { fn: chartPatients_, cap: 'view.individual' },
     'chart.overdue': { fn: chartOverdue_, cap: 'view.individual' },
@@ -67,6 +68,7 @@ function actionTable_() {
     'dmis.codes': { fn: dmisCodes_, cap: 'view.summary' },
     'dmis.reps': { fn: dmisRepsList_, cap: 'view.reports' },
     'dmis.items': { fn: dmisItems_, cap: 'view.individual' },
+    'dmis.itemNames': { fn: dmisItemNames_, cap: 'view.individual' },
     'dmis.search': { fn: dmisSearch_, cap: 'view.individual' },
     'dmis.cases.list': { fn: dmisCasesList_, cap: 'view.individual' },
     'dmis.cases.update': { fn: dmisCasesUpdate_, cap: 'dmis.cases.edit' },
@@ -108,7 +110,7 @@ function actionTable_() {
 function metaConfig_(params, ctx, svc) {
   const today = svc.clock.today();
   const fy = fyOfYmd_(today);
-  return { hospital: CONFIG.HOSPITAL_NAME, today: today, currentFy: fy, fyOptions: fyOptions_(fy) };
+  return { hospital: CONFIG.HOSPITAL_NAME, today: today, currentFy: fy, fyOptions: fyOptions_(fy), helpbot: helpbotPublicConfig_(svc) };
 }
 
 function errorResponse_(code, message) {

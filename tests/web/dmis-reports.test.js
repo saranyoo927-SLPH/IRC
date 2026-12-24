@@ -54,13 +54,13 @@ const fakeApi = (total, maskedFor = () => true) => {
 
 test('collectDmisItems: snapshots filter and fetches every page', async () => {
   const api = fakeApi(250);
-  const filter = { fund: 'DMTB', rep: 'R1', status: '', code: '', right: '', from: '', to: '', q: 'abc' };
+  const filter = { fund: 'DMTB', rep: 'R1', status: '', code: '', right: '', item: 'ยา', from: '', to: '', q: 'abc' };
   const p = collectDmisItems(api, filter);
-  filter.q = 'CHANGED'; filter.rep = 'OTHER'; // caller mutates while waiting
+  filter.q = 'CHANGED'; filter.rep = 'OTHER'; filter.item = 'CHANGED'; // caller mutates while waiting
   const out = await p;
   assert.equal(api.calls.length, 3);
   assert.deepEqual(api.calls.map((c) => c.params.page), [1, 2, 3]);
-  for (const c of api.calls) { assert.equal(c.action, 'dmis.items'); assert.equal(c.params.q, 'abc'); assert.equal(c.params.rep, 'R1'); assert.equal(c.opts.withMeta, true); }
+  for (const c of api.calls) { assert.equal(c.action, 'dmis.items'); assert.equal(c.params.q, 'abc'); assert.equal(c.params.rep, 'R1'); assert.equal(c.params.item, 'ยา'); assert.equal(c.opts.withMeta, true); }
   assert.equal(out.rows.length, 3);
   assert.equal(out.total, 250);
   assert.equal(out.masked, true);
