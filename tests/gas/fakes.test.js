@@ -118,13 +118,22 @@ test('fakes: a sheet pp:raw creates keeps its header, so writeAll cuts rows to i
   assert.deepEqual(f.svc.store('pp').read('AGG_2569_A'), [{ run_id: 'r2', kind: 'months' }]);
 });
 
-test('fakes: source.tabs/meta serve sources by id and honour failSource', async () => {
+test('fakes: ensureSheet exactHeader gives a sheet of another header the new one (rows dropped); the same header is kept', async () => {
   const { makeFakeSvc: mk } = await import('../helpers/fakes.js');
-  const file = { title: 'F', tabs: [{ title: 'T', values: [['a', 'b']], rowCount: 10, colCount: 5 }] };
-  const f = mk({ sources: { s1: file } });
-  assert.deepEqual(JSON.parse(JSON.stringify(f.svc.source.tabs('s1', 'AP'))), file);
-  assert.deepEqual(JSON.parse(JSON.stringify(f.svc.source.meta('s1'))), { title: 'F', tabs: [{ title: 'T', rowCount: 10, colCount: 5 }] });
-  f.failSource.add('s1');
-  assert.throws(() => f.svc.source.tabs('s1', 'AZ'), (e) => e.apiCode === 'UPSTREAM_FAILED');
-  assert.throws(() => f.svc.source.meta('nope'), (e) => e.apiCode === 'UPSTREAM_FAILED');
+  const f = mk();
+  const raw = f.svc.store('pp:raw');
+  raw.ensureSheet('AGG_2569_A', ['run_id', 'kind']);
+  raw.writeAll('AGG_2569_A', [{ run_id: 'r1', kind: 'cards' }]);
+  assert.equal(raw.ensureSheet('AGG_2569_A', ['run_id', 'kind', 'key'], { exactHeader: true }), true);
+  assert.deepEqual(raw.read('AGG_2569_A'), []);
+  raw.writeAll('AGG_2569_A', [{ run_id: 'r2', kind: 'refs', key: 'k' }]);
+  assert.deepEqual(f.svc.store('pp').read('AGG_2569_A'), [{ run_id: 'r2', kind: 'refs', key: 'k' }]);
+  assert.equal(raw.ensureSheet('AGG_2569_A', ['run_id', 'kind', 'key'], { exactHeader: true }), false);
+  assert.equal(raw.read('AGG_2569_A').length, 1);
+  // pp:data the same way.
+  const data = f.svc.store('pp:data');
+  data.ensureSheet('VISITS_2570_A', ['visit_key']);
+  assert.equal(data.ensureSheet('VISITS_2570_A', ['visit_key', 'fy'], { exactHeader: true }), true);
+  data.writeAll('VISITS_2570_A', [{ visit_key: 'k', fy: '2570' }]);
+  assert.deepEqual(data.read('VISITS_2570_A'), [{ visit_key: 'k', fy: '2570' }]);
 });

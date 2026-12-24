@@ -9,27 +9,40 @@ import { collectAllPages, loginBox, noteBox as note, pagerHtml } from '../dmis/v
 import { pageHead } from '../ui/page.js';
 import { currentFyBE } from './home.js';
 import { toCsv, downloadCsv } from '../pp/csv.js';
-import { dash, monthName, setFacet, emptyStateHtml } from '../pp/view-util.js';
+import { dash, monthName, setFacet, emptyStateHtml, emptyCaps } from '../pp/view-util.js';
 import { asOfText } from '../pp/model.js';
 import { STATUS_LABEL, REF_SOURCE_LABEL, QUERY_HINT, normalizeQuery, listParams, CSV_HEADERS, csvRows, csvFilename } from '../pp/audit-model.js';
 
 const money = (v) => (v === null || v === undefined ? '—' : fmtBaht(v));
 const statusName = (s) => STATUS_LABEL[s] || dash(s);
 const refName = (s) => REF_SOURCE_LABEL[s] || dash(s);
+// A Krungthai-route row's paid amount is KTB money, counted in DMIS: it never shows as PP(AI).
+const ppPaid = (r) => (r.route === 'ktb' ? '—' : money(r.paid));
+// Only money KTB paid gets a line of its own: a KT099 (ktb-sso) row's money is collected from the SSO, and a row with
+// none (waiting, missing, denied, outside the criteria) is told by its status.
+const ktbPaidLine = (d) => d.route === 'ktb' && d.status !== 'ktb-sso' && Number(d.paid) > 0;
+
+// The reason of a row; a KTB denial is followed up on the DMIS page, so its row links there.
+const reasonHtml = (r) => {
+  const link = r.status === 'ktb-denied' ? html`<a href="#/dmis/cases">ติดตามที่ DMIS</a>` : '';
+  return r.reason ? html`${r.reason}${link ? html` ${link}` : ''}` : link || '—';
+};
 
 export function rowsHtml(rows) {
   const body = rows.map((r) => html`<tr class="svc-row" data-id="${r.id}" tabindex="0">
     <td>${r.date ? fmtDateBE(r.date) : '—'}</td><td>${dash(r.fund)}</td><td>${dash(r.service)}</td><td>${dash(r.name)}</td><td>${dash(r.hn)}</td>
     <td>${dash(r.rep)} / ${dash(r.seq)} <span class="muted">(${refName(r.refSource)})</span></td>
-    <td class="num">${money(r.expected)}</td><td class="num">${money(r.paid)}</td><td>${statusName(r.status)}</td></tr>`);
+    <td class="num">${money(r.expected)}</td><td class="num">${ppPaid(r)}</td><td>${statusName(r.status)}</td><td>${reasonHtml(r)}</td></tr>`);
   return html`<div class="table-wrap"><table><thead><tr><th>วันที่</th><th>กองทุน</th><th>บริการ</th><th>ผู้รับบริการ</th><th>HN</th><th>REP/SEQ (ที่มา)</th>
-    <th class="num">ตามสิทธิ</th><th class="num">PP(AI) ที่ได้รับ</th><th>สถานะ</th></tr></thead><tbody>${body}</tbody></table></div>`.toString();
+    <th class="num">ตามสิทธิ</th><th class="num">PP(AI) ที่ได้รับ</th><th>สถานะ</th><th>เหตุผล</th></tr></thead><tbody>${body}</tbody></table></div>`.toString();
 }
 
 export function detailHtml(d) {
   const stms = (d.statements || []).map((s) => html`<tr><td>${dash(s.rep)}</td><td>${s.date ? fmtDateBE(s.date) : '—'}</td><td class="num">${money(s.pp)}</td><td class="num">${money(s.amount)}</td></tr>`);
   return html`<p><strong>${dash(d.service)}</strong> · ${dash(d.fund)} · ${d.date ? fmtDateBE(d.date) : '—'} · ${dash(d.name)} · HN ${dash(d.hn)}</p>
-    <p>ตามสิทธิ ${money(d.expected)} · PP(AI) ที่ได้รับ ${money(d.paid)} · ${statusName(d.status)}</p>
+    <p>ตามสิทธิ ${money(d.expected)} · PP(AI) ที่ได้รับ ${ppPaid(d)} · ${statusName(d.status)}</p>
+    ${ktbPaidLine(d) ? html`<p>KTB จ่าย ${money(d.paid)} (นับใน DMIS)</p>` : ''}
+    ${d.reason ? html`<p>เหตุผล: ${d.reason}</p>` : ''}
     <h3>แถว Statement ที่จัดสรรให้</h3>${stms.length ? html`<div class="table-wrap"><table><thead><tr><th>REP</th><th>วันที่</th><th class="num">PP(AI)</th><th class="num">ยอดที่บริการนี้ได้รับ</th></tr></thead><tbody>${stms}</tbody></table></div>` : html`<p class="muted">ไม่มีแถว Statement</p>`}
     <h3>กฎที่ใช้</h3><p>${dash(d.rule)}</p>
     <h3>ที่มาของ REP/SEQ</h3><p>${refName(d.refSource)}</p>`.toString();
@@ -77,7 +90,7 @@ export async function mount(root) {
       asOfEl.textContent = asOfText(data.syncedAt, data.syncedBy);
       if (data.empty) {
         totalEl.textContent = ''; pagerEl.innerHTML = '';
-        listEl.innerHTML = emptyStateHtml(data.empty, fy, hasCap('admin') ? ['admin'] : []);
+        listEl.innerHTML = emptyStateHtml(data.empty, fy, emptyCaps());
         loading = false; updateButtons(); listEl.removeAttribute('aria-busy');
         return;
       }
@@ -126,7 +139,7 @@ export async function mount(root) {
       openModal({ title: 'รายละเอียดบริการ', bodyHtml: detailHtml(d) });
     } catch (err) { toast(err.message || 'โหลดรายละเอียดไม่สำเร็จ', 'error'); } finally { busy = false; }
   };
-  listEl.addEventListener('click', (e) => openRow(e.target.closest('.svc-row')));
+  listEl.addEventListener('click', (e) => { if (!e.target.closest('a')) openRow(e.target.closest('.svc-row')); });
   listEl.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches?.('.svc-row')) openRow(e.target); });
 
   exportBtn.addEventListener('click', async () => {

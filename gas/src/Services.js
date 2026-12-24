@@ -34,8 +34,8 @@ function lockedStore_(store, lock) {
     writeAll: function (name, rows) {
       return lock.withLock(function () { return store.writeAll(name, rows); });
     },
-    ensureSheet: function (name, columns) {
-      return lock.withLock(function () { return store.ensureSheet(name, columns); });
+    ensureSheet: function (name, columns, opts) {
+      return lock.withLock(function () { return store.ensureSheet(name, columns, opts); });
     },
     cellCount: function () { return store.cellCount(); },
   };
@@ -80,11 +80,15 @@ function makeServices_() {
         }
         return stores[db];
       }
+      if (db === 'pp:data') {
+        if (!stores[db]) {
+          const dataId = props.getProperty('PP_DATA_SPREADSHEET_ID');
+          if (!dataId) throw apiError_('INTERNAL', 'ยังไม่ได้ติดตั้งส่วนข้อมูล PP กรุณารัน setup อีกครั้ง');
+          stores[db] = makeSheetStore_(dataId, { fit: true });
+        }
+        return stores[db];
+      }
       throw new Error('unknown db: ' + db);
-    },
-    source: {
-      tabs: function (id, endCol) { return ppReadSourceTabs_(id, endCol); },
-      meta: function (id) { return ppReadSourceMeta_(id); },
     },
     cache: {
       get: function (k) { return cache.get(k); },

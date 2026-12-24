@@ -106,8 +106,17 @@ function makeSheetStore_(spreadsheetId, opts) {
       if (oldLast >= from) sh.getRange(from, 1, oldLast - from + 1, head.length).clearContent();
       if (fit) fitSheet_(sh, head.length, Math.max(2, 1 + data.length));
     },
-    ensureSheet: function (name, columns) {
-      if (ss.getSheetByName(name)) return false;
+    // Makes the sheet with `columns` as its header when it is missing; returns whether it made one. An existing sheet
+    // keeps its header, unless opts.exactHeader (a sheet rewritten whole on every write, such as a PP slot) and its
+    // header is not exactly `columns`: it is then deleted, with its rows, and made again.
+    ensureSheet: function (name, columns, opts) {
+      const sh = ss.getSheetByName(name);
+      if (sh) {
+        if (!(opts && opts.exactHeader)) return false;
+        const head = sh.getLastColumn() > 0 ? header_(sh) : [];
+        if (head.length === columns.length && head.every(function (h, i) { return h === columns[i]; })) return false;
+        ss.deleteSheet(sh);
+      }
       createSheetWithHeader_(ss, name, columns, fit);
       return true;
     },

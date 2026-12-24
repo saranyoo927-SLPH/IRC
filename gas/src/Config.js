@@ -38,6 +38,13 @@ const CONFIG = {
   PP_PATTERN_MIN_CASES: 3,
   PP_PREV_FY_UNTIL_MMDD: '03-31',
   PP_NIGHTLY_HOURS: [2, 3],
+  PP_DATA_CELL_LIMIT: 10000000, // IRC-PP-DATA: an import write that would pass it is refused
+  PP_IMPORT_MAX_ROWS: 30000,
+  PP_IMPORT_CHUNK_MAX: 500,
+  PP_STAGE_MAX_AGE_MS: 86400000,
+  PP_WINDOW_DAYS: 120,
+  PP_KTB_WAIT_DAYS: 180,
+  PP_KTB_STALE_DAYS: 31,
 };
 
 const SCHEMA = {
@@ -72,15 +79,25 @@ const SCHEMA = {
     CASES: ['case_key', 'case_id', 'fy', 'anchor_kind', 'exc_type', 'fund', 'month', 'service_label', 'svc_keys', 'manual_state', 'assignee', 'note', 'open', 'first_seen_run', 'last_seen_run', 'updated_at', 'updated_by'],
     CASE_LOG: ['ts', 'case_key', 'case_id', 'username', 'from_state', 'to_state', 'note', 'source'],
     VERIFY: ['verify_id', 'fy', 'stm_key', 'alloc_json', 'note', 'status', 'by', 'at', 'revoked_by', 'revoked_at', 'revoke_note'],
+    KTB_MAP: ['item', 'ppfs_code', 'active', 'updated_at', 'updated_by'],
     PATTERNS: ['pattern_id', 'fy', 'components_json', 'total', 'cases_n', 'active', 'promoted_by', 'promoted_at'],
     SYNC_LOG: ['run_id', 'fy', 'trigger', 'by', 'started_at', 'finished_at', 'status', 'slot', 'svc_rows', 'stm_rows', 'tabs_read', 'tabs_skipped', 'warnings', 'ms'],
+    IMPORTS: ['import_id', 'kind', 'state', 'fys', 'file_names', 'ranges', 'date_from', 'date_to', 'rows_in', 'rows_added', 'rows_replaced', 'rows_dup', 'pp_sum', 'chunks', 'by', 'began_at', 'committed_at', 'result'],
+  },
+  // IRC-PP-DATA: VISITS_<fy>_<A|B> and STMROWS_<fy>_<A|B> are made on demand (PP_VISIT_COLUMNS / PP_STMROW_COLUMNS).
+  ppdata: {
+    STAGE: ['import_id', 'i', 'data'],
   },
 };
+
+// Columns of the data sheets in IRC-PP-DATA: one row per HOSxP visit, one per Statement row.
+const PP_VISIT_COLUMNS = ['visit_key', 'fy', 'vn', 'hn', 'cid', 'name', 'age', 'date', 'time', 'right_main', 'rep', 'seq', 'clinic', 'lmp', 'gravida', 'bh', 'pdx', 'sdx', 'op', 'labs', 'fp_drugs', 'fp_charge', 'import_id'];
+const PP_STMROW_COLUMNS = ['stm_key', 'fy', 'rep', 'tran', 'hn', 'cid', 'name', 'date', 'maininscl', 'pp_paid', 'total_paid', 'source', 'seq', 'pp_col', 'file', 'sheet', 'import_id'];
 
 // Result sheets written per sync run (slot A/B); the columns of each kind. STM hn/cid are for the backend's patient
 // check (pp.verify.save) only: no response maps them.
 const PP_RESULT_COLUMNS = {
-  SVC: ['run_id', 'svc_id', 'svc_key', 'case_id', 'date', 'month', 'fund', 'service', 'hn', 'cid', 'name', 'rep', 'seq', 'ref_source', 'expected', 'paid', 'status', 'rule', 'stm_ids'],
+  SVC: ['run_id', 'svc_id', 'svc_key', 'case_id', 'date', 'month', 'fund', 'service', 'hn', 'cid', 'name', 'rep', 'seq', 'ref_source', 'expected', 'paid', 'status', 'rule', 'stm_ids', 'reason', 'route'],
   STM: ['run_id', 'stm_id', 'stm_key', 'hn', 'cid', 'rep', 'date', 'month', 'pp', 'status', 'svc_ids'],
   EXC: ['run_id', 'case_id', 'type', 'score', 'level', 'risk', 'days', 'reason', 'recommendation', 'fund', 'month', 'service', 'hn', 'cid', 'name', 'svc_ids', 'stm_ids'],
   AGG: ['run_id', 'kind', 'key', 'value_json'],

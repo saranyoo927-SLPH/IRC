@@ -2,8 +2,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { toTabs } from '../tests/helpers/pp.js';
-import { loginAs, call } from '../tests/helpers/dmis.js';
+import { BH, visit, stmRow, cid13 } from '../tests/helpers/pp-data.js';
+import { importRep, loginAs, call } from '../tests/helpers/dmis.js';
 import { plain } from '../tests/helpers/gas.js';
 function mulberry32(a) {
   return () => {
@@ -1100,62 +1100,55 @@ export function makeArOpdSetupDev({ today = '2026-12-15', seed = 41 } = {}) {
 }
 
 // ---- PP Claim ----------------------------------------------------------------------------------------------------
-// Synthetic registry and Statement files for FY 2569 and FY 2570, as sheet tabs the sync reads. Every patient is
-// made up: HN 99…, ID number of at most 9 digits (normCID pads it to 13 when the sync reads it), names "ทดสอบ/สมมติ …".
-// Rows are built to land in every job type the sync can produce (data-error is never emitted: see the dev-data test).
-export const PP_DEV_FILES = {
-  2569: { service: ['devppSvc2569Reg000000001'], statement: ['devppStm2569Det000000001'] },
-  2570: { service: ['devppSvc2570Reg000000001'], statement: ['devppStm2570Det000000001'] },
-};
-
-const PP_DEV_NAMES = ['หนึ่ง', 'สอง', 'สาม', 'สี่', 'ห้า', 'หก', 'เจ็ด', 'แปด', 'เก้า', 'สิบ', 'สิบเอ็ด', 'สิบสอง', 'สิบสาม'];
-const ppDevPerson = (n, { cid = true } = {}) => ({
-  hn: String(990100 + n), cid: cid ? String(200100 + n) : '', name: `${n % 2 ? 'ทดสอบ' : 'สมมติ'} ${PP_DEV_NAMES[n - 1]}`,
+// Synthetic HOSxP visits and STM Statement rows for FY 2569 and FY 2570, as IRC-PP-DATA keeps them after an import.
+// Every patient is made up: HN 99… (9 digits), ID number of at most 9 digits in the visits but the KTB people's (the Statement rows hold it
+// padded to 13 at run time, the way ppStmIn_ stores it), names "ทดสอบ/สมมติ …" without a title, BH labels as HOSxP
+// writes them. Rows are built to land in every job type visits can raise (see the dev-data test for the others).
+// Krungthai (KTB, DMIS DKTP) pays FPG and TC/HDL, not the Statement, and matches on a 13-digit ID number: the KTB
+// people (15–19) get one built at run time by cid13(), and their ITEMS_DKTP rows go into one active DKTP REP.
+const PP_DEV_NAMES = ['หนึ่ง', 'สอง', 'สาม', 'สี่', 'ห้า', 'หก', 'เจ็ด', 'แปด', 'เก้า', 'สิบ', 'สิบเอ็ด', 'สิบสอง', 'สิบสาม', 'สิบสี่',
+  'สิบห้า', 'สิบหก', 'สิบเจ็ด', 'สิบแปด', 'สิบเก้า'];
+const ppDevPerson = (n, { cid = true, ktb = false } = {}) => ({
+  hn: String(990100000 + n), cid: ktb ? cid13('1', 200100 + n) : cid ? String(200100 + n) : '',
+  name: `${n % 2 ? 'ทดสอบ' : 'สมมติ'} ${PP_DEV_NAMES[n - 1]}`,
 });
 
-// A registry row: sheet = the tab, detail = the item column, amount = the "เรียกเก็บ" column.
-const ppDevSvc = (p, sheet, detail, date, { rep = '', seq = '', amount = null } = {}) => ({
-  source_sheet: sheet, claim_reference: '', hn: p.hn, cid: p.cid, name: p.name, date, time: '', rep_ref: rep, seq,
-  claim_expected: amount, item_detail: detail,
-});
-// A Statement row of the "Statement" tab.
-const ppDevStm = (p, date, rep, tran, pp, seq = '') => ({
-  sheet: 'Statement', file: 'statement OP-UC (ข้อมูลทดลอง)', rep, tran, hn: p.hn, cid: p.cid, name: p.name, date, maininscl: 'UCS', pp_paid: pp, total_paid: pp, seq,
+// A visit at 09:00 with these BH labels; o = more visit columns (rep, seq, age, pdx, …).
+const ppDevVisit = (p, date, bh, o = {}) => visit({ ...p, date, time: '0900', bh, ...o });
+// A Statement row as ppStmIn_ stores it (HN 9 digits, ID number 13), PP(AI) = the total paid.
+const ppDevStm = (p, date, rep, tran, pp, seq = '') => stmRow({
+  hn: p.hn.padStart(9, '0'), cid: p.cid ? p.cid.padStart(13, '0') : '', name: p.name, date, rep, tran, maininscl: 'UCS',
+  pp_paid: String(pp), total_paid: String(pp), seq, pp_col: 'AI', file: 'statement OP-UC (ข้อมูลทดลอง).xlsx', sheet: 'Statement',
 });
 
-const ANC = ['ฝากครรภ์', '30011 ค่าบริการดูแลการฝากครรภ์'];
-const FERRO = ['ยาเม็ดเสริมธาตุเหล็ก', '14001 Ferrofolic'];
-const PNC = ['ตรวจหลังคลอด', '30015 ค่าบริการตรวจหลังคลอด'];
-const PILL = ['วางแผนครอบครัว', 'FP003_2 EXLUTON'];
-const COC = ['วางแผนครอบครัว', 'FP003_1 PILL ANNA'];
-const HBSAG = ['HepB', 'ค่าบริการตรวจด้วย HBsAg'];
-const ORAL = ['ทันตกรรม', '30008 ตรวจสุขภาพช่องปาก'];
-const svcOf = (p, kind, date, o) => ppDevSvc(p, kind[0], kind[1], date, o);
-
-function ppDevRows() {
+// { visits69, stm69, visits70, stm70, ktb }: the stored rows of each FY (a Statement row belongs to the FY of its date),
+// and the rows of the DKTP REP (ppDevKtbRep): { pid, name, service_date, code, claim, deny_code } ('' = paid).
+export function ppDevRows() {
   const P = (n, o) => ppDevPerson(n, o);
+  const K = (n) => ppDevPerson(n, { ktb: true });
   const noCid = P(13, { cid: false });
   // FY 2569 (2025-10-01 … 2026-09-30)
-  const svc69 = [
-    svcOf(P(1), ANC, '2025-11-03', { rep: '690000001', seq: '5001' }),                  // paid, exact REP
-    svcOf(P(2), FERRO, '2025-12-01', { rep: '690000002' }),                              // unpaid: no Statement row
-    svcOf(P(3), ANC, '2026-01-12', { rep: '690000004' }),                                // partial: pays 300 of 360
-    svcOf(P(4), ANC, '2026-05-11', { rep: '690000011' }),                                // rep-confirmed: REP pays 400 of 440
-    svcOf(P(4), FERRO, '2026-05-11', { rep: '690000011' }),
-    svcOf(P(5), PNC, '2026-02-10'),                                                      // ambiguous: Statement 390 no rule explains
-    svcOf(P(5), PILL, '2026-02-10'),
-    svcOf(P(6), FERRO, '2026-07-08', { rep: '690000014' }),                              // residual: pays 100, 80 explained
-    svcOf(P(7), ANC, '2026-03-02', { rep: '690000009' }),                                // paid: REP aggregate
-    svcOf(P(7), FERRO, '2026-03-02', { rep: '690000009' }),
-    svcOf(P(8), COC, '2026-04-07', { rep: '690000008' }),                                // paid: 3 packs by basket
-    svcOf(P(9), ORAL, '2026-08-12'),                                                     // unpaid: dental visit with no REP/SEQ and no Statement
-    svcOf(P(1), HBSAG, '2026-08-03', { rep: '690000015', amount: 70 }),                  // price-mismatch: charged 70, PPFS pays 50
+  const visits69 = [
+    ppDevVisit(P(1), '2025-11-03', [BH.anc], { rep: '690000001', seq: '5001' }),          // paid, exact REP
+    ppDevVisit(P(2), '2025-12-01', [BH.iron], { rep: '690000002' }),                      // unpaid: no Statement row
+    ppDevVisit(P(3), '2026-01-12', [BH.anc], { rep: '690000004' }),                       // partial: pays 300 of 360
+    ppDevVisit(P(4), '2026-05-11', [BH.anc, BH.iron], { rep: '690000011' }),              // rep-confirmed: REP pays 400 of 440
+    ppDevVisit(P(5), '2026-02-10', [BH.ppExam, BH.pillProg]),                             // ambiguous: Statement 390 no rule explains
+    ppDevVisit(P(6), '2026-07-08', [BH.iron], { rep: '690000014' }),                      // residual: pays 100, 80 explained
+    ppDevVisit(P(7), '2026-03-02', [BH.anc, BH.iron], { rep: '690000009' }),              // paid: REP aggregate
+    ppDevVisit(P(8), '2026-04-07', [BH.pillComb], { rep: '690000008' }),                  // paid: one pack
+    ppDevVisit(P(9), '2026-08-12', [BH.dentalExam, BH.dentalClean]),                      // unpaid: the dental pair, no REP/SEQ
+    ppDevVisit(P(9), '2026-05-20', [], { pdx: 'Z39.2' }),                                 // pp-candidate: Z39.2 with no postpartum label
+    ppDevVisit(P(11), '2026-06-02', [BH.fpg], { age: '70-00-00' }),                       // not counted: FPG outside 35–59
+    ppDevVisit(P(12), '2026-06-03', [BH.brca]),                                           // not counted: BRCA is switched off
+    ppDevVisit(P(14), '2026-03-10', [BH.tchdl], { age: '50-00-00' }),                     // KTB, no 13-digit ID: not matched; counts against FY 2570's
+    ppDevVisit(K(15), '2026-04-20', [BH.fpg], { age: '40-00-00' }),                       // ktb-paid: the DKTP REP pays 40
+    ppDevVisit(K(16), '2026-05-18', [BH.tchdl], { age: '50-00-00' }),                     // ktb-denied: KT005
+    ppDevVisit(K(18), '2026-02-16', [BH.fpg], { age: '45-00-00' }),                       // ktb-missing: not in KTB after 180 days
     // straddling the FY boundary: the Statement row below is dated in FY 2570
-    svcOf(P(10), ANC, '2026-09-28', { rep: '690000020', seq: '5020' }),
-    svcOf(P(10), FERRO, '2026-09-28', { rep: '690000020', seq: '5020' }),
-    svcOf(P(11), ANC, '2026-09-30', { rep: '690000021' }),                               // last day of FY 2569, never paid
+    ppDevVisit(P(10), '2026-09-28', [BH.anc, BH.iron], { rep: '690000020', seq: '5020' }),
+    ppDevVisit(P(11), '2026-09-30', [BH.anc], { rep: '690000021' }),                      // last day of FY 2569, never paid
   ];
-  const stmBoundary = ppDevStm(P(10), '2026-10-06', '690000020', '710020', 440, '5020'); // pays the 2026-09-28 services
   const stm69 = [
     ppDevStm(P(1), '2025-11-03', '690000001', '710001', 360, '5001'),
     ppDevStm(P(3), '2026-01-12', '690000004', '710004', 300),
@@ -1163,60 +1156,94 @@ function ppDevRows() {
     ppDevStm(P(5), '2026-02-10', '690000010', '710010', 390),
     ppDevStm(P(6), '2026-07-08', '690000014', '710014', 100),
     ppDevStm(P(7), '2026-03-16', '690000009', '710009', 440),
-    ppDevStm(P(8), '2026-04-07', '690000008', '710008', 120),
-    ppDevStm(P(1), '2026-08-03', '690000015', '710015', 50),
-    ppDevStm(P(12), '2026-06-15', '690000013', '710013', 360),                           // statement-unmatched: no registry row
-    stmBoundary,
+    ppDevStm(P(8), '2026-04-07', '690000008', '710008', 40),
+    ppDevStm(P(12), '2026-06-15', '690000013', '710013', 360),                            // statement-unmatched: no visit
   ];
-  // FY 2570 (2026-10-01 … 2027-09-30), up to the dev "today" in mid-December 2026
-  const svc70 = [
-    svcOf(P(10), ANC, '2026-10-01', { rep: '700000001', seq: '6001' }),                  // 1 Oct: first day of FY 2570, paid
-    svcOf(P(2), ANC, '2026-10-20', { rep: '700000002' }),                                // unpaid
-    svcOf(P(3), ANC, '2026-11-05', { rep: '700000003' }),                                // partial
-    svcOf(P(5), ANC, '2026-11-12', { rep: '700000004' }),                                // rep-confirmed
-    svcOf(P(5), FERRO, '2026-11-12', { rep: '700000004' }),
-    svcOf(noCid, ORAL, '2026-11-20'),                                                    // unpaid, no ID number in the registry
-    svcOf(P(6), PNC, '2026-12-01'),                                                      // ambiguous
-    svcOf(P(6), PILL, '2026-12-01'),
-    svcOf(P(8), FERRO, '2026-12-08', { rep: '700000005' }),                              // residual
+  // FY 2570 (2026-10-01 … 2027-09-30), up to the dev "today" in December 2026
+  const visits70 = [
+    ppDevVisit(P(10), '2026-10-01', [BH.anc], { rep: '700000001', seq: '6001' }),         // 1 Oct: first day of FY 2570, paid
+    ppDevVisit(P(2), '2026-10-20', [BH.anc], { rep: '700000002' }),                       // unpaid
+    ppDevVisit(P(3), '2026-11-05', [BH.anc], { rep: '700000003' }),                       // partial
+    ppDevVisit(P(5), '2026-11-12', [BH.anc, BH.iron], { rep: '700000004' }),              // rep-confirmed
+    ppDevVisit(noCid, '2026-11-20', [BH.dentalExam, BH.dentalClean]),                     // unpaid, no ID number in HOSxP
+    ppDevVisit(P(6), '2026-12-01', [BH.ppExam, BH.pillProg]),                             // ambiguous
+    ppDevVisit(P(8), '2026-12-08', [BH.iron], { rep: '700000005' }),                      // residual
+    ppDevVisit(P(7), '2026-12-03', [], { pdx: 'Z39.2' }),                                 // pp-candidate
+    ppDevVisit(P(14), '2026-11-10', [BH.tchdl], { age: '50-08-00' }),                     // not counted: TC/HDL every 5 years
+    ppDevVisit(K(19), '2026-11-16', [BH.fpg], { age: '38-00-00' }),                       // ktb-waiting: not in KTB yet, under 180 days
   ];
   const stm70 = [
+    ppDevStm(P(10), '2026-10-06', '690000020', '710020', 440, '5020'),                   // pays the 2026-09-28 services of FY 2569
     ppDevStm(P(10), '2026-10-01', '700000001', '720001', 360, '6001'),
     ppDevStm(P(3), '2026-11-05', '700000003', '720003', 300),
     ppDevStm(P(5), '2026-11-12', '700000004', '720004', 400),
     ppDevStm(P(6), '2026-12-01', '700000006', '720006', 390),
     ppDevStm(P(8), '2026-12-08', '700000005', '720005', 100),
-    ppDevStm(P(12), '2026-12-10', '700000007', '720007', 360),                           // statement-unmatched
-    stmBoundary,                                                                        // the same Statement export row, in both years' files
+    ppDevStm(P(12), '2026-12-10', '700000007', '720007', 360),                            // statement-unmatched
   ];
-  return { svc69, stm69, svc70, stm70 };
+  const ktbOf = (p, service_date, code, claim, deny_code = '') => ({ pid: p.cid, name: p.name, service_date, code, claim, deny_code });
+  const ktb = [
+    ktbOf(K(15), '2026-04-20', 'PPFS-062', 40),
+    ktbOf(K(16), '2026-05-18', 'PPFS-063', 160, 'KT005'),
+    ktbOf(K(17), '2026-06-22', 'PPFS-062', 40, 'KT099'),                                 // ktb-sso, KTB only: no HOSxP visit
+  ];
+  return { visits69, stm69, visits70, stm70, ktb };
 }
 
-// { files: { [fy]: { service: ids[], statement: ids[] } }, sources: { [id]: SourceFile } }.
-export function makePpDevSources() {
-  const r = ppDevRows();
-  const sources = {
-    [PP_DEV_FILES[2569].service[0]]: toTabs(r.svc69, 'service', 'ทะเบียนบริการ PP ปีงบ 2569 (ข้อมูลทดลอง)'),
-    [PP_DEV_FILES[2569].statement[0]]: toTabs(r.stm69, 'statement', 'Statement PP ปีงบ 2569 (ข้อมูลทดลอง)'),
-    [PP_DEV_FILES[2570].service[0]]: toTabs(r.svc70, 'service', 'ทะเบียนบริการ PP ปีงบ 2570 (ข้อมูลทดลอง)'),
-    [PP_DEV_FILES[2570].statement[0]]: toTabs(r.stm70, 'statement', 'Statement PP ปีงบ 2570 (ข้อมูลทดลอง)'),
+// The one DKTP REP of the PP dev data, in the shape makeDmisReps builds for the DMIS import actions. Item texts are the
+// seed KTB_MAP's (G = the GAS realm), so every row maps to its PPFS code.
+export const PP_DEV_KTB_REP_NO = 'DKTP69120100001';
+export function ppDevKtbRep(G, rows = ppDevRows().ktb) {
+  const textOf = Object.fromEntries(plain(G.ppKtbSeedRows_()).map((m) => [m.ppfs_code, m.item]));
+  const rep_no = PP_DEV_KTB_REP_NO;
+  const items = rows.map((x, k) => {
+    const paid = !x.deny_code;
+    return {
+      rep_no, trans_id: '7' + pad(k + 1, 11), hn: '', an: '', pid: x.pid, name: x.name, right: 'UCS', hmain: '11069',
+      date_j: '', service_date: x.service_date, item_seq: String(k + 1), item: textOf[x.code], qty: '1', unit_price: String(x.claim),
+      ceiling: '', claim: x.claim, ps_code: '', ps_pct: '', pay: paid ? x.claim : 0, deny: paid ? 0 : x.claim, add: 0, recall: 0,
+      status: paid ? 'ชดเชย' : 'ไม่ชดเชย', deny_code: x.deny_code, stm_note: '', hsend: '',
+    };
+  });
+  const paidRows = items.filter((x) => x.status === 'ชดเชย');
+  const pay = r2(paidRows.reduce((s, x) => s + x.pay, 0));
+  const deny = r2(items.reduce((s, x) => s + x.deny, 0));
+  const codes = [...new Set(items.map((x) => x.deny_code).filter(Boolean))].sort();
+  return {
+    rep: {
+      rep_no, fund: 'DKTP', period: 'งวดทดสอบ PP', rep_date: '2026-12-01', fy: 2570, rep_month: '2026-12', hcode: '11069',
+      normal_claim_n: items.length, normal_claim: r2(pay + deny), normal_pay_n: paidRows.length, normal_pay: pay,
+      normal_deny_n: items.length - paidRows.length, normal_deny: deny,
+      appeal_orig_claim_n: 0, appeal_orig_claim: 0, appeal_orig_pay_n: 0, appeal_orig_pay: 0,
+      appeal_new_claim_n: 0, appeal_new_claim: 0, appeal_new_pay_n: 0, appeal_new_pay: 0,
+      appeal_add_n: 0, appeal_add: 0, appeal_recall_n: 0, appeal_recall: 0, row_count: items.length,
+    },
+    items,
+    denyCodes: codes.map((c) => ({ code: c, description: DENY_DESC[c] || '' })),
   };
-  return { files: JSON.parse(JSON.stringify(PP_DEV_FILES)), sources };
 }
 
-// As admin through the real actions: prices (2569 seed, 2570 copied from it), the files of both years, then one sync each.
-// G = the GAS realm, f = makeFakeSvc made with dev.sources. Returns { [fy]: { status, svcRows, stmRows } }.
-export function seedPpDev(f, G, dev = makePpDevSources()) {
+// Prices (the 2569 seed, 2570 copied from it as admin), the seed KTB_MAP, the DKTP REP through the DMIS import actions
+// (DMIS counted as installed), both years' rows into IRC-PP-DATA the way an import commit writes them, then one sync
+// each. G = the GAS realm, f = makeFakeSvc(...). Returns { [fy]: { status, svcRows, stmRows } }.
+export function seedPpDev(f, G, rows = ppDevRows()) {
   const token = loginAs(f, G, 'ADMIN');
   const api = (action, p) => call(f, G, token, action, p);
   if (!f.svc.store('pp').read('PRICES').length) f.svc.store('pp').append('PRICES', G.ppSeedPriceRows_(2569));
-  const fail = (what, r) => { throw new Error(`PP dev data: ${what} failed (${r.error.code})`); };
-  let r = api('pp.prices.copyFrom', { fy: 2570, fromFy: 2569 });
-  if (!r.ok) fail('prices.copyFrom', r);
+  const r = api('pp.prices.copyFrom', { fy: 2570, fromFy: 2569 });
+  if (!r.ok) throw new Error(`PP dev data: prices.copyFrom failed (${r.error.code})`);
+  if (!f.svc.props.get('DMIS_SPREADSHEET_ID')) f.svc.props.set('DMIS_SPREADSHEET_ID', 'dev');
+  if (!f.svc.store('pp').read('KTB_MAP').length) f.svc.store('pp').append('KTB_MAP', G.ppKtbSeedRows_());
+  if (!f.svc.store('dmis').read('REPS').some((x) => x.rep_no === PP_DEV_KTB_REP_NO && x.state === 'active')) {
+    const k = importRep(f, G, token, ppDevKtbRep(G, rows.ktb), { chunkSize: 500 });
+    if (!k.ok) throw new Error(`PP dev data: DKTP REP import failed (${k.error.code})`);
+  }
+  G.ppDataCommitWrites_(f.svc, [
+    { kind: 'VISITS', fy: 2569, rows: rows.visits69 }, { kind: 'STMROWS', fy: 2569, rows: rows.stm69 },
+    { kind: 'VISITS', fy: 2570, rows: rows.visits70 }, { kind: 'STMROWS', fy: 2570, rows: rows.stm70 },
+  ], 'admin');
   const out = {};
   for (const fy of [2569, 2570]) {
-    r = api('pp.settings.saveFiles', { fy, service: dev.files[fy].service, statement: dev.files[fy].statement });
-    if (!r.ok) fail('settings.saveFiles ' + fy, r);
     const run = plain(G.ppSync_(f.svc, fy, { trigger: 'manual', username: 'admin' }));
     out[fy] = { status: run.status, svcRows: run.svcRows, stmRows: run.stmRows };
   }

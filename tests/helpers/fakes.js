@@ -11,18 +11,19 @@ function toIso(ms) {
 }
 
 // In-memory svc matching the contract in the plan header.
-export function makeFakeSvc({ now = '2026-12-15T10:00:00+07:00', props = {}, fetch, ai, cellCountOverride, sources = {}, gas } = {}) {
+export function makeFakeSvc({ now = '2026-12-15T10:00:00+07:00', props = {}, fetch, ai, cellCountOverride } = {}) {
   const real = now === 'real';
   let fakeMs = real ? 0 : Date.parse(now);
   const nowMs = () => (real ? Date.now() : fakeMs);
   const sheets = {
     core: { USERS: [], AUDIT: [], SETTINGS: [] },
     pp: Object.fromEntries(Object.keys(SCHEMA.pp).map((n) => [n, []])),
+    'pp:data': Object.fromEntries(Object.keys(SCHEMA.ppdata).map((n) => [n, []])),
     dmis: { REPS: [], CASES: [], CASE_LOG: [], DENY_CODES: [], FUNDS: [], AGG: [], IMPORTS: [] },
     ...Object.fromEntries(Object.keys(gasEv('AR_REGISTERS')).map((reg) => ['ar:' + reg, Object.fromEntries(Object.keys(SCHEMA.ar).map((n) => [n, []]))])),
   };
   const sheetColumns = (db0, sheet) => { const db = db0 === 'pp:raw' ? 'pp' : db0; return sheetColumnsOf(db, sheet); };
-  const sheetColumnsOf = (db, sheet) => (db === 'dmis' && sheet.startsWith('ITEMS_') ? ITEM_COLUMNS : ((db.startsWith('ar:') ? SCHEMA.ar : SCHEMA[db]) && (db.startsWith('ar:') ? SCHEMA.ar : SCHEMA[db])[sheet]) || extraColumns[db + '.' + sheet] || []);
+  const sheetColumnsOf = (db, sheet) => (db === 'dmis' && sheet.startsWith('ITEMS_') ? ITEM_COLUMNS : ((db.startsWith('ar:') ? SCHEMA.ar : SCHEMA[db === 'pp:data' ? 'ppdata' : db]) && (db.startsWith('ar:') ? SCHEMA.ar : SCHEMA[db === 'pp:data' ? 'ppdata' : db])[sheet]) || extraColumns[db + '.' + sheet] || []);
   const extraColumns = {};
   const cacheMap = new Map(); // key -> { value, exp }
   const propsMap = new Map(Object.entries(props));
@@ -31,8 +32,6 @@ export function makeFakeSvc({ now = '2026-12-15T10:00:00+07:00', props = {}, fet
   const aiHeaderValues = []; // headers object per ai call, kept apart from aiCalls so key strings never land in aiCalls dumps
   const postCalls = []; // { url, body } with the PIN replaced by '***'
   const failAppend = new Set();
-  const sourceCalls = []; // { kind, id } per svc.source read
-  const failSource = new Set(); // source file ids that cannot be opened
   const failUpdate = new Set(); // sheets whose update reports "no row matched" (returns false)
   const appendLog = []; // { sheet, depth, held } per append, writeAll and ensureSheet
   let lockCalls = 0; // direct svc.lock.withLock calls made by gas code
@@ -65,7 +64,7 @@ export function makeFakeSvc({ now = '2026-12-15T10:00:00+07:00', props = {}, fet
       const raw = db === 'pp:raw';
       const db_ = sheets[raw ? 'pp' : db];
       if (!db_) throw new Error('unknown db: ' + db);
-      const wrap = (inner) => (raw ? inner : GAS.lockedStore_(inner, lock));
+      const wrap = (inner) => (raw || db === 'pp:data' ? inner : GAS.lockedStore_(inner, lock));
       return wrap({
         read: (sheet) => db_[sheet].map((r) => ({ ...r })),
         append: (sheet, rows) => {
@@ -81,9 +80,10 @@ export function makeFakeSvc({ now = '2026-12-15T10:00:00+07:00', props = {}, fet
             return cols.length ? str(Object.fromEntries(cols.map((c) => [c, r[c]]))) : str(r);
           }));
         },
-        ensureSheet: (sheet, columns) => {
+        // opts.exactHeader (as makeSheetStore_): a sheet of another header is made again, its rows dropped.
+        ensureSheet: (sheet, columns, opts) => {
           appendLog.push({ sheet, depth: lock.depth(), held: lockHeld });
-          if (db_[sheet]) return false;
+          if (db_[sheet] && !(opts && opts.exactHeader && sheetColumns(db, sheet).join('\n') !== columns.join('\n'))) return false;
           db_[sheet] = [];
           // 'pp' and 'pp:raw' are one spreadsheet: record the header where sheetColumns looks for both.
           extraColumns[(raw ? 'pp' : db) + '.' + sheet] = columns.slice();
@@ -114,22 +114,6 @@ export function makeFakeSvc({ now = '2026-12-15T10:00:00+07:00', props = {}, fet
           return true;
         },
       });
-    },
-    // `gas` is the test's own GAS realm: an error built by another realm fails handle_'s instanceof Error and turns INTERNAL.
-    source: {
-      tabs: (id, endCol) => {
-        sourceCalls.push({ kind: 'tabs', id });
-        if (failSource.has(id) || !sources[id]) throw (gas || GAS).apiError_('UPSTREAM_FAILED', 'เปิดไฟล์ต้นทางไม่ได้ ตรวจ ID และสิทธิ์การอ่าน');
-        const width = endCol === 'AP' ? 42 : 52;
-        const f = sources[id];
-        return { title: f.title, tabs: f.tabs.map((t) => ({ title: t.title, values: t.values.map((r) => r.slice(0, width)), rowCount: t.rowCount, colCount: t.colCount })) };
-      },
-      meta: (id) => {
-        sourceCalls.push({ kind: 'meta', id });
-        if (failSource.has(id) || !sources[id]) throw (gas || GAS).apiError_('UPSTREAM_FAILED', 'เปิดไฟล์ต้นทางไม่ได้ ตรวจ ID และสิทธิ์การอ่าน');
-        const f = sources[id];
-        return { title: f.title, tabs: f.tabs.map((t) => ({ title: t.title, rowCount: t.rowCount, colCount: t.colCount })) };
-      },
     },
     cache: {
       get: cget,
@@ -172,7 +156,7 @@ export function makeFakeSvc({ now = '2026-12-15T10:00:00+07:00', props = {}, fet
   };
 
   return {
-    svc, sheets, cacheMap, propsMap, fetchCalls, postCalls, aiCalls, aiHeaderValues, failAppend, failUpdate, failSource, sourceCalls, appendLog,
+    svc, sheets, cacheMap, propsMap, fetchCalls, postCalls, aiCalls, aiHeaderValues, failAppend, failUpdate, appendLog,
     get lockCalls() { return lockCalls; },
     get lockAcquires() { return lockAcquires; },
     get lockHeld() { return lockHeld; },
