@@ -34,8 +34,8 @@ function lockedStore_(store, lock) {
     writeAll: function (name, rows) {
       return lock.withLock(function () { return store.writeAll(name, rows); });
     },
-    ensureSheet: function (name, columns) {
-      return lock.withLock(function () { return store.ensureSheet(name, columns); });
+    ensureSheet: function (name, columns, opts) {
+      return lock.withLock(function () { return store.ensureSheet(name, columns, opts); });
     },
     cellCount: function () { return store.cellCount(); },
   };

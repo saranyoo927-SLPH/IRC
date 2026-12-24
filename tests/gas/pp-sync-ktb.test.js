@@ -469,3 +469,43 @@ test('an FY 2568 FPG inside the read window, over 180 days with no group: a KTB 
   assert.ok(!f.sheets.pp.CASES.some((c) => c.exc_type === 'ktb-missing'));
   assert.deepEqual([agg(f, 'cards').atRisk, counts(agg(f, 'ktb'))], [360, ZERO_KTB]);
 });
+
+// The result-slot columns of ea4b264 (the Sheets-era IRC-PP every installation already holds): SVC had no reason and
+// no route. STM, EXC and AGG are given a column short here, so the test shows every kind gets the current header.
+const OLD_SVC = ['run_id', 'svc_id', 'svc_key', 'case_id', 'date', 'month', 'fund', 'service', 'hn', 'cid', 'name', 'rep', 'seq', 'ref_source', 'expected', 'paid', 'status', 'rule', 'stm_ids'];
+
+test('old-header result slots (A and B made before this branch) take the current header: route and reason survive both syncs', () => {
+  const p1 = P(46), p2 = P(47), p3 = P(48);
+  const fpg = fpgVisit(p1, '2026-08-10'); // 127 days before the clock: waiting
+  const anc = ancVisit(p2, '2026-08-12', { rep: '690000502', seq: '5502' });
+  const brca = visit({ ...p3, date: '2026-08-14', time: '1100', bh: [BH.brca], age: '40-00-00' }); // switched off by default
+  const f = setup({ visits: [fpg, anc, brca], stm: [stmOf(p2, '2026-08-12', '690000502', '710502', 360, { seq: '5502' })] });
+  const cols = plain(ev('PP_RESULT_COLUMNS'));
+  const raw = f.svc.store('pp:raw');
+  ['A', 'B'].forEach((slot) => {
+    raw.ensureSheet('SVC_2569_' + slot, OLD_SVC);
+    ['STM', 'EXC', 'AGG'].forEach((kind) => raw.ensureSheet(kind + '_2569_' + slot, cols[kind].slice(0, -1)));
+  });
+  const claim = loginAs(f, G, 'CLAIM_STAFF');
+  ['A', 'B'].forEach((slot) => {
+    assert.equal(sync(f).status, 'ok');
+    assert.equal(G.ppActiveSlot_(f.svc, 2569).slot, slot);
+    ['SVC', 'STM', 'EXC', 'AGG'].forEach((kind) => {
+      const rows = live(f, kind);
+      if (rows.length) assert.deepEqual(Object.keys(rows[0]), cols[kind], kind + '_2569_' + slot);
+    });
+    const ktbRow = svcRow(f, keyOf(fpg, 'PPFS-062')), brcaRow = live(f, 'SVC').find((x) => x.hn === p3.hn);
+    assert.deepEqual([ktbRow.status, ktbRow.route, brcaRow.route, brcaRow.reason], ['ktb-waiting', 'ktb', 'none', 'ชนิดนี้ตั้งค่าไม่นับ'], slot);
+    // The month view: มูลค่าตามสิทธิ is the ANC alone, the KTB block holds the waiting FPG.
+    const m = call(f, G, null, 'pp.dashboard', { fy: 2569, month: '2026-08' }).data;
+    assert.equal(m.cards.expected, 360, slot);
+    assert.deepEqual(m.ktb.waiting, { count: 1, amount: 40 }, slot);
+    // The audit list carries the reason and the route.
+    const list = call(f, G, claim, 'pp.services.list', { fy: 2569 }).data.rows;
+    assert.deepEqual(list.filter((r) => r.route !== 'stm').map((r) => [r.route, r.reason]).sort(), [['ktb', ''], ['none', 'ชนิดนี้ตั้งค่าไม่นับ']], slot);
+    // pp.verify refuses the KTB row.
+    const stm = live(f, 'STM').find((x) => x.pp === '360');
+    const r = call(f, G, claim, 'pp.verify.save', { fy: 2569, stmId: stm.stm_id, alloc: [{ svcId: ktbRow.svc_id, qty: 1, amount: 360 }], note: 'ตรวจแล้ว' });
+    assert.deepEqual(r.error, { code: 'INVALID_INPUT', message: 'บริการนี้ไม่ได้จับคู่กับ Statement จึงยืนยันไม่ได้' }, slot);
+  });
+});

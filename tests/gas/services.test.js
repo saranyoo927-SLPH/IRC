@@ -118,14 +118,14 @@ test('lockedStore_ runs writeAll and ensureSheet inside the lock; cellCount pass
   const seen = [];
   const inner = {
     writeAll: (n, rows) => { seen.push(['writeAll', n, lock.depth(), rows.length]); },
-    ensureSheet: (n, cols) => { seen.push(['ensureSheet', n, lock.depth(), cols.length]); return true; },
+    ensureSheet: (n, cols, opts) => { seen.push(['ensureSheet', n, lock.depth(), cols.length, opts]); return true; },
     cellCount: () => { seen.push(['cellCount', lock.depth()]); return 7; },
   };
   const s = G.lockedStore_(inner, lock);
   s.writeAll('AGG', [{}]);
-  assert.equal(s.ensureSheet('ITEMS_X', ['a']), true);
+  assert.equal(s.ensureSheet('ITEMS_X', ['a'], { exactHeader: true }), true);
   assert.equal(s.cellCount(), 7);
-  assert.deepEqual(seen, [['writeAll', 'AGG', 1, 1], ['ensureSheet', 'ITEMS_X', 1, 1], ['cellCount', 0]]);
+  assert.deepEqual(plain(seen), [['writeAll', 'AGG', 1, 1], ['ensureSheet', 'ITEMS_X', 1, 1, { exactHeader: true }], ['cellCount', 0]]);
   assert.equal(raw.held, false);
 });
 

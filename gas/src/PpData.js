@@ -76,8 +76,9 @@ function ppDataCommitWrites_(svc, writes, username) {
   if (store.cellCount() + need > CONFIG.PP_DATA_CELL_LIMIT) {
     throw apiError_('CONFLICT', 'ที่เก็บข้อมูล PP ใกล้เต็ม แจ้งผู้ดูแลระบบ');
   }
+  // A slot is rewritten whole, so one made with older columns is made again with the current ones.
   plan.forEach(function (p) {
-    store.ensureSheet(p.name, p.k.columns);
+    store.ensureSheet(p.name, p.k.columns, { exactHeader: true });
     store.writeAll(p.name, p.w.rows);
   });
 

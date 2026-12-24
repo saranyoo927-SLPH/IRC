@@ -108,6 +108,35 @@ test('makeSheetStore_ fit (opt-in): a new sheet is sized to its schema; writeAll
   assert.deepEqual(size('X'), [1000, 26]);
 });
 
+test('makeSheetStore_ ensureSheet exactHeader: a sheet whose header differs is made again with the given one; a matching one is kept', () => {
+  const { stub, G, ev } = boot();
+  const ss = bookWith(stub, G, { A: ['x'] });
+  const cols = plain(ev('PP_RESULT_COLUMNS.SVC'));
+  const old = cols.filter((c) => c !== 'reason' && c !== 'route');
+  const size = (n) => { const sh = ss.getSheetByName(n); return [sh.getMaxRows(), sh.getMaxColumns()]; };
+  const head = (n) => ss.getSheetByName(n).getRange(1, 1, 1, size(n)[1]).getDisplayValues()[0];
+  // A Sheets-era slot (1000 x 26, old header, data rows) and an empty sheet with no header at all.
+  G.createSheetWithHeader_(ss, 'SVC_2569_A', old);
+  const plainStore = G.makeSheetStore_(ss.getId());
+  plainStore.writeAll('SVC_2569_A', [{ run_id: 'r0', svc_id: 's0', status: 'paid' }]);
+  ss.insertSheet('SVC_2569_B');
+  const st = G.makeSheetStore_(ss.getId(), { fit: true });
+  // Without the option the old header stays, as before.
+  assert.equal(st.ensureSheet('SVC_2569_A', cols), false);
+  assert.deepEqual(head('SVC_2569_A').slice(0, old.length), old);
+  assert.equal(st.ensureSheet('SVC_2569_A', cols, { exactHeader: true }), true);
+  assert.deepEqual([size('SVC_2569_A'), head('SVC_2569_A')], [[2, cols.length], cols]);
+  assert.deepEqual(plain(st.read('SVC_2569_A')), [], 'the old rows go with the old header');
+  st.writeAll('SVC_2569_A', [{ run_id: 'r1', svc_id: 's1', reason: 'เหตุผล', route: 'ktb' }]);
+  assert.deepEqual(plain(st.read('SVC_2569_A')).map((r) => [r.svc_id, r.reason, r.route]), [['s1', 'เหตุผล', 'ktb']]);
+  // The header now matches: kept, rows and all.
+  assert.equal(st.ensureSheet('SVC_2569_A', cols, { exactHeader: true }), false);
+  assert.equal(st.read('SVC_2569_A').length, 1);
+  assert.equal(st.ensureSheet('SVC_2569_B', cols, { exactHeader: true }), true);
+  assert.deepEqual(head('SVC_2569_B'), cols);
+  assert.equal(ss.getSheetByName('SVC_2569_B').frozen, 1);
+});
+
 test('makeSheetStore_ cellCount sums maxRows x maxColumns over sheets', () => {
   const { stub, G } = boot();
   const ss = bookWith(stub, G, { A: ['x'], B: Array.from({ length: 30 }, (_, i) => 'c' + i) });

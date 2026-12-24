@@ -80,9 +80,10 @@ export function makeFakeSvc({ now = '2026-12-15T10:00:00+07:00', props = {}, fet
             return cols.length ? str(Object.fromEntries(cols.map((c) => [c, r[c]]))) : str(r);
           }));
         },
-        ensureSheet: (sheet, columns) => {
+        // opts.exactHeader (as makeSheetStore_): a sheet of another header is made again, its rows dropped.
+        ensureSheet: (sheet, columns, opts) => {
           appendLog.push({ sheet, depth: lock.depth(), held: lockHeld });
-          if (db_[sheet]) return false;
+          if (db_[sheet] && !(opts && opts.exactHeader && sheetColumns(db, sheet).join('\n') !== columns.join('\n'))) return false;
           db_[sheet] = [];
           // 'pp' and 'pp:raw' are one spreadsheet: record the header where sheetColumns looks for both.
           extraColumns[(raw ? 'pp' : db) + '.' + sheet] = columns.slice();

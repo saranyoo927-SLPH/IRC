@@ -160,14 +160,15 @@ function ppSyncRun_(svc, run) {
   if (svc.clock.nowMs() - run.t0 >= run.budgetMs) return ppSyncFinish_(svc, run, 'timeout', 'ข้อมูลใหญ่เกินเวลาที่ Apps Script อนุญาต');
 
   // The slot the pointer does not name (A before the first sync). Every FY keeps its two slots (none is ever
-  // deleted), so a slot the file has no room for is refused here and the live slot stays.
+  // deleted), so a slot the file has no room for is refused here and the live slot stays. A slot sheet made with older
+  // columns (e.g. SVC before reason and route) is made again with the current ones: writeAll keeps a sheet's header.
   const live = ppActiveOf_(settings, fy);
   run.slot = live && live.slot === 'A' ? 'B' : 'A';
   const raw = svc.store('pp:raw');
   ppSyncCheckRoom_(raw, rows);
   ['SVC', 'STM', 'EXC', 'AGG'].forEach(function (kind) {
     const name = kind + '_' + fy + '_' + run.slot;
-    raw.ensureSheet(name, PP_RESULT_COLUMNS[kind]);
+    raw.ensureSheet(name, PP_RESULT_COLUMNS[kind], { exactHeader: true });
     raw.writeAll(name, rows[kind]);
   });
 
