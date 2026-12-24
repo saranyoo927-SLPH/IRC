@@ -6,6 +6,7 @@ import { PEOPLE, REPS } from '../fixtures/dmis/reps.js';
 import { AR_PII } from '../helpers/ar.js';
 import tlmFx from '../fixtures/tlm-upstream.js';
 const { ctx: G } = loadGas();
+const V = await import('../../web/js/views/dmis-funds.js');
 
 const FEW = 'ข้อมูลของช่วงที่เลือกยังไม่พอให้ IRIS วิเคราะห์';
 const KEEP = ['code', 'name', 'hasData', 'repCount', 'itemCount', 'claim', 'pay', 'deny', 'pct', 'openCount', 'openAmount', 'recovered'];
@@ -42,6 +43,46 @@ test('dmis data: cards cut to totals, tlm numeric stats only', () => {
   assert.ok(r.data.tlm && typeof r.data.tlm.totalClaim === 'number');
   assert.ok(Object.values(r.data.tlm).every((v) => typeof v === 'number'));
   assert.ok(!('tlmMissing' in r.data) || r.data.tlmMissing === false);
+});
+
+// The dashboard's OVERVIEW card adds the TLM treatment money to REP (overviewCardOf); the hub must send the same figures.
+const webOverview = (fy) => {
+  const ctx = { user: { username: 'viewer1' } };
+  const funds = plain(G.dmisFunds_({ fy }, { ...ctx }, f.svc));
+  const tlm = plain(G.tlmSummary_({ fy }, { ...ctx }, f.svc));
+  return V.buildFundCards(funds, ['view.summary'], { tlm }).cards.find((c) => c.code === 'OVERVIEW');
+};
+
+test('parity: overviewShown equals the dashboard OVERVIEW card (REP + TLM); cards stay REP only', () => {
+  const r = data();
+  const card = webOverview(2570);
+  assert.ok(r.data.tlm.totalRecords > 0 && card.treat && typeof card.treat === 'object');
+  assert.deepEqual(r.data.overviewShown, { claim: card.claim, pay: card.pay, pct: card.pct });
+  assert.deepEqual([r.data.overviewShown.claim, r.data.overviewShown.pay], [1920 + r.data.tlm.totalClaim, 820 + r.data.tlm.totalPaid]);
+  assert.deepEqual([r.data.cards[0].claim, r.data.cards[0].pay], [1920, 820]);
+});
+
+test('TLM data but no REP for the year → usable, overviewShown is the TLM money', () => {
+  imported = false; build();
+  const r = data();
+  const card = webOverview(2570);
+  assert.equal(r.data.cards.some((c) => c.hasData === true), false);
+  assert.equal(r.usable, true);
+  assert.deepEqual(r.data.overviewShown, { claim: card.claim, pay: card.pay, pct: card.pct });
+  assert.deepEqual([r.data.overviewShown.claim, r.data.overviewShown.pay], [r.data.tlm.totalClaim, r.data.tlm.totalPaid]);
+  assert.equal(call().ok, true);
+});
+
+test('no TLM records or TLM down → no overviewShown', () => {
+  assert.equal('overviewShown' in data(2575), false);
+  tlmDown = true;
+  assert.equal('overviewShown' in data(), false);
+});
+
+test('the prompt says the overview figure is REP + TLM', () => {
+  assert.equal(call().ok, true);
+  const p = promptOf(0);
+  assert.ok(p.includes('overviewShown') && p.includes('REP + TLM'));
 });
 
 test('no REP for the year → not usable', () => {

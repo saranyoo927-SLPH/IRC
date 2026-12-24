@@ -9,7 +9,8 @@ const IRIS_PAGE_INFO_ = {
   },
   dmis: {
     name: 'Seamless For DMIS — ภาพรวมกองทุน DMIS',
-    about: 'ยอดเรียกเก็บเทียบยอดชดเชยจากไฟล์ REP ของแต่ละกองทุน DMIS (cards; OVERVIEW คือยอดรวมทุกกองทุน) พร้อมรายการค้างแก้และยอดที่ได้คืน และข้อมูลการรักษาธาลัสซีเมียจากระบบ TLM (tlm; ถ้ามี tlmMissing แปลว่าโหลดไม่ได้)',
+    about: 'ยอดเรียกเก็บเทียบยอดชดเชยจากไฟล์ REP ของแต่ละกองทุน DMIS (cards; การ์ด OVERVIEW คือยอดรวม REP ของทุกกองทุน) พร้อมรายการค้างแก้และยอดที่ได้คืน และข้อมูลการรักษาธาลัสซีเมียจากระบบ TLM (tlm; ถ้ามี tlmMissing แปลว่าโหลดไม่ได้) ' +
+      'ยอดภาพรวมที่แดชบอร์ดแสดงคือ REP + TLM: ถ้ามี overviewShown ให้ใช้ claim, pay, pct ของ overviewShown เป็นยอดภาพรวมของหน้า (ยอด REP ของ OVERVIEW รวมเงินรักษาธาลัสซีเมียจาก TLM แล้ว) ถ้าไม่มี overviewShown ยอดภาพรวมคือ OVERVIEW; deny, openCount, openAmount, recovered ของ OVERVIEW เป็นของ REP อย่างเดียว',
     units: 'ยอดเงินเป็นบาท; claim คือยอดเรียกเก็บ, pay คือยอดชดเชย, deny คือยอดไม่ชดเชย, pct คืออัตราชดเชยเป็นร้อยละ; repCount คือจำนวน REP, itemCount คือจำนวนรายการ; openCount และ openAmount คือรายการค้างแก้; recovered คือยอดที่ได้คืน',
   },
   'ar-ipd': {
@@ -59,6 +60,20 @@ function irisDataBill_(svc, ctx, fy) {
   return { usable: months > 0 && sameFy, data: data, asOf: stamp || null };
 }
 
+// The dashboard's OVERVIEW card adds the TLM treatment money to the REP totals (overviewCardOf in web/js/views/dmis-funds.js),
+// only when TLM has records that year; tests/gas/ai-dash-dmis.test.js holds the two to the same answers.
+function irisDmisOverviewShown_(cards, tlm) {
+  if (!tlm || !(tlm.totalRecords > 0)) return null;
+  let o = null;
+  cards.forEach(function (c) { if (c.code === 'OVERVIEW') o = c; });
+  if (!o) return null;
+  const round2 = function (n) { return Math.round(n * 100) / 100; };
+  const rep = o.hasData === true;
+  const claim = round2((rep ? Number(o.claim) || 0 : 0) + (Number(tlm.totalClaim) || 0));
+  const pay = round2((rep ? Number(o.pay) || 0 : 0) + (Number(tlm.totalPaid) || 0));
+  return { claim: claim, pay: pay, pct: claim ? (pay / claim) * 100 : null };
+}
+
 // aggregates of the DMIS fund overview: per-fund totals plus the numeric TLM totals; no REP rows, cases or people
 function irisDataDmis_(svc, ctx, fy) {
   const keep = ['code', 'name', 'hasData', 'repCount', 'itemCount', 'claim', 'pay', 'deny', 'pct', 'openCount', 'openAmount', 'recovered'];
@@ -78,7 +93,9 @@ function irisDataDmis_(svc, ctx, fy) {
   } catch (e) { tlm = null; }
   const data = { cards: cards, tlm: tlm };
   if (tlm === null) data.tlmMissing = true;
-  return { usable: cards.some(function (c) { return c.hasData === true; }), data: data, asOf: null };
+  const shown = irisDmisOverviewShown_(cards, tlm);
+  if (shown) data.overviewShown = shown;
+  return { usable: cards.some(function (c) { return c.hasData === true; }) || shown !== null, data: data, asOf: null };
 }
 
 // aggregates of the IP chart tracking: counts of one stat (the selected month, else the fiscal year) and the month stats.
