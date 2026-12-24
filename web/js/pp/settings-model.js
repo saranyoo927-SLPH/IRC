@@ -41,14 +41,6 @@ export function syncRowLabel(row) {
   return String((row && row.status) || '');
 }
 
-// tabs_skipped is a JSON array of tab titles.
-export function syncSkippedTabs(row) {
-  const t = row && row.tabs_skipped;
-  if (Array.isArray(t)) return t.map(String);
-  if (typeof t !== 'string' || !t) return [];
-  try { const a = JSON.parse(t); return Array.isArray(a) ? a.map(String) : []; } catch (e) { return []; }
-}
-
 export const noDataText = (fy) => 'ยังไม่มีข้อมูลนำเข้าของปีงบ ' + fy;
 
 // rows: [{ kind, on }] -> { [kind]: boolean } for pp.counted.save.

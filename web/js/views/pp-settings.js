@@ -8,7 +8,7 @@ import { noteBox as note } from '../dmis/view-util.js';
 import { pageHead } from '../ui/page.js';
 import { currentFyBE } from './home.js';
 import { ppDateTimeBE } from '../pp/model.js';
-import { priceRowsValid, syncRowLabel, syncWarnings, syncSkippedTabs, ruleKindLabel, REF_SOURCE_LABEL, mergeSettings, createGuard, ruleTotals, noDataText, countedPayload, ktbNormItem, ktbMapValid } from '../pp/settings-model.js';
+import { priceRowsValid, syncRowLabel, syncWarnings, ruleKindLabel, REF_SOURCE_LABEL, mergeSettings, createGuard, ruleTotals, noDataText, countedPayload, ktbNormItem, ktbMapValid } from '../pp/settings-model.js';
 
 const errMsg = (e) => (e instanceof ApiError || e?.message ? e.message : 'ทำรายการไม่สำเร็จ กรุณาลองใหม่');
 
@@ -37,7 +37,7 @@ function countedHtml() {
   const unknown = S.data.unknownLabels || [];
   return html`<div class="card"><h2>2. รายการที่นับ</h2>
     <ul>${S.counted.map((c) => html`<li><label><input type="checkbox" data-kind="${c.kind}" ${c.on ? raw('checked') : ''}> ${c.label} (${c.code})</label>${c.hasPrice ? '' : html` <span class="muted">ไม่มีราคาในปีงบนี้</span>`}</li>`)}</ul>
-    ${S.dirtyCounted ? html`<p class="muted" role="status">มีการแก้ไขที่ยังไม่ได้บันทึก</p>` : ''}
+    <p class="muted" id="pp-counted-dirty" role="status" ${S.dirtyCounted ? '' : raw('hidden')}>มีการแก้ไขที่ยังไม่ได้บันทึก</p>
     <p><button type="button" class="btn btn-primary" data-act="save-counted">บันทึกรายการที่นับ</button></p>
     ${unknown.length ? html`<p>ป้าย BH ที่ไม่รู้จัก ${fmtNum(unknown.length)} แบบ</p>
       <ul>${unknown.map((u) => html`<li>${u.label} · ${fmtNum(u.count)}</li>`)}</ul>` : ''}</div>`;
@@ -57,7 +57,7 @@ function ktbHtml() {
     <h3>รายการที่ยังไม่จับคู่</h3>
     ${unmapped.length === 0 ? html`<p class="muted">ไม่มี</p>` : html`<div class="table-wrap"><table><thead><tr><th>รายการ</th><th>แถว</th><th>ยอดเงิน</th><th><span class="sr-only">เพิ่ม</span></th></tr></thead>
       <tbody>${unmapped.map((u) => html`<tr><td>${u.item}</td><td>${fmtNum(u.rows)}</td><td>${fmtBaht(u.amount)}</td><td><button type="button" class="btn" data-act="add-ktb" data-i="${u.i}">เพิ่มคู่</button></td></tr>`)}</tbody></table></div>`}
-    ${S.dirtyKtb ? html`<p class="muted" role="status">มีการแก้ไขการจับคู่ที่ยังไม่ได้บันทึก</p>` : ''}
+    <p class="muted" id="pp-ktb-dirty" role="status" ${S.dirtyKtb ? '' : raw('hidden')}>มีการแก้ไขการจับคู่ที่ยังไม่ได้บันทึก</p>
     <p><button type="button" class="btn btn-primary" data-act="save-ktb">บันทึกการจับคู่</button></p></div>`;
 }
 
@@ -98,11 +98,10 @@ function syncHtml() {
     <p><button type="button" class="btn btn-primary" data-act="sync" ${S.syncing ? html`disabled aria-busy="true"` : noData() ? raw('disabled') : ''}>${S.syncing ? 'กำลังซิงก์…' : 'ซิงก์ตอนนี้'}</button>
       <span class="muted">ซิงก์อัตโนมัติล่าสุดเมื่อ ${s.lastNightlyOn || 'ยังไม่เคย'}</span></p>
     ${noData() ? html`<p class="muted" role="status">${noDataText(S.fy)}</p>` : ''}
-    ${rows.length === 0 ? html`<p class="muted">ยังไม่มีประวัติการซิงก์</p>` : html`<div class="table-wrap"><table><thead><tr><th>เริ่ม</th><th>ระยะเวลา</th><th>ผล</th><th>แถวที่อ่าน</th><th>แท็บที่ข้าม</th><th>คำเตือน</th><th>ผู้สั่ง</th></tr></thead>
+    ${rows.length === 0 ? html`<p class="muted">ยังไม่มีประวัติการซิงก์</p>` : html`<div class="table-wrap"><table><thead><tr><th>เริ่ม</th><th>ระยะเวลา</th><th>ผล</th><th>แถวที่อ่าน</th><th>คำเตือน</th><th>ผู้สั่ง</th></tr></thead>
       <tbody>${rows.map((r) => html`<tr><td>${ppDateTimeBE(r.started_at)}</td><td>${r.ms === '' || r.ms == null ? '—' : fmtNum(Math.round(Number(r.ms) / 1000)) + ' วิ'}</td>
         <td><span class="badge ${r.status === 'ok' ? 'badge-ok' : r.status === 'busy' ? 'badge-muted' : 'badge-error'}">${syncRowLabel(r)}</span></td>
         <td>ทะเบียน ${fmtNum(r.svc_rows)} · Statement ${fmtNum(r.stm_rows)}</td>
-        <td>${syncSkippedTabs(r).join(', ') || '—'}</td>
         <td>${r.status === 'failed' ? syncWarnings(r).slice(1).join(' · ') || '—' : syncWarnings(r).join(' · ') || '—'}</td>
         <td>${r.by || '—'} (${r.trigger === 'nightly' ? 'อัตโนมัติ' : 'ด้วยมือ'})</td></tr>`)}</tbody></table></div>`}</div>`;
 }
@@ -248,7 +247,7 @@ export async function mount(root) {
     if (!el) return;
     if (el.dataset.kind !== undefined) {
       const c = st.counted.find((x) => x.kind === el.dataset.kind);
-      if (c) { c.on = !!el.checked; st.dirtyCounted = true; }
+      if (c) { c.on = !!el.checked; st.dirtyCounted = true; root.querySelector('#pp-counted-dirty')?.removeAttribute('hidden'); }
       return;
     }
     if (el.dataset.kf !== undefined) {
@@ -257,6 +256,7 @@ export async function mount(root) {
       if (el.dataset.kf === 'active') r.active = !!el.checked;
       else { r[el.dataset.kf] = el.value; if (el.dataset.kf === 'code') r.inPrices = undefined; }
       st.dirtyKtb = true;
+      root.querySelector('#pp-ktb-dirty')?.removeAttribute('hidden');
       return;
     }
     if (!st.prices[Number(el.dataset.i)]) return;

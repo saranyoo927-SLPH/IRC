@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-const { priceRowsValid, syncRowLabel, syncWarnings, syncSkippedTabs, ruleKindLabel, mergeSettings, createGuard, ruleTotals, noDataText, countedPayload, ktbNormItem, ktbMapValid } = await import('../../web/js/pp/settings-model.js');
+const { priceRowsValid, syncRowLabel, syncWarnings, ruleKindLabel, mergeSettings, createGuard, ruleTotals, noDataText, countedPayload, ktbNormItem, ktbMapValid } = await import('../../web/js/pp/settings-model.js');
 const { loadGas } = await import('../helpers/gas.js');
 
 test('pp settings model: priceRowsValid flags empty names, negative or non-numeric rates, duplicate codes', () => {
@@ -23,7 +23,6 @@ test('pp settings model: syncRowLabel for ok, failed, timeout, busy', () => {
   assert.equal(syncRowLabel({ status: 'timeout' }), 'เกินเวลา');
   assert.equal(syncRowLabel({ status: 'busy' }), 'ข้าม — มีการซิงก์อื่นทำงานอยู่');
   assert.deepEqual(syncWarnings({ warnings: 'not json' }), ['not json']);
-  assert.deepEqual(syncSkippedTabs({ tabs_skipped: '["สรุป"]' }), ['สรุป']);
   assert.equal(ruleKindLabel('basket'), 'ตะกร้า');
 });
 
@@ -186,14 +185,15 @@ async function openPage(over = {}, official = 'PPFS-002', respond = null) {
     if (respond && body.action !== 'pp.settings.get') { const r = respond(body); if (r) return Promise.resolve(r); }
     return Promise.resolve(reply(body.action === 'pp.settings.get' ? SERVER(over) : {}));
   };
-  const h = {}, body = { innerHTML: '' };
+  const h = {}, body = { innerHTML: '' }, shown = [];
   const root = { innerHTML: '', body, h, addEventListener: (t, f) => { h[t] = f; },
-    querySelector: (q) => (q === '#pp-set-body' ? body : q === '#pp-official' ? { value: official } : { removeAttribute() {}, disabled: false }), querySelectorAll: () => [] };
+    querySelector: (q) => (q === '#pp-set-body' ? body : q === '#pp-official' ? { value: official }
+      : { removeAttribute(a) { if (a === 'hidden') shown.push(q); }, disabled: false }), querySelectorAll: () => [] };
   const { mount } = await import('../../web/js/views/pp-settings.js');
   await mount(root);
   const click = (dataset) => root.h.click({ target: { closest: () => ({ dataset, disabled: false }) } });
   const input = (dataset, extra) => root.h.input({ target: { closest: () => ({ dataset, ...extra }) } });
-  return { root, calls, click, input, html: () => root.body.innerHTML, toasts };
+  return { root, calls, click, input, html: () => root.body.innerHTML, toasts, shown };
 }
 const posts = (calls) => calls.filter((c) => c.action !== 'pp.settings.get').map(({ token, ...rest }) => rest);
 
@@ -233,6 +233,31 @@ test('counted kinds: no-price kind says so; save-counted posts the toggled map',
   assert.equal(post.length, 1);
   assert.deepEqual(post[0], { action: 'pp.counted.save', fy: 2570, counted: { anc: false, fit: true } });
   assert.ok(p.calls.filter((c) => c.action === 'pp.settings.get').length >= 2, 'reloads after save');
+});
+
+test('toggling a "นับ" box or typing in a KTB row shows that card\'s unsaved note at once (no re-render)', async () => {
+  const p = await openPage();
+  assert.match(p.html(), /<p class="muted" id="pp-counted-dirty" role="status" hidden>มีการแก้ไขที่ยังไม่ได้บันทึก<\/p>/);
+  assert.match(p.html(), /<p class="muted" id="pp-ktb-dirty" role="status" hidden>มีการแก้ไขการจับคู่ที่ยังไม่ได้บันทึก<\/p>/);
+  const before = p.html();
+  p.input({ kind: 'anc' }, { checked: false });
+  assert.deepEqual(p.shown, ['#pp-counted-dirty']);
+  p.input({ kf: 'code', ki: '0' }, { value: 'PPFS-003' });
+  assert.deepEqual(p.shown, ['#pp-counted-dirty', '#pp-ktb-dirty']);
+  assert.equal(p.html(), before, 'the notes show without a re-render that would drop the focus');
+  // a later re-render keeps them shown
+  await p.click({ act: 'add-price' });
+  assert.match(p.html(), /id="pp-counted-dirty" role="status" ?>มีการแก้ไขที่ยังไม่ได้บันทึก/);
+  assert.match(p.html(), /id="pp-ktb-dirty" role="status" ?>มีการแก้ไขการจับคู่ที่ยังไม่ได้บันทึก/);
+});
+
+test('the sync table has no "แท็บที่ข้าม" column (a HOSxP sync reads no tabs)', async () => {
+  const p = await openPage({ sync: { last: [{ run_id: 'r1', status: 'ok', started_at: '2026-12-16T02:00:00+07:00', ms: '5000', svc_rows: '3', stm_rows: '7', tabs_read: '2', tabs_skipped: '[]', warnings: '[]', by: 'system', trigger: 'nightly' }] } });
+  const h = p.html();
+  assert.ok(h.includes('<th>แถวที่อ่าน</th><th>คำเตือน</th>'), 'the column after "แถวที่อ่าน" is "คำเตือน"');
+  assert.ok(!h.includes('แท็บที่ข้าม'));
+  const row = h.slice(h.indexOf('ทะเบียน 3 · Statement 7'));
+  assert.equal((row.slice(0, row.indexOf('</tr>')).match(/<td>/g) || []).length, 2, 'two cells after the rows read: warnings, by');
 });
 
 const okReply = (data) => ({ text: async () => JSON.stringify({ ok: true, data }) });
