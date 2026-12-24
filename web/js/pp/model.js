@@ -68,6 +68,9 @@ export function ppEmptyText(empty, fy) {
 // The banner of a live result whose FY has no imported visits any more (pp.dashboard `staleSource`).
 export const ppStaleSourceText = (fy) => `${ppEmptyText('no-data', fy)} ผลที่เห็นเป็นของรอบก่อนย้าย`;
 
+// The banner of a live result whose FY holds no Statement row (pp.dashboard `stmN` 0): nothing can be matched as paid.
+export const ppNoStatementText = (fy) => `ปีงบ ${fy} ยังไม่มีแถว Statement ใน PP Claim ยอด PP(AI) ที่ได้รับจึงเป็น 0 นำเข้าไฟล์ STM ที่การ์ด PP Claim ในศูนย์นำเข้าไฟล์ (กด "ตรวจ PP" แล้ว "นำเข้า PP")`;
+
 const NO_CRITERIA = () => ({ total: 0, byReason: [], unknown: [] });
 
 // pp.dashboard `criteria` ({ total, byReason:[{reason, count}], unknown }) with safe defaults.
@@ -87,13 +90,14 @@ export function ktbShown(k) {
     g(k.missing).count, g(k.missing).amount, k.hosxpMissed, k.noRegistryMonth].some((v) => (Number(v) || 0) !== 0);
 }
 
-// Dashboard data -> what the page shows. An empty FY keeps only `empty` (the page draws emptyStateHtml from it) and the
-// same lists, empty.
+// Dashboard data -> what the page shows. An empty FY keeps only `empty` and `dataFys` (the page draws emptyStateHtml
+// from them) and the same lists, empty. noStatementText: the no-Statement banner (ppNoStatementText), '' when the FY holds
+// Statement rows, the backend does not say (no stmN) or the stale banner already says the FY holds no visits.
 export function dashboardModel(data, fy) {
   const d = data || {};
   if (d.empty) {
-    return { empty: d.empty, asOf: '', syncFailed: false, cards: [], months: [], funds: [], services: [],
-      criteria: NO_CRITERIA(), ktb: null, staleText: '', missingMonths: [], warnings: [] };
+    return { empty: d.empty, dataFys: list(d.dataFys), asOf: '', syncFailed: false, cards: [], months: [], funds: [], services: [],
+      criteria: NO_CRITERIA(), ktb: null, staleText: '', noStatementText: '', missingMonths: [], warnings: [] };
   }
   const c = d.cards || {};
   const status = d.lastRun && d.lastRun.status;
@@ -113,6 +117,7 @@ export function dashboardModel(data, fy) {
     criteria: criteriaOf(d.criteria),
     ktb: d.ktb && typeof d.ktb === 'object' ? d.ktb : null,
     staleText: d.staleSource === true ? ppStaleSourceText(fy) : '',
+    noStatementText: d.stmN === 0 && d.staleSource !== true ? ppNoStatementText(fy) : '',
     missingMonths: list(d.missingMonths),
     warnings: list(d.warnings),
   };

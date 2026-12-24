@@ -50,7 +50,40 @@ test('pp view-util: no-data empty state links #/import for pp.import users only;
   } finally { delete globalThis.sessionStorage; }
   for (const page of ['pp-work.js', 'pp-audit.js']) {
     const src = readFileSync(new URL('../../web/js/views/' + page, import.meta.url), 'utf8');
-    assert.match(src, /emptyStateHtml\(data\.empty, fy, emptyCaps\(\)\)/, page);
+    assert.match(src, /emptyStateHtml\(data\.empty, fy, emptyCaps\(\), data\.dataFys\)/, page);
+    assert.match(src, /bindFyHints\(/, page);
     assert.doesNotMatch(src, /hasCap\('admin'\) \? \['admin'\]/, page);
   }
+});
+
+const { bindFyHints } = await import('../../web/js/pp/view-util.js');
+const { bus } = await import('../../web/js/bus.js');
+
+test('pp view-util: an empty FY names the other FYs that hold data, each with a button that asks the shell for it', () => {
+  const two = emptyStateHtml('no-data', 2569, ['pp.import'], [2571, 2570]);
+  assert.ok(two.includes('ยังไม่มีข้อมูลนำเข้าของปีงบ 2569') && two.includes('href="#/import"'));
+  assert.ok(two.includes('มีข้อมูลนำเข้าในปีงบ 2571, 2570'));
+  assert.ok(two.includes('<button type="button" class="btn" data-pp-fy="2571">ดูปีงบ 2571</button>'));
+  assert.ok(two.includes('<button type="button" class="btn" data-pp-fy="2570">ดูปีงบ 2570</button>'));
+  // the not-synced FY too; none named, or only the FY itself or junk: no line and no button
+  assert.ok(emptyStateHtml('not-synced', 2569, [], [2570]).includes('data-pp-fy="2570"'));
+  for (const fys of [undefined, null, [], [2569], ['x', 2570.5, -1]]) {
+    const out = emptyStateHtml('no-data', 2569, [], fys);
+    assert.ok(!out.includes('data-pp-fy') && !out.includes('มีข้อมูลนำเข้าในปีงบ'), String(fys));
+  }
+  // one click listener on the page's root: a button press dispatches fy-select for its year, other clicks nothing
+  const listeners = [];
+  const root = { addEventListener: (type, fn) => listeners.push([type, fn]) };
+  bindFyHints(root);
+  assert.deepEqual(listeners.map(([t]) => t), ['click']);
+  const asked = [];
+  const onAsk = (e) => asked.push(e.detail);
+  bus.addEventListener('fy-select', onAsk);
+  try {
+    const btn = { dataset: { ppFy: '2570' } };
+    listeners[0][1]({ target: { closest: (sel) => (sel === 'button[data-pp-fy]' ? btn : null) } });
+    listeners[0][1]({ target: { closest: () => null } });
+    listeners[0][1]({ target: null });
+    assert.deepEqual(asked, [{ fy: 2570, remount: true }]);
+  } finally { bus.removeEventListener('fy-select', onAsk); }
 });
