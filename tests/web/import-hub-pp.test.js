@@ -160,6 +160,16 @@ test('only the OP UC STM goes to PP: another register\'s REP file lists no PP de
   assert.deepEqual(pg.params('pp.import.begin').map((p) => [p.kind, p.fileNames, p.rowCount]), [['statement', ['stm.xls'], 2]]);
 });
 
+test('an OP UC STM file without a PP column is not sent to PP, and its row says so', async (t) => {
+  const pg = openPage(t);
+  await pg.open();
+  await pg.drop(xlsxFile('nopp.xls', { ข้อมูลปกติ: detail(STM_HEAD.slice(0, 6), stmRows().map((r) => r.slice(0, 6))) }));
+  assert.equal(pg.dest('nopp.xls'), 'REP ทะเบียน OPD UC');
+  assert.match(pg.under('nopp.xls'), /ไม่พบชีต Statement ที่มีคอลัมน์ PP จึงไม่ส่งเข้า PP/);
+  assert.ok(visible(pg.$('#h2-check')), 'step 2 takes the file');
+  assert.equal(pg.$('#h-pp').hidden, true);
+});
+
 test('ตรวจ PP: begin → chunks of 500 → preview, summary per FY and the undated line', async (t) => {
   const pg = openPage(t);
   await pg.open();
@@ -271,6 +281,25 @@ test('commit CONFLICT shows the busy text and keeps the check result for retry',
   await pg.click('#hp-go');
   assert.deepEqual(pg.pp(from), ['commit statement', 'sync 2569', 'sync 2570']);
   assert.equal(pg.$('#hp-msg').textContent, '');
+});
+
+test('"ยกเลิก" after the visits went in: the Statement stage is cancelled, the visits stay and their FY waits for "ซิงก์ใหม่"', async (t) => {
+  const pg = openPage(t);
+  pg.back.answers['pp.import.commit'] = [C_VISITS, new ApiError('CONFLICT', PP_BUSY_TEXT)];
+  await pg.open();
+  await pg.drop(hos(), stm());
+  await pg.click('#hp-check');
+  await pg.click('#hp-go');
+  const from = pg.dom.calls.length;
+  await pg.click('#hp-cancel');
+  assert.deepEqual(pg.pp(from), ['cancel statement']);
+  assert.equal(pg.$('#hp-msg').textContent, '');
+  assert.deepEqual(pg.lines('#hp-res'), ['ทะเบียนบริการ ปีงบ 2570: เก็บ 2 ครั้ง · แทนที่ครั้งเดิม 3 ครั้ง']);
+  assert.ok(visible(pg.$('#hp-again')));
+  await pg.click('#hp-again');
+  assert.deepEqual(pg.pp(from).slice(1), ['sync 2570']);
+  assert.deepEqual(pg.lines('#hp-res').slice(-1), ['ซิงก์ปีงบ 2570: สำเร็จ']);
+  assert.equal(visible(pg.$('#hp-again')), false);
 });
 
 test('a failing PP step leaves the AR steps working', async (t) => {
