@@ -7,6 +7,8 @@ import { barChart, CHART_COLORS } from '../ui/charts.js';
 import { skeletonRows } from '../auth-ui.js';
 import { pageHead } from '../ui/page.js';
 import { fitStyle } from '../ui/fit.js';
+import { mountIris } from '../iris/controller.js';
+import { ppIrisReport } from '../iris/pages/pp.js';
 import { dashboardModel, PP_SYNC_FAILED_TEXT, alertCell, priceText, statusText } from '../pp/model.js';
 
 const CARD_ICON = { expected: 'wallet', paid: 'banknote', atRisk: 'alert-triangle', matchRate: 'percent', critical: 'siren' };
@@ -35,8 +37,11 @@ const monthName = (k) => { const l = monthLabelBE(k); return l === '—' ? Strin
 
 let loadSeq = 0;
 
-async function load(root, fy, month) {
+// st is the mount's state: its IRIS handle and the model on screen (null while loading, empty or failed)
+async function load(root, fy, month, st) {
   const seq = ++loadSeq;
+  st.model = null;
+  st.iris?.scopeChanged();
   const body = root.querySelector('#pp-body');
   body.innerHTML = skeletonRows(6).toString();
   try {
@@ -45,6 +50,7 @@ async function load(root, fy, month) {
     const m = dashboardModel(d, fy, hasCap('admin') ? ['admin'] : []);
     root.querySelector('#pp-asof').textContent = m.asOf;
     if (m.empty) {
+      st.iris?.scopeChanged();
       body.innerHTML = html`<div class="card"><p class="muted">${m.emptyText}</p>${m.settingsHref ? html`<p><a class="btn" href="${m.settingsHref}">ตั้งค่า PP Claim</a></p>` : ''}</div>`.toString();
       return;
     }
@@ -58,13 +64,16 @@ async function load(root, fy, month) {
       ],
     });
     if (!chart) body.querySelector('#pp-chart-box')?.remove();
+    st.model = m;
     const sel = root.querySelector('#pp-month');
     if (sel.options.length <= 1) {
       sel.innerHTML = html`<option value="">ทั้งปีงบ</option>${m.months.map((x) => html`<option value="${x.month}">${monthName(x.month)}</option>`)}`.toString();
       sel.value = month || '';
     }
+    st.iris?.scopeChanged();
   } catch (err) {
     if (seq !== loadSeq) return;
+    st.iris?.scopeChanged();
     body.innerHTML = html`<div class="card error-box" role="alert"><h2>โหลดข้อมูลไม่สำเร็จ</h2><p class="muted">${(err && err.message) || ''}</p></div>`.toString();
   }
 }
@@ -77,6 +86,14 @@ export async function mount(root) {
     actions: html`<label class="muted">เดือน <select id="pp-month"><option value="">ทั้งปีงบ</option></select></label>` })}
     <p class="muted" id="pp-asof"></p>
     <div id="pp-body"></div>`.toString();
-  root.querySelector('#pp-month').addEventListener('change', (e) => load(root, fy, e.target.value));
-  await load(root, fy, '');
+  const st = { model: null, iris: null };
+  const monthNow = () => root.querySelector('#pp-month').value;
+  st.iris = mountIris(root, {
+    page: 'pp', href: '#/pp', params: () => (st.model ? (monthNow() ? { fy, month: monthNow() } : { fy }) : null),
+    scopeLabel: () => (monthNow() ? `ปีงบ ${fy} · เดือน ${monthLabelBE(monthNow())}` : `ปีงบ ${fy}`),
+    asOfText: () => (st.model ? st.model.asOf : ''), filterNote: () => '',
+    report: () => (st.model ? ppIrisReport(st.model, monthNow()) : null),
+  });
+  root.querySelector('#pp-month').addEventListener('change', (e) => { st.model = null; st.iris.scopeChanged(); load(root, fy, e.target.value, st); });
+  await load(root, fy, '', st);
 }

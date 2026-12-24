@@ -5,6 +5,8 @@ import { barChart, chartRegistry, CHART_COLORS } from '../ui/charts.js';
 import { pageHead } from '../ui/page.js';
 import { createIcons } from '../icons.js';
 import { tlmKpiTileHtml } from './tlm-dashboard.js';
+import { mountIris } from '../iris/controller.js';
+import { instIrisReport } from '../iris/pages/inst.js';
 import { instDashTiles, instShortLabel, instMonthLabel } from '../inst/calc.js';
 
 const charts = chartRegistry();
@@ -18,7 +20,7 @@ const card = (title, id, label, ok) => html`<div class="card"><h2>${title}</h2>$
   ? html`<div class="chart-box"><canvas id="${id}" role="img" aria-label="${label}"></canvas></div>`
   : html`<p class="muted">ยังไม่มีข้อมูล</p>`}</div>`;
 
-const TOPS = [
+export const TOPS = [
   ['topOpComp', 'inst-top-opc', 'Top 10 ยอดชดเชย OP', 'ยอดชดเชย (บาท)', CHART_COLORS[0], ' บาท'],
   ['topOpUsage', 'inst-top-opu', 'Top 10 ปริมาณการใช้ OP', 'จำนวนที่ใช้', CHART_COLORS[4], ' ชิ้น'],
   ['topIpComp', 'inst-top-ipc', 'Top 10 ยอดชดเชย IP', 'ยอดชดเชย (บาท)', CHART_COLORS[1], ' บาท'],
@@ -58,20 +60,31 @@ export async function mount(root) {
     <p class="muted" id="inst-asof" aria-live="polite"></p>
     <div id="inst-body">${skeleton()}</div>`.toString();
   const body = root.querySelector('#inst-body');
+  let current = null; // the summary on screen; null while loading or after a failure
+  const iris = mountIris(root, {
+    page: 'inst', href: '#/inst', params: () => (current ? { fy: 'all' } : null), scopeLabel: () => 'ข้อมูลล่าสุดจากระบบอุปกรณ์',
+    asOfText: () => root.querySelector('#inst-asof')?.textContent || '', filterNote: () => '',
+    report: () => (current ? instIrisReport(current) : null),
+  });
   const refresh = root.querySelector('#inst-refresh');
   const load = async () => {
     const mine = ++loadSeq;
     refresh.disabled = true;
+    current = null;
+    iris.scopeChanged();
     try {
       const { data, meta } = await api('inst.dashboard', {}, { withMeta: true });
       if (mine !== loadSeq) return;
       root.querySelector('#inst-asof').textContent = meta?.cachedAt ? `ข้อมูลเมื่อ ${fmtDateTimeBE(meta.cachedAt)} น.` : '';
-      if (!data?.summary) { charts.destroyAll(); body.innerHTML = html`<div class="card"><p class="muted">ยังไม่มีข้อมูล</p></div>`.toString(); return; }
+      if (!data?.summary) { charts.destroyAll(); body.innerHTML = html`<div class="card"><p class="muted">ยังไม่มีข้อมูล</p></div>`.toString(); iris.scopeChanged(); return; }
       drawBody(body, data.summary);
+      current = data.summary;
+      iris.scopeChanged();
     } catch (err) {
       if (mine !== loadSeq) return;
       charts.destroyAll();
       body.innerHTML = html`<div class="card error-box" role="alert"><h2>โหลดข้อมูลไม่สำเร็จ</h2><p class="muted">${(err && err.message) || ''}</p></div>`.toString();
+      iris.scopeChanged();
     } finally { if (mine === loadSeq) refresh.disabled = false; }
   };
   refresh.addEventListener('click', load);

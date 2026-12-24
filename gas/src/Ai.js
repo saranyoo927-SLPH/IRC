@@ -104,6 +104,7 @@ function billAiPrompt_(fy, mode, aiData) {
 function aiErp_(params, ctx, svc) {
   const p = params || {};
   if (p.kind === 'execAnalysis') return execAiErp_(p, ctx, svc);
+  if (p.kind === 'dashAnalysis') return dashAiErp_(p, ctx, svc);
   if (p.kind !== 'billReport') throw apiError_('INVALID_INPUT');
   if (typeof p.mode !== 'string' || AI_MODES.indexOf(p.mode) === -1) throw apiError_('INVALID_INPUT');
   const fy = billParseFy_(svc, p.fy);
