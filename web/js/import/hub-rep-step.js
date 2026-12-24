@@ -89,7 +89,7 @@ export function repResultHtml(entries) {
   const miss = [...new Set(list.filter(isFailed).map((e) => short(e.reg)))];
   const lines = done.map((e) => {
     const r = e.result || {};
-    return html`<li>${`${entryLabel(e)}: บันทึกผล ${fmtNum(r.results)} รายการ · ปรับยอดทะเบียน ${fmtNum(r.cases)} รายการ · ไม่พบใน IRC ${fmtNum(r.notFound)} · กำกวม (ไม่ลง) ${fmtNum(r.ambiguous)} · ซ้ำ (ข้าม) ${fmtNum(r.dup)}`}</li>`;
+    return html`<li>${`${entryLabel(e)}: บันทึกผล ${fmtNum(r.results)} รายการ · ปรับยอดทะเบียน ${fmtNum(r.cases)} รายการ · ไม่พบใน IRIS ${fmtNum(r.notFound)} · กำกวม (ไม่ลง) ${fmtNum(r.ambiguous)} · ซ้ำ (ข้าม) ${fmtNum(r.dup)}`}</li>`;
   });
   const full = [...new Set(done.filter((e) => e.result?.capacityWarn).map((e) => short(e.reg)))]
     .map((s) => html`<div class="imp-warn">พื้นที่เก็บข้อมูลของทะเบียน ${s} ใกล้เต็ม</div>`);

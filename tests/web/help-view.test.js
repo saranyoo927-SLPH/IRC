@@ -106,3 +106,39 @@ test('app.js routes #/help and #/help/:topic to the help view', () => {
   assert.match(src, /pattern: 'help', view: \(\) => import\('\.\/views\/help\.js'\)/);
   assert.match(src, /pattern: 'help\/:topic', view: \(\) => import\('\.\/views\/help\.js'\)/);
 });
+test('renderTopic gives each card id help-card-<i> on its outer .card', () => {
+  const s = renderTopic(META, T, ROLE_CAPS.CLAIM_STAFF, true).toString();
+  assert.match(s, /<div class="card help-page" id="help-card-0">/);
+  assert.match(s, /<div class="card help-page" id="help-card-1">/);
+  assert.doesNotMatch(s, /help-card-2/);
+});
+const cardRoot = (n = 2) => {
+  const cards = Array.from({ length: n }, () => {
+    const set = new Set();
+    return { classList: { add: (c) => set.add(c) }, set, scrolled: null, scrollIntoView(o) { this.scrolled = o; } };
+  });
+  return { innerHTML: '', cards, querySelector(sel) { const m = /^#help-card-(\d+)$/.exec(sel); return m ? (cards[+m[1]] ?? null) : null; } };
+};
+test('mount: ?card=1 highlights and scrolls to the second card, after the content renders', async () => {
+  const root = cardRoot();
+  await mount(root, { params: { topic: 'dmis' }, query: { card: '1' } }, { load: async () => T, caps: () => ['view.summary'] });
+  assert.ok(root.cards[1].set.has('help-card-hit'));
+  assert.deepEqual(root.cards[1].scrolled, { block: 'start' });
+  assert.equal(root.cards[0].set.size, 0);
+});
+test('mount: a bad ?card does nothing and never throws', async () => {
+  for (const card of ['99', 'x', '-1', '', '1.5', undefined]) {
+    const root = cardRoot();
+    await mount(root, { params: { topic: 'dmis' }, query: { card } }, { load: async () => T, caps: () => ['view.summary'] });
+    assert.equal(root.cards[0].set.size + root.cards[1].set.size, 0, String(card));
+  }
+  const root = cardRoot();
+  await mount(root, { params: { topic: 'dmis' } }, { load: async () => T, caps: () => ['view.summary'] });
+  assert.equal(root.cards[0].set.size, 0);
+});
+test('mount: a card element without scrollIntoView still gets the class', async () => {
+  const root = cardRoot();
+  delete root.cards[0].scrollIntoView;
+  await mount(root, { params: { topic: 'dmis' }, query: { card: '0' } }, { load: async () => T, caps: () => ['view.summary'] });
+  assert.ok(root.cards[0].set.has('help-card-hit'));
+});

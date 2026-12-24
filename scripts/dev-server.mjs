@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadGas } from '../tests/helpers/gas.js';
 import { makeFakeSvc } from '../tests/helpers/fakes.js';
-import { makeDmisReps, makeLegacyFetch, makeGeminiFake, makePpDevSources, seedPpDev, makeArIpdDev, arIpdDevModel, makeArOpdDev, arOpdDevMapping, arOpdDevModel, arOpdDevSpec, AR_DEV_CR_RIGHT, AR_OPD_OTHER_DEV_RIGHTS, CHART_DEV_USER, CHART_DEV_PIN, BILL_DEV_GEMINI_KEY } from './dev-data.mjs';
+import { makeDmisReps, makeLegacyFetch, makeKbFetch, makeGeminiFake, makePpDevSources, seedPpDev, makeArIpdDev, arIpdDevModel, makeArOpdDev, arOpdDevMapping, arOpdDevModel, arOpdDevSpec, AR_DEV_CR_RIGHT, AR_OPD_OTHER_DEV_RIGHTS, CHART_DEV_USER, CHART_DEV_PIN, BILL_DEV_GEMINI_KEY } from './dev-data.mjs';
 import { importRep, loginAs, call } from '../tests/helpers/dmis.js';
 import { parseMapping, parseRegister } from '../web/js/ar/migrate-parse.js';
 import { chunkRows } from '../web/js/dmis/import-run.js';
@@ -26,6 +26,7 @@ const MIME = {
 };
 
 const { ctx, ev } = loadGas();
+const KB_URL = 'http://dev.local/kb/';
 const urlOf = (key) => ev(`upstreamUrl_({ props: { get: function () { return null; } } }, '${key}')`);
 const ppDev = makePpDevSources();
 const fake = makeFakeSvc({
@@ -33,8 +34,8 @@ const fake = makeFakeSvc({
   gas: ctx,
   sources: ppDev.sources,
   // Dev-only IP Dashboard service user (matches the fake login below); never a real secret.
-  props: { PIN_PEPPER: 'dev', CHART_SVC_USER: CHART_DEV_USER, CHART_SVC_PIN: CHART_DEV_PIN, GEMINI_API_KEY: BILL_DEV_GEMINI_KEY },
-  fetch: makeLegacyFetch({ tlmUrl: urlOf('TLM'), chartUrl: urlOf('CHART'), arUrl: urlOf('AR'), instUrl: urlOf('INST'), billUrl: urlOf('BILL'), d70Url: urlOf('D70'), kpiUrl: urlOf('KPI') }),
+  props: { PIN_PEPPER: 'dev', CHART_SVC_USER: CHART_DEV_USER, CHART_SVC_PIN: CHART_DEV_PIN, GEMINI_API_KEY: BILL_DEV_GEMINI_KEY, HELPBOT_KB_URL: KB_URL, HELPBOT_ROLES: 'VIEWER,EXECUTIVE,AUDITOR,CLAIM_STAFF,ADMIN' },
+  fetch: makeKbFetch(KB_URL, makeLegacyFetch({ tlmUrl: urlOf('TLM'), chartUrl: urlOf('CHART'), arUrl: urlOf('AR'), instUrl: urlOf('INST'), billUrl: urlOf('BILL'), d70Url: urlOf('D70'), kpiUrl: urlOf('KPI') }), path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../web/kb')),
   ai: makeGeminiFake(),
 });
 const { svc } = fake;

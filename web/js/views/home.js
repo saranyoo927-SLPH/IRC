@@ -167,7 +167,7 @@ export async function mount(root, { query } = {}) {
     const caps = (getSession()?.caps) || (hasCap('view.summary') ? ['view.summary'] : []);
     return buildHomeModel(MODULES, state.summary, LEGACY_URLS, caps, { filter: state.filter, q: state.q }, state.loadError);
   };
-  root.innerHTML = html`${pageHead({ eyebrow: 'หน้าหลัก', title: 'Intelligence Revenue Center' })}
+  root.innerHTML = html`${pageHead({ eyebrow: 'หน้าหลัก', title: 'Intelligent Revenue Insight System' })}
     <div id="home-banner"></div>
     <div class="home-tools">
       <input id="home-q" type="search" placeholder="ค้นหาระบบ…" aria-label="ค้นหาระบบ" value="${state.q}">

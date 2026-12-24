@@ -28,7 +28,7 @@ test('billReportModel: 12 numbered sections for full data, no SMART ERP anywhere
   m.sections.forEach((s, i) => assert.ok(s.heading.startsWith(`${i + 1}. `), s.heading));
   assert.match(m.title, /ปีงบประมาณ 2570/);
   assert.ok(!JSON.stringify(m).includes('SMART ERP'));
-  assert.deepEqual(m.footer, ['จัดทำโดย: Intelligence Revenue Center รพ.เสลภูมิ', 'วันที่: 17 ธันวาคม 2569']);
+  assert.deepEqual(m.footer, ['จัดทำโดย: Intelligent Revenue Insight System รพ.เสลภูมิ', 'วันที่: 17 ธันวาคม 2569']);
 });
 
 test('billReportModel: numbers come from d (IP, KTP, other funds, OP sub-funds)', () => {
@@ -244,7 +244,7 @@ test('buildBillDocx: A4, margins, font, headings, table, images, footer', async 
   assert.equal(seen.ImageRun, 1);
   assert.ok(seen.texts.includes('แผนภูมิ 1'));
   assert.ok(seen.texts.some((t) => t.startsWith('1. ')));
-  assert.ok(seen.texts.includes('จัดทำโดย: Intelligence Revenue Center รพ.เสลภูมิ'));
+  assert.ok(seen.texts.includes('จัดทำโดย: Intelligent Revenue Insight System รพ.เสลภูมิ'));
   const heading = sec.children.flatMap((c) => c.o?.children ?? []).find((r) => r.o?.text?.startsWith('1. '));
   assert.equal(heading.o.size, 36); // 18pt heading
   const noImg = await X.buildBillDocx(model, [], D);
