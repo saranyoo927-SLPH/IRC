@@ -207,6 +207,29 @@ test('ตรวจ PP: begin → chunks of 500 → preview, summary per FY and t
   for (const s of ['990001', 'ผู้ป่วยทดสอบ', cid13('3', 990001)]) assert.ok(!page.includes(s), s);
 });
 
+// A PP visit the browser cannot read (here its time) is not sent; the range still replaces the stored visits in it.
+const SKIPPED_LINE = 'ครั้งบริการ PP ที่อ่านไม่ได้ 1 ครั้ง ไม่ส่งเข้า PP (ข้อมูลเดิมในช่วงวันที่นี้จะถูกแทนที่)';
+
+test('a PP visit whose time cannot be read: the file row and the PP check say it is not sent; none skipped, no line', async (t) => {
+  const pg = openPage(t);
+  await pg.open();
+  const bad = hosRow(7, { day: 9 });
+  bad[1] = 'ไม่ทราบ';
+  await pg.drop(xlsxFile('bad.xls', [HOS_HEAD, hosRow(1), bad, hosRow(9000, { day: 30, bh: '' })]));
+  assert.equal(pg.dest('bad.xls'), 'ตั้งหนี้ OPD ทุกกลุ่ม, PP Claim: ทะเบียนบริการ');
+  assert.ok(pg.under('bad.xls').includes(SKIPPED_LINE), pg.under('bad.xls'));
+  await pg.click('#hp-check');
+  assert.deepEqual(pg.params('pp.import.begin').map((p) => [p.rowCount, p.ranges]), [[1, [{ from: '2026-11-05', to: '2026-11-30' }]]]);
+  assert.ok(pg.text('#hp-sum').includes(SKIPPED_LINE), pg.text('#hp-sum'));
+  // every PP visit read: neither place has the line
+  const ok = openPage(t);
+  await ok.open();
+  await ok.drop(hos());
+  assert.ok(!ok.under('hos.xls').includes('อ่านไม่ได้'), ok.under('hos.xls'));
+  await ok.click('#hp-check');
+  assert.ok(!ok.text('#hp-sum').includes('อ่านไม่ได้'), ok.text('#hp-sum'));
+});
+
 test('นำเข้า PP: commit visits then statement, then pp.sync.run per changed FY ascending', async (t) => {
   // the statement commit was a retry of one already done: its stored result is replayed
   const pg = openPage(t, { commits: { visits: C_VISITS, statement: { ...C_STM, replay: true } } });

@@ -6,6 +6,7 @@ import { chunkRows, RETRYABLE } from '../dmis/import-run.js';
 import { ppVisitsFromModel, ppStatementFromModel, ppMergeVisitFiles } from './pp-extract.js';
 import { destinationsOf } from './hub-files.js';
 import { syncRowLabel } from '../pp/settings-model.js';
+import { fmtNum } from '../format.js';
 
 // The backend's CONFLICT text while a sync or another import holds PP_SYNC_LEASE (PP_IMPORT_BUSY in gas/src/PpImport.js).
 export const PP_BUSY_TEXT = 'PP กำลังซิงก์หรือนำเข้าอยู่ ลองใหม่อีกครั้งภายหลัง';
@@ -32,12 +33,20 @@ export function ppTakes(pp, d) {
   return true;
 }
 
-// The line under a file's row when a PP destination of its type cannot take it ('' none).
+// PP visits of a HOSxP file that pp-extract.js could not read (date, HN, time or VN) and does not send. The import
+// still replaces the stored visits in the file's date range, so a stored copy of such a visit goes.
+export const ppSkippedText = (n) => `ครั้งบริการ PP ที่อ่านไม่ได้ ${fmtNum(n)} ครั้ง ไม่ส่งเข้า PP (ข้อมูลเดิมในช่วงวันที่นี้จะถูกแทนที่)`;
+
+// The line under a file's row when a PP destination of its type cannot take it, or takes a HOSxP file with PP visits it
+// could not read ('' none).
 export function ppFileNote(pp, option, caps) {
   if (!pp) return '';
   const dest = destinationsOf(option, caps).filter((d) => d.id.startsWith('pp-') && !d.skip);
   for (const d of dest) {
-    if (ppTakes(pp, d)) continue;
+    if (ppTakes(pp, d)) {
+      if (d.id === 'pp-visits' && pp.visits.skipped > 0) return ppSkippedText(pp.visits.skipped);
+      continue;
+    }
     if (d.id === 'pp-visits') return `ไม่มีคอลัมน์ ${(pp.visits?.missing || []).join(', ')} จึงไม่ส่งเข้า PP`;
     return 'ไม่พบชีต Statement ที่มีคอลัมน์ PP จึงไม่ส่งเข้า PP';
   }
@@ -62,7 +71,8 @@ export function ppSourcesOf(listed, kept = []) {
 }
 
 // The visits import: rows merged with ppMergeVisitFiles (a later file wins a repeated visit), one range per file that has
-// a readable date, the names of the files, and where each row came from (for the backend's "แถวที่ n").
+// a readable date, the names of the files, where each row came from (for the backend's "แถวที่ n"), and how many PP
+// visits the files held that could not be read (skipped, not sent).
 export function ppVisitsPayload(sources) {
   const from = new Map();
   for (const s of sources || []) s.visits.rows.forEach((r, k) => from.set(r, { name: s.name, k: k + 1 }));
@@ -70,6 +80,7 @@ export function ppVisitsPayload(sources) {
   return {
     kind: 'visits', rows: merged.rows, ranges: merged.ranges.map((r) => ({ from: r.from, to: r.to })),
     fileNames: [...new Set((sources || []).map((s) => s.name))], origins: merged.rows.map((r) => from.get(r)),
+    skipped: (sources || []).reduce((n, s) => n + (Number(s.visits.skipped) || 0), 0),
   };
 }
 

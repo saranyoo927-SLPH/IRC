@@ -8,7 +8,7 @@ import { fmtNum, fmtBaht, fmtDateBE } from '../format.js';
 import { toast } from '../ui/toast.js';
 import {
   PP_BUSY_TEXT, PP_KIND_TEXT, ppSourcesOf, ppVisitsPayload, ppStatementPayload, ppRowErrorText, runPpImport, commitPpImport,
-  cancelPpImport, ppChangedFys, ppSyncOutcome,
+  cancelPpImport, ppChangedFys, ppSyncOutcome, ppSkippedText,
 } from './pp-import-run.js';
 
 const msgOf = (e, fallback) => (e instanceof ApiError && e.message) || fallback;
@@ -25,10 +25,12 @@ export function ppFilesText(src) {
 }
 
 // The check of both imports: per FY the visits kept, the span replaced and the visits stored there now (a warning when
-// more are stored than kept), the new and repeated Statement rows and the PP of the new ones; then the BH items by kind,
-// the labels not known, the Statement rows without a date, and the state of each import. parts: [{ kind, preview, state }].
+// more are stored than kept), the PP visits the files held that could not be read, the new and repeated Statement rows
+// and the PP of the new ones; then the BH items by kind, the labels not known, the Statement rows without a date, and
+// the state of each import. parts: [{ kind, preview, state, skipped? }].
 export function ppCheckHtml(parts) {
   const pv = (kind) => (parts.find((p) => p.kind === kind) || {}).preview || null;
+  const skipped = Number((parts.find((p) => p.kind === 'visits') || {}).skipped) || 0;
   const v = pv('visits'), s = pv('statement');
   const vBy = new Map((v?.byFy || []).map((r) => [Number(r.fy), r]));
   const sBy = new Map((s?.byFy || []).map((r) => [Number(r.fy), r]));
@@ -41,6 +43,7 @@ export function ppCheckHtml(parts) {
   });
   const fewer = [...vBy.values()].filter((r) => Number(r.oldInRange) > Number(r.rows)).map((r) => html`<div class="imp-warn">${
     `ปีงบ ${r.fy}: ครั้งบริการเดิมในช่วงวันที่ ${fmtNum(r.oldInRange)} ครั้ง มากกว่าที่จะเก็บ ${fmtNum(r.rows)} ครั้ง ครั้งบริการเดิมที่ไม่อยู่ในไฟล์จะหายไป`}</div>`);
+  if (skipped > 0) fewer.push(html`<div class="imp-warn">${ppSkippedText(skipped)}</div>`);
   const kinds = v?.kinds || [], unknown = v?.unknown || [];
   const undated = s?.undated?.rows > 0 ? html`<div class="imp-warn">${
     `แถว Statement ไม่มีวันที่ ${fmtNum(s.undated.rows)} แถว ยอด PP ${fmtNum(s.undated.pp)} บาท ไม่ถูกเก็บ`}</div>` : '';
