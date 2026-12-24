@@ -11,9 +11,13 @@ const BASE = 'http://dev.local/kb/';
 const ask = (fake, prompt, json = true) =>
   JSON.parse(JSON.parse(fake('u', { contents: [{ parts: [{ text: prompt }] }], generationConfig: json ? { responseMimeType: 'application/json' } : {} }).text).candidates[0].content.parts[0].text);
 
-test('route step: topics start + the first criteria section id found in the prompt', () => {
-  const p = 'IRIS-STEP: route\n<MANUAL_TOC>\n- start | เริ่มต้น | การ์ด: x\n</MANUAL_TOC>\n<CRITERIA_TOC>\nเล่ม หลักเกณฑ์ (ปีงบ 2569)\n- nhso-2569:anc-fp | ฝากครรภ์ | หน้า 3-4 | a\n- nhso-2569:other | b | หน้า 5-6 | c\n</CRITERIA_TOC>';
-  assert.deepEqual(ask(makeGeminiFake(), p), { topics: ['start'], sections: ['nhso-2569:anc-fp'], offTopic: false });
+test('route step: topics start + the first criteria section id found in the prompt the backend builds', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { ctx: G } = loadGas();
+  const manual = JSON.parse(readFileSync(path.join(KB_DIR, 'manual.json'), 'utf8'));
+  const doc = JSON.parse(readFileSync(path.join(KB_DIR, 'criteria-2569.json'), 'utf8'));
+  const p = G.helpbotRoutePrompt_(manual.topics, [doc], [], 'ฝากครรภ์');
+  assert.deepEqual(ask(makeGeminiFake(), p), { topics: ['start'], sections: [doc.sections[0].id], offTopic: false });
 });
 
 test('route step with no section id gives an empty sections list', () => {
@@ -58,5 +62,6 @@ test('help.ask end to end with the dev fakes returns found + a start manual sour
   const r = G.handle_({ action: 'help.ask', token, question: 'เข้าสู่ระบบยังไง' }, svc);
   assert.equal(r.ok, true);
   assert.equal(r.data.found, true);
+  assert.ok(r.data.answer.startsWith('[ตัวอย่างจากระบบทดลอง] '), 'the dev answer is marked as synthetic');
   assert.ok(r.data.sources.some((s) => s.kind === 'manual' && s.href.startsWith('#/help/start')));
 });

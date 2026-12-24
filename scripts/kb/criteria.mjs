@@ -42,15 +42,21 @@ export function buildCriteriaDoc({ meta, rawPages }) {
   return { id: meta.id, label: meta.label, fy: meta.fy, source: meta.source, version, pages, skipped: meta.skipped, sections };
 }
 
+// Every problem is reported as a line; a malformed document never throws (the CLI lists them and writes nothing).
 export function checkCriteriaDoc(doc) {
   const problems = [];
-  const pages = doc.pages || [];
+  if (typeof doc.id !== 'string' || !doc.id) problems.push('ไม่มี id ของเล่ม');
+  if (typeof doc.label !== 'string' || !doc.label.trim()) problems.push('label ของเล่มว่าง');
+  if (!Number.isInteger(doc.fy)) problems.push('fy ของเล่มต้องเป็นจำนวนเต็ม');
+  if (doc.skipped !== undefined && !Array.isArray(doc.skipped)) problems.push('skipped ต้องเป็น array ของเลขหน้า');
+  const pages = Array.isArray(doc.pages) ? doc.pages : [];
   const total = pages.length;
-  const sections = doc.sections || [];
+  const sections = Array.isArray(doc.sections) ? doc.sections : [];
   const seen = new Set();
   const covered = new Set();
-  for (const s of sections) {
-    const id = s && s.id;
+  for (const [i, s] of sections.entries()) {
+    if (!s || typeof s !== 'object') { problems.push(`เรื่องย่อย ลำดับ ${i}: ต้องเป็น object`); continue; }
+    const id = s.id;
     if (typeof id !== 'string' || !id.startsWith(doc.id + ':')) problems.push(`เรื่องย่อย ${id}: id ต้องขึ้นต้นด้วย ${doc.id}:`);
     if (seen.has(id)) problems.push(`เรื่องย่อย ${id}: id ซ้ำ`);
     seen.add(id);
@@ -64,7 +70,7 @@ export function checkCriteriaDoc(doc) {
       for (let n = from; n <= to; n++) covered.add(n);
     }
   }
-  const skipped = new Set(doc.skipped || []);
+  const skipped = new Set(Array.isArray(doc.skipped) ? doc.skipped : []);
   for (const p of pages) {
     if (p.text && !covered.has(p.n) && !skipped.has(p.n)) problems.push(`หน้า ${p.n}: ไม่อยู่ในเรื่องย่อยใดและไม่อยู่ใน skipped`);
     if (/\d{13}/.test(p.text || '')) problems.push(`หน้า ${p.n}: มีตัวเลข 13 หลัก`);

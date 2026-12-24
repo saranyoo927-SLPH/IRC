@@ -184,7 +184,7 @@ test('an admin-only topic is not offered to a viewer', () => {
 
 test('F3: removing HELPBOT_KB_URL switches IRIS off even while the KB is cached', () => {
   assert.equal(ask(adminTok, { question: 'นำเข้า REP OPD ยังไง' }).ok, true);
-  assert.ok(cacheMap.has('hb:kb:n'));
+  assert.ok(Array.from(cacheMap.keys()).some((k) => /^hb:kb:[^:]+:n$/.test(k)), 'the KB is cached (under its URL hash)');
   svc.props.remove('HELPBOT_KB_URL'); wait();
   const calls = aiCalls.length; const fetches = fetchCalls.length;
   const r = ask(adminTok, { question: 'นำเข้า REP OPD ยังไง' });
@@ -256,5 +256,62 @@ test('two documents: the not-found text joins both labels', () => {
   twoDocs();
   route = { topics: [], sections: [], offTopic: false };
   const r = ask(adminTok, { question: 'เรื่องที่ไม่มี' });
-  assert.equal(r.data.answer, 'IRIS ไม่พบเรื่องนี้ในคู่มือและหลักเกณฑ์ทดสอบ และ หลักเกณฑ์ปีก่อน ค่ะ ลองถามให้เจาะจงขึ้น หรือติดต่อผู้ดูแลระบบนะคะ');
+  assert.equal(r.data.answer, 'IRIS ไม่พบเรื่องนี้ในคู่มือ หลักเกณฑ์ทดสอบ และหลักเกณฑ์ปีก่อน ค่ะ ลองถามให้เจาะจงขึ้น หรือติดต่อผู้ดูแลระบบนะคะ');
+});
+
+// PR #53 deferred items
+const ansKeys = () => Array.from(cacheMap.keys()).filter((k) => k.startsWith('hb:ans:') && k.endsWith(':n'));
+test('nothing picked: an admin sees the empty pick, a viewer sees none; off-topic shows no pick', () => {
+  route = { topics: [], sections: [], offTopic: false };
+  assert.deepEqual(plain(ask(adminTok, { question: 'เรื่องอื่นที่ไม่มี' }).data.picked), { topics: [], sections: [] });
+  wait();
+  assert.equal(ask(viewerTok, { question: 'เรื่องอื่นที่ไม่มี' }).data.picked, undefined);
+  wait(); route = { topics: [], sections: [], offTopic: true };
+  assert.equal(ask(adminTok, { question: 'สูตรต้มยำ' }).data.picked, undefined);
+});
+test('a cached answer is audited with the topic keys and section ids it was built from; the cache holds ids only', () => {
+  ask(adminTok, { question: 'นำเข้า REP OPD ยังไง' });
+  const keys = ansKeys(); assert.equal(keys.length, 1);
+  const stored = G.cacheGetJson_(svc, keys[0].slice(0, -2));
+  assert.deepEqual(Object.keys(stored).sort(), ['answer', 'found', 'sections', 'sources', 'topics']);
+  assert.deepEqual(plain(stored.topics), ['ar-opd']); assert.deepEqual(plain(stored.sections), ['nhso-t:a']);
+  wait();
+  const r = ask(adminTok, { question: 'นำเข้า REP OPD ยังไง' });
+  assert.equal(r.data.cached, true);
+  assert.deepEqual(JSON.parse(sheets.core.AUDIT.at(-1).detail), { found: true, topics: ['ar-opd'], sections: ['nhso-t:a'], cached: true });
+});
+test('an old cache entry without ids is still served and audited with empty lists', () => {
+  ask(adminTok, { question: 'นำเข้า REP OPD ยังไง' });
+  const key = ansKeys()[0].slice(0, -2);
+  const { topics, sections, ...old } = G.cacheGetJson_(svc, key);
+  G.cachePutJson_(svc, key, old, 3600);
+  wait();
+  assert.equal(ask(adminTok, { question: 'นำเข้า REP OPD ยังไง' }).data.cached, true);
+  assert.deepEqual(JSON.parse(sheets.core.AUDIT.at(-1).detail), { found: true, topics: [], sections: [], cached: true });
+});
+test('a follow-up adds no answer-cache entry; an off-topic first question is served from cache', () => {
+  ask(adminTok, { question: 'ถามต่อ', history: [{ role: 'user', text: 'x' }] });
+  assert.deepEqual(ansKeys(), []);
+  wait(); route = { topics: [], sections: [], offTopic: true };
+  ask(adminTok, { question: 'สูตรต้มยำ' });
+  const calls = aiCalls.length; wait();
+  const r = ask(adminTok, { question: 'สูตรต้มยำ' });
+  assert.equal(r.data.cached, true); assert.equal(r.data.answer, OFF_TOPIC); assert.equal(aiCalls.length, calls);
+});
+test('generation settings: route at temperature 0, answer at 0.2, both JSON', () => {
+  ask(adminTok, { question: 'นำเข้า REP OPD ยังไง' });
+  const g = aiCalls.map((c) => c.body.generationConfig);
+  assert.equal(g[0].temperature, 0); assert.equal(g[1].temperature, 0.2);
+  assert.ok(g.every((x) => x.responseMimeType === 'application/json'));
+});
+test('a page sent once even when two picked sections share it; an empty page is not sent', () => {
+  const doc = JSON.parse(BASE_FILES['criteria-t.json']);
+  doc.sections = [{ id: 'nhso-t:a', title: 'เรื่องก', keywords: [], pages: [1, 2] }, { id: 'nhso-t:b', title: 'เรื่องข', keywords: [], pages: [2, 3] }];
+  doc.pages = [{ n: 1, text: 'หน้าหนึ่ง' }, { n: 2, text: 'หน้าสองซ้ำ' }, { n: 3, text: '   ' }];
+  KB_FILES = { ...BASE_FILES, 'criteria-t.json': JSON.stringify(doc) }; build();
+  route = { topics: [], sections: ['nhso-t:a', 'nhso-t:b'], offTopic: false };
+  ask(adminTok, { question: 'สองเรื่อง' });
+  const ap = aiCalls[1].body.contents[0].parts[0].text;
+  assert.equal(ap.split('หน้าสองซ้ำ').length - 1, 1);
+  assert.ok(!ap.includes('หน้า 3]'));
 });

@@ -122,13 +122,14 @@ function setWarn(text) {
 // (tabindex="-1"), inside the panel.
 const holdFocus = () => ui?.log.focus({ preventScroll: true });
 
-async function ask(text) {
+// fromBox: the question is the box's text, so the box empties; an example or ลองใหม่ leaves a draft in the box alone.
+async function ask(text, fromBox = false) {
   const question = String(text ?? '').trim();
   if (!ui || pending !== null || !question) return;
   const my = gen;
   pending = question;
   holdFocus();
-  ui.ta.value = '';
+  if (fromBox) ui.ta.value = '';
   setWarn('');
   setBusy(true);
   ui.log.querySelector('.iris-examples')?.remove();
@@ -142,7 +143,7 @@ async function ask(text) {
   for (const n of ui?.log.querySelectorAll('.iris-pending') ?? []) n.remove();
   if (err?.code === 'INVALID_INPUT') {
     // Patient data (or a question the backend will not take): back in the box to edit, never into the conversation.
-    if (ui) { ui.ta.value = question; setWarn(err.message || ERROR_FALLBACK); }
+    if (ui) { ui.ta.value = question; setWarn(String(err.message ?? '').trim() || ERROR_FALLBACK); }
     if (!messages.length) ui?.log.querySelector('.iris-greet')?.after(...nodesOf(examplesHtml()));
   } else {
     const turn = { id: ++seq, role: 'user', text: question };
@@ -152,7 +153,9 @@ async function ask(text) {
     messages.push(turn, reply);
     append(html`${msgHtml(turn)}${msgHtml(reply)}`);
   }
-  ui?.ta.focus();
+  // Back to the box only from inside the open panel (or from nowhere): a page field the user went to keeps its focus.
+  const at = document.activeElement;
+  if (ui && !ui.panel.hidden && (!at || at === document.body || ui.panel.contains(at))) ui.ta.focus();
 }
 
 // ลองใหม่: the failed turn leaves the conversation and its question is asked again.
@@ -225,11 +228,11 @@ function mount(host) {
   ui.fab.addEventListener('click', () => (ui.panel.hidden ? openPanel() : hidePanel(true)));
   $('.iris-close').addEventListener('click', () => hidePanel(true));
   $('.iris-reset').addEventListener('click', () => { restart(); ui?.ta.focus(); });
-  ui.send.addEventListener('click', () => ask(ui.ta.value));
+  ui.send.addEventListener('click', () => ask(ui.ta.value, true));
   ui.ta.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return; // Shift+Enter: a new line
     e.preventDefault();
-    ask(ui.ta.value);
+    ask(ui.ta.value, true);
   });
   ui.panel.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); hidePanel(true); } });
   ui.log.addEventListener('click', onLogClick);

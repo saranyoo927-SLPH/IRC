@@ -46,5 +46,6 @@ export function greetingText(labels) {
 // The admin's line under an answer: the manual topics and criteria sections step 1 picked.
 export function pickedLine(picked) {
   const names = (k) => (Array.isArray(picked?.[k]) ? picked[k].filter((x) => typeof x === 'string') : []);
-  return 'เรื่องที่เลือก: ' + [...names('topics'), ...names('sections')].join(', ');
+  const all = [...names('topics'), ...names('sections')];
+  return 'เรื่องที่เลือก: ' + (all.length ? all.join(', ') : '(ไม่มี)'); // nothing picked: the first step found no topic
 }

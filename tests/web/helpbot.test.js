@@ -437,3 +437,61 @@ test('the send icon exists', () => {
   assert.match(iconSvg('send'), /M21 3L14 20\.5/);
   for (const n of ['rotate-ccw', 'close-circle', 'open-book', 'document', 'external-link', 'warning']) assert.equal(hasIcon(n), true, n);
 });
+
+// PR #53 deferred items
+test('ลองใหม่ keeps a draft in the box; a typed question still empties it', async (t) => {
+  let n = 0;
+  const p = setup(t, { api: async () => { n += 1; if (n === 1) throw apiError('UPSTREAM_FAILED', NOT_READY); return ok('ตอบค่ะ'); } });
+  await p.open();
+  await p.type('ดูลูกหนี้ยังไง');
+  assert.equal(p.$('.iris-q').value, '', 'the typed question left the box');
+  p.$('.iris-q').value = 'ร่างคำถามถัดไป';
+  p.$('.iris-retry').click();
+  await flush();
+  assert.equal(p.bots()[0].querySelector('.iris-text').textContent, 'ตอบค่ะ');
+  assert.equal(p.$('.iris-q').value, 'ร่างคำถามถัดไป');
+});
+test('an answer moves focus to the box only while focus is in the panel (or nowhere); a page field keeps it', async (t) => {
+  const h = held(() => ok('ตอบค่ะ'));
+  const p = setup(t, { api: h.api });
+  await p.open();
+  const field = p.dom.document.createElement('input');
+  p.dom.document.body.append(field);
+  await p.type('ถามหนึ่ง');
+  field.focus();
+  await h.release(0);
+  assert.equal(p.dom.document.activeElement, field, 'the page field keeps the focus');
+  await p.type('ถามสอง');
+  await h.release(1);
+  assert.equal(p.dom.document.activeElement, p.$('.iris-q'), 'focus waited in the panel, so the box takes it');
+});
+test('an empty pick reads (ไม่มี); a refusal message is shown trimmed', async (t) => {
+  const { pickedLine } = await import('../../web/js/helpbot/model.js');
+  assert.equal(pickedLine({ topics: [], sections: [] }), 'เรื่องที่เลือก: (ไม่มี)');
+  assert.equal(pickedLine({ topics: ['ก'], sections: [] }), 'เรื่องที่เลือก: ก');
+  const p = setup(t, { api: async () => { throw apiError('INVALID_INPUT', '  ' + PATIENT + '\n'); } });
+  await p.open();
+  await p.type('HN 991234');
+  assert.equal(p.$('.iris-warn span').textContent, PATIENT);
+});
+test('the IRIS styles: the page pad for the floating button is screen-only, and a disabled box looks disabled', () => {
+  const css = readFileSync(new URL('../../web/css/app.css', import.meta.url), 'utf8');
+  assert.match(css, /@media screen\s*\{\s*body:has\(\.iris-fab\) \.wrap \{ padding-bottom:96px; \}/);
+  assert.match(css, /\.iris-q:disabled \{[^}]*opacity:/);
+});
+test('on a narrow screen a source link closes the panel (the chat stays); on a wide one it stays open', async (t) => {
+  const was = globalThis.matchMedia;
+  let narrow = true;
+  globalThis.matchMedia = (q) => ({ matches: narrow && q === '(max-width: 640px)' });
+  t.after(() => { globalThis.matchMedia = was; });
+  const p = setup(t, { api: async () => ok('ตอบค่ะ', { sources: [{ kind: 'manual', label: 'คู่มือ ก › ข', href: '#/help/ar-opd?card=1' }] }) });
+  await p.open();
+  await p.type('ถาม');
+  p.$('.iris-src a').click();
+  assert.equal(p.$('.iris-panel').hidden, true);
+  await p.open();
+  assert.equal(p.bots().length, 1, 'the conversation is kept');
+  narrow = false;
+  p.$('.iris-src a').click();
+  assert.equal(p.$('.iris-panel').hidden, false);
+});
