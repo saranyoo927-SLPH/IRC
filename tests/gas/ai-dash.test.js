@@ -162,3 +162,11 @@ test('audit', () => {
   assert.ok(!JSON.stringify(sheets.core.AUDIT).includes('ภาพรวมทดสอบ'));
   assert.ok(!JSON.stringify(sheets.core.AUDIT).includes('test-key'));
 });
+
+test('irisMonthText_: a CE yyyy-mm key becomes the Thai month and BE year; anything else passes through', () => {
+  assert.equal(G.irisMonthText_('2025-11'), 'พ.ย. 2568');
+  assert.equal(G.irisMonthText_('2026-01'), 'ม.ค. 2569');
+  assert.equal(G.irisMonthText_('2025-10'), 'ต.ค. 2568');
+  assert.equal(G.irisMonthText_('2026-09'), 'ก.ย. 2569');
+  for (const v of ['ต.ค.69', ev('PP_NO_MONTH'), '2025-13', '2025-00', '2025-1', '', null]) assert.equal(G.irisMonthText_(v), v, String(v));
+});
