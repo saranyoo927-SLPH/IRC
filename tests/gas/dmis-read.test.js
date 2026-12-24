@@ -73,6 +73,7 @@ test('stale importing REP is invisible everywhere', () => {
     dmtb: okData(call(f, G, claim, 'dmis.dashboard', { fy: 2570, fund: 'DMTB' })),
     reps: okData(call(f, G, claim, 'dmis.reps', { fy: 2570, fund: 'OVERVIEW' })),
     items: okData(call(f, G, claim, 'dmis.items', { fund: 'OVERVIEW' })),
+    names: okData(call(f, G, claim, 'dmis.itemNames', { fund: 'OVERVIEW' })),
     cases: okData(call(f, G, claim, 'dmis.cases.list', { fund: 'OVERVIEW', fy: 2570 })),
     home: okData(call(f, G, undefined, 'home.summary', { fy: 2570 })).cards.DMIS,
   });
@@ -297,7 +298,7 @@ test('permission table for every individual-level DMIS action', () => {
   const viewer = loginAs(f, G, 'VIEWER');
   const exec = loginAs(f, G, 'EXECUTIVE');
   const id = okData(call(f, G, claim, 'dmis.cases.list', { fund: 'DMTB' })).rows[0].id;
-  [['dmis.items', {}], ['dmis.search', { q: 'DMTB' }], ['dmis.cases.list', {}], ['dmis.cases.history', { id }]].forEach(([action, p]) => {
+  [['dmis.items', {}], ['dmis.itemNames', {}], ['dmis.search', { q: 'DMTB' }], ['dmis.cases.list', {}], ['dmis.cases.history', { id }]].forEach(([action, p]) => {
     assert.equal(call(f, G, undefined, action, p).error.code, 'AUTH_REQUIRED', action);
     assert.equal(call(f, G, viewer, action, p).error.code, 'FORBIDDEN', action);
     const r = call(f, G, exec, action, p);
@@ -339,6 +340,26 @@ test('dmis.items: item filter matches part of the name, any case, any spacing', 
   const audit = f.sheets.core.AUDIT.filter((a) => a.module === 'dmis.items');
   assert.ok(audit.length > 0);
   assert.ok(audit.every((a) => Object.keys(JSON.parse(a.detail)).sort().join() === 'hasQuery,page,rep'));
+});
+
+test('dmis.itemNames: names by row count, DNAP gated, cached per DNAP view', () => {
+  const { f, claim } = setup();
+  const exec = loginAs(f, G, 'EXECUTIVE');
+  const names = (who, p) => okData(call(f, G, who, 'dmis.itemNames', p)).names;
+  const DMTB = ['ค่ายา', 'ค่าบริการ', 'ตรวจเสมหะ AFB']; // 4, 3, 3 rows (A's two spellings of AFB count as one)
+  assert.deepEqual(names(exec, { fund: 'OVERVIEW' }), DMTB);
+  assert.deepEqual(names(claim, { fund: 'OVERVIEW' }), [...DMTB, 'ตรวจ CD4', 'ยาต้านไวรัส']); // not exec's cached list
+  assert.deepEqual(names(exec, {}), DMTB); // not claim's cached list
+  assert.deepEqual(names(exec, { fund: 'DMTB' }), DMTB);
+  assert.deepEqual(names(claim, { fund: 'DNAP' }), ['ตรวจ CD4', 'ยาต้านไวรัส']);
+  assert.equal(call(f, G, exec, 'dmis.itemNames', { fund: 'DNAP' }).error.code, 'FORBIDDEN');
+  assert.equal(call(f, G, exec, 'dmis.itemNames', { fund: 'dmtb' }).error.code, 'INVALID_INPUT');
+  assert.equal(f.sheets.core.AUDIT.filter((a) => a.module === 'dmis.itemNames').length, 0);
+  vm.runInContext('CONFIG.DMIS_ITEM_NAMES_MAX = 2', G);
+  try {
+    const g = setup();
+    assert.deepEqual(okData(call(g.f, G, g.claim, 'dmis.itemNames', { fund: 'DMTB' })).names, ['ค่ายา', 'ค่าบริการ']);
+  } finally { vm.runInContext('CONFIG.DMIS_ITEM_NAMES_MAX = 500', G); }
 });
 
 test('dmis.items masks AN like HN', () => {

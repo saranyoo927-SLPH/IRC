@@ -1,4 +1,4 @@
-// Seamless For DMIS — read actions (fund cards, dashboard, compare, REP list, items, search, codes) and the home card.
+// Seamless For DMIS — read actions (fund cards, dashboard, compare, REP list, items, item names, search, codes) and the home card.
 // Everything reads REPS through dmisActiveReps_: a REP still 'importing' counts nowhere.
 
 const DMIS_FY_MONTHS = ['ต.ค.', 'พ.ย.', 'ธ.ค.', 'ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.'];
@@ -384,6 +384,25 @@ function dmisItems_(params, ctx, svc) {
   const out = rows.slice(start, start + size).map(function (r) { return dmisMaskItem_(r, ctx); });
   audit_(svc, ctx, 'view.individual', 'dmis.items', f.fund, { rep: f.rep, page: f.page, hasQuery: f.q !== '' });
   return { rows: out, total: rows.length, page: f.page, pageSize: size };
+}
+
+// The รายการ names (as AGG keeps them: trimmed, single spaces) of the funds whose items the caller may read, most rows
+// first. No person data, so no AUDIT; the cache key carries whether the caller sees DNAP, so OVERVIEW lists never mix.
+function dmisItemNames_(params, ctx, svc) {
+  const p = params || {};
+  const fund = dmisParseFund_(p.fund === undefined ? 'OVERVIEW' : p.fund);
+  const reps = dmisActiveReps_(svc);
+  const funds = dmisItemFunds_(reps, fund, ctx);
+  return dmisCached_(svc, ctx, 'dmis.itemNames', [fund, dmisCanSeeFund_(ctx, 'DNAP') ? 'dnap' : 'nodnap'], function () {
+    const repNos = Object.create(null);
+    reps.forEach(function (r) { if (funds.indexOf(r.fund) !== -1) repNos[r.rep_no] = true; });
+    const aggRows = svc.store('dmis').read('AGG').filter(function (a) { return repNos[a.rep_no] === true; });
+    const names = dmisGroupAgg_(aggRows, 'item').filter(function (g) { return g.key !== ''; }).sort(function (a, b) {
+      if (a.n !== b.n) return b.n - a.n;
+      return a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
+    }).slice(0, CONFIG.DMIS_ITEM_NAMES_MAX).map(function (g) { return g.key; });
+    return { names: names };
+  });
 }
 
 // 12-digit trans_id, or a whole PID: 13 digits, or letters and digits at least 8 long (separators ignored).

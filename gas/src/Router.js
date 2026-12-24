@@ -63,6 +63,7 @@ function actionTable_() {
     'dmis.codes': { fn: dmisCodes_, cap: 'view.summary' },
     'dmis.reps': { fn: dmisRepsList_, cap: 'view.reports' },
     'dmis.items': { fn: dmisItems_, cap: 'view.individual' },
+    'dmis.itemNames': { fn: dmisItemNames_, cap: 'view.individual' },
     'dmis.search': { fn: dmisSearch_, cap: 'view.individual' },
     'dmis.cases.list': { fn: dmisCasesList_, cap: 'view.individual' },
     'dmis.cases.update': { fn: dmisCasesUpdate_, cap: 'dmis.cases.edit' },
