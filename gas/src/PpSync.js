@@ -123,7 +123,7 @@ function ppSyncRun_(svc, run) {
   const inputs = ppSyncEngineInputs_(svc, run);
   const out = ppRunEngine_({
     fy: fy, nowMs: run.t0, services: data.services, statements: data.statements, prices: prices,
-    verifications: inputs.verifications, patterns: inputs.patterns,
+    verifications: inputs.verifications, patterns: inputs.patterns, labelByPrice: true,
   });
   out.warnings.forEach(function (w) { run.warnings.push(w); });
   const E = out.E;
