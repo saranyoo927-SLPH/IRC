@@ -1,0 +1,453 @@
+// PP Claim on the import hub (#/import): the PP destinations in the file list, the PP step (check, import, sync) and how
+// it sits beside the AR steps, in the fake DOM with a fake backend; plus the staged-import calls of pp-import-run.js.
+// Fixtures are synthetic: HN starts with 99, 13-digit numbers are built at run time (cid13).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { installDom, fire, flush, xlsxFile } from '../helpers/fake-dom.js';
+import { BH, cid13 } from '../helpers/pp-data.js';
+
+globalThis.location = { hash: '#/', hostname: 'example.org' };
+
+const { ApiError } = await import('../../web/js/api.js');
+const { mount } = await import('../../web/js/views/import-hub.js');
+const { runPpImport, commitPpImport, cancelPpImport, PP_BUSY_TEXT } = await import('../../web/js/import/pp-import-run.js');
+
+const PP = ['ar.import', 'pp.import'];
+// A HOSxP OPD service export: the columns of the AR setup template and the ones PP reads by name.
+const HOS_HEAD = ['วันที่รับบริการ', 'เวลา', 'Visit No.', 'HN', 'ชื่อ-สกุล', 'สิทธิหลัก', 'รวมค่ารักษา', 'ชำระเงินแล้ว', 'เลขบัตร ปปช.', 'PP Fee shedule'];
+const hosRow = (n, { day = 5, bh = BH.anc } = {}) => [`${String(day).padStart(2, '0')}/11/2569`, '08:30', `V99${n}`, `99${String(n).padStart(5, '0')}`,
+  'ผู้ป่วยทดสอบ', n % 2 ? 'UCS' : 'OFC', 100, 0, cid13('3', 990000 + n), bh];
+// n PP visits (days 1–28 of Nov 2569) and one visit that is not PP, dated 30 Nov: the file's range is 1–30 Nov.
+const hos = (name = 'hos.xls', n = 2, { from = 1, size = 1000 } = {}) => xlsxFile(name,
+  [HOS_HEAD, ...Array.from({ length: n }, (_, i) => hosRow(from + i, { day: ((from + i - 1) % 28) + 1 })), hosRow(9000, { day: 30, bh: '' })], { size });
+// The 55-column export: no "PP Fee shedule".
+const hos55 = (name = 'hos55.xls') => xlsxFile(name, [HOS_HEAD.slice(0, 8), hosRow(1).slice(0, 8)]);
+const STM_HEAD = ['HN', 'วันที่', 'เวลา', 'REP', 'ยอดชดเชยทั้งสิ้น', 'PID', 'วันเข้ารักษา', 'PP'];
+const stmRows = () => [['990001', '05/11/2569', '08:30', 'R1', 100, cid13('3', 990001), '05/11/2569', 360], ['990002', '06/11/2569', '09:00', 'R1', 50, '', '', 120]];
+const detail = (head, rows) => [['รายงาน'], [], [], [], [], [], [], [], [], [], [], head, ...rows];
+const stm = (name = 'stm.xls') => xlsxFile(name, { รายงานสรุป: [['สรุป']], ข้อมูลปกติ: detail(STM_HEAD, stmRows()) });
+// An STM file of another register (its own comp column, so only that register's template fits it).
+const stmOfc = (name = 'ofc.xls') => xlsxFile(name, { ข้อมูลปกติ: detail(['HN', 'วันที่', 'เวลา', 'REP', 'ชดเชยสุทธิ', 'PID', 'วันเข้ารักษา', 'PP'], stmRows()) });
+const SETUP_T = { name: 'ตั้งหนี้ HOSxP', payer: '', spec: { type: 'SETUP', key: { hn: 'HN', date: 'วันที่รับบริการ', time: 'เวลา' }, right: 'สิทธิหลัก', amount: { col: 'รวมค่ารักษา' } } };
+const STM_T = { name: 'STM UC OP', payer: 'UC', spec: { type: 'REP', key: { hn: 'HN', date: 'วันที่', time: 'เวลา' }, ref: { col: 'REP' }, comp: ['ยอดชดเชยทั้งสิ้น'] } };
+const STM_OFC = { name: 'STM จ่ายตรง', payer: 'OFC', spec: { ...STM_T.spec, comp: ['ชดเชยสุทธิ'] } };
+const cases = (n) => ({ counts: { cases: n, unmapped: 0 } });
+const later = () => { let release; const p = new Promise((r) => { release = r; }); return { p, release }; };
+const visible = (el) => { for (let n = el; n; n = n.parentElement) if (n.hidden) return false; return true; };
+const SKIP = ' · ข้าม (ไม่มีสิทธิ์)';
+
+// The previews and commit answers of the fake backend (shapes of gas/src/PpImport.js).
+const PV_VISITS = {
+  kind: 'visits', rows: 2, byFy: [{ fy: 2570, rows: 2, from: '2026-11-01', to: '2026-11-30', oldInRange: 3, oldKept: 10 }],
+  kinds: [{ kind: 'anc', label: 'ฝากครรภ์', count: 2 }], unknown: [{ label: 'ป้าย <b>แปลก</b>', count: 1 }],
+};
+const PV_STM = { kind: 'statement', rows: 2, byFy: [{ fy: 2570, newRows: 1, dupRows: 0, ppNew: 360 }], undated: { rows: 1, pp: 120 }, skipped: 0 };
+const C_VISITS = { fys: [{ fy: 2570, rows: 2, added: 2, replaced: 3, dup: 0, pp: 0 }] };
+const C_STM = { fys: [{ fy: 2569, rows: 1, added: 1, replaced: 0, dup: 0, pp: 360 }, { fy: 2571, rows: 1, added: 0, replaced: 0, dup: 1, pp: 0 }] };
+
+// The page with a fake backend for the AR actions (as tests/web/import-hub-mount.test.js) and the PP actions.
+// back.answers[action]: answers given once each, in order, before the usual one (an Error is thrown). back.wait[action]:
+// a promise its calls wait on.
+function openPage(t, b = {}) {
+  const back = {
+    mappings: { regs: { OPD_UC: ['UCS'], OPD_OFC: ['OFC'] } }, metas: { OPD_UC: cases(5), OPD_OFC: cases(3) },
+    templates: { OPD_UC: [SETUP_T, STM_T], OPD_OFC: [STM_OFC] }, caps: PP, wait: {}, answers: {},
+    previews: { visits: PV_VISITS, statement: PV_STM }, commits: { visits: C_VISITS, statement: C_STM }, ...b,
+  };
+  const staged = new Map();
+  let begun = 0;
+  const answer = (x) => { if (x instanceof Error) throw x; return x; };
+  const dom = installDom({
+    caps: back.caps,
+    api: async (action, p) => {
+      if (back.wait[action]) await back.wait[action];
+      if (back.answers[action]?.length) return answer(back.answers[action].shift());
+      switch (action) {
+        case 'ar.imports.list': return { imports: [] };
+        case 'ar.mappings': return back.mappings;
+        case 'ar.meta': return back.metas[p.reg];
+        case 'ar.templates.list': return { templates: back.templates[p.reg] || [] };
+        case 'ar.import.begin': { const importId = `I-${p.reg}-${++begun}`; staged.set(importId, { kind: p.kind }); return { importId }; }
+        case 'ar.import.chunk': return {};
+        case 'ar.import.preview': return staged.get(p.importId).kind === 'REP'
+          ? { kind: 'REP', total: 1, merged: 0, refs: [], matched: { n: 1, comp: 100, cr: 0 }, notFound: [], notFoundTotal: 0, dup: { n: 0, comp: 0 },
+            crMissing: { n: 0, amount: 0 }, crDup: { n: 0, amount: 0 }, received: { refs: 0, cases: 0 }, ambiguous: { n: 0, rows: [] } }
+          : { total: 1, counts: { new: 1, same: 0, conflict: 0 }, byAccount: [], unmapped: [], conflictTotal: 0, conflicts: [] };
+        case 'ar.import.commit': return staged.get(p.importId).kind === 'REP' ? { results: 1, cases: 1, notFound: 0, ambiguous: 0, dup: 0, crMissing: 0 }
+          : { created: 1, crCreated: 0, same: 0, conflicts: 0, applied: 0 };
+        case 'ar.import.cancel': return {};
+        case 'pp.import.begin': { const importId = `P-${p.kind}-${++begun}`; staged.set(importId, { kind: p.kind }); return { importId }; }
+        case 'pp.import.chunk': return { received: p.seq + 1 };
+        case 'pp.import.preview': return back.previews[staged.get(p.importId).kind];
+        case 'pp.import.commit': return back.commits[staged.get(p.importId).kind];
+        case 'pp.import.cancel': return { cancelled: true };
+        case 'pp.sync.run': return { runId: 'r', status: 'ok', svcRows: 1, stmRows: 1, ms: 5 };
+        default: throw new Error(`unexpected ${action}`);
+      }
+    },
+  });
+  t.after(() => dom.uninstall());
+  const $ = (s) => dom.root.querySelector(s);
+  const rowOf = (name) => dom.root.querySelectorAll('#h-list tr.h-row').find((tr) => tr.firstElementChild.textContent === name);
+  const kindOf = (id) => staged.get(id)?.kind;
+  return {
+    dom, back, $,
+    open: async () => { await mount(dom.root); await flush(); },
+    drop: async (...files) => { fire($('#h-drop'), 'drop', { dataTransfer: { files } }); await flush(); },
+    click: async (s) => { $(s).click(); await flush(); },
+    listed: () => dom.root.querySelectorAll('#h-list tr.h-row').map((tr) => tr.firstElementChild.textContent),
+    // the "ส่งเข้า" cell of a file's row
+    dest: (name) => rowOf(name).querySelectorAll('td')[3].textContent.trim().replace(/\s+/g, ' '),
+    under: (name) => {
+      const next = rowOf(name)?.nextElementSibling;
+      return next && !next.classList.contains('h-row') ? next.textContent.replace(/\s+/g, ' ') : '';
+    },
+    // the PP calls from call `from` on, short: "begin visits 3", "chunk 0 500", "preview", "commit visits", "sync 2569"
+    pp: (from = 0) => dom.calls.slice(from).filter(([a]) => a.startsWith('pp.')).map(([a, p]) => {
+      if (a === 'pp.import.begin') return `begin ${p.kind} ${p.rowCount}`;
+      if (a === 'pp.import.chunk') return `chunk ${p.seq} ${p.rows.length}`;
+      if (a === 'pp.import.preview') return 'preview';
+      if (a === 'pp.sync.run') return `sync ${p.fy}`;
+      return `${a.slice('pp.import.'.length)} ${kindOf(p.importId)}`;
+    }),
+    params: (action, from = 0) => dom.calls.slice(from).filter(([a]) => a === action).map(([, p]) => p),
+    imports: (from = 0) => dom.calls.slice(from).filter(([a]) => /^ar\.import\.(begin|commit|cancel)$/.test(a))
+      .map(([a, p]) => `${a.slice('ar.import.'.length)} ${p.kind || kindOf(p.importId)} ${p.reg}`),
+    text: (s) => ($(s)?.textContent || '').replace(/\s+/g, ' ').trim(),
+    lines: (s) => dom.root.querySelectorAll(`${s} li`).map((li) => li.textContent.replace(/\s+/g, ' ').trim()),
+  };
+}
+
+test('user without pp.import sees "PP Claim: ทะเบียนบริการ · ข้าม (ไม่มีสิทธิ์)" and no PP step', async (t) => {
+  const pg = openPage(t, { caps: ['ar.import'] });
+  await pg.open();
+  await pg.drop(hos(), stm(), hos55());
+  assert.equal(pg.dest('hos.xls'), `ตั้งหนี้ OPD ทุกกลุ่ม, PP Claim: ทะเบียนบริการ${SKIP}`);
+  assert.equal(pg.dest('stm.xls'), `REP ทะเบียน OPD UC, PP Claim: Statement${SKIP}`);
+  assert.doesNotMatch(pg.under('hos55.xls'), /PP/, 'without pp.import the PP columns are not read');
+  assert.equal(pg.$('#h-pp'), null);
+  assert.equal(pg.$('#hp-check'), null);
+  // the AR steps run as before
+  await pg.click('#s-check');
+  assert.deepEqual(pg.imports(), ['begin SETUP OPD_UC', 'begin SETUP OPD_OFC']);
+  assert.deepEqual(pg.pp(), []);
+});
+
+test('55-column HOSxP file: "ไม่มีคอลัมน์ PP Fee shedule จึงไม่ส่งเข้า PP"; the AR setup destination still listed', async (t) => {
+  const pg = openPage(t);
+  await pg.open();
+  await pg.drop(hos55());
+  assert.equal(pg.dest('hos55.xls'), 'ตั้งหนี้ OPD ทุกกลุ่ม');
+  assert.match(pg.under('hos55.xls'), /ไม่มีคอลัมน์ PP Fee shedule จึงไม่ส่งเข้า PP/);
+  assert.ok(visible(pg.$('#s-check')), 'step 1 takes the file');
+  assert.equal(visible(pg.$('#hp-check')), false, 'nothing to send to PP: no PP card');
+  // a file with every PP column goes to both
+  await pg.drop(hos());
+  assert.equal(pg.dest('hos.xls'), 'ตั้งหนี้ OPD ทุกกลุ่ม, PP Claim: ทะเบียนบริการ');
+  assert.equal(pg.under('hos.xls'), '');
+  assert.ok(visible(pg.$('#hp-check')));
+  assert.equal(pg.text('#hp-files'), 'ไฟล์ที่ส่งเข้า PP — ทะเบียนบริการ: hos.xls');
+});
+
+test('only the OP UC STM goes to PP: another register\'s REP file lists no PP destination at all', async (t) => {
+  const pg = openPage(t);
+  await pg.open();
+  await pg.drop(stm(), stmOfc());
+  assert.equal(pg.dest('stm.xls'), 'REP ทะเบียน OPD UC, PP Claim: Statement');
+  assert.equal(pg.dest('ofc.xls'), 'REP ทะเบียน OPD จ่ายตรง');
+  assert.equal(pg.text('#hp-files'), 'ไฟล์ที่ส่งเข้า PP — Statement: stm.xls');
+  await pg.click('#hp-check');
+  assert.deepEqual(pg.params('pp.import.begin').map((p) => [p.kind, p.fileNames, p.rowCount]), [['statement', ['stm.xls'], 2]]);
+});
+
+test('ตรวจ PP: begin → chunks of 500 → preview, summary per FY and the undated line', async (t) => {
+  const pg = openPage(t);
+  await pg.open();
+  await pg.drop(hos('hos.xls', 1201), stm());
+  assert.equal(pg.$('#h-pp').hidden, false);
+  assert.equal(pg.$('#h-pp').querySelector('h2').textContent, 'PP Claim');
+  assert.equal(pg.$('#hp-check').textContent, 'ตรวจ PP');
+  assert.equal(pg.$('#hp-check').disabled, false, 'PP does not wait for step 1');
+  await pg.click('#hp-check');
+  assert.deepEqual(pg.pp(), ['begin visits 1201', 'chunk 0 500', 'chunk 1 500', 'chunk 2 201', 'preview', 'begin statement 2', 'chunk 0 2', 'preview']);
+  const [bv, bs] = pg.params('pp.import.begin');
+  assert.deepEqual(bv, { kind: 'visits', fileNames: ['hos.xls'], rowCount: 1201, ranges: [{ from: '2026-11-01', to: '2026-11-30' }] });
+  assert.deepEqual(bs, { kind: 'statement', fileNames: ['stm.xls'], rowCount: 2 });
+  const [first] = pg.params('pp.import.chunk');
+  assert.deepEqual(Object.keys(first.rows[0]).slice(0, 3), ['vn', 'hn', 'cid']);
+  assert.equal(pg.params('pp.import.chunk')[3].rows[0].file, 'stm.xls');
+  // the summary
+  const sum = pg.$('#hp-sum');
+  assert.deepEqual(sum.querySelectorAll('#hp-fy thead th').map((th) => th.textContent),
+    ['ปีงบ', 'ครั้งบริการที่จะเก็บ', 'ช่วงวันที่ที่แทนที่', 'ครั้งบริการเดิมในช่วง', 'แถว Statement ใหม่', 'แถว Statement ซ้ำ', 'ยอด PP แถวใหม่']);
+  assert.deepEqual(sum.querySelectorAll('#hp-fy tbody tr').map((tr) => tr.querySelectorAll('td').map((td) => td.textContent.trim())),
+    [['2570', '2', '01/11/2569 – 30/11/2569', '3', '1', '0', '฿360']]);
+  const text = pg.text('#hp-sum');
+  assert.ok(text.includes('ปีงบ 2570: ครั้งบริการเดิมในช่วงวันที่ 3 ครั้ง มากกว่าที่จะเก็บ 2 ครั้ง'), text);
+  assert.deepEqual(sum.querySelectorAll('#hp-kinds tbody tr').map((tr) => tr.querySelectorAll('td').map((td) => td.textContent.trim())), [['ฝากครรภ์', '2']]);
+  assert.ok(text.includes('ป้าย BH ที่ไม่รู้จัก: ป้าย <b>แปลก</b> (1)'), 'a label from the file is shown as text');
+  assert.equal(sum.querySelector('b'), null);
+  assert.ok(text.includes('แถว Statement ไม่มีวันที่ 1 แถว ยอด PP 120 บาท ไม่ถูกเก็บ'), text);
+  assert.equal(visible(pg.$('#hp-check')), false);
+  assert.ok(visible(pg.$('#hp-go')));
+  assert.equal(pg.$('#hp-go').textContent, 'นำเข้า PP');
+  assert.ok(visible(pg.$('#hp-cancel')));
+  // no HN, name or ID number on the page
+  const page = pg.dom.root.innerHTML;
+  for (const s of ['990001', 'ผู้ป่วยทดสอบ', cid13('3', 990001)]) assert.ok(!page.includes(s), s);
+});
+
+test('นำเข้า PP: commit visits then statement, then pp.sync.run per changed FY ascending', async (t) => {
+  // the statement commit was a retry of one already done: its stored result is replayed
+  const pg = openPage(t, { commits: { visits: C_VISITS, statement: { ...C_STM, replay: true } } });
+  await pg.open();
+  await pg.drop(hos(), stm());
+  await pg.click('#hp-check');
+  const from = pg.dom.calls.length;
+  await pg.click('#hp-go');
+  // 2571 had only repeated Statement rows: nothing changed there
+  assert.deepEqual(pg.pp(from), ['commit visits', 'commit statement', 'sync 2569', 'sync 2570']);
+  assert.deepEqual(pg.lines('#hp-res'), [
+    'ทะเบียนบริการ ปีงบ 2570: เก็บ 2 ครั้ง · แทนที่ครั้งเดิม 3 ครั้ง',
+    'Statement ปีงบ 2569: แถวใหม่ 1 · ซ้ำ 0 · ยอด PP ฿360',
+    'Statement ปีงบ 2571: แถวใหม่ 0 · ซ้ำ 1 · ยอด PP ฿0',
+    'ซิงก์ปีงบ 2569: สำเร็จ', 'ซิงก์ปีงบ 2570: สำเร็จ']);
+  assert.equal(visible(pg.$('#hp-again')), false);
+  assert.ok(visible(pg.$('#hp-check')), 'the step can check again');
+  assert.equal(visible(pg.$('#hp-go')), false);
+  assert.ok(pg.dom.toasts().includes('นำเข้า PP แล้ว'));
+});
+
+test('a failed sync shows "ซิงก์ใหม่"; the imported data stays and only the failed FY is synced again', async (t) => {
+  const pg = openPage(t, { commits: { visits: { fys: [{ fy: 2569, rows: 1, added: 1, replaced: 0, dup: 0, pp: 0 }, { fy: 2570, rows: 1, added: 1, replaced: 0, dup: 0, pp: 0 }] }, statement: C_STM } });
+  pg.back.answers['pp.sync.run'] = [{ runId: 'a', status: 'ok', svcRows: 1, stmRows: 1, ms: 1 }, new ApiError('INVALID_INPUT', 'ยังไม่มีตารางราคาของปีงบนี้')];
+  await pg.open();
+  await pg.drop(hos());
+  await pg.click('#hp-check');
+  await pg.click('#hp-go');
+  assert.deepEqual(pg.pp().filter((c) => c.startsWith('sync')), ['sync 2569', 'sync 2570']);
+  assert.deepEqual(pg.lines('#hp-res').slice(-2), ['ซิงก์ปีงบ 2569: สำเร็จ', 'ซิงก์ปีงบ 2570: ล้ม — ยังไม่มีตารางราคาของปีงบนี้']);
+  assert.ok(visible(pg.$('#hp-again')));
+  assert.equal(pg.$('#hp-again').textContent, 'ซิงก์ใหม่');
+  const from = pg.dom.calls.length;
+  await pg.click('#hp-again');
+  assert.deepEqual(pg.pp(from), ['sync 2570'], 'no import again, only the FY that failed');
+  assert.deepEqual(pg.lines('#hp-res').slice(-2), ['ซิงก์ปีงบ 2569: สำเร็จ', 'ซิงก์ปีงบ 2570: สำเร็จ']);
+  assert.equal(visible(pg.$('#hp-again')), false);
+  // a sync that finds another one running is shown as skipped, and can be pressed again
+  const busy = openPage(t);
+  busy.back.answers['pp.sync.run'] = [new ApiError('CONFLICT', 'กำลังซิงก์อยู่')];
+  await busy.open();
+  await busy.drop(hos());
+  await busy.click('#hp-check');
+  await busy.click('#hp-go');
+  assert.deepEqual(busy.lines('#hp-res').slice(-1), ['ซิงก์ปีงบ 2570: ข้าม — มีการซิงก์อื่นทำงานอยู่']);
+  assert.ok(visible(busy.$('#hp-again')));
+});
+
+test('commit CONFLICT shows the busy text and keeps the check result for retry', async (t) => {
+  const pg = openPage(t);
+  assert.equal(PP_BUSY_TEXT, 'PP กำลังซิงก์หรือนำเข้าอยู่ ลองใหม่อีกครั้งภายหลัง');
+  pg.back.answers['pp.import.commit'] = [new ApiError('CONFLICT', PP_BUSY_TEXT)];
+  await pg.open();
+  await pg.drop(hos(), stm());
+  await pg.click('#hp-check');
+  const sum = pg.text('#hp-sum');
+  let from = pg.dom.calls.length;
+  await pg.click('#hp-go');
+  assert.deepEqual(pg.pp(from), ['commit visits'], 'never retried by itself, and nothing after it');
+  assert.equal(pg.$('#hp-msg').textContent, PP_BUSY_TEXT);
+  assert.equal(pg.text('#hp-sum'), sum, 'the check result stays');
+  assert.ok(visible(pg.$('#hp-go')));
+  assert.equal(pg.$('#hp-go').disabled, false);
+  // the storage is nearly full on the statement: its own words, and the visits are not committed twice
+  pg.back.answers['pp.import.commit'] = [C_VISITS, new ApiError('CONFLICT', 'ที่เก็บข้อมูล PP ใกล้เต็ม แจ้งผู้ดูแลระบบ')];
+  from = pg.dom.calls.length;
+  await pg.click('#hp-go');
+  assert.deepEqual(pg.pp(from), ['commit visits', 'commit statement']);
+  assert.equal(pg.$('#hp-msg').textContent, 'ที่เก็บข้อมูล PP ใกล้เต็ม แจ้งผู้ดูแลระบบ');
+  assert.ok(visible(pg.$('#hp-go')));
+  from = pg.dom.calls.length;
+  await pg.click('#hp-go');
+  assert.deepEqual(pg.pp(from), ['commit statement', 'sync 2569', 'sync 2570']);
+  assert.equal(pg.$('#hp-msg').textContent, '');
+});
+
+test('a failing PP step leaves the AR steps working', async (t) => {
+  const pg = openPage(t);
+  pg.back.answers['pp.import.begin'] = [new ApiError('INVALID_INPUT', 'ช่วงวันที่ของไฟล์ยาวเกิน 366 วัน')];
+  await pg.open();
+  await pg.drop(hos(), stm());
+  await pg.click('#hp-check');
+  assert.equal(pg.$('#hp-msg').textContent, 'ทะเบียนบริการ: ช่วงวันที่ของไฟล์ยาวเกิน 366 วัน');
+  assert.ok(visible(pg.$('#hp-check')), 'the PP check can be pressed again');
+  // step 1 and step 2 run as they do without PP
+  await pg.click('#s-check');
+  await pg.click('#s-go');
+  assert.deepEqual(pg.imports(), ['begin SETUP OPD_UC', 'begin SETUP OPD_OFC', 'commit SETUP OPD_UC', 'commit SETUP OPD_OFC']);
+  assert.deepEqual(pg.listed(), ['stm.xls']);
+  await pg.click('#h2-check');
+  await pg.click('#h2-go');
+  assert.deepEqual(pg.imports().slice(4), ['begin REP OPD_UC', 'commit REP OPD_UC']);
+  assert.match(pg.$('#h2-sum').textContent, /สรุปผลการนำเข้า REP/);
+  // a chunk refused after the begin: the stage is cancelled, and the row is named by its file
+  const two = openPage(t);
+  two.back.answers['pp.import.chunk'] = [new ApiError('INVALID_INPUT', 'แถวที่ 3: HN ไม่ถูกต้อง')];
+  await two.open();
+  await two.drop(hos('a.xls', 2), hos('b.xls', 2, { from: 10 }));
+  await two.click('#hp-check');
+  assert.deepEqual(two.pp(), ['begin visits 4', 'chunk 0 4', 'cancel visits']);
+  assert.equal(two.$('#hp-msg').textContent, 'ทะเบียนบริการ: ไฟล์ b.xls ครั้งบริการที่ส่งเข้า PP ลำดับที่ 1: HN ไม่ถูกต้อง');
+  assert.equal(visible(two.$('#hp-go')), false);
+});
+
+test('one operation at a time: while PP checks, the AR steps and the file list are locked, and the other way', async (t) => {
+  const pg = openPage(t);
+  await pg.open();
+  await pg.drop(hos(), stm());
+  await pg.click('#h-skip');
+  assert.equal(pg.$('#h2-check').disabled, false);
+  const hold = later();
+  pg.back.wait['pp.import.chunk'] = hold.p;
+  await pg.click('#hp-check');
+  assert.deepEqual(pg.pp(), ['begin visits 2', 'chunk 0 2'], 'the first chunk waits for its answer');
+  assert.equal(pg.$('#s-check').disabled, true);
+  assert.equal(pg.$('#h2-check').disabled, true);
+  assert.equal(pg.$('#h-file').disabled, true);
+  assert.ok(pg.dom.root.querySelectorAll('.h-remove').every((b) => b.disabled));
+  hold.release(); await flush();
+  delete pg.back.wait['pp.import.chunk'];
+  assert.equal(pg.$('#s-check').disabled, false);
+  assert.equal(pg.$('#h2-check').disabled, false, 'a PP check held does not shut step 2');
+  assert.equal(pg.$('#h-file').disabled, false);
+  // while step 2 stages, PP is locked
+  const hold2 = later();
+  pg.back.wait['ar.import.chunk'] = hold2.p;
+  await pg.click('#h2-check');
+  assert.equal(pg.$('#hp-go').disabled, true);
+  assert.equal(pg.$('#hp-cancel').disabled, true);
+  hold2.release(); await flush();
+  assert.equal(pg.$('#hp-go').disabled, false);
+});
+
+test('a changed file list cancels the PP check; "ยกเลิก" cancels it too', async (t) => {
+  const pg = openPage(t);
+  await pg.open();
+  await pg.drop(hos(), stm());
+  await pg.click('#hp-check');
+  let from = pg.dom.calls.length;
+  await pg.drop(xlsxFile('more.xlsx', [['x'], [1]]));
+  assert.deepEqual(pg.pp(from), ['cancel visits', 'cancel statement']);
+  assert.equal(pg.$('#hp-sum').innerHTML, '');
+  assert.ok(visible(pg.$('#hp-check')));
+  await pg.click('#hp-check');
+  from = pg.dom.calls.length;
+  await pg.click('#hp-cancel');
+  assert.deepEqual(pg.pp(from), ['cancel visits', 'cancel statement']);
+  assert.ok(pg.dom.toasts().includes('ยกเลิกแล้ว'));
+  assert.ok(visible(pg.$('#hp-check')));
+});
+
+test('step 1 clears the HOSxP file, then "ตรวจ PP" still sends its visits', async (t) => {
+  const pg = openPage(t);
+  await pg.open();
+  await pg.drop(hos('hos.xls', 3), stm());
+  await pg.click('#s-check');
+  await pg.click('#s-go');
+  assert.deepEqual(pg.listed(), ['stm.xls'], 'step 1 took the setup file out of the list, as before');
+  assert.equal(pg.text('#hp-files'), 'ไฟล์ที่ส่งเข้า PP — ทะเบียนบริการ: hos.xls (นำเข้าขั้นที่ 1 แล้ว) · Statement: stm.xls');
+  await pg.click('#hp-check');
+  assert.deepEqual(pg.params('pp.import.begin').map((p) => [p.kind, p.fileNames, p.rowCount]), [['visits', ['hos.xls'], 3], ['statement', ['stm.xls'], 2]]);
+});
+
+test('a later STM drop keeps the kept HOSxP data; a dropped file of the same name replaces it', async (t) => {
+  const pg = openPage(t);
+  await pg.open();
+  await pg.drop(hos('hos.xls', 3));
+  await pg.click('#s-check');
+  await pg.click('#s-go');
+  assert.deepEqual(pg.listed(), []);
+  await pg.drop(stm());
+  assert.equal(pg.text('#hp-files'), 'ไฟล์ที่ส่งเข้า PP — ทะเบียนบริการ: hos.xls (นำเข้าขั้นที่ 1 แล้ว) · Statement: stm.xls');
+  await pg.click('#hp-check');
+  assert.deepEqual(pg.params('pp.import.begin').map((p) => p.rowCount), [3, 2]);
+  // hos.xls again, with 5 visits: the new file replaces the kept one (and the check made before is cancelled)
+  let from = pg.dom.calls.length;
+  await pg.drop(hos('hos.xls', 5, { size: 2000 }));
+  assert.deepEqual(pg.pp(from), ['cancel visits', 'cancel statement']);
+  assert.equal(pg.text('#hp-files'), 'ไฟล์ที่ส่งเข้า PP — ทะเบียนบริการ: hos.xls · Statement: stm.xls');
+  from = pg.dom.calls.length;
+  await pg.click('#hp-check');
+  assert.deepEqual(pg.params('pp.import.begin', from).map((p) => [p.fileNames, p.rowCount]), [[['hos.xls'], 5], [['stm.xls'], 2]]);
+  // removing that file leaves no HOSxP file for PP: the kept one is gone for good
+  await pg.click('#hp-cancel');
+  pg.dom.root.querySelectorAll('.h-remove')[1].click(); await flush();
+  assert.deepEqual(pg.listed(), ['stm.xls']);
+  assert.equal(pg.text('#hp-files'), 'ไฟล์ที่ส่งเข้า PP — Statement: stm.xls');
+});
+
+test('a commit drops the kept files; so does "ยกเลิก"', async (t) => {
+  const pg = openPage(t);
+  await pg.open();
+  await pg.drop(hos(), stm());
+  await pg.click('#s-check');
+  await pg.click('#s-go');
+  await pg.click('#hp-check');
+  await pg.click('#hp-go');
+  assert.equal(pg.text('#hp-files'), 'ไฟล์ที่ส่งเข้า PP — Statement: stm.xls');
+  const from = pg.dom.calls.length;
+  await pg.click('#hp-check');
+  assert.deepEqual(pg.pp(from).filter((c) => c.startsWith('begin')), ['begin statement 2']);
+  // cancelled: the kept file goes as well
+  const c = openPage(t);
+  await c.open();
+  await c.drop(hos());
+  await c.click('#s-check');
+  await c.click('#s-go');
+  await c.click('#hp-check');
+  await c.click('#hp-cancel');
+  assert.equal(c.text('#hp-files'), 'ยังไม่มีไฟล์ที่ส่งเข้า PP');
+  assert.equal(c.$('#hp-check').disabled, true);
+});
+
+test('runPpImport: begin is not retried; a retryable chunk error is, up to `retries`; the error carries the importId', async () => {
+  const calls = [];
+  let chunkFails = 2;
+  const api = async (action, p) => {
+    calls.push(action);
+    if (action === 'pp.import.begin') return { importId: 'P1' };
+    if (action === 'pp.import.chunk' && chunkFails-- > 0) throw new ApiError('NETWORK', 'เครือข่ายขัดข้อง');
+    if (action === 'pp.import.preview') return { kind: p.importId };
+    return {};
+  };
+  const sleeps = [];
+  const progress = [];
+  const out = await runPpImport(api, { kind: 'statement', fileNames: ['s.xls'], rows: Array(501).fill({}) },
+    { retries: 3, sleep: async (ms) => { sleeps.push(ms); }, onProgress: (p) => progress.push(p) });
+  assert.deepEqual(out, { importId: 'P1', preview: { kind: 'P1' } });
+  assert.deepEqual(calls, ['pp.import.begin', 'pp.import.chunk', 'pp.import.chunk', 'pp.import.chunk', 'pp.import.chunk', 'pp.import.preview']);
+  assert.deepEqual(sleeps, [1000, 2000]);
+  assert.deepEqual(progress, [{ sent: 500, total: 501 }, { sent: 501, total: 501 }]);
+  // a begin refused is thrown at once
+  let n = 0;
+  await assert.rejects(runPpImport(async () => { n++; throw new ApiError('CONFLICT', 'x'); }, { kind: 'statement', fileNames: ['s'], rows: [{}] }, { sleep: async () => {} }), /x/);
+  assert.equal(n, 1);
+  // past the retries the error goes out with the importId; a visits import of 0 rows sends no chunk
+  const err = await runPpImport(async (a) => { if (a === 'pp.import.begin') return { importId: 'P2' }; throw new ApiError('INTERNAL', 'y'); },
+    { kind: 'statement', fileNames: ['s'], rows: [{}] }, { retries: 1, sleep: async () => {} }).catch((e) => e);
+  assert.equal(err.importId, 'P2');
+  const seen = [];
+  await runPpImport(async (a, p) => { seen.push([a, p]); return a === 'pp.import.begin' ? { importId: 'P3' } : {}; },
+    { kind: 'visits', fileNames: ['h'], rows: [], ranges: [{ from: '2026-11-01', to: '2026-11-30' }] });
+  assert.deepEqual(seen.map(([a]) => a), ['pp.import.begin', 'pp.import.preview']);
+  assert.deepEqual(seen[0][1], { kind: 'visits', fileNames: ['h'], rowCount: 0, ranges: [{ from: '2026-11-01', to: '2026-11-30' }] });
+});
+
+test('commitPpImport sends one commit; cancelPpImport swallows a refusal', async () => {
+  const calls = [];
+  const r = await commitPpImport(async (a, p) => { calls.push([a, p]); return { fys: [] }; }, 'P1');
+  assert.deepEqual(r, { fys: [] });
+  assert.deepEqual(calls, [['pp.import.commit', { importId: 'P1' }]]);
+  await assert.rejects(commitPpImport(async () => { throw new ApiError('CONFLICT', 'z'); }, 'P1'), /z/);
+  await cancelPpImport(async () => { throw new ApiError('INVALID_INPUT', 'gone'); }, 'P1');
+});

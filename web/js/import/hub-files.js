@@ -4,13 +4,19 @@ import { autoCandidate, applySetupTemplate, applyCrTemplate, applyOpdRepTemplate
 import { OPD_REGS, AR_REGS } from '../ar/registers.js';
 import { fmtDateTimeBE } from '../format.js';
 
-// Where a recognised file can go. One file may go to several destinations (a later phase adds PP here); a destination
-// the user lacks `cap` for is shown as "ข้าม (ไม่มีสิทธิ์)".
+// Where a recognised file can go. One file may go to several destinations; a destination the user lacks `cap` for is
+// shown as "ข้าม (ไม่มีสิทธิ์)".
 export const DESTINATIONS = [
   { id: 'ar-opd-setup', cap: 'ar.import', types: ['SETUP', 'CR'], label: () => 'ตั้งหนี้ OPD ทุกกลุ่ม' },
   { id: 'ar-opd-rep', cap: 'ar.import', types: ['REP'], label: (o) => `REP ทะเบียน ${AR_REGS[o.reg].short}` },
+  // PP Claim (import/hub-pp-step.js): the HOSxP export, and the OP UC STM only (regs: no other STM holds PP at column AI)
+  { id: 'pp-visits', cap: 'pp.import', types: ['SETUP'], label: () => 'PP Claim: ทะเบียนบริการ' },
+  { id: 'pp-statement', cap: 'pp.import', types: ['REP'], regs: ['OPD_UC'], label: () => 'PP Claim: Statement' },
 ];
-export const destinationsOf = (option) => DESTINATIONS.filter((d) => d.types.includes(option.type));
+// The destinations of an option, each with skip: the user (caps) lacks its cap.
+export const destinationsOf = (option, caps = []) => DESTINATIONS
+  .filter((d) => d.types.includes(option.type) && (!d.regs || d.regs.includes(option.reg)))
+  .map((d) => ({ ...d, skip: !caps.includes(d.cap) }));
 
 const SETUP_TYPES = ['SETUP', 'CR'];
 const SEP = '\u0001';

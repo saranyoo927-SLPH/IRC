@@ -103,8 +103,9 @@ test('HOSxP, STM and an unknown file: kind, template and destination per row', a
   await s.drop(xlsxFile('hos.xls', HOS, { lastModified: 7 }), stm('stm.xls'), unknown());
   assert.deepEqual(s.box.querySelectorAll('#h-list thead th').map((th) => th.textContent.trim()), ['ไฟล์', 'ชนิด', 'แม่แบบ', 'ส่งเข้า', 'เอาออก']);
   const rows = s.rows();
-  assert.deepEqual(rows[0], ['hos.xls', 'ไฟล์ตั้งหนี้', 'ตั้งหนี้ HOSxP', 'ตั้งหนี้ OPD ทุกกลุ่ม']);
-  assert.deepEqual(rows[1], ['stm.xls', 'REP/Statement (3 ชีต)', 'STM UC OP', 'REP ทะเบียน OPD UC']);
+  // the PP destinations need pp.import, which this account lacks
+  assert.deepEqual(rows[0], ['hos.xls', 'ไฟล์ตั้งหนี้', 'ตั้งหนี้ HOSxP', 'ตั้งหนี้ OPD ทุกกลุ่ม, PP Claim: ทะเบียนบริการ · ข้าม (ไม่มีสิทธิ์)']);
+  assert.deepEqual(rows[1], ['stm.xls', 'REP/Statement (3 ชีต)', 'STM UC OP', 'REP ทะเบียน OPD UC, PP Claim: Statement · ข้าม (ไม่มีสิทธิ์)']);
   assert.deepEqual(rows[2].slice(0, 3), ['xxx.xlsx', 'ไม่รู้จัก', '—']);
   assert.match(rows[2][3], /ตั้งแม่แบบที่หน้านำเข้าของงานนั้นก่อน/);
   const links = s.box.querySelectorAll('#h-list tr.h-row')[2].querySelectorAll('a');
@@ -460,7 +461,7 @@ test('templates that failed to load are named while any file read then is listed
   assert.equal(s.msgEl.textContent, '');
   assert.equal(s.box.querySelector('#h-tpl-warn'), null);
   // the setup file is picked by itself again; the STM file fits two registers now, so it waits for the clerk
-  assert.deepEqual(s.rows()[1].slice(2), ['ตั้งหนี้ HOSxP', 'ตั้งหนี้ OPD ทุกกลุ่ม']);
+  assert.deepEqual(s.rows()[1].slice(2), ['ตั้งหนี้ HOSxP', 'ตั้งหนี้ OPD ทุกกลุ่ม, PP Claim: ทะเบียนบริการ · ข้าม (ไม่มีสิทธิ์)']);
   assert.equal(s.rows()[0][2], '[เลือกแม่แบบ]');
   assert.equal(s.box.querySelector('.h-pick').options.length, 3);
 });

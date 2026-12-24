@@ -7,7 +7,9 @@ import { MAX_FILE_BYTES } from '../dmis/import-run.js';
 import { readWorkbookModel } from '../ar/view-util.js';
 import { rowErrorsHtml, TYPE_TEXT } from '../ar/opd-forms.js';
 import { AR_REGS, OPD_REGS } from '../ar/registers.js';
-import { loadHubTemplates, classifyWorkbook, newFiles, priorImportText, destinationsOf } from './hub-files.js';
+import { loadHubTemplates, classifyWorkbook, newFiles, priorImportText, destinationsOf, DESTINATIONS } from './hub-files.js';
+import { hasCap } from '../session.js';
+import { ppReadModel, ppTakes, ppFileNote } from './pp-import-run.js';
 
 const SETUP_TYPES = ['SETUP', 'CR'];
 const msgOf = (e, fallback) => (e && e.message) || fallback;
@@ -23,6 +25,9 @@ const WAIT_DROP = 'รอให้งานที่ทำอยู่เสร�
 const tplWarnText = (regs) => (regs.length
   ? `โหลดแม่แบบของทะเบียน ${regs.map((reg) => AR_REGS[reg].short).join(', ')} ไม่สำเร็จ ไฟล์ที่อ่านตอนนั้นอาจเข้ากับแม่แบบของทะเบียนนั้นด้วย ระบบจึงไม่เลือกแม่แบบให้ — เลือกไฟล์อีกครั้ง`
   : '');
+// The caps of this account that some destination needs (a destination without its cap is shown as skipped).
+const destCaps = () => [...new Set(DESTINATIONS.map((d) => d.cap))].filter(hasCap);
+const SKIP_TEXT = ' · ข้าม (ไม่มีสิทธิ์)';
 const optionText = (o) => `${o.name} (${TYPE_TEXT[o.type]} · ${o.type === 'REP' ? AR_REGS[o.reg].short : 'ชีต ' + o.sheet})`;
 const errorsOf = (o) => (o.type === 'REP'
   ? o.sheets.flatMap((s) => (s.read.errors || []).map((e) => `ชีต ${s.sheet}: ${e}`))
@@ -46,7 +51,7 @@ function templateHtml(f, i) {
 
 function destinationHtml(f) {
   const o = chosen(f);
-  if (o) return destinationsOf(o).map((d) => d.label(o)).join(', ');
+  if (o) return destinationsOf(o, destCaps()).filter((d) => d.skip || ppTakes(f.pp, d)).map((d) => d.label(o) + (d.skip ? SKIP_TEXT : '')).join(', ');
   if (isUnknown(f)) return html`ตั้งแม่แบบที่หน้านำเข้าของงานนั้นก่อน: <a href="#/ar/OPD/setup">นำเข้าตั้งหนี้ OPD</a> · <a href="#/ar/OPD_UC/rep">นำเข้า REP OPD</a>`;
   return '—';
 }
@@ -56,7 +61,9 @@ function underHtml(f, history) {
   const o = chosen(f);
   if (!o) return '';
   const warn = priorImportText(o, history, f.name);
-  return rowErrorsHtml(errorsOf(o)) + (warn ? html`<span class="badge badge-warn">${warn}</span>`.toString() : '');
+  const ppNote = ppFileNote(f.pp, o, destCaps());
+  return rowErrorsHtml(errorsOf(o)) + (warn ? html`<span class="badge badge-warn">${warn}</span>`.toString() : '')
+    + (ppNote ? html`<span class="badge badge-warn">${ppNote}</span>`.toString() : '');
 }
 
 function listHtml(files, history) {
@@ -160,7 +167,10 @@ export function mountHubFiles(box, { api, msgEl, maxBytes = MAX_FILE_BYTES, regs
     try {
       const model = await readWorkbookModel(file, { maxBytes });
       if (!model.sheetNames.length) throw new Error('ไม่พบชีตในไฟล์นี้');
-      return { ...classifyWorkbook(model, templates, meta), failed: templates.failed };
+      const x = { ...classifyWorkbook(model, templates, meta), failed: templates.failed };
+      // the PP columns are read now: the model is not kept
+      if (hasCap('pp.import')) x.pp = ppReadModel(model, file.name);
+      return x;
     } catch (e) {
       return { ...meta, options: [], pick: null, choiceKey: '', failed: [], error: msgOf(e, 'อ่านไฟล์ไม่ได้') };
     }
@@ -256,6 +266,8 @@ export function mountHubFiles(box, { api, msgEl, maxBytes = MAX_FILE_BYTES, regs
     idleRep: () => st.files.filter((f) => f.pick === null && f.options.some(isRep)).length,
     hasSetup: () => pickedBy(isSetup).length > 0,
     hasRep: () => pickedBy(isRep).length > 0,
+    // the files with a chosen template and their PP columns ({ name, option, pp }), for the PP step
+    ppFiles: () => st.files.filter((f) => f.pp && chosen(f)).map((f) => ({ name: f.name, option: chosen(f), pp: f.pp })),
     busy: () => st.busy,
     lock: (on) => { st.locks.list = !!on; sync(); },
     clear: () => { st.files = []; st.refs = {}; draw(); },

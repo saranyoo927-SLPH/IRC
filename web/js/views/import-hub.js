@@ -15,6 +15,7 @@ import { importHistoryCells } from '../ar/view-util.js';
 import { mountHubFiles } from '../import/hub-filelist.js';
 import { mountOpdSetupStep } from '../ar/opd-setup-step.js';
 import { mountRepStep } from '../import/hub-rep-step.js';
+import { mountPpStep } from '../import/hub-pp-step.js';
 
 // The file cap of this page; the other import pages keep theirs.
 export const HUB_MAX_FILE_BYTES = 50 * 1024 * 1024;
@@ -72,6 +73,11 @@ export async function mount(root) {
       <p id="h2-msg" class="muted" aria-live="polite"></p>
       <div id="h2-step"></div>
     </div>
+    ${hasCap('pp.import') ? html`<div class="card" id="h-pp" hidden>
+      <h2>PP Claim</h2>
+      <p id="hp-msg" class="muted" aria-live="polite"></p>
+      <div id="hp-step"></div>
+    </div>` : ''}
     <div class="card" id="h-hist" aria-busy="true"><p class="muted">กำลังโหลด...</p></div>`.toString();
   const $ = (s) => root.querySelector(s);
   const step1El = $('#h-step1'), step2El = $('#h-step2'), crEl = $('#h-s1-cr'), waitEl = $('#h-s1-wait'), skipBtn = $('#h-skip'),
@@ -81,6 +87,8 @@ export async function mount(root) {
   // callback below works (and never throws) while a later piece does not exist yet. A refresh only redraws: it never
   // starts an operation or calls an onChange, so the pieces cannot call each other round and round.
   let files = null, setup = null, rep = null;
+  // pp: the PP Claim step (import/hub-pp-step.js), only for an account with pp.import.
+  let pp = null;
   // skipped: "ข้ามขั้นที่ 1" was pressed since the file list last changed.
   let skipped = false;
   // installed: the OPD registers of the MAPPING step 1 read last (undefined until it answers, null when it could not).
@@ -91,6 +99,7 @@ export async function mount(root) {
   const filesBusy = () => !!files && files.busy();
   const setupWorking = () => !!setup && setup.working();
   const repWorking = () => !!rep && rep.working();
+  const ppWorking = () => !!pp && pp.working();
   const hasSetup = () => !!files && files.hasSetup();
   // a setup file in the list that waits for its template (step 1 does not use it until it is picked)
   const pendingSetup = () => !!files && files.setupSource.idle() > 0;
@@ -102,8 +111,8 @@ export async function mount(root) {
   const imported = () => !!setup && setup.anyImported();
   const setupHolds = () => !!setup && setup.holds();
   const repHolds = () => !!rep && rep.holds();
-  // Step 1 can run nothing while the file list or step 2 works, or while step 2 holds staged imports.
-  const setupBlocked = () => filesBusy() || repWorking() || repHolds();
+  // Step 1 can run nothing while the file list, step 2 or PP works, or while step 2 holds staged imports.
+  const setupBlocked = () => filesBusy() || repWorking() || repHolds() || ppWorking();
 
   // Shows the cards, step 1's lines and the skip button for the state of the pieces. Step 1's card shows while a setup
   // file is picked or waits for its pick, and stays while it has imported, so its result is still seen once its files
@@ -119,6 +128,7 @@ export async function mount(root) {
       waitEl.hidden = !(repHolds() && setupFiles);
       skipBtn.hidden = !setupFiles || skipped || imported();
       skipBtn.disabled = setupBlocked() || setupWorking();
+      if (pp) { pp.refresh(); $('#h-pp').hidden = !pp.shown(); } // every piece's change comes through here
     } catch { /* never throws */ }
   }
   const refreshAll = () => { quiet(() => setup.refresh()); quiet(() => rep.refresh()); refreshPage(); };
@@ -168,6 +178,7 @@ export async function mount(root) {
     beforeChange: async (kind) => {
       try { await setup.reset(kind); } catch { /* never rejects */ }
       try { await rep.reset(); } catch { /* never rejects */ }
+      try { if (pp) await pp.reset(); } catch { /* never rejects */ }
       skipped = false;
     },
   });
@@ -176,7 +187,8 @@ export async function mount(root) {
   const source = {
     ready: () => files.setupSource.ready(),
     idle: () => files.setupSource.idle(),
-    clear: () => files.setupSource.clear(),
+    // the PP step keeps the PP data of the HOSxP files step 1 takes out of the list
+    clear: () => { quiet(() => { if (pp) pp.keep(); }); files.setupSource.clear(); },
     busy: setupBlocked,
     lock: (on) => { quiet(() => files.setupSource.lock(on)); quiet(() => rep.refresh()); refreshPage(); },
   };
@@ -189,12 +201,22 @@ export async function mount(root) {
   });
   rep = mountRepStep($('#h2-step'), {
     api, msgEl: $('#h2-msg'), getFiles: () => files.repFiles(), idleFiles: () => files.idleRep(), gate,
-    pageBusy: () => filesBusy() || setupWorking() || setupHolds(),
+    pageBusy: () => filesBusy() || setupWorking() || setupHolds() || ppWorking(),
     lock: (on) => { quiet(() => files.lock(on)); quiet(() => setup.refresh()); refreshPage(); },
     onChange: () => { quiet(() => setup.refresh()); refreshPage(); },
     // the registers last known; before MAPPING answers, its own load is still to come
     onCommitted: () => { if (installed !== undefined) loadHistory(); },
   });
+  // PP: apart from the AR steps (it waits for neither), but one operation at a time: it is busy while another piece works,
+  // and its lock locks the file list.
+  if (hasCap('pp.import')) {
+    pp = mountPpStep($('#hp-step'), {
+      api, msgEl: $('#hp-msg'), getFiles: () => files.ppFiles(),
+      pageBusy: () => filesBusy() || setupWorking() || repWorking(),
+      lock: (on) => { quiet(() => files.lock(on)); quiet(() => setup.refresh()); quiet(() => rep.refresh()); refreshPage(); },
+      onChange: refreshAll,
+    });
+  }
 
   // "ข้ามขั้นที่ 1": step 1's stages are cancelled (its cancel), step 2 opens, and the focus goes to its check.
   skipBtn.addEventListener('click', async () => {
