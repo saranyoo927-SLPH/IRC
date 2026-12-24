@@ -1055,11 +1055,13 @@ test('pp nightly: a failed nightly run logs only the error name of a non-API err
   }
 });
 
-// 5 FYs × 21,000 visits (2567–2571) and a Statement row for every third one: the registry reads them all, the engine
-// the FY and its 120-day margins.
-test('one FY sync with 5 stored FYs (~105,000 synthetic visits) finishes in under 30 s in Node', () => {
+// 5 FYs × 21,000 visits (2567–2571): the registry reads them all, the engine the FY and its 120-day margins. The synced
+// FY holds a real FY's Statement volume (Task 15: ~78,000 rows, ~96% at PP 0, the rest PP 360, on the visits' people
+// and days); the other FYs a Statement row for every third visit.
+test('one FY sync with 5 stored FYs (~105,000 synthetic visits, 78,000 Statement rows in the FY) finishes in under 30 s in Node', () => {
   const kinds = [[BH.anc], [BH.iron], [BH.fpg], [BH.pillComb], [BH.ppExam, BH.ppDrug], [BH.tchdl], [BH.pregTest], [BH.cbc]];
-  const visits = [], stm = [];
+  const STM_FY = 78000;
+  const visits = [], stm = [], fy69 = [];
   let n = 0;
   for (let fy = 2567; fy <= 2571; fy++) {
     const start = Date.UTC(fy - 544, 9, 1);
@@ -1069,16 +1071,28 @@ test('one FY sync with 5 stored FYs (~105,000 synthetic visits) finishes in unde
       const hn = String(990000000 + (n % 40000));
       const v = visit({ hn, cid: '', name: PP_PII[5], age: String(20 + (n % 50)) + '-00-00', date, time: String(800 + (i % 50)).padStart(4, '0'), bh: kinds[n % kinds.length], rep: '69' + String(n).padStart(7, '0') });
       visits.push(v);
-      if (n % 3 === 0) stm.push(stmOf({ hn, cid: '', name: PP_PII[5] }, date, v.rep, String(n), 360));
+      if (fy === 2569) fy69.push(v);
+      else if (n % 3 === 0) stm.push(stmOf({ hn, cid: '', name: PP_PII[5] }, date, v.rep, String(n), 360));
     }
   }
+  for (let i = 0; i < STM_FY; i++) {
+    const v = fy69[i % fy69.length];
+    stm.push(stmOf({ hn: v.hn, cid: '', name: PP_PII[5] }, v.date, v.rep, 'S' + i, i % 25 === 0 ? 360 : 0));
+  }
   const f = setup({ visits, stm, fys: [2567, 2568, 2569, 2570, 2571], now: 'real' });
+  assert.equal(G.ppDataOf_(G.ppSettings_(f.svc), 2569).stmN, STM_FY);
   const t0 = Date.now();
   const r = sync(f);
   const ms = Date.now() - t0;
-  console.log('pp sync of FY 2569 with ' + visits.length + ' stored visits and ' + stm.length + ' Statement rows: ' + ms + ' ms');
+  console.log('pp sync of FY 2569 with ' + visits.length + ' stored visits and ' + stm.length + ' Statement rows (' + STM_FY + ' in FY 2569): ' + ms + ' ms');
   assert.equal(r.status, 'ok');
   assert.equal(lastLog(f).tabs_read, '5');
   assert.ok(r.svcRows > 20000);
+  // The FY cut holds every Statement row of the FY; the slot keeps each one with PP(AI) and drops the PP-0 rows no
+  // service names.
+  assert.equal(r.stmRows, STM_FY);
+  assert.equal(lastLog(f).stm_rows, String(STM_FY));
+  assert.equal(live(f, 'STM').filter((x) => x.pp === '360').length, STM_FY / 25);
+  assert.ok(live(f, 'STM').length < STM_FY);
   assert.ok(ms < 30000, ms + ' ms');
 });
