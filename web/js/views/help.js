@@ -33,9 +33,9 @@ function openHtml(href, caps, loggedIn) {
     : html`<a class="btn" href="${'#/login?returnTo=' + encodeURIComponent(href)}">${lock} เปิดหน้านี้</a>`;
 }
 
-const pageCard = (p, caps, loggedIn) => {
+const pageCard = (p, caps, loggedIn, i) => {
   const who = p.href ? whoCanOpen(capOf(p.href)) : '';
-  return html`<div class="card help-page"><h2>${p.title}</h2><p>${p.what}</p>
+  return html`<div class="card help-page" id="${'help-card-' + i}"><h2>${p.title}</h2><p>${p.what}</p>
     ${who ? html`<p class="muted">เปิดได้: ${who}</p>` : ''}
     <ol>${p.steps.map((s) => html`<li>${s}</li>`)}</ol>
     ${p.notes && p.notes.length ? html`<h3>ข้อควรระวัง</h3><ul>${p.notes.map((n) => html`<li>${n}</li>`)}</ul>` : ''}
@@ -47,7 +47,7 @@ export function renderTopic(meta, topic, caps, loggedIn) {
   const prev = i > 0 ? HELP_TOPICS[i - 1] : null;
   const next = i >= 0 && i < HELP_TOPICS.length - 1 ? HELP_TOPICS[i + 1] : null;
   return html`${pageHead({ eyebrow: EYEBROW, title: meta.title, desc: topic.intro })}
-    ${topic.pages.map((p) => pageCard(p, caps, loggedIn))}
+    ${topic.pages.map((p, n) => pageCard(p, caps, loggedIn, n))}
     <div class="help-nav"><a href="${HELP_HUB.href}">← สารบัญคู่มือ</a>
       ${prev ? html`<a href="${prev.href}">← ${prev.title}</a>` : ''}${next ? html`<a href="${next.href}">${next.title} →</a>` : ''}</div>`;
 }
@@ -60,7 +60,7 @@ export const renderLocked = (meta) => html`${pageHead({ eyebrow: EYEBROW, title:
 
 let loadSeq = 0;
 
-export async function mount(root, { params = {} } = {}, deps = {}) {
+export async function mount(root, { params = {}, query = {} } = {}, deps = {}) {
   const {
     load = loadTopic,
     caps = () => getSession()?.caps ?? ['view.summary'],
@@ -83,4 +83,9 @@ export async function mount(root, { params = {} } = {}, deps = {}) {
   if (seq !== loadSeq) return;
   if (!topic) return paint(html`${pageHead({ eyebrow: EYEBROW, title: meta.title })}<div class="card" role="alert"><p>โหลดคู่มือไม่สำเร็จ</p></div>`);
   paint(renderTopic(meta, topic, caps(), signedIn()));
+  const card = query && query.card;
+  if (typeof card === 'string' && /^\d+$/.test(card) && Number(card) < topic.pages.length) {
+    const el = root.querySelector?.('#help-card-' + Number(card));
+    if (el) { el.classList.add('help-card-hit'); if (typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'start' }); }
+  }
 }

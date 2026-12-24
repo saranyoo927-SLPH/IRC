@@ -8,15 +8,17 @@
 // addEventListener / dispatchEvent with bubbling; click() (a clerk's click: nothing when the element is disabled or
 // not shown, i.e. it or an ancestor is hidden, or it is in a closed <details>; a checkbox toggles and fires input
 // and change; a <summary> toggles its <details>); focus() / blur() and document.activeElement, which falls back to
-// <body> when the focused element leaves the tree. focus() does nothing on an element that cannot take focus or is
-// not shown.
+// <body> for good, as a browser's does, when the focused element (or an ancestor) leaves the tree or the element is
+// disabled. focus() does nothing on an element that cannot take focus or is not shown.
 // Not supported: layout, CSS and style, capture listeners, focus/blur/toggle events, form submission (fire 'submit'
 // on the form), labels, radio groups, HTML's implied end tags, <script>/<textarea> content rules.
 //
-// installDom({ api, caps }) puts on globalThis: document; sessionStorage with a signed-in session holding `caps`
-// (caps: null, signed out); location; fetch, which answers api.js through `api(action, params)` (a throw becomes
-// { ok: false, error: { code, message } }); XLSX, which reads xlsxFile() files; and setTimeout/clearTimeout that hold
-// their timers until runTimers() (so a toast stays on the page). uninstall() puts the previous globals back.
+// installDom({ api, caps, user, files }) puts on globalThis: document; sessionStorage with a signed-in session holding
+// `caps` and, when given, `user` ({ username, role }) (caps: null, signed out); location; fetch, which answers api.js
+// through `api(action, params)` (a throw becomes { ok: false, error: { code, message } }) and, when `files` is given,
+// answers a fetch without a body from files[url] (an object or a string; a missing url rejects); XLSX, which reads
+// xlsxFile() files; and setTimeout/clearTimeout that hold their timers until runTimers() (so a toast stays on the
+// page). uninstall() puts the previous globals back.
 
 const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0' };
@@ -42,7 +44,7 @@ class FakeNode {
   get isConnected() { return docOf(this) !== null; }
   remove() {
     const p = this.parentNode;
-    if (p) { p.childNodes.splice(p.childNodes.indexOf(this), 1); this.parentNode = null; }
+    if (p) { dropFocusIn(this); p.childNodes.splice(p.childNodes.indexOf(this), 1); this.parentNode = null; }
   }
   after(...nodes) {
     const p = this.parentNode;
@@ -90,6 +92,12 @@ class FakeText extends FakeNode {
 
 const toNode = (n) => (typeof n === 'string' ? new FakeText(n) : n);
 const docOf = (n) => { let x = n; while (x && !(x instanceof FakeDocument)) x = x.parentNode; return x || null; };
+// A node leaving the tree takes the focus with it when the focused element is the node or inside it.
+const dropFocusIn = (n) => {
+  const doc = docOf(n);
+  if (!doc?.focused) return;
+  for (let x = doc.focused; x; x = x.parentNode) if (x === n) { doc.focused = null; return; }
+};
 const FOCUSABLE = new Set(['input', 'select', 'textarea', 'button', 'summary']);
 // Shown: no hidden ancestor, and not in a closed <details> other than as its summary.
 const shown = (e) => {
@@ -113,7 +121,11 @@ class FakeElement extends FakeNode {
   get previousElementSibling() { const s = this.parentNode?.children ?? []; return s[s.indexOf(this) - 1] || null; }
 
   getAttribute(n) { const v = this.attrs.get(String(n).toLowerCase()); return v === undefined ? null : v; }
-  setAttribute(n, v) { this.attrs.set(String(n).toLowerCase(), String(v)); }
+  setAttribute(n, v) {
+    const k = String(n).toLowerCase();
+    this.attrs.set(k, String(v));
+    if (k === 'disabled') { const doc = docOf(this); if (doc && doc.focused === this) doc.focused = null; } // a disabled control loses focus
+  }
   removeAttribute(n) { this.attrs.delete(String(n).toLowerCase()); }
   hasAttribute(n) { return this.attrs.has(String(n).toLowerCase()); }
 
@@ -159,7 +171,7 @@ class FakeElement extends FakeNode {
   set innerHTML(s) { this.replaceChildren(); parseInto(this, String(s ?? '')); }
   get outerHTML() { return serialize(this); }
   append(...nodes) { for (const n of nodes.map(toNode)) { n.remove(); n.parentNode = this; this.childNodes.push(n); } }
-  replaceChildren(...nodes) { for (const n of this.childNodes) n.parentNode = null; this.childNodes = []; this.append(...nodes); }
+  replaceChildren(...nodes) { for (const n of this.childNodes) { dropFocusIn(n); n.parentNode = null; } this.childNodes = []; this.append(...nodes); }
 
   matches(sel) { return parseSelector(sel).some((parts) => matchesComplex(this, parts)); }
   closest(sel) {
@@ -346,12 +358,12 @@ const GLOBALS = ['document', 'sessionStorage', 'location', 'fetch', 'XLSX', 'set
 // Returns { document, root (a <main> in the body to mount a page into), calls ([action, params] of every api call),
 // toasts() (the toast texts on the page), runTimers() (runs the held timers, waiting on the page between them),
 // uninstall() }.
-export function installDom({ api = async (action) => { throw new Error(`fake api: no answer for ${action}`); }, caps = ['ar.import'] } = {}) {
+export function installDom({ api = async (action) => { throw new Error(`fake api: no answer for ${action}`); }, caps = ['ar.import'], user = null, files = null } = {}) {
   const saved = GLOBALS.map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]);
   const document = new FakeDocument();
   const root = document.createElement('main');
   document.body.append(root);
-  const store = new Map(caps ? [['irc.session', JSON.stringify({ token: 'test', caps })]] : []);
+  const store = new Map(caps ? [['irc.session', JSON.stringify({ token: 'test', caps, ...(user ? { user } : {}) })]] : []);
   const calls = [], timers = [];
   let seq = 0, now = 0;
   const values = {
@@ -359,6 +371,12 @@ export function installDom({ api = async (action) => { throw new Error(`fake api
     sessionStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => { store.set(k, String(v)); }, removeItem: (k) => { store.delete(k); } },
     location: { hash: '#/', hostname: 'example.org' },
     fetch: async (url, init = {}) => {
+      if (files && init.body === undefined) {
+        if (!Object.hasOwn(files, url)) throw new TypeError(`fake-dom: no file ${url}`);
+        const body = files[url];
+        const text = typeof body === 'string' ? body : JSON.stringify(body);
+        return { ok: true, status: 200, json: async () => JSON.parse(text), text: async () => text };
+      }
       const { action, token, ...params } = JSON.parse(init.body);
       calls.push([action, params]);
       let env;

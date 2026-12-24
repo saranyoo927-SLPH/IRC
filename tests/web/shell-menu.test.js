@@ -63,8 +63,13 @@ function changePage(hash) {
   for (const fn of winListeners.hashchange || []) fn();
 }
 
-renderShell(fakeEl('app'));
+const app = fakeEl('app');
+renderShell(app);
 refreshShell(); // app.js refreshes once more after loading meta.config
+
+test('the shell holds the IRIS host right after <main>', () => {
+  assert.match(app.innerHTML, /<\/main><div id="iris"><\/div>$/);
+});
 
 test('a submenu head click flips the submenu exactly once, however often the menu was redrawn', () => {
   const sub = fakeEl();
