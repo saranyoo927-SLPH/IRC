@@ -37,6 +37,8 @@ function actionTable_() {
     'ar.report': { fn: arReport_, cap: 'view.reports' },
     'ar.mapping.save': { fn: arMappingSave_, cap: 'admin' },
     'ar.mappings': { fn: arMappingsList_, cap: 'ar.import' },
+    'ct.import.preview': { fn: ctImportPreview_, cap: 'ct.import' },
+    'ct.import.commit': { fn: ctImportCommit_, cap: 'ct.import' },
     'ar.settings.save': { fn: arSettingsSave_, cap: 'admin' },
     'ar.refs.list': { fn: arRefsList_, cap: 'view.reports' },
     'ar.refs.receive': { fn: arRefsReceive_, cap: 'ar.edit' },
