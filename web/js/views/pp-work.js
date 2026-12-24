@@ -9,7 +9,7 @@ import { collectAllPages, loginBox, noteBox as note, pagerHtml } from '../dmis/v
 import { pageHead } from '../ui/page.js';
 import { currentFyBE } from './home.js';
 import { toCsv, downloadCsv } from '../pp/csv.js';
-import { dash, monthName, setFacet, emptyStateHtml, emptyCaps } from '../pp/view-util.js';
+import { dash, monthName, setFacet, emptyStateHtml, emptyCaps, bindFyHints } from '../pp/view-util.js';
 import { asOfText } from '../pp/model.js';
 import { TYPE_LABEL, LEVEL_LABEL, STATE_LABEL, MANUAL_STATES, STATE_FILTER, verifyCheck, verifyLines, levelApplies, listParams,
   CSV_HEADERS, csvRows, csvFilename } from '../pp/work-model.js';
@@ -117,6 +117,7 @@ export async function mount(root) {
       <div id="w-list" aria-busy="true">${skeletonRows(5)}</div>
       <div id="w-pager"></div>
     </div>`.toString();
+  bindFyHints(root); // the empty state's other-FY buttons
   const $ = (s) => root.querySelector(s);
   const listEl = $('#w-list'), pagerEl = $('#w-pager'), totalEl = $('#w-total'), exportBtn = $('#w-export'), bulkEl = $('#w-bulk');
   const form = $('#w-form'), submitBtn = form.querySelector('button[type=submit]');
@@ -147,7 +148,7 @@ export async function mount(root) {
       $('#w-asof').textContent = asOfText(data.syncedAt, data.syncedBy);
       if (data.empty) {
         st.total = 0; st.rows = []; st.selected.clear(); totalEl.textContent = ''; pagerEl.innerHTML = ''; bulkEl.hidden = true;
-        listEl.innerHTML = emptyStateHtml(data.empty, fy, emptyCaps());
+        listEl.innerHTML = emptyStateHtml(data.empty, fy, emptyCaps(), data.dataFys);
         loading = false; updateButtons(); listEl.removeAttribute('aria-busy');
         return;
       }

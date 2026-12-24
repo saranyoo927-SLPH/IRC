@@ -150,3 +150,24 @@ test('pp audit page: the DMIS link of a ktb-denied row opens no service detail; 
     (dom) => dom.root.querySelector('#a-list').innerHTML);
   assert.ok(list.includes('ยังไม่มีข้อมูลนำเข้าของปีงบ ') && list.includes('href="#/import"') && list.includes('ไปศูนย์นำเข้าไฟล์'));
 });
+
+test('pp audit and work pages: an empty FY\'s "ดูปีงบ" button asks the shell for that year', async () => {
+  const { bus } = await import('../../web/js/bus.js');
+  const WV = await import('../../web/js/views/pp-work.js');
+  const asked = [];
+  const onAsk = (e) => asked.push(e.detail);
+  bus.addEventListener('fy-select', onAsk);
+  try {
+    for (const [V, action] of [[AV, 'pp.services.list'], [WV, 'pp.work.list']]) {
+      const dom = installDom({ caps: ['view.individual'], api: async (a) => { if (a === action) return { empty: 'no-data', pageSize: 100, dataFys: [2569] }; throw new Error(`unexpected ${a}`); } });
+      try {
+        await V.mount(dom.root);
+        await flush();
+        // the page shows today's FY (no year picked in this session); 2569 is another one
+        dom.root.querySelector('button[data-pp-fy="2569"]').click();
+        await flush();
+      } finally { dom.uninstall(); }
+    }
+    assert.deepEqual(asked, [{ fy: 2569, remount: true }, { fy: 2569, remount: true }]);
+  } finally { bus.removeEventListener('fy-select', onAsk); }
+});

@@ -210,12 +210,21 @@ function ppEmptyOf_(settings, fy) {
   return ppDataOf_(settings, fy).visitsN > 0 ? 'not-synced' : 'no-data';
 }
 
+// The other FYs an empty page can send the user to: those of the year filter (fyOptions_) holding imported visits,
+// newest first.
+function ppOtherDataFys_(svc, settings, fy) {
+  const offered = fyOptions_(fyOfYmd_(svc.clock.today()));
+  return ppDataFys_(settings).filter(function (y) {
+    return y !== fy && offered.indexOf(y) !== -1 && ppDataOf_(settings, y).visitsN > 0;
+  }).sort(function (a, b) { return b - a; });
+}
+
 // The data-time line every list page shows: when the active slot was synced and by whom, the page size, and
-// why there is nothing to show when no slot is active (decided as in ppDashboard_).
+// why there is nothing to show when no slot is active (decided as in ppDashboard_), with the FYs that do hold data.
 function ppListMeta_(svc, fy) {
   const settings = ppSettings_(svc);
   const active = ppActiveOf_(settings, fy);
-  if (!active) return { pageSize: CONFIG.PP_PAGE_SIZE, empty: ppEmptyOf_(settings, fy) };
+  if (!active) return { pageSize: CONFIG.PP_PAGE_SIZE, empty: ppEmptyOf_(settings, fy), dataFys: ppOtherDataFys_(svc, settings, fy) };
   return { syncedAt: active.syncedAt, syncedBy: ppSyncedBy_(svc, active.runId), pageSize: CONFIG.PP_PAGE_SIZE };
 }
 
@@ -223,14 +232,15 @@ function ppListMeta_(svc, fy) {
 // from that month's rows (the ktb read facts stay the run's). A live slot of an FY whose imported visits are gone still
 // shows, flagged staleSource. missingMonths: the FY's months so far without imported visits (ppDataMissingMonths_).
 // ktb: the "through KTB" AGG (zeros for a slot written before it existed); warnings: the KTB warning of the run that
-// wrote the live slot.
+// wrote the live slot. stmN: the Statement rows the FY holds now (0: PP(AI) cannot be paid). An FY with no live slot
+// says why (empty) and which other FYs hold data (dataFys, ppOtherDataFys_).
 function ppDashboard_(params, ctx, svc) {
   const p = params || {};
   const fy = ppSetFy_(p.fy);
   const month = ppParseMonth_(p.month);
   const settings = ppSettings_(svc);
   const active = ppActiveOf_(settings, fy);
-  if (!active) return { fy: fy, empty: ppEmptyOf_(settings, fy) };
+  if (!active) return { fy: fy, empty: ppEmptyOf_(settings, fy), dataFys: ppOtherDataFys_(svc, settings, fy) };
   const data = ppDataOf_(settings, fy);
   const agg = ppReadSlot_(svc, fy, 'AGG');
   const out = {
@@ -240,6 +250,7 @@ function ppDashboard_(params, ctx, svc) {
     criteria: ppAggOf_(agg, 'criteria', { total: 0, byReason: [], unknown: [] }),
     missingMonths: ppDataMissingMonths_(data, fy, svc.clock.today()),
     ktb: ppAggOf_(agg, 'ktb', null) || ppKtbAgg_([], fy, null, null),
+    stmN: data.stmN,
   };
   out.warnings = out.ktb.warning ? [out.ktb.warning] : [];
   if (!data.visitsN) out.staleSource = true;

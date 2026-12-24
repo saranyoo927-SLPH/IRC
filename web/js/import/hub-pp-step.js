@@ -8,6 +8,7 @@ import { html } from '../html.js';
 import { ApiError } from '../api.js';
 import { fmtNum, fmtBaht, fmtDateBE } from '../format.js';
 import { toast } from '../ui/toast.js';
+import { selectFy } from '../bus.js';
 import {
   PP_BUSY_TEXT, PP_KIND_TEXT, ppSourcesOf, ppVisitsPayload, ppStatementPayload, ppRowErrorText, runPpImport, commitPpImport,
   cancelPpImport, ppChangedFys, ppStatementAddedFys, ppSyncOutcome, ppSkippedText, PP_IMPORT_MAX_ROWS, ppTooManyText,
@@ -71,10 +72,14 @@ export function ppResultHtml(done, synced) {
         : `${PP_KIND_TEXT.statement} ปีงบ ${r.fy}: แถวใหม่ ${fmtNum(r.added)} · ซ้ำ ${fmtNum(r.dup)} · ยอด PP ${fmtBaht(r.pp)}`);
     }
   }
-  const sync = [...synced.keys()].sort((a, b) => a - b).map((fy) => `ซิงก์ปีงบ ${fy}: ${synced.get(fy).text}`);
+  const fys = [...synced.keys()].sort((a, b) => a - b);
+  const sync = fys.map((fy) => `ซิงก์ปีงบ ${fy}: ${synced.get(fy).text}`);
+  // the FYs whose sync went through have a dashboard to open (mountPpStep sets the year filter on the way)
+  const open = fys.filter((fy) => synced.get(fy).ok);
   if (!lines.length && !sync.length) return '';
   return html`<h3>สรุปผลการนำเข้า PP</h3>${lines.length ? html`<ul>${lines.map((l) => html`<li>${l}</li>`)}</ul>` : ''}${
-    sync.length ? html`<ul id="hp-sync">${sync.map((l) => html`<li>${l}</li>`)}</ul>` : ''}`.toString();
+    sync.length ? html`<ul id="hp-sync">${sync.map((l) => html`<li>${l}</li>`)}</ul>` : ''}${
+    open.length ? html`<p id="hp-open">${open.map((fy) => html`<a class="btn" href="#/pp" data-pp-fy="${fy}">เปิดแดชบอร์ด PP ปีงบ ${fy}</a> `)}</p>` : ''}`.toString();
 }
 
 // Draws the PP step into `box` and runs it. getFiles(): the file list's ppFiles() ({ name, option, pp }), read at each
@@ -84,7 +89,8 @@ export function ppResultHtml(done, synced) {
 // working() is true while this step holds the page, not while it only syncs.
 // Returns { working(), reset(), refresh(), keep(), shown() }: keep() holds on to the PP data of the HOSxP files listed now
 // (the page calls it just before step 1 takes them out of the list); shown() is false while there is nothing to show.
-export function mountPpStep(box, { api, msgEl, getFiles, pageBusy, lock = () => {}, onChange = () => {} }) {
+// onCommitted(): the imports of a check were committed (the page reads its history again).
+export function mountPpStep(box, { api, msgEl, getFiles, pageBusy, lock = () => {}, onChange = () => {}, onCommitted = () => {} }) {
   box.innerHTML = html`<p id="hp-files" class="muted"></p>
     <div id="hp-act"><button type="button" class="btn btn-primary" id="hp-check">ตรวจ PP</button></div>
     <div id="hp-prog" hidden><progress id="hp-bar" max="100" value="0"></progress> <span id="hp-prog-t" aria-live="polite"></span></div>
@@ -96,6 +102,11 @@ export function mountPpStep(box, { api, msgEl, getFiles, pageBusy, lock = () => 
   const filesEl = $('#hp-files'), actEl = $('#hp-act'), checkBtn = $('#hp-check'), progEl = $('#hp-prog'), barEl = $('#hp-bar'),
     progT = $('#hp-prog-t'), sumEl = $('#hp-sum'), commitEl = $('#hp-commit'), goBtn = $('#hp-go'), cancelBtn = $('#hp-cancel'),
     resEl = $('#hp-res'), resyncEl = $('#hp-resync'), againBtn = $('#hp-again');
+  // A dashboard link of the result: the year filter takes its FY first (no remount: the link opens the dashboard).
+  resEl.addEventListener('click', (e) => {
+    const a = e.target?.closest?.('a[data-pp-fy]');
+    if (a) selectFy(Number(a.dataset.ppFy), { remount: false });
+  });
   // kept: the PP data of HOSxP files step 1 took out of the list ({ name, visits }), until the import that used them is
   // committed or cancelled. parts: the last check, one per import ({ kind, rows, ..., importId, preview, state ready |
   // done, result }); null when there is none. done: the imports committed by the last import, for the result. synced: the
@@ -239,6 +250,7 @@ export function mountPpStep(box, { api, msgEl, getFiles, pageBusy, lock = () => 
     unsynced = [...new Set([...unsynced, ...fys])];
     synced = new Map([...synced].filter(([fy]) => unsynced.includes(fy)));
     toast('นำเข้า PP แล้ว', 'success');
+    quiet(onCommitted);
     release();
     await syncFys(unsynced);
   }
