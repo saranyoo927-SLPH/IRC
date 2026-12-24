@@ -1,5 +1,7 @@
 // REP/Statement import of an OPD register (R2 spec 6.6): like the IPD page, but the file is read through a typed REP
 // template keyed by the visit (HN + date + time, HN + VN or a key column); rows without a time match on HN + date.
+// Every sheet whose header holds the mapped columns is read, as one import (an NHSO OP STM keeps its visits on three
+// detail sheets after its summary sheets): see ar/opd-rep-sheets.js.
 import { html, raw } from '../html.js';
 import { api } from '../api.js';
 import { fmtNum, fmtBaht, fmtDateBE } from '../format.js';
@@ -11,13 +13,14 @@ import { pageHead } from '../ui/page.js';
 import { AR_REGS, arRegOf, regTabsHtml } from '../ar/registers.js';
 import { round2 } from '../ar/util.js';
 import { columnIndex } from '../ar/rep-map.js';
-import { applyOpdRepTemplate, specColumnsOf } from '../ar/opd-map.js';
+import { specColumnsOf } from '../ar/opd-map.js';
 import { runArImport, commitArImport } from '../ar/import-run.js';
 import { readWorkbookModel, importHistoryHtml, NO_ROWS_MSG, unmappedBannerHtml } from '../ar/view-util.js';
 import {
   TEMPLATE_NAME_MAX, typedTemplateFormHtml, typedTemplateFromForm, confirmedSpec, readTypedForm, bindTypedForm, ambiguousHtml, rowErrorsHtml,
-  guessHeaderRow, headersAt, headerRowFrom, fileCandidates, sourceBarHtml, visitLabelBE, sheetRowsOf,
+  headersAt, headerRowFrom, fileCandidates, sourceBarHtml, visitLabelBE,
 } from '../ar/opd-forms.js';
+import { repSourceOf, repHeaderRowOf, readOpdRepSheets, rowsWhere, onePerTemplate, refsAt } from '../ar/opd-rep-sheets.js';
 import { loadBorrowed, adoptFresh, borrowLabel, ownTemplatesFailed } from '../ar/borrow.js';
 import { repPreviewHtml, templateChoiceHtml, MANY_TEMPLATES_MSG } from './ar-rep.js';
 
@@ -25,8 +28,14 @@ const msgOf = (e, fallback) => (e && e.message) || fallback;
 // The date and time of a read row: from its key, or the date alone of a row without a time. The HN is never shown.
 const visitOf = (r) => { const p = r.key ? r.key.split('|') : ['', r.date, '']; return { date: p[1], time: p[2] ? `${p[2].slice(0, 2)}:${p[2].slice(2)}` : '-' }; };
 
-// What the template read: rows per ref, rows without a time, row errors, and a sample of 10 rows (no HN).
+export const OPD_NOT_FOUND_HEADER = ['ชีต', 'แถวที่', 'ครั้งบริการ', 'งวด', 'ยอดชดเชย'];
+
+// What the template read: the sheets read (when more than one) and the rows they repeat, rows per ref, rows without a
+// time, row errors, and a sample of 10 rows (no HN).
 export function opdRepRowsHtml(res) {
+  const sheets = res.sheets || [];
+  const many = sheets.length > 1;
+  const dup = res.dupInRound || { n: 0, refs: [] };
   const byRef = new Map();
   for (const r of res.rows) {
     const x = byRef.get(r.ref) || { rows: 0, comp: 0 };
@@ -38,22 +47,25 @@ export function opdRepRowsHtml(res) {
     const v = visitOf(r);
     return html`<tr><td>${fmtDateBE(v.date)}</td><td>${v.time}</td><td>${r.ref}</td><td class="num">${fmtBaht(r.comp)}</td><td class="num">${r.cr === null ? '-' : fmtBaht(r.cr)}</td></tr>`;
   });
-  return html`<h2>ข้อมูลที่อ่านได้</h2><p>${fmtNum(res.rows.length)} แถว · ข้าม ${fmtNum(res.skipped)} แถว (ไม่มี HN ที่อ่านได้)${res.errors.length ? ` · ผิดพลาด ${fmtNum(res.errors.length)} แถว` : ''}</p>
+  return html`<h2>ข้อมูลที่อ่านได้</h2>${many ? html`<p>${`อ่าน ${fmtNum(sheets.length)} ชีตที่หัวคอลัมน์ตรงกัน: ${sheets.map((x) => `${x.sheet} ${fmtNum(x.rows)} แถว`).join(' · ')}`}</p>` : ''}
+    <p>${fmtNum(res.rows.length)} แถว · ข้าม ${fmtNum(res.skipped)} แถว (ไม่มี HN ที่อ่านได้)${res.errors.length ? ` · ผิดพลาด ${fmtNum(res.errors.length)} แถว` : ''}</p>
+    ${dup.n ? html`<div class="imp-warn">${`ซ้ำในรอบนี้ ${fmtNum(dup.n)} แถว (ไม่ส่ง): ${rowsWhere(dup.refs, many)}`}</div>` : ''}
     ${noTime ? html`<div class="imp-warn">ไม่มีเวลา ${fmtNum(noTime)} แถว (จับคู่ด้วย HN + วันที่ ถ้า HN นั้นมีหลายครั้งในวันเดียวจะเป็น "กำกวม" และไม่ลงผล)</div>` : ''}
     ${raw(rowErrorsHtml(res.errors))}
     ${res.rows.length ? html`<div class="table-wrap"><table><thead><tr><th>งวด</th><th class="num">แถว</th><th class="num">ยอดชดเชย</th></tr></thead><tbody>${refs}</tbody></table></div>
       <h3>ตัวอย่าง 10 แถวแรก</h3><div class="table-wrap"><table><thead><tr><th>วันที่รับบริการ</th><th>เวลา</th><th>งวด</th><th class="num">ชดเชย</th><th class="num">CR</th></tr></thead><tbody>${sample}</tbody></table></div>` : ''}`.toString();
 }
 
-// Export rows [แถวที่ (sheet row), ครั้งบริการ, งวด, ยอด] of the preview's notFound items (nf.i: 0-based into the rows sent),
-// read from the snapshot { rows, rowNos } of what was sent. The visit is the backend's label (HN masked unless view.hn),
-// never the key held in the browser. OPD notFound rows are not merged, so each row is its own.
+// Export rows [ชีต, แถวที่ (sheet row), ครั้งบริการ, งวด, ยอด] (OPD_NOT_FOUND_HEADER) of the preview's notFound items
+// (nf.i: 0-based into the rows sent), read from the snapshot { rows, refs } of what was sent. The visit is the backend's
+// label (HN masked unless view.hn), never the key held in the browser. OPD notFound rows are not merged, so each row is
+// its own.
 export function opdNotFoundRows(sent, notFound) {
   const out = [];
   if (!sent) return out;
   for (const nf of notFound || []) {
-    const r = sent.rows[nf.i];
-    if (r) out.push([sent.rowNos[nf.i], visitLabelBE(nf.an), r.ref, r.comp]);
+    const r = sent.rows[nf.i], at = sent.refs[nf.i];
+    if (r && at) out.push([at.sheet, at.row, visitLabelBE(nf.an), r.ref, r.comp]);
   }
   return out;
 }
@@ -95,7 +107,7 @@ export async function mount(root, { params = {} } = {}) {
     progEl = $('#r-prog'), barEl = $('#r-bar'), progT = $('#r-prog-t'), previewEl = $('#r-preview'), commitEl = $('#r-commit'), goBtn = $('#r-go'),
     cancelBtn = $('#r-cancel'), sumEl = $('#r-sum'), histEl = $('#r-hist'), fileEl = $('#r-file'), dropEl = $('#r-drop');
   const st = { busy: false, fileName: '', model: null, sheet: '', headerRow: 0, templates: [], borrowedP: null, ownFailed: false, payers: [], read: null, tplName: '', payer: '', importId: null, preview: null, sent: null };
-  // sent: the snapshot { rows, rowNos } of the rows the pending import was built from; the preview's positions refer to it
+  // sent: the snapshot { rows, refs, many } of the rows the pending import was built from; the preview's positions refer to it
   const rowsOf = () => st.model?.sheets[st.sheet]?.rows || [];
 
   const refresh = () => {
@@ -120,11 +132,11 @@ export async function mount(root, { params = {} } = {}) {
   }
   api('ar.meta', { reg }).then((m) => { st.payers = m.payers || []; const b = $('#ar-unmapped'); if (b) b.innerHTML = unmappedBannerHtml(m); }).catch(() => { /* the payer list stays empty: nothing can be sent */ });
 
-  // Sheet and header row of the file; a change there shows an empty column form for the new header.
+  // Sheet and header row of the file (the form shows that sheet's columns); a change there shows an empty column form.
   function renderSource() {
     srcEl.innerHTML = sourceBarHtml({ sheets: st.model.sheetNames, sheet: st.sheet, headerRow: st.headerRow, types: ['REP'] });
     srcEl.querySelector('#t-sheet')?.addEventListener('change', (e) => {
-      st.sheet = e.target.value; st.headerRow = guessHeaderRow(rowsOf()); clearRead(); renderSource(); renderMapping(null, '', '');
+      st.sheet = e.target.value; st.headerRow = repHeaderRowOf(rowsOf()); clearRead(); renderSource(); renderMapping(null, '', '');
       srcEl.querySelector('#t-sheet').focus();
     });
     srcEl.querySelector('#t-hrow').addEventListener('change', (e) => {
@@ -155,7 +167,7 @@ export async function mount(root, { params = {} } = {}) {
     const rows = rowsOf();
     // a header the user picked must exist in this file
     if (specColumnsOf(spec).some((c) => columnIndex(headersAt(rows, st.headerRow), c) < 0)) { msgEl.textContent = 'ไม่พบคอลัมน์ที่เลือกในไฟล์นี้'; return; }
-    st.read = applyOpdRepTemplate(rows, st.headerRow, spec, { fileName: st.fileName, fixedRef: v.fixedRef });
+    st.read = readOpdRepSheets(st.model, spec, { sheet: st.sheet, headerRow: st.headerRow, fileName: st.fileName, fixedRef: v.fixedRef, reg, payer: v.payer });
     st.payer = v.payer; st.tplName = v.tplName;
     msgEl.textContent = st.read.rows.length ? '' : NO_ROWS_MSG;
     rowsEl.innerHTML = opdRepRowsHtml(st.read);
@@ -189,14 +201,14 @@ export async function mount(root, { params = {} } = {}) {
     let b = [];
     try {
       if (!st.borrowedP) st.borrowedP = loadBorrowed(api, reg);
-      b = fileCandidates(model, await st.borrowedP, ['REP']);
+      b = onePerTemplate(fileCandidates(model, await st.borrowedP, ['REP']));
     } catch { return; }
     if (!b.length || st.model !== model) return;
     tplEl.innerHTML = templateChoiceHtml(b.map((c) => ({ ...c, name: borrowLabel(c) }))).replace(MANY_TEMPLATES_MSG, 'เลือกแม่แบบจากทะเบียน OPD อื่น หรือจับคอลัมน์ด้านล่าง');
     $('#r-tpl').addEventListener('change', async (e) => {
       const c = e.target.value === '' ? null : b[Number(e.target.value)];
       clearRead();
-      if (!c) { st.sheet = model.sheetNames.find((n) => model.sheets[n].rows.length) || model.sheetNames[0]; st.headerRow = guessHeaderRow(rowsOf()); renderSource(); renderMapping(null, '', ''); return; }
+      if (!c) { ({ sheet: st.sheet, headerRow: st.headerRow } = repSourceOf(model)); renderSource(); renderMapping(null, '', ''); return; }
       if (st.busy) return;
       st.busy = true; refresh();
       try {
@@ -223,7 +235,7 @@ export async function mount(root, { params = {} } = {}) {
       st.fileName = f.name; st.model = model;
       st.ownFailed = false;
       try { st.templates = (await api('ar.templates.list', { reg })).templates || []; } catch { st.templates = []; st.ownFailed = true; }
-      const cands = fileCandidates(model, st.templates, ['REP']);
+      const cands = onePerTemplate(fileCandidates(model, st.templates, ['REP'])); // a template on three sheets is one choice
       if (cands.length > 1) {
         // several templates fit (e.g. two payers on the same columns): the user picks before anything is read
         tplEl.innerHTML = templateChoiceHtml(cands);
@@ -235,8 +247,7 @@ export async function mount(root, { params = {} } = {}) {
         });
       } else if (cands.length === 1) useTemplate(cands[0]);
       else {
-        st.sheet = model.sheetNames.find((n) => model.sheets[n].rows.length) || model.sheetNames[0];
-        st.headerRow = guessHeaderRow(rowsOf());
+        ({ sheet: st.sheet, headerRow: st.headerRow } = repSourceOf(model));
         renderSource(); renderMapping(null, '', '');
         await offerBorrowed(model);
         msgEl.textContent = st.ownFailed ? ownTemplatesFailed(reg) : 'ยังไม่มีแม่แบบที่ตรงกับไฟล์นี้ ตรวจแถวหัวคอลัมน์ จับคอลัมน์ แล้วกด "อ่านข้อมูล" (บันทึกแม่แบบไว้ใช้ครั้งต่อไปได้)';
@@ -253,14 +264,15 @@ export async function mount(root, { params = {} } = {}) {
     if (!st.read.rows.length) { msgEl.textContent = NO_ROWS_MSG; return; }
     st.busy = true; refresh();
     progEl.hidden = false; sumEl.innerHTML = '';
-    const snap = { rows: st.read.rows, rowNos: st.read.rowNos };
+    const snap = { rows: st.read.rows, refs: st.read.refs, many: st.read.sheets.length > 1 };
     try {
       const out = await runArImport(api, { reg, kind: 'REP', fileNames: [st.fileName], rows: snap.rows, meta: { payer: st.payer, template: st.tplName } }, {
         onProgress: ({ sent, total }) => { barEl.value = Math.round((sent / total) * 100); progT.textContent = `${fmtNum(sent)} / ${fmtNum(total)} แถว`; },
       });
       st.importId = out.importId; st.preview = out.preview; st.sent = snap;
-      const amb = st.preview.ambiguous; // positions into the rows sent -> sheet rows
-      previewEl.innerHTML = repPreviewHtml(st.preview) + ambiguousHtml(amb && { n: amb.n, rows: sheetRowsOf(amb.rows, snap.rowNos) });
+      const amb = st.preview.ambiguous; // positions into the rows sent -> sheet and row
+      const ambRefs = amb?.n > 0 ? refsAt(amb.rows, snap.refs) : [];
+      previewEl.innerHTML = repPreviewHtml(st.preview) + ambiguousHtml(amb && { n: amb.n, rows: ambRefs.map((x) => x.row), where: rowsWhere(ambRefs, snap.many) });
       previewEl.querySelector('#r-export')?.addEventListener('click', exportNotFound);
       msgEl.textContent = '';
     } catch (e) { msgEl.textContent = msgOf(e, 'ตรวจไฟล์ไม่สำเร็จ'); }
@@ -275,7 +287,7 @@ export async function mount(root, { params = {} } = {}) {
     try {
       // audit first: no file without a record; the label shows the full HN only with view.hn
       await api('audit.export', { module: 'ar.rep', rowCount: rows.length, masked: !hasCap('view.hn') });
-      exportXlsx('ar-opd-rep-not-found.xlsx', ['แถวที่', 'ครั้งบริการ', 'งวด', 'ยอดชดเชย'], rows);
+      exportXlsx('ar-opd-rep-not-found.xlsx', OPD_NOT_FOUND_HEADER, rows);
     } catch (e) { toast(msgOf(e, 'ส่งออกไม่สำเร็จ'), 'error'); }
   }
 
