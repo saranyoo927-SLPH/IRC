@@ -87,10 +87,14 @@ test('stale importing REP is invisible everywhere', () => {
   assert.equal(f.svc.props.get('DMIS_VER'), ver);
   assert.ok(f.sheets.dmis.REPS.some((r) => r.rep_no === def.rep.rep_no && r.state === 'importing'));
   assert.ok(f.sheets.dmis.ITEMS_DMTB.some((r) => r.rep_no === def.rep.rep_no));
+  // An AGG row of the importing REP with a name no active REP has: it must not reach the รายการ suggestions.
+  const planted = 'รายการของ REP ที่ยังนำเข้าไม่เสร็จ';
+  f.sheets.dmis.AGG.push({ rep_no: def.rep.rep_no, fund: 'DMTB', fy: '2570', rep_month: '2026-12', dimension: 'item', key: planted, n: '9', claim: '0', pay: '0', deny: '0' });
   assert.deepEqual(snap(), before);
   // Fresh computations (no cache) agree too.
   [...f.cacheMap.keys()].filter((k) => /^(dmis|home):/.test(k)).forEach((k) => f.cacheMap.delete(k));
   assert.deepEqual(snap(), before);
+  assert.ok(!okData(call(f, G, claim, 'dmis.itemNames', { fund: 'OVERVIEW' })).names.includes(planted));
   const s = okData(call(f, G, claim, 'dmis.search', { q: def.rep.rep_no }));
   assert.deepEqual(s.results, []);
 });
@@ -335,6 +339,8 @@ test('dmis.items: item filter matches part of the name, any case, any spacing', 
   assert.equal(total(claim, { fund: 'OVERVIEW', item: 'ยา' }), 5); // + ยาต้านไวรัส
   assert.equal(total(exec, { fund: 'DMTB', item: '   ' }), 10);
   assert.equal(total(exec, { fund: 'DMTB', item: 'ค่า.ยา' }), 0);
+  assert.equal(total(exec, { fund: 'DMTB', item: '.' }), 0); // a RegExp would match all 10 rows
+  assert.equal(total(exec, { fund: 'DMTB', item: '(' }), 0); // a RegExp would throw
   assert.equal(total(exec, { fund: 'DMTB', item: 'ก'.repeat(100) }), 0);
   [5, 'ก'.repeat(101)].forEach((v) => assert.equal(call(f, G, exec, 'dmis.items', { item: v }).error.code, 'INVALID_INPUT', String(v).slice(0, 5)));
   const audit = f.sheets.core.AUDIT.filter((a) => a.module === 'dmis.items');
@@ -360,6 +366,24 @@ test('dmis.itemNames: names by row count, DNAP gated, cached per DNAP view', () 
     const g = setup();
     assert.deepEqual(okData(call(g.f, G, g.claim, 'dmis.itemNames', { fund: 'DMTB' })).names, ['ค่ายา', 'ค่าบริการ']);
   } finally { vm.runInContext('CONFIG.DMIS_ITEM_NAMES_MAX = 500', G); }
+});
+
+test('dmis.itemNames: a cache hit reads no DMIS sheet, and FORBIDDEN needs none', () => {
+  const { f } = setup();
+  const exec = loginAs(f, G, 'EXECUTIVE');
+  const reads = [];
+  const store = f.svc.store.bind(f.svc);
+  f.svc.store = (db) => {
+    const s = store(db);
+    return db === 'dmis' ? { ...s, read: (sheet) => { reads.push(sheet); return s.read(sheet); } } : s;
+  };
+  assert.equal(call(f, G, exec, 'dmis.itemNames', { fund: 'DNAP' }).error.code, 'FORBIDDEN');
+  assert.deepEqual(reads, []);
+  okData(call(f, G, exec, 'dmis.itemNames', { fund: 'DMTB' }));
+  assert.deepEqual([...new Set(reads)].sort(), ['AGG', 'REPS']);
+  reads.length = 0;
+  assert.deepEqual(okData(call(f, G, exec, 'dmis.itemNames', { fund: 'DMTB' })).names, ['ค่ายา', 'ค่าบริการ', 'ตรวจเสมหะ AFB']);
+  assert.deepEqual(reads, []);
 });
 
 test('dmis.items masks AN like HN', () => {
