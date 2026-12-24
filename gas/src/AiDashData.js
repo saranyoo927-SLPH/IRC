@@ -27,6 +27,11 @@ const IRIS_PAGE_INFO_ = {
     about: 'การเบิกอุปกรณ์และอวัยวะเทียมจากระบบอุปกรณ์: จำนวนครั้งและยอดชดเชยผู้ป่วยนอก (OP) และผู้ป่วยใน (IP) แนวโน้มรายเดือน และรายการอุปกรณ์ 10 อันดับแรกตามยอดชดเชยและตามปริมาณการใช้ หน้านี้ไม่มีปีงบ แสดงข้อมูลล่าสุดจากระบบอุปกรณ์',
     units: 'ยอดชดเชยเป็นบาท; opCount/ipCount คือจำนวนครั้ง; monthly คืออนุกรมรายเดือน (labels, op, ip เป็นยอดชดเชย); topOpComp/topIpComp คืออุปกรณ์เรียงตามยอดชดเชย (บาท); topOpUsage/topIpUsage คืออุปกรณ์เรียงตามจำนวนที่ใช้ (ชิ้น)',
   },
+  pp: {
+    name: 'PP Claim — แดชบอร์ดเงินชดเชยบริการส่งเสริมสุขภาพและป้องกันโรค',
+    about: 'การเบิกชดเชยบริการ PP Fee Schedule: มูลค่าตามสิทธิ (expected) เทียบกับ PP(AI) ที่ได้รับจริง (paid) แยกตามกองทุนและตามบริการ รายเดือนในปีงบประมาณ และ Revenue at Risk, อัตราจับคู่ (matchRate), งานวิกฤต (critical) ใน cards ใช้ตามเดือนที่เลือก ถ้าไม่ระบุเดือนคือทั้งปีงบ',
+    units: 'ยอดเงินเป็นบาท; expected คือมูลค่าตามสิทธิ, paid คือ PP(AI) ที่ได้รับ, outstanding คือยอดค้างรับ, recovery คือร้อยละที่ได้รับ; count คือจำนวนรายการ, people คือจำนวนคน; rate คืออัตราจับคู่เป็นร้อยละ; alertLevel คือระดับ Executive Alert ของกองทุน (critical, high, watch, normal; ว่างคือไม่มี); price คือราคา PPFS ต่อรายการ (null คือไม่มีราคาเดียว)',
+  },
 };
 
 const IRIS_FY_ = {
@@ -35,6 +40,7 @@ const IRIS_FY_ = {
   'ar-ipd': function (svc, v) { return v === 'all' || v === '' ? 'all' : tlmParseFy_(v); },
   chart: function (svc, v) { return tlmParseFy_(v); },
   inst: function (svc, v) { return 'all'; },
+  pp: function (svc, v) { return ppSetFy_(v); },
 };
 
 // aggregates of the Claim Center: the sections of billAiData_ plus the fund pivot as names and amounts only
@@ -110,12 +116,33 @@ function irisDataInst_(svc, ctx, fy, month) {
   return { usable: true, data: data, asOf: loaded.fetchedAt || null };
 }
 
+// aggregates of the PP Claim dashboard for the fiscal year or one month: totals, fund totals and the ten services with the
+// highest expected value. The sync trigger, the run log, alert reasons and every per-person field stay out.
+function irisDataPp_(svc, ctx, fy, month) {
+  const d = ppDashboard_({ fy: fy, month: month || '' }, Object.assign({}, ctx), svc);
+  if (!d || d.empty) return { usable: false, data: {}, asOf: null };
+  const num = function (v) { return Number(v) || 0; };
+  const funds = (Array.isArray(d.funds) ? d.funds : []).map(function (f) {
+    return {
+      fund: f.fund, count: f.count, people: f.people, expected: f.expected, paid: f.paid, outstanding: f.outstanding,
+      recovery: f.recovery, alertLevel: f.alert && typeof f.alert.level === 'string' ? f.alert.level : '',
+    };
+  });
+  const services = (Array.isArray(d.services) ? d.services : []).slice().sort(function (a, b) { return num(b.expected) - num(a.expected); })
+    .slice(0, 10).map(function (s) {
+      return { service: s.service, price: s.price === undefined ? null : s.price, count: s.count, rate: s.rate, expected: s.expected, paid: s.paid };
+    });
+  const data = { cards: d.cards || {}, months: Array.isArray(d.months) ? d.months : [], funds: funds, services: services };
+  return { usable: funds.length > 0 || services.length > 0, data: data, asOf: d.syncedAt || null };
+}
+
 const IRIS_DATA_ = {
   bill: irisDataBill_,
   dmis: irisDataDmis_,
   'ar-ipd': irisDataAr_,
   chart: irisDataChart_,
   inst: irisDataInst_,
+  pp: irisDataPp_,
 };
 
 // Ports of the AR dashboard's helpers (web/js/views/ar-dashboard.js); tests/gas/ai-dash-ar.test.js holds both to the same answers.
