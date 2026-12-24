@@ -3,6 +3,11 @@
 // Per-person fields (name, cid, hn) leave only through maskPerson_; the dashboard never carries them.
 
 const PP_MATCHED_STATUSES = ['paid', 'partial', 'rep-confirmed', 'evidence-only'];
+// Every status an SVC row can hold: the engine's match statuses, the two of an item outside the criteria, and those of
+// the Krungthai route.
+const PP_SVC_STATUSES = ['paid', 'partial', 'rep-confirmed', 'evidence-only', 'ambiguous', 'unpaid', 'ineligible', 'paid-ineligible', 'ktb-paid', 'ktb-denied', 'ktb-sso', 'ktb-waiting', 'ktb-missing'];
+// Statuses of an item outside the criteria: no entitlement, so it leaves the expected amount and the match rate.
+const PP_NOT_COUNTED_STATUSES = ['ineligible', 'paid-ineligible'];
 const PP_READ_TTL_SEC = 600;
 const PP_NO_MONTH = 'ไม่ทราบเดือน';
 
@@ -81,92 +86,161 @@ function ppSyncedBy_(svc, runId) {
 }
 
 // Dashboard numbers of one month from the slot's rows. Same fields as the FY summary; fund alerts exist only per FY.
-// A service's PPFS price is the one the FY summary gives its label (fyServices = AGG services; null when absent).
+// The expected amount, the match rate and the funds count only the rows the engine judged (route 'stm'; a slot written
+// before routes existed has none) that are within the criteria; the services count the engine's rows and, like the
+// FY summary, every row outside the criteria as `ineligible`, and a service's rate is over its engine rows within
+// the criteria. A service's PPFS price is the one the FY summary gives
+// its label (fyServices = AGG services; null when absent). Rows of route 'ktb' with a KTB status count in the funds'
+// and services' `ktb`, as ppSyncAddKtb_ counts them for the FY (a service with no engine row counts its KTB rows and
+// shows their most common status), and make the month's own ktb block (ppMonthKtb_).
 function ppMonthDashboard_(svcRows, stmRows, excRows, fyServices) {
-  const matched = svcRows.filter(function (r) { return PP_MATCHED_STATUSES.indexOf(r.status) !== -1; }).length;
+  const engine = svcRows.filter(function (r) { return (r.route || 'stm') === 'stm'; });
+  const counted = engine.filter(function (r) { return PP_NOT_COUNTED_STATUSES.indexOf(r.status) === -1; });
+  const matched = counted.filter(function (r) { return PP_MATCHED_STATUSES.indexOf(r.status) !== -1; }).length;
+  const viaKtb = function (r) { return r.route === 'ktb' && !!PP_KTB_STATUS_TEXT_[r.status]; };
   const cards = {
-    expected: ppRound2_(svcRows.reduce(function (a, r) { return a + (r.expected === '' ? 0 : ppNum_(r.expected)); }, 0)),
+    expected: ppRound2_(counted.reduce(function (a, r) { return a + (r.expected === '' ? 0 : ppNum_(r.expected)); }, 0)),
     paid: ppRound2_(stmRows.reduce(function (a, r) { return a + ppNum_(r.pp); }, 0)),
     atRisk: ppRound2_(excRows.reduce(function (a, r) { return a + ppNum_(r.risk); }, 0)),
-    matchRate: svcRows.length ? matched / svcRows.length * 100 : 0,
+    matchRate: counted.length ? matched / counted.length * 100 : 0,
     critical: excRows.filter(function (r) { return r.level === 'critical'; }).length,
   };
 
   const funds = new Map();
-  svcRows.forEach(function (r) {
-    if (r.status === 'evidence-only') return;
+  const fundOf = function (r) {
     const key = r.fund || 'ไม่ระบุ';
-    if (!funds.has(key)) funds.set(key, { fund: key, count: 0, people: new Set(), registered: 0, expected: 0, expectedN: 0, paid: 0 });
-    const o = funds.get(key);
+    if (!funds.has(key)) funds.set(key, { fund: key, count: 0, people: new Set(), registered: 0, expected: 0, expectedN: 0, paid: 0, ktb: 0 });
+    return funds.get(key);
+  };
+  counted.forEach(function (r) {
+    if (r.status === 'evidence-only') return;
+    const o = fundOf(r);
     o.count++;
     if (r.cid || r.hn) o.people.add(r.cid || r.hn);
     const exp = r.expected === '' ? null : ppNum_(r.expected);
     if (exp !== null && exp > 0) { o.registered += exp; o.expected += exp; o.expectedN++; }
     o.paid += ppNum_(r.paid);
   });
+  svcRows.forEach(function (r) { if (viaKtb(r)) fundOf(r).ktb++; });
   const fundOut = [];
   funds.forEach(function (o) {
     fundOut.push({
       fund: o.fund, count: o.count, people: o.people.size, registered: ppRound2_(o.registered), expected: ppRound2_(o.expected),
       paid: ppRound2_(o.paid), outstanding: o.expectedN ? ppRound2_(Math.max(0, o.expected - o.paid)) : 0,
-      recovery: o.expectedN && o.expected > 0 ? o.paid / o.expected * 100 : null, alert: null,
+      recovery: o.expectedN && o.expected > 0 ? o.paid / o.expected * 100 : null, alert: null, ktb: o.ktb,
     });
   });
 
   const services = new Map();
+  const tally = function (m, s) { m.set(s || '', (m.get(s || '') || 0) + 1); };
+  const topOf = function (m) {
+    let top = '', n = 0;
+    m.forEach(function (v, s) { if (v > n) { n = v; top = s; } });
+    return top;
+  };
   svcRows.forEach(function (r) {
     const key = r.service || 'ไม่ระบุรายการ';
-    if (!services.has(key)) services.set(key, { service: key, count: 0, matched: 0, expected: 0, paid: 0, status: new Map() });
+    if (!services.has(key)) services.set(key, { service: key, count: 0, counted: 0, matched: 0, expected: 0, paid: 0, ineligible: 0, ktb: 0, status: new Map(), ktbStatus: new Map() });
     const o = services.get(key);
+    const notCounted = PP_NOT_COUNTED_STATUSES.indexOf(r.status) !== -1;
+    if (notCounted) o.ineligible++;
+    if (viaKtb(r)) { o.ktb++; tally(o.ktbStatus, r.status); }
+    if ((r.route || 'stm') !== 'stm') return;
     o.count++;
+    if (!notCounted) o.counted++;
     if (PP_MATCHED_STATUSES.indexOf(r.status) !== -1) o.matched++;
     if (r.expected !== '') o.expected += ppNum_(r.expected);
     o.paid += ppNum_(r.paid);
-    o.status.set(r.status || '', (o.status.get(r.status || '') || 0) + 1);
+    tally(o.status, r.status);
   });
   const priceOf = new Map();
   (fyServices || []).forEach(function (s) { if (s && s.service !== undefined) priceOf.set(s.service, s.price === undefined ? null : s.price); });
   const serviceOut = [];
   services.forEach(function (o) {
-    let top = '', n = 0;
-    o.status.forEach(function (v, s) { if (v > n) { n = v; top = s; } });
     serviceOut.push({
-      service: o.service, rate: o.count ? o.matched / o.count * 100 : 0, count: o.count, expected: ppRound2_(o.expected), paid: ppRound2_(o.paid), topStatus: top,
-      price: priceOf.has(o.service) ? priceOf.get(o.service) : null,
+      service: o.service, rate: o.counted ? o.matched / o.counted * 100 : 0, count: o.count || o.ktb, expected: ppRound2_(o.expected), paid: ppRound2_(o.paid),
+      topStatus: o.count ? topOf(o.status) : o.ktb ? topOf(o.ktbStatus) : 'ineligible', price: priceOf.has(o.service) ? priceOf.get(o.service) : null,
+      ineligible: o.ineligible, ktb: o.ktb,
     });
   });
-  return { cards: cards, funds: fundOut, services: serviceOut };
+  return { cards: cards, funds: fundOut, services: serviceOut, ktb: ppMonthKtb_(svcRows) };
+}
+
+// The registry key of a KTB-only item (a Krungthai group with no visit item): 'C<ID>|<date>||KTB|<code>' (the key
+// ppBuildRegistry_ gives src 'KTB' items; a visit item's key always has its time in the third place).
+const PP_KTB_ONLY_KEY_RE_ = /^C\d{13}\|\d{4}-\d{2}-\d{2}\|\|KTB\|/;
+
+// The "through KTB" counts of one month from its route 'ktb' rows, in the shape ppKtbAgg_ gives the FY: the waiting
+// and missing amounts are the rows' PPFS money (expected). A KTB-only row counts as missed by HOSxP when the month
+// holds a registry row, else as a month without a registry (the FY's registryMonths, seen from one month).
+function ppMonthKtb_(svcRows) {
+  const a = {
+    paid: { count: 0, amount: 0 }, denied: { count: 0 }, sso: { count: 0 }, waiting: { count: 0, amount: 0 }, missing: { count: 0, amount: 0 },
+    hosxpMissed: 0, noRegistryMonth: 0,
+  };
+  const ktbOnly = function (r) { return r.route === 'ktb' && PP_KTB_ONLY_KEY_RE_.test(String(r.svc_key || '')); };
+  const registry = svcRows.some(function (r) { return !ktbOnly(r); });
+  svcRows.forEach(function (r) {
+    if (r.route !== 'ktb') return;
+    const money = r.expected === '' ? 0 : ppNum_(r.expected);
+    if (r.status === 'ktb-paid') { a.paid.count++; a.paid.amount += ppNum_(r.paid); }
+    else if (r.status === 'ktb-denied') a.denied.count++;
+    else if (r.status === 'ktb-sso') a.sso.count++;
+    else if (r.status === 'ktb-waiting') { a.waiting.count++; a.waiting.amount += money; }
+    else if (r.status === 'ktb-missing') { a.missing.count++; a.missing.amount += money; }
+    if (ktbOnly(r)) { if (registry) a.hosxpMissed++; else a.noRegistryMonth++; }
+  });
+  a.paid.amount = ppRound2_(a.paid.amount);
+  a.waiting.amount = ppRound2_(a.waiting.amount);
+  a.missing.amount = ppRound2_(a.missing.amount);
+  return a;
+}
+
+// Why an FY without a live slot shows nothing: 'not-synced' when it holds imported visits, else 'no-data'.
+function ppEmptyOf_(settings, fy) {
+  return ppDataOf_(settings, fy).visitsN > 0 ? 'not-synced' : 'no-data';
 }
 
 // The data-time line every list page shows: when the active slot was synced and by whom, the page size, and
 // why there is nothing to show when no slot is active (decided as in ppDashboard_).
 function ppListMeta_(svc, fy) {
-  const active = ppActiveSlot_(svc, fy);
-  if (!active) {
-    return { pageSize: CONFIG.PP_PAGE_SIZE, empty: ppFyConfigured_(ppSettings_(svc), fy) ? 'not-synced' : 'not-configured' };
-  }
+  const settings = ppSettings_(svc);
+  const active = ppActiveOf_(settings, fy);
+  if (!active) return { pageSize: CONFIG.PP_PAGE_SIZE, empty: ppEmptyOf_(settings, fy) };
   return { syncedAt: active.syncedAt, syncedBy: ppSyncedBy_(svc, active.runId), pageSize: CONFIG.PP_PAGE_SIZE };
 }
 
-// pp.dashboard {fy, month?} (view.summary): totals only. A month recomputes cards, funds and services from that month's rows.
+// pp.dashboard {fy, month?} (view.summary): totals only. A month recomputes cards, funds, services and the ktb counts
+// from that month's rows (the ktb read facts stay the run's). A live slot of an FY whose imported visits are gone still
+// shows, flagged staleSource. missingMonths: the FY's months so far without imported visits (ppDataMissingMonths_).
+// ktb: the "through KTB" AGG (zeros for a slot written before it existed); warnings: the KTB warning of the run that
+// wrote the live slot.
 function ppDashboard_(params, ctx, svc) {
   const p = params || {};
   const fy = ppSetFy_(p.fy);
   const month = ppParseMonth_(p.month);
-  const active = ppActiveSlot_(svc, fy);
-  if (!active) return { fy: fy, empty: ppFyConfigured_(ppSettings_(svc), fy) ? 'not-synced' : 'not-configured' };
+  const settings = ppSettings_(svc);
+  const active = ppActiveOf_(settings, fy);
+  if (!active) return { fy: fy, empty: ppEmptyOf_(settings, fy) };
+  const data = ppDataOf_(settings, fy);
   const agg = ppReadSlot_(svc, fy, 'AGG');
   const out = {
     fy: fy, syncedAt: active.syncedAt, syncedBy: ppSyncedBy_(svc, active.runId), lastRun: ppLastRun_(svc, fy),
     cards: ppAggOf_(agg, 'cards', {}), months: ppAggOf_(agg, 'months', []),
     funds: ppAggOf_(agg, 'funds', []), services: ppAggOf_(agg, 'services', []),
+    criteria: ppAggOf_(agg, 'criteria', { total: 0, byReason: [], unknown: [] }),
+    missingMonths: ppDataMissingMonths_(data, fy, svc.clock.today()),
+    ktb: ppAggOf_(agg, 'ktb', null) || ppKtbAgg_([], fy, null, null),
   };
+  out.warnings = out.ktb.warning ? [out.ktb.warning] : [];
+  if (!data.visitsN) out.staleSource = true;
   if (month) {
     const inMonth = function (r) { return r.month === month; };
     const part = ppMonthDashboard_(ppReadSlot_(svc, fy, 'SVC').filter(inMonth), ppReadSlot_(svc, fy, 'STM').filter(inMonth), ppReadSlot_(svc, fy, 'EXC').filter(inMonth), out.services);
     out.cards = part.cards;
     out.funds = part.funds;
     out.services = part.services;
+    out.ktb = Object.assign({}, out.ktb, part.ktb);
   }
   return out;
 }
@@ -179,15 +253,17 @@ function ppServiceOut_(r, ctx) {
     id: r.svc_id, case_id: r.case_id, date: r.date, month: r.month, fund: r.fund, service: r.service,
     hn: r.hn, cid: r.cid, name: r.name, rep: r.rep, seq: r.seq, refSource: r.ref_source,
     expected: r.expected === '' ? null : ppNum_(r.expected), paid: ppNum_(r.paid), status: r.status,
+    reason: r.reason || '', route: r.route || 'stm',
   }, PP_PERSON_FIELDS, ctx);
 }
 
-// pp.services.list {fy, fund?, month?, status?, q?, page} (view.individual). q keeps its digits: up to 9 are an HN
+// pp.services.list {fy, fund?, month?, status? (one of PP_SVC_STATUSES), q?, page} (view.individual). q keeps its digits: up to 9 are an HN
 // (compared after normHN), exactly 13 an ID number; any other length matches nothing.
 function ppServicesList_(params, ctx, svc) {
   const p = params || {};
   const fy = ppSetFy_(p.fy);
   const fund = ppParseText_(p.fund, 200), month = ppParseMonth_(p.month), status = ppParseText_(p.status, 40);
+  if (status && PP_SVC_STATUSES.indexOf(status) === -1) throw apiError_('INVALID_INPUT');
   const q = ppParseText_(p.q, 100);
   const page = p.page === undefined ? 1 : p.page;
   if (typeof page !== 'number' || !Number.isInteger(page) || page < 1) throw apiError_('INVALID_INPUT');

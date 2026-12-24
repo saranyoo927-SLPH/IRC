@@ -1,6 +1,7 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
-import { loadGas } from '../helpers/gas.js';
+import { loadGas, plain } from '../helpers/gas.js';
 import { makeFakeSvc } from '../helpers/fakes.js';
+import { loginAs, call } from '../helpers/dmis.js';
 const { ctx: G } = loadGas();
 
 // ScriptApp stub recording newTrigger(handler).timeBased().everyDays(1).atHour(h).create().
@@ -115,7 +116,7 @@ test('setup() provisions all six AR registers with 9 sheets each, seeds once, an
   assert.equal(st.read('TEMPLATES').length, 4);
 });
 
-test('setup: IRC-PP provisioned, 81 prices for 2569, nightly triggers at 2 and 3 installed once across two runs', async () => {
+test('setup: IRC-PP provisioned, 30 prices for 2569, nightly triggers at 2 and 3 installed once across two runs', async () => {
   const { makeSheetsStub } = await import('../helpers/sheets-stub.js');
   const stub = makeSheetsStub();
   const sa = makeScriptAppStub();
@@ -141,14 +142,19 @@ test('setup: IRC-PP provisioned, 81 prices for 2569, nightly triggers at 2 and 3
   assert.deepEqual(book.api.getSheets().map((s) => s.getName()), Object.keys(schema));
   const st = GG.makeSheetStore_(id);
   const prices = st.read('PRICES');
-  assert.equal(prices.length, 81);
+  assert.equal(prices.length, 30);
   assert.ok(prices.every((p) => p.fy === '2569' && p.updated_by === 'setup'));
   assert.equal(st.read('SETTINGS').length, 0);
+  const dataId = store.PP_DATA_SPREADSHEET_ID;
+  assert.ok(dataId && dataId !== id);
+  assert.equal(stub.books.get(dataId).title, 'IRC-PP-DATA');
+  assert.deepEqual(stub.books.get(dataId).api.getSheets().map((s) => s.getName()), ['STAGE']);
   const mine = () => sa.triggers.filter((t) => t.handler === 'ppNightlySync');
   assert.deepEqual(mine().map((t) => [t.kind, t.days, t.hour]), [['time', 1, 2], ['time', 1, 3]]);
   GG.setup();
   assert.equal(store.PP_SPREADSHEET_ID, id);
-  assert.equal(st.read('PRICES').length, 81);
+  assert.equal(store.PP_DATA_SPREADSHEET_ID, dataId);
+  assert.equal(st.read('PRICES').length, 30);
   assert.deepEqual(mine().map((t) => t.hour), [2, 3]);
   // a trigger deleted by hand is restored without duplicating the other
   sa.triggers.splice(sa.triggers.findIndex((t) => t.hour === 3), 1);
@@ -158,4 +164,90 @@ test('setup: IRC-PP provisioned, 81 prices for 2569, nightly triggers at 2 and 3
   sa.triggers.push({ handler: 'other', hour: 5 });
   GG.setup();
   assert.equal(sa.triggers.length, 3);
+});
+
+test('setup migrates PRICES of every FY once and logs counts; later runs change nothing and keep an official row re-added since', async () => {
+  const { makeSheetsStub } = await import('../helpers/sheets-stub.js');
+  const stub = makeSheetsStub();
+  const logs = [];
+  const sa = makeScriptAppStub();
+  const store = { ADMIN_USERNAME: 'admin', PIN_PEPPER: 'pep', ADMIN_PIN: '123456' };
+  const { ctx: GG, ev } = loadGas({
+    SpreadsheetApp: stub.SpreadsheetApp,
+    ScriptApp: sa.ScriptApp,
+    PropertiesService: { getScriptProperties: () => ({
+      getProperty: (k) => (k in store ? store[k] : null),
+      setProperty: (k, v) => { store[k] = String(v); },
+      deleteProperty: (k) => { delete store[k]; },
+    }) },
+    Logger: { log: (m) => logs.push(String(m)) },
+    Utilities: { getUuid: () => 'u' },
+  });
+  GG.makeServices_ = () => makeFakeSvc({ props: { PIN_PEPPER: 'pep' } }).svc;
+  GG.setup();
+  const st = GG.makeSheetStore_(store.PP_SPREADSHEET_ID);
+  const oldText = JSON.parse(JSON.stringify(ev('PP_PPFS_2569_OLD_TEXT_')));
+  const oldRows = (fy) => JSON.parse(JSON.stringify(ev('PP_PPFS_2569_'))).map((r) => ({
+    code: r.code, category: r.category, name: r.name, rate: String(r.rate), unit: r.unit, source: r.source, evidence: r.evidence,
+    fy, updated_by: 'setup', ...(oldText[r.code] || {}),
+  }));
+  // An installation set up before this version: the old seed rows, and no record that the removal ran.
+  st.writeAll('PRICES', [...oldRows(2569), ...oldRows(2570)]);
+  delete store.PP_PRICES_MIGRATED_2569;
+  logs.length = 0;
+  GG.setup();
+  const rows = st.read('PRICES');
+  assert.equal(rows.length, 60);
+  assert.deepEqual([...new Set(rows.map((r) => r.fy))].sort(), ['2569', '2570']);
+  assert.equal(rows.filter((r) => r.code === 'PPFS-027').every((r) => r.unit === 'ไม่เกิน 3 ครั้งต่อการคลอด'), true);
+  assert.equal(rows.some((r) => r.code === 'PPFS-069'), false);
+  const before = JSON.stringify(rows);
+  assert.ok(logs.some((l) => l.includes('PP PRICES: removed 102, fixed 14')), logs.join('|'));
+  logs.length = 0;
+  GG.setup();
+  assert.equal(JSON.stringify(st.read('PRICES')), before);
+  assert.ok(!logs.some((l) => l.includes('PP PRICES')));
+
+  // An admin switches BRCA back on through pp.prices.addOfficial (spec 8.3/10); the next setup() keeps the row.
+  const f = makeFakeSvc({ props: { PIN_PEPPER: 'pep' } });
+  const coreStore = f.svc.store;
+  f.svc.store = (db) => (db === 'pp' ? st : coreStore.call(f.svc, db));
+  const added = call(f, GG, loginAs(f, GG, 'ADMIN'), 'pp.prices.addOfficial', { fy: 2569, codes: ['PPFS-064'] });
+  assert.equal(added.ok, true, JSON.stringify(added.error));
+  const brca = () => st.read('PRICES').filter((r) => r.code === 'PPFS-064').map((r) => [r.fy, r.updated_by]);
+  assert.deepEqual(plain(brca()), [['2569', 'admin1']]);
+  logs.length = 0;
+  GG.setup();
+  assert.deepEqual(plain(brca()), [['2569', 'admin1']]);
+  assert.ok(!logs.some((l) => l.includes('PP PRICES')), logs.join('|'));
+});
+
+test('setup seeds KTB_MAP only when it makes the sheet: a map the admin emptied stays empty', async () => {
+  const { makeSheetsStub } = await import('../helpers/sheets-stub.js');
+  const stub = makeSheetsStub();
+  const store = { ADMIN_USERNAME: 'admin', PIN_PEPPER: 'pep', ADMIN_PIN: '123456' };
+  const { ctx: GG, ev } = loadGas({
+    SpreadsheetApp: stub.SpreadsheetApp,
+    ScriptApp: makeScriptAppStub().ScriptApp,
+    PropertiesService: { getScriptProperties: () => ({
+      getProperty: (k) => (k in store ? store[k] : null),
+      setProperty: (k, v) => { store[k] = String(v); },
+      deleteProperty: (k) => { delete store[k]; },
+    }) },
+    Logger: { log: () => {} },
+    Utilities: { getUuid: () => 'u' },
+  });
+  GG.makeServices_ = () => makeFakeSvc({ props: { PIN_PEPPER: 'pep' } }).svc;
+  GG.setup();
+  const st = GG.makeSheetStore_(store.PP_SPREADSHEET_ID);
+  const seed = plain(ev('PP_KTB_MAP_SEED_')).map((r) => r.ppfs_code);
+  assert.deepEqual(plain(st.read('KTB_MAP')).map((r) => [r.ppfs_code, r.active, r.updated_by]), seed.map((c) => [c, 'Y', 'setup']));
+  // The admin saves an empty map on the settings page.
+  const f = makeFakeSvc({ props: { PIN_PEPPER: 'pep' } });
+  const coreStore = f.svc.store;
+  f.svc.store = (db) => (db === 'pp' ? st : coreStore.call(f.svc, db));
+  assert.equal(call(f, GG, loginAs(f, GG, 'ADMIN'), 'pp.ktbMap.save', { rows: [] }).ok, true);
+  assert.deepEqual(plain(st.read('KTB_MAP')), []);
+  GG.setup();
+  assert.deepEqual(plain(st.read('KTB_MAP')), []);
 });

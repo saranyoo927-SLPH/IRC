@@ -16,6 +16,8 @@ function aggregateFundPortfolio(month=''){
  let base=state.recon.filter(r=>!month||X.monthKey(r.date)===month),m=new Map();
  base.forEach(r=>{
    if(r._nonFinancialEvidenceOnly||r.matchStatus==='evidence-only')return;
+   // Ineligible items have no entitlement: they stay out of the fund's counts, money and status buckets (the services rows count them).
+   if(r.matchStatus==='ineligible'||r.matchStatus==='paid-ineligible')return;
    let key=fundAuditKey(r)||'ไม่ระบุ';
    if(!m.has(key))m.set(key,{key,count:0,people:new Set(),registered:0,registeredN:0,expected:0,expectedN:0,paid:0,status:{paid:0,partial:0,'rep-confirmed':0,ambiguous:0,unpaid:0}});
    let o=m.get(key);o.count++;if(r.cid||r.hn)o.people.add(r.cid||r.hn);
@@ -62,7 +64,8 @@ function executiveAlertData(rows){
  }).sort((a,b)=>b.alertScore-a.alertScore||b.outstanding-a.outstanding||((a.recovery??101)-(b.recovery??101)));
  return {alerts,p50,p75,totalOutstanding};
 }
-function aggregateServices(){let m=new Map();state.recon.forEach(r=>{let key=r.service_type||r.source_sheet||r.fund_sub||r.items?.[0]||'ไม่ระบุรายการ';if(!m.has(key))m.set(key,{key,count:0,matched:0,people:new Set(),expected:0,expectedN:0,paid:0});let o=m.get(key);o.count++;if(X.isMatchedStatus(r.matchStatus))o.matched++;if(r.cid||r.hn)o.people.add(r.cid||r.hn);if(r.expected!=null){o.expected+=r.expected;o.expectedN++}o.paid+=r.paid});return [...m.values()].map(o=>({...o,peopleCount:o.people.size,matchRate:o.count?o.matched/o.count*100:0,gap:o.expectedN?o.paid-o.expected:null}))}
+// Changed on purpose: matchRate leaves ineligible rows out (they have no entitlement to match); count keeps them.
+function aggregateServices(){let m=new Map();state.recon.forEach(r=>{let key=r.service_type||r.source_sheet||r.fund_sub||r.items?.[0]||'ไม่ระบุรายการ';if(!m.has(key))m.set(key,{key,count:0,counted:0,matched:0,people:new Set(),expected:0,expectedN:0,paid:0});let o=m.get(key);o.count++;if(r.ineligible!==true)o.counted++;if(X.isMatchedStatus(r.matchStatus))o.matched++;if(r.cid||r.hn)o.people.add(r.cid||r.hn);if(r.expected!=null){o.expected+=r.expected;o.expectedN++}o.paid+=r.paid});return [...m.values()].map(o=>({...o,peopleCount:o.people.size,matchRate:o.counted?o.matched/o.counted*100:0,gap:o.expectedN?o.paid-o.expected:null}))}
 function fundAuditKey(r){
  if(state.serviceMode==='sheet-services')return X.normText(r.source_sheet||r.fund_sub||r.service_type)||'ไม่ระบุ';
  return X.normText(r.fund_sub||r.source_sheet||r.service_type||r.right_sub||r.right_main)||'ไม่ระบุ';
@@ -99,12 +102,14 @@ function ppSummarize_(E, exceptions, fy) {
     const stmRows = (savedStm || []).filter(function (x) { return inFy(x.date, fy); });
     state.recon = rows;
     state.stm = stmRows;
-    const matched = rows.filter(function (r) { return E.isMatchedStatus(r.matchStatus); }).length;
+    // An ineligible row has no entitlement to match, so it leaves both sides of the rate.
+    const counted = rows.filter(function (r) { return r.ineligible !== true; });
+    const matched = counted.filter(function (r) { return E.isMatchedStatus(r.matchStatus); }).length;
     const cards = {
       expected: rows.filter(function (r) { return r.expected != null; }).reduce(function (a, r) { return a + r.expected; }, 0),
       paid: stmRows.reduce(function (a, x) { return a + E.num(x.pp_paid); }, 0),
       atRisk: jobs.reduce(function (a, e) { return a + E.num(e.financialRisk); }, 0),
-      matchRate: rows.length ? matched / rows.length * 100 : 0,
+      matchRate: counted.length ? matched / counted.length * 100 : 0,
       critical: jobs.filter(function (e) { return e.priority === 'critical'; }).length
     };
     const months = E.monthSummary().map((o) => ({ month: o.key, expected: o.expected, paid: o.paid, count: o.count, matched: o.matched }));
@@ -119,10 +124,11 @@ function ppSummarize_(E, exceptions, fy) {
     }));
     // topStatus: the match status most rows of the service have (first seen wins a tie). Same grouping key as aggregateServices.
     // price: the PPFS rate of the rule the service's rows bind to; null when the rows bind to several rates or a row to none.
-    const statusOf = new Map(), ratesOf = new Map();
+    const statusOf = new Map(), ratesOf = new Map(), ineligibleOf = new Map();
     rows.forEach(function (r) {
       const key = r.service_type || r.source_sheet || r.fund_sub || (r.items && r.items[0]) || 'ไม่ระบุรายการ';
       if (!statusOf.has(key)) { statusOf.set(key, new Map()); ratesOf.set(key, new Set()); }
+      if (r.ineligible === true) ineligibleOf.set(key, (ineligibleOf.get(key) || 0) + 1);
       const c = statusOf.get(key), s = r.matchStatus || '';
       c.set(s, (c.get(s) || 0) + 1);
       const p = E.deterministicOfficialPriceForService(r);
@@ -139,7 +145,7 @@ function ppSummarize_(E, exceptions, fy) {
     };
     const services = E.aggregateServices().map((o) => ({
       service: o.key, rate: o.matchRate, count: o.count, expected: o.expected, paid: o.paid, topStatus: topStatus(o.key),
-      price: priceOf(o.key)
+      price: priceOf(o.key), ineligible: ineligibleOf.get(o.key) || 0
     }));
     const summary = { cards: cards, months: months, funds: funds, services: services, refs: refSummary(E, rows) };
     return summary;

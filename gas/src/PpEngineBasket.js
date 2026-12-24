@@ -293,6 +293,16 @@ function deterministicOfficialPriceForService(s){
  if(!s)return null;
  if(state._deterministicPriceCache?.has(s))return state._deterministicPriceCache.get(s);
  let result=null;
+ if(s.price_code){
+   // A service with a price code is bound by the code alone: the PRICES row of that code (any source, rate > 0) and the first alias rule on it.
+   let price=(state.prices||[]).find(p=>p.code===s.price_code&&X.num(p.rate)>0)||null;
+   if(price){
+     let rule=OFFICIAL_SERVICE_ALIAS_RULES.find(r=>r.priceCode===s.price_code)||null;
+     result={...price,_matchScore:200,_deterministicRule:rule?rule.id:'',_canonicalFund:price.category,_canonicalService:price.name}
+   }
+   state._deterministicPriceCache?.set(s,result);
+   return result
+ }
  let fundText=X.normText([s.source_sheet,s.fund_sub,s.service_type].filter(Boolean).join(' | '));
  let itemText=X.normText([s.item_detail,s.ppfs,...(s.items||[])].filter(Boolean).join(' | '));
  for(const rule of OFFICIAL_SERVICE_ALIAS_RULES){
@@ -325,6 +335,7 @@ function deterministicOfficialPriceForService(s){
 function bestOfficialPriceForService(s){
  if(!s)return null;
  if(state._bestOfficialPriceCache?.has(s))return state._bestOfficialPriceCache.get(s);
+ if(s.price_code){let bound=deterministicOfficialPriceForService(s);state._bestOfficialPriceCache?.set(s,bound);return bound}
  let exact=deterministicOfficialPriceForService(s);
  if(exact){state._bestOfficialPriceCache?.set(s,exact);return exact}
  let rows=state._officialPriceRowsCache||state.prices.filter(p=>p.source==='official'&&X.num(p.rate)>0);
@@ -336,6 +347,12 @@ function bestOfficialPriceForService(s){
 }
 function expectedInfoForService(s){
  let reg=X.num(s.claim_expected)>0?X.num(s.claim_expected):null,p=bestOfficialPriceForService(s);
+ if(s.price_code){
+   // Bound by code: rate × qty from the registry item; the rule's repeatableQty/maxQty and the registered charge play no part.
+   if(!p)return {amount:null,source:'ไม่พบรหัสราคา',price:null};
+   let rate=X.num(p.rate),qty=X.num(s.qty)||1;
+   return {amount:Math.round(rate*qty*100)/100,source:'รหัสราคา '+s.price_code,price:p,qty,unitRate:rate,registeredCharge:reg,registered:reg,mismatch:false,reimbursementRule:true}
+ }
  if(p){
    let rate=X.num(p.rate);
 

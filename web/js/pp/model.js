@@ -1,8 +1,9 @@
 import { fmtBaht, fmtNum, fmtPct } from '../format.js';
 import { STATUS_LABEL } from './audit-model.js';
 
+// Why an FY shows nothing (pp.dashboard / list pages `empty`): no imported visits yet, or imported but never synced.
 export const PP_EMPTY_TEXT = {
-  'not-configured': 'ยังไม่ได้ตั้งค่าไฟล์ของปีงบ {fy}',
+  'no-data': 'ยังไม่มีข้อมูลนำเข้าของปีงบ {fy}',
   'not-synced': 'ยังไม่ได้ซิงก์ข้อมูลของปีงบ {fy}',
 };
 
@@ -43,23 +44,53 @@ export const priceText = (v) => (v === null || v === undefined || v === '' || !N
 // The match status most of a service's rows have, as the audit page names it.
 export const statusText = (s) => (s ? STATUS_LABEL[s] || String(s) : '—');
 
-// The settings link of an empty PP page: for an admin, when the FY has no files set.
-export const settingsHref = (empty, caps) => (empty === 'not-configured' && Array.isArray(caps) && caps.includes('admin') ? '#/pp/settings' : '');
+// The link of an empty PP page: with no imported data, the import hub for a user who may import; imported but not
+// synced, the settings page (where the sync button is) for an admin; '' otherwise.
+export function emptyHref(empty, caps) {
+  const has = (c) => Array.isArray(caps) && caps.includes(c);
+  if (empty === 'no-data' && has('pp.import')) return '#/import';
+  if (empty === 'not-synced' && has('admin')) return '#/pp/settings';
+  return '';
+}
 
 export function ppEmptyText(empty, fy) {
   return (PP_EMPTY_TEXT[empty] || PP_EMPTY_TEXT['not-synced']).replace('{fy}', String(fy));
 }
 
-// Dashboard data -> what the page shows. caps: the user's capabilities (the settings link is for admins only).
+// The banner of a live result whose FY has no imported visits any more (pp.dashboard `staleSource`).
+export const ppStaleSourceText = (fy) => `${ppEmptyText('no-data', fy)} ผลที่เห็นเป็นของรอบก่อนย้าย`;
+
+const NO_CRITERIA = () => ({ total: 0, byReason: [], unknown: [] });
+
+// pp.dashboard `criteria` ({ total, byReason:[{reason, count}], unknown }) with safe defaults.
+function criteriaOf(c) {
+  if (!c || typeof c !== 'object') return NO_CRITERIA();
+  return { total: Number(c.total) || 0, byReason: Array.isArray(c.byReason) ? c.byReason : [], unknown: Array.isArray(c.unknown) ? c.unknown : [] };
+}
+
+const list = (v) => (Array.isArray(v) ? v : []);
+
+// Whether the "ผ่าน KTB" group has anything to show: a KTB warning or any non-zero count or amount.
+export function ktbShown(k) {
+  if (!k || typeof k !== 'object') return false;
+  if (k.warning) return true;
+  const g = (o) => o || {};
+  return [g(k.paid).count, g(k.paid).amount, g(k.denied).count, g(k.sso).count, g(k.waiting).count, g(k.waiting).amount,
+    g(k.missing).count, g(k.missing).amount, k.hosxpMissed, k.noRegistryMonth].some((v) => (Number(v) || 0) !== 0);
+}
+
+// Dashboard data -> what the page shows. caps: the user's capabilities (they decide the empty state's link).
 export function dashboardModel(data, fy, caps = []) {
   const d = data || {};
   if (d.empty) {
     return { empty: d.empty, emptyText: ppEmptyText(d.empty, fy),
-      settingsHref: settingsHref(d.empty, caps),
-      asOf: '', syncFailed: false, cards: [], months: [], funds: [], services: [] };
+      emptyHref: emptyHref(d.empty, caps),
+      asOf: '', syncFailed: false, cards: [], months: [], funds: [], services: [],
+      criteria: NO_CRITERIA(), ktb: null, staleSource: false, staleText: '', missingMonths: [], warnings: [] };
   }
   const c = d.cards || {};
   const status = d.lastRun && d.lastRun.status;
+  const staleSource = d.staleSource === true;
   return {
     asOf: asOfText(d.syncedAt, d.syncedBy),
     syncFailed: status === 'failed' || status === 'timeout',
@@ -73,5 +104,11 @@ export function dashboardModel(data, fy, caps = []) {
     months: d.months || [],
     funds: d.funds || [],
     services: d.services || [],
+    criteria: criteriaOf(d.criteria),
+    ktb: d.ktb && typeof d.ktb === 'object' ? d.ktb : null,
+    staleSource,
+    staleText: staleSource ? ppStaleSourceText(fy) : '',
+    missingMonths: list(d.missingMonths),
+    warnings: list(d.warnings),
   };
 }

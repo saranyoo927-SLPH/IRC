@@ -69,10 +69,24 @@ test('a file no template fits is unknown', () => {
 
 test('destinationsOf: SETUP and CR go to the OPD setup, REP to its register', () => {
   assert.deepEqual(destinationsOf({ type: 'CR', reg: 'OPD_UC' }).map((d) => d.id), ['ar-opd-setup']);
-  assert.deepEqual(destinationsOf({ type: 'SETUP', reg: 'OPD_UC' }).map((d) => d.id), ['ar-opd-setup']);
+  assert.deepEqual(destinationsOf({ type: 'SETUP', reg: 'OPD_UC' }).map((d) => d.id), ['ar-opd-setup', 'pp-visits']);
   assert.equal(destinationsOf({ type: 'REP', reg: 'OPD_OFC' })[0].label({ type: 'REP', reg: 'OPD_OFC' }), 'REP ทะเบียน OPD จ่ายตรง');
   assert.equal(DESTINATIONS[0].label(), 'ตั้งหนี้ OPD ทุกกลุ่ม');
-  assert.ok(DESTINATIONS.every((d) => d.cap === 'ar.import'));
+  assert.ok(DESTINATIONS.filter((d) => d.id.startsWith('ar-')).every((d) => d.cap === 'ar.import'));
+});
+
+test('destinationsOf: PP takes the HOSxP file and the OP UC STM only; a destination without its cap is skipped', () => {
+  const ids = (o, caps) => destinationsOf(o, caps).map((d) => `${d.id}${d.skip ? ' skip' : ''}`);
+  assert.deepEqual(ids({ type: 'SETUP', reg: 'OPD_UC' }, ['ar.import', 'pp.import']), ['ar-opd-setup', 'pp-visits']);
+  assert.deepEqual(ids({ type: 'SETUP', reg: 'OPD_UC' }, ['ar.import']), ['ar-opd-setup', 'pp-visits skip']);
+  assert.deepEqual(ids({ type: 'REP', reg: 'OPD_UC' }, ['ar.import', 'pp.import']), ['ar-opd-rep', 'pp-statement']);
+  assert.deepEqual(ids({ type: 'REP', reg: 'OPD_UC' }, []), ['ar-opd-rep skip', 'pp-statement skip']);
+  // another register's STM holds no PP at column AI: no PP destination at all, not even a skipped one
+  for (const reg of ['OPD_OFC', 'OPD_LGO', 'OPD_SSS', 'OPD_OTH']) assert.deepEqual(ids({ type: 'REP', reg }, ['ar.import', 'pp.import']), ['ar-opd-rep'], reg);
+  assert.deepEqual(ids({ type: 'CR', reg: 'OPD_UC' }, ['ar.import', 'pp.import']), ['ar-opd-setup']);
+  const pp = DESTINATIONS.filter((d) => d.id.startsWith('pp-'));
+  assert.deepEqual(pp.map((d) => [d.id, d.cap, d.types, d.label()]), [
+    ['pp-visits', 'pp.import', ['SETUP'], 'PP Claim: ทะเบียนบริการ'], ['pp-statement', 'pp.import', ['REP'], 'PP Claim: Statement']]);
 });
 
 test('a key-only setup template is offered, never picked by itself (autoCandidate)', () => {
