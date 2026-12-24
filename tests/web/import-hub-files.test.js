@@ -17,7 +17,7 @@ const stmModel = () => model({ รายงานสรุป: [['สรุป']
 const empty = () => ({ setup: [], rep: Object.fromEntries(OPD_REGS.map((r) => [r, []])), failed: [] });
 const tpl = (o = {}) => ({ ...empty(), ...o });
 
-test('a HOSxP file of 55 or 73 columns is a setup file of the OPD_UC template, picked by itself', () => {
+test('a HOSxP file, with or without columns past the template\'s, is a setup file of the OPD_UC template, picked by itself', () => {
   for (const extra of [[], ['x1', 'x2', 'x3']]) {
     const f = classifyWorkbook(model({ Sheet1: hosFile(extra) }), tpl({ setup: [SETUP_T] }), meta);
     assert.equal(f.options.length, 1);
@@ -54,6 +54,11 @@ test('a sheet that fits REP templates of two registers is never picked by itself
   assert.notEqual(f.choiceKey, '');
   const g = classifyWorkbook(stmModel(), t, { ...meta, name: 'b.xls' });
   assert.equal(g.choiceKey, f.choiceKey);
+  // another set of templates is another choice: a pick of one never spreads to the other
+  const t2 = tpl(); t2.rep.OPD_UC = [STM_T]; t2.rep.OPD_LGO = [STM_T];
+  const h = classifyWorkbook(stmModel(), t2, { ...meta, name: 'c.xls' });
+  assert.notEqual(h.choiceKey, '');
+  assert.notEqual(h.choiceKey, f.choiceKey);
 });
 
 test('a file no template fits is unknown', () => {
@@ -176,4 +181,13 @@ test('priorImportText warns of the newest done import of this destination only',
   assert.equal(priorImportText(rep, hr, 'x.xls'), '');
   hr.push({ kind: 'REP', reg: 'OPD_UC', state: 'done', file_names: 'x.xls', started_at: at });
   assert.equal(priorImportText(rep, hr, 'x.xls'), `เคยนำเข้า REP ทะเบียน OPD UC แล้วเมื่อ ${fmtDateTimeBE(at)}`);
+});
+
+test('priorImportText finds a file whose own name has ", " in it (the backend joins names with ", ")', () => {
+  const at = '2026-12-01T03:00:00.000Z';
+  const rep = { type: 'REP', reg: 'OPD_UC' };
+  const h = [{ kind: 'REP', reg: 'OPD_UC', state: 'done', file_names: 'a.xls, STM ต.ค., พ.ย..xls, b.xls', started_at: at }];
+  assert.equal(priorImportText(rep, h, 'STM ต.ค., พ.ย..xls'), `เคยนำเข้า REP ทะเบียน OPD UC แล้วเมื่อ ${fmtDateTimeBE(at)}`);
+  assert.equal(priorImportText(rep, h, 'a.xls'), `เคยนำเข้า REP ทะเบียน OPD UC แล้วเมื่อ ${fmtDateTimeBE(at)}`);
+  assert.equal(priorImportText(rep, h, 'STM ต.ค..xls'), '');
 });

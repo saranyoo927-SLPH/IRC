@@ -66,6 +66,14 @@ test('a register over the row cap fails alone; the others stage', async () => {
   assert.ok(e[0].error.endsWith(SPLIT_MONTH_HINT));
   assert.equal(e[1].state, 'ready');
 });
+test('a register at the row cap or under that fails gets its error alone, without the split-by-month hint', async () => {
+  const api = fakeApi({ failBegin: { OPD_UC: new ApiError('INVALID_INPUT', 'ข้อมูลไม่ถูกต้อง') } });
+  const e = planRepEntries([grp('OPD_UC', 'UC', 30000)]);
+  await stageRepEntries(api, e);
+  assert.equal(e[0].state, 'failed');
+  assert.ok(e[0].error.includes('ข้อมูลไม่ถูกต้อง'));
+  assert.ok(!e[0].error.includes(SPLIT_MONTH_HINT));
+});
 
 test('a commit that fails leaves the others done; retry re-stages only the failed ones', async () => {
   const api = fakeApi({ failCommit: { OPD_OFC: new ApiError('INTERNAL', 'นำเข้าไม่ได้') } });
@@ -144,4 +152,11 @@ test('the page retry sequence re-stages only the failed and commit-failed entrie
   assert.equal(e[0].state, 'done');
   assert.equal(e[0].result.created, 1);
   assert.deepEqual(e.map((x) => x.state), ['done', 'ready', 'ready']);
+});
+
+test('a progress callback that throws does not fail the stage', async () => {
+  const fn = fakeApi();
+  const entries = planRepEntries([grp('OPD_UC', 'UC', 2)]);
+  await stageRepEntries(fn, entries, { onProgress: () => { throw new Error('display'); } });
+  assert.equal(entries[0].state, 'ready');
 });

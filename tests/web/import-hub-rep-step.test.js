@@ -31,6 +31,8 @@ const GATE = 'ตรวจ REP ได้หลังนำเข้าขั้�
 // After a commit, the next payer of a register is staged and waits for the next click of "นำเข้า REP".
 const NEXT_PAYER_LINE = 'ผู้จ่ายถัดไปของทะเบียนเดียวกันพร้อมนำเข้าแล้ว: OPD UC · ผู้จ่าย อื่น ๆ กด "นำเข้า REP" อีกครั้ง (ทะเบียนหนึ่งนำเข้าได้ทีละผู้จ่าย)';
 const refused = (message) => new ApiError('INVALID_INPUT', message);
+// After a reset or a cancel drops a register's next payer staged behind a payer imported, the result names it.
+const LEFT_LINE = 'ยังไม่ได้นำเข้า: OPD UC · ผู้จ่าย อื่น ๆ (ยกเลิกแล้ว) กด "ตรวจ REP" อีกครั้งเพื่อนำเข้า';
 // A promise the test settles when it wants: an answer of the fake backend waits on it.
 const later = () => { let release; const p = new Promise((r) => { release = r; }); return { p, release }; };
 
@@ -315,7 +317,7 @@ test('export of not-found rows writes the audit first, then the file with file, 
   assert.deepEqual(st.dom.calls.filter(([a]) => a === 'audit.export').map(([, p]) => p), [{ module: 'ar.rep', rowCount: 1, masked: true }]);
   assert.equal(filesAtAudit, 0, 'the audit comes first');
   assert.equal(files2.length, 1);
-  assert.equal(files2[0].name, 'ar-opd-rep-not-found-OPD_UC.xlsx');
+  assert.equal(files2[0].name, 'ar-opd-rep-not-found-OPD_UC-UC.xlsx');
   assert.deepEqual(files2[0].aoa, [HUB_NOT_FOUND_HEADER, ['S1.xls', 'ข้อมูลอุทธรณ์', 13, visitLabelBE(label), 'REP1', 75]]);
   assertSafe(st.dom);
 });
@@ -490,7 +492,8 @@ test('reset cancels the held stages and keeps the result of what was imported', 
   assert.equal(st.$('#h2-commit').hidden, true);
   assert.equal(st.$('#h2-retry').hidden, true);
   assert.equal(st.$('#h2-act').hidden, false);
-  assert.equal(st.$('#h2-sum').innerHTML, sum);
+  assert.ok(st.$('#h2-sum').innerHTML.startsWith(sum), 'the result stays');
+  assert.equal(st.text('#h2-left'), LEFT_LINE);
   assert.deepEqual(st.seen.locks.slice(locks), [true, false]);
   assert.equal(st.seen.changes, changes, 'the page asked for the reset: it is not told');
   assert.equal(st.step.working(), false);
@@ -518,7 +521,8 @@ test('a period typed again after the check drops the plan instead of importing i
   assert.equal(st.$('#h2-regs').innerHTML, '');
   assert.equal(st.$('#h2-commit').hidden, true);
   assert.equal(st.$('#h2-act').hidden, false);
-  assert.equal(st.$('#h2-sum').innerHTML, sum, 'what went in stays in the result');
+  assert.ok(st.$('#h2-sum').innerHTML.startsWith(sum), 'what went in stays in the result');
+  assert.equal(st.text('#h2-left'), LEFT_LINE, 'the payer dropped with the plan is named');
   assert.equal(st.seen.committed, 1);
   assert.equal(st.step.working(), false);
   await st.click('#h2-check');
@@ -607,6 +611,7 @@ test('cancel drops the plan and the stages, and keeps the result', async (t) => 
   assert.equal(st.$('#h2-commit').hidden, true);
   assert.equal(st.$('#h2-act').hidden, false);
   assert.ok(st.dom.toasts().includes('ยกเลิกแล้ว'));
+  assert.equal(st.$('#h2-left'), null, 'nothing was imported: nothing is left behind an import');
   // after a commit that left UC's next payer staged: its stage goes, what went in stays in the result
   await st.click('#h2-check');
   await st.click('#h2-go');
@@ -619,7 +624,9 @@ test('cancel drops the plan and the stages, and keeps the result', async (t) => 
   assert.deepEqual(st.imports(from), ['cancel OPD_UC']);
   assert.equal(st.text('#h2-msg'), '');
   assert.equal(st.$('#h2-regs').innerHTML, '');
-  assert.equal(st.$('#h2-sum').innerHTML, sum);
+  assert.ok(st.$('#h2-sum').innerHTML.startsWith(sum), 'the result stays');
+  assert.equal(st.text('#h2-left'), LEFT_LINE);
+  assert.equal(st.$('#h2-left').getAttribute('role'), 'status');
   assert.equal(st.seen.changes, changes + 1);
   assert.equal(st.step.working(), false);
 });
@@ -654,7 +661,36 @@ test('repEntriesHtml and repResultHtml escape what they draw and name each regis
   const res = repResultHtml(entries);
   assert.ok(res.includes('OPD UC · ผู้จ่าย &lt;b&gt;: บันทึกผล 2 รายการ · ปรับยอดทะเบียน 1 รายการ · ไม่พบใน IRIS 0 · กำกวม (ไม่ลง) 0 · ซ้ำ (ข้าม) 1'), res);
   assert.ok(res.includes('นำเข้าไม่ครบ: OPD UC<'), res);
-  assert.ok(res.includes('พื้นที่เก็บข้อมูลของทะเบียน OPD UC ใกล้เต็ม'));
+  assert.ok(res.includes('พื้นที่เก็บข้อมูลของทะเบียน OPD UC ใกล้เต็ม ควรแยกข้อมูลไปไฟล์อื่น'));
+});
+
+test('two payers of one register export their not-found rows to two files, named by payer', async (t) => {
+  const files = [file('S1.xls', opt([['ก', [row('990001')]]])), file('S3.xls', opt([['ก', [row('990003')]]], UC_B))];
+  const nf = { notFoundTotal: 1, notFound: [{ i: 0, an: 'xx0001 2026-10-05 08:30' }] };
+  const st = openStep(t, { files, preview: { OPD_UC: nf } });
+  const names = [];
+  globalThis.XLSX = {
+    utils: { aoa_to_sheet: (a) => a, book_new: () => ({ sheets: [] }), book_append_sheet: (wb, ws) => { wb.sheets.push(ws); } },
+    writeFile: (wb, name) => { names.push(name); },
+  };
+  // each preview sits in a closed <details>
+  const open = (id) => st.$(`#h2-regs details[data-id="${id}"] > summary`).click();
+  await st.click('#h2-check');
+  open('OPD_UC|UC');
+  await st.click('#h2-export-0');
+  await st.click('#h2-go'); // UC in; อื่น ๆ staged
+  open('OPD_UC|อื่น ๆ');
+  await st.click('#h2-export-1');
+  assert.deepEqual(names, ['ar-opd-rep-not-found-OPD_UC-UC.xlsx', 'ar-opd-rep-not-found-OPD_UC-อื่นๆ.xlsx']);
+});
+
+test('an entry\'s preview inside its <details> has no heading of its own; the table above is the step\'s heading', async (t) => {
+  const files = [file('S1.xls', opt([['ก', [row('990001')]]]))];
+  const st = openStep(t, { files });
+  await st.click('#h2-check');
+  assert.equal(st.$('#h2-regs').querySelectorAll('h2').length, 1);
+  assert.equal(st.$('#h2-regs details h2'), null);
+  assert.ok(st.$('#h2-regs details').textContent.includes('จับคู่ได้ 1 ราย'));
 });
 
 test('holds() is true only while an entry is staged and waits for its import: not before a check, not after a cancel or the import', async (t) => {
