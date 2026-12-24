@@ -17,7 +17,12 @@ const REQUIRED = ['vn', 'hn', 'date', 'time', 'bh'];
 export const PP_FP_DRUG_PATTERNS = ['\\bDMPA\\b', '\\bANNA\\b', '\\bEXLUTON\\b'];
 export const PP_PREG_LAB_PATTERN = 'pregnancy\\s*test';
 
+// Mirror PP_BILL_ITEMS_ in gas/src/PpVisit.js (a test pins them): the charge names that confirm an ANC, pregnancy-test
+// or iron label. HOSxP tags those labels from diagnosis codes, so the backend counts one only with its charge.
+export const PP_BILL_PATTERNS = ['ฝากครรภ์', 'ทดสอบการตั้งครรภ์', 'ยาเม็ดเสริมธาตุเหล็ก'];
+
 const FP_RES = PP_FP_DRUG_PATTERNS.map((s) => new RegExp(s, 'i'));
+const BILL_RES = PP_BILL_PATTERNS.map((s) => new RegExp(s));
 const PREG_RE = new RegExp(PP_PREG_LAB_PATTERN, 'i');
 const FP_CHARGE = 'ค่าฉีดคุมกำเนิด';
 // The backend's HN pattern (ppVisitIn_); opd-map.js does not export its own. A test pins this one.
@@ -81,10 +86,15 @@ export function ppVisitsFromModel(model) {
       .slice(0, MAX_FP_DRUGS)
       .map((e) => { const q = Number(String(e[4] ?? '').replace(/,/g, '')); return { name: (e[3] ?? '').slice(0, 200), qty: Number.isFinite(q) && q >= 0 ? q : 0 }; });
     const fpCharge = normText(cell(row, 'charges')).includes(FP_CHARGE);
+    // null when the file has no charges column: the backend then lets the labels stand alone.
+    const ppBill = 'charges' in col
+      ? [...new Set(ppBracketEntries(cell(row, 'charges')).map((e) => e[3] ?? '').filter((n) => n && BILL_RES.some((re) => re.test(n))))]
+        .slice(0, MAX_FP_DRUGS).map((n) => n.slice(0, 200))
+      : null;
     const labNames = [...new Set(ppBracketEntries(cell(row, 'labs')).map((e) => e[2] ?? '').filter(Boolean))];
     const dx = [...codesOf(cell(row, 'pdx')), ...codesOf(cell(row, 'sdx'))];
     const ops = codesOf(cell(row, 'op'));
-    const keep = bh !== '' || fpDrugs.length > 0 || fpCharge || dx.includes('Z121') || dx.includes('Z392')
+    const keep = bh !== '' || fpDrugs.length > 0 || fpCharge || ppBill?.length > 0 || dx.includes('Z121') || dx.includes('Z392')
       || labNames.some((n) => PREG_RE.test(n)) || ops.includes('2724') || ops.includes('2411');
     if (!keep) continue;
 
@@ -96,7 +106,7 @@ export function ppVisitsFromModel(model) {
       right_main: normText(cell(row, 'right')), rep: repText.slice(repText.lastIndexOf('|') + 1).trim(), seq: normText(cell(row, 'seq')),
       clinic: normText(cell(row, 'clinic')), lmp: toYmd(cell(row, 'lmp')), gravida: normText(cell(row, 'gravida')), bh,
       pdx: normText(cell(row, 'pdx')), sdx: normText(cell(row, 'sdx')), op: normText(cell(row, 'op')),
-      labs: labNames.join(' | '), fp_drugs: fpDrugs, fp_charge: fpCharge,
+      labs: labNames.join(' | '), fp_drugs: fpDrugs, fp_charge: fpCharge, pp_bill: ppBill,
     });
   }
   return { ok: true, sheet, rows: out, range: from ? { from, to } : null, total, skipped };

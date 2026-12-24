@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  PP_VISIT_HEADERS, PP_FP_DRUG_PATTERNS, PP_PREG_LAB_PATTERN, PP_HN_PATTERN, MAX_FP_DRUGS, ppBracketEntries, ppVisitsFromModel, ppMergeVisitFiles, ppStatementFromModel,
+  PP_VISIT_HEADERS, PP_FP_DRUG_PATTERNS, PP_BILL_PATTERNS, PP_PREG_LAB_PATTERN, PP_HN_PATTERN, MAX_FP_DRUGS, ppBracketEntries, ppVisitsFromModel, ppMergeVisitFiles, ppStatementFromModel,
 } from '../../web/js/import/pp-extract.js';
-import { BH, cid13 } from '../helpers/pp-data.js';
+import { BH, BILL, cid13 } from '../helpers/pp-data.js';
 import { loadGas, plain } from '../helpers/gas.js';
 
 const model = (sheets) => ({ sheetNames: Object.keys(sheets), sheets: Object.fromEntries(Object.entries(sheets).map(([k, v]) => [k, { rows: v }])) });
@@ -34,7 +34,7 @@ test('73-column HOSxP sheet: PP visits read by header name; range from all rows'
   assert.equal(r.total, 3);
   assert.equal(r.skipped, 0);
   assert.deepEqual(r.range, { from: '2026-11-01', to: '2026-11-20' });
-  assert.deepEqual(Object.keys(r.rows[0]), ['vn', 'hn', 'cid', 'name', 'age', 'date', 'time', 'right_main', 'rep', 'seq', 'clinic', 'lmp', 'gravida', 'bh', 'pdx', 'sdx', 'op', 'labs', 'fp_drugs', 'fp_charge']);
+  assert.deepEqual(Object.keys(r.rows[0]), ['vn', 'hn', 'cid', 'name', 'age', 'date', 'time', 'right_main', 'rep', 'seq', 'clinic', 'lmp', 'gravida', 'bh', 'pdx', 'sdx', 'op', 'labs', 'fp_drugs', 'fp_charge', 'pp_bill']);
 });
 
 test('55-column sheet without PP Fee shedule → ok false, missing ["PP Fee shedule"]', () => {
@@ -171,6 +171,8 @@ test('patterns mirror the backend', () => {
   const g = loadGas();
   assert.deepEqual(PP_FP_DRUG_PATTERNS, plain(g.ev('PP_FP_DRUGS_.map(d => d.re.source)')));
   assert.equal(PP_PREG_LAB_PATTERN, g.ev('PP_PREG_LAB_RE_.source'));
+  assert.deepEqual(PP_BILL_PATTERNS, plain(g.ev('PP_BILL_ITEMS_.map(b => b.re.source)')));
+  assert.deepEqual(plain(g.ev('PP_BILL_ITEMS_.map(b => b.re.flags)')), ['', '', '']);
   assert.deepEqual(plain(g.ev('PP_FP_DRUGS_.map(d => d.re.flags)')), ['i', 'i', 'i']);
   assert.equal(g.ev('PP_PREG_LAB_RE_.flags'), 'i');
   // the drug cap: the backend refuses a row with more entries than the page sends
@@ -179,6 +181,26 @@ test('patterns mirror the backend', () => {
   const re = new RegExp(PP_HN_PATTERN);
   const fn = g.ev('(function (hn) { try { return !!ppVisitIn_({ vn: "1", hn: hn, date: "2026-01-02", time: "0830" }, 1); } catch (e) { return false; } })');
   for (const hn of ['990001', 'A-1', 'x'.repeat(20), 'x'.repeat(21), '', 'a b', 'ก1', '99_1']) assert.equal(re.test(hn), fn(hn), JSON.stringify(hn));
+});
+
+test('PP charge names: part 4 of each charges entry that names ANC, pregnancy test or iron, once each; none → []; no charges column → null', () => {
+  const charges = [
+    '[ 2569-10-14 08:30:00 | 18 | 3001 | ' + BILL.anc + ' | 1 | 360.000 | 360.000 ]',
+    '[ 2569-10-14 08:31:00 | 18 | 3002 | ค่าบริการผู้ป่วยนอก นอกเวลาราชการ | 1 | 50.000 | 50.000 ]',
+    '[ 2569-10-14 08:32:00 | 18 | 3003 | ' + BILL.pregTest + ' | 1 | 75.000 | 75.000 ]',
+    '[ 2569-10-14 08:33:00 | 18 | 3001 | ' + BILL.anc + ' | 1 | 360.000 | 360.000 ]',
+  ].join(', ');
+  const r = ppVisitsFromModel(hosxp(
+    visitRow({ hn: '990001', bh: BH.anc, charges }),
+    visitRow({ hn: '990002', bh: BH.lab2, charges: '[ t | 18 | 1 | ค่าบริการผู้ป่วยนอก | 1 | 50 | 50 ]' }),
+    visitRow({ hn: '990003', charges: '[ t | 18 | 1 | ' + BILL.iron + ' | 1 | 80 | 80 ]' }), // a charge alone keeps the visit
+    visitRow({ hn: '990004', charges: '[ t | 18 | 1 | ค่าบริการผู้ป่วยนอก | 1 | 50 | 50 ]' }),
+  ));
+  assert.deepEqual(r.rows.map((x) => [x.hn, x.pp_bill]), [['990001', [BILL.anc, BILL.pregTest]], ['990002', []], ['990003', [BILL.iron]]]);
+  // a file without the charges column: null, so the backend lets the labels stand alone
+  const h = header73(); h[POS.charges] = '';
+  const [row] = ppVisitsFromModel(model({ S: [h, visitRow({ bh: BH.anc, charges: '[ t | 1 | 1 | ' + BILL.anc + ' | 1 | 1 | 1 ]' })] })).rows;
+  assert.equal(row.pp_bill, null);
 });
 
 test('a visit keeps its first MAX_FP_DRUGS (30) contraceptive entries', () => {
@@ -193,8 +215,9 @@ test('every kept visit row passes the backend ppVisitIn_ unchanged', () => {
   const r = ppVisitsFromModel(hosxp(
     visitRow({ bh: BH.anc, lmp: '25690801', cid: cid13('3', 9) }),
     visitRow({ drugs: '[ t | x | D1 | DMPA | 2 | 1 | 2 ]', time: 0.3541666667, age: '30-1-2' }),
+    visitRow({ bh: BH.anc, time: '1000', charges: '[ t | 18 | 1 | ' + BILL.anc + ' | 1 | 360 | 360 ]' }),
   ));
-  assert.equal(r.rows.length, 2);
+  assert.equal(r.rows.length, 3);
   const conv = g.ev('(function (raw, i) { return ppVisitIn_(raw, i); })');
   r.rows.forEach((row, i) => {
     const out = conv(row, i + 1);

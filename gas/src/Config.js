@@ -112,7 +112,7 @@ const CT_STATUSES = ['AR_PAID', 'LEGACY', 'CAPITATION', 'SELF_PAY', 'WAIT_REP', 
 const CT_WAITING = ['WAIT_REP', 'AMBIGUOUS', 'NOT_FOUND'];
 const CT_ROW_KEYS = ['n', 'type', 'ep', 'hn', 'date', 'time', 'order', 'qty', 'price', 'billed', 'right', 'main_right', 'billing', 'cost', 'comp', 'total'];
 // Columns of the data sheets in IRC-PP-DATA: one row per HOSxP visit, one per Statement row.
-const PP_VISIT_COLUMNS = ['visit_key', 'fy', 'vn', 'hn', 'cid', 'name', 'age', 'date', 'time', 'right_main', 'rep', 'seq', 'clinic', 'lmp', 'gravida', 'bh', 'pdx', 'sdx', 'op', 'labs', 'fp_drugs', 'fp_charge', 'import_id'];
+const PP_VISIT_COLUMNS = ['visit_key', 'fy', 'vn', 'hn', 'cid', 'name', 'age', 'date', 'time', 'right_main', 'rep', 'seq', 'clinic', 'lmp', 'gravida', 'bh', 'pdx', 'sdx', 'op', 'labs', 'fp_drugs', 'fp_charge', 'pp_bill', 'import_id'];
 const PP_STMROW_COLUMNS = ['stm_key', 'fy', 'rep', 'tran', 'hn', 'cid', 'name', 'date', 'maininscl', 'pp_paid', 'total_paid', 'source', 'seq', 'pp_col', 'file', 'sheet', 'import_id'];
 
 // Result sheets written per sync run (slot A/B); the columns of each kind. STM hn/cid are for the backend's patient

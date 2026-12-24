@@ -37,6 +37,7 @@ const PP_VISIT_COLUMN_NAMES = {
   right_main: 'สิทธิหลัก', rep: 'สถานะ | REP No.', seq: 'NHSO SEQ No.', clinic: 'ห้องตรวจ | แผนก', lmp: 'LMP', gravida: 'ครรภ์ที่',
   bh: 'PP Fee shedule', pdx: 'PDx', sdx: 'SDx', op: 'Op', labs: 'รายการตรวจ Lab', fp_drugs: 'รายการยา / เวชภัณฑ์',
   fp_charge: 'รายการค่าใช้จ่ายทั่วไป / อุปกรณ์ และอวัยวะเทียมในการบำบัดโรค',
+  pp_bill: 'รายการค่าใช้จ่ายทั่วไป / อุปกรณ์ และอวัยวะเทียมในการบำบัดโรค',
 };
 
 function ppImportBadRow_(i, col) {
@@ -98,11 +99,16 @@ function ppVisitIn_(raw, i) {
   });
   const charge = raw.fp_charge;
   if (charge !== undefined && charge !== null && typeof charge !== 'boolean') throw bad('fp_charge');
+  // The PP charge names of the visit (PP_BILL_ITEMS_), a list; none sent = the file has no charges column, stored as ''
+  // so its BH labels stand on their own (ppRegBill_).
+  const bill = raw.pp_bill === undefined || raw.pp_bill === null ? null : raw.pp_bill;
+  if (bill !== null && (!Array.isArray(bill) || bill.length > PP_IMPORT_FP_MAX
+    || bill.some(function (b) { return typeof b !== 'string' || b.length > 200; }))) throw bad('pp_bill');
   return {
     visit_key: hn + '|' + date + '|' + time, fy: ppFyOfDate_(date), vn: vn, hn: hn, cid: t('cid'), name: t('name'), age: t('age'),
     date: date, time: time, right_main: t('right_main'), rep: t('rep'), seq: t('seq'), clinic: t('clinic'), lmp: lmp,
     gravida: t('gravida'), bh: t('bh', PP_IMPORT_BH_MAX), pdx: t('pdx'), sdx: t('sdx'), op: t('op'), labs: t('labs', PP_IMPORT_LABS_MAX),
-    fp_drugs: JSON.stringify(drugs), fp_charge: charge === true ? 'Y' : '', import_id: '',
+    fp_drugs: JSON.stringify(drugs), fp_charge: charge === true ? 'Y' : '', pp_bill: bill === null ? '' : JSON.stringify(bill), import_id: '',
   };
 }
 

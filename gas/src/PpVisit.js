@@ -35,6 +35,16 @@ const PP_BH_TOKEN_KIND_ = [
   ['90004', 'risk90004'], ['1B004*', 'cervical'], ['1B005', 'cervical'], ['Z123', 'brca'], ['Z133', 'brca']
 ];
 
+// HOSxP tags BH labels from diagnosis codes, not from the service given (ANC on every Z34 visit, a dental one too; Lab 1
+// on every Z35 visit), so some kinds need evidence on the visit itself (owner 2026-12-24):
+// - a kind of PP_BILL_ITEMS_ counts only when the visit's charges (the export's general-charges column) name it, and
+//   such a charge without its label is an item of its own. web/js/import/pp-extract.js PP_BILL_PATTERNS sends the
+//   charge names these match (a test pins them).
+// - a kind of PP_CBC_KINDS_ counts only on a visit with a CBC lab: the first ANC visit's blood tests.
+const PP_BILL_ITEMS_ = [{ kind: 'anc', re: /ฝากครรภ์/ }, { kind: 'preg-test', re: /ทดสอบการตั้งครรภ์/ }, { kind: 'iron', re: /ยาเม็ดเสริมธาตุเหล็ก/ }];
+const PP_CBC_KINDS_ = ['lab1', 'us'];
+const PP_CBC_LAB_RE_ = /\bCBC\b/i;
+
 const PP_FP_DRUGS_ = [{ kind: 'inject', re: /\bDMPA\b/i }, { kind: 'pill-comb', re: /\bANNA\b/i }, { kind: 'pill-prog', re: /\bEXLUTON\b/i }];
 const PP_FP_CHARGE_RE_ = /ค่าฉีดคุมกำเนิด/;
 const PP_PREG_LAB_RE_ = /pregnancy\s*test/i;
@@ -70,6 +80,26 @@ function ppBhKind_(label) {
   if (/BRCA/i.test(s)) return 'brca';
   if (/ถอดยาฝัง/.test(s)) return 'implant-remove';
   return null;
+}
+
+// Charge names → { kind: true } of the kinds of PP_BILL_ITEMS_ they name.
+function ppBillKinds_(names) {
+  const out = {};
+  (names || []).forEach(function (n) {
+    const s = String(n == null ? '' : n);
+    PP_BILL_ITEMS_.forEach(function (b) { if (b.re.test(s)) out[b.kind] = true; });
+  });
+  return out;
+}
+
+// Whether a kind counts only with its charge (PP_BILL_ITEMS_).
+function ppBillKind_(kind) {
+  return PP_BILL_ITEMS_.some(function (b) { return b.kind === kind; });
+}
+
+// Whether a visit's lab names (the labs cell) have a CBC.
+function ppHasCbc_(labs) {
+  return PP_CBC_LAB_RE_.test(String(labs == null ? '' : labs));
 }
 
 function ppKindOf_(kind) {

@@ -36,17 +36,32 @@ export const cid13 = (prefix, n) => prefix + String(n).padStart(12, '0');
 // Fiscal year (Buddhist era) of an ISO date: October starts the next year.
 const fyOf = (iso) => Number(iso.slice(0, 4)) + 543 + (Number(iso.slice(5, 7)) >= 10 ? 1 : 0);
 
+// Charge names of the HOSxP export's general-charges column that confirm the ANC, pregnancy-test and iron labels
+// (PP_BILL_ITEMS_ in gas/src/PpVisit.js), written as the export writes them ("ดูเเล" with two เ).
+export const BILL = {
+  anc: '66 ค่าบริการดูเเลการฝากครรภ์',
+  pregTest: '66 ค่าบริการทดสอบการตั้งครรภ์',
+  iron: '66 ค่าบริการยาเม็ดเสริมธาตุเหล็ก (Ferrofolic)'
+};
+const BILL_OF_LABEL = new Map(Object.keys(BILL).map((k) => [BH[k], BILL[k]]));
+
 let vnSeq = 0;
 // Mirrors Task 4's PP_VISIT_COLUMNS (same keys, same order).
-const VISIT_COLUMNS = ['visit_key', 'fy', 'vn', 'hn', 'cid', 'name', 'age', 'date', 'time', 'right_main', 'rep', 'seq', 'clinic', 'lmp', 'gravida', 'bh', 'pdx', 'sdx', 'op', 'labs', 'fp_drugs', 'fp_charge', 'import_id'];
+const VISIT_COLUMNS = ['visit_key', 'fy', 'vn', 'hn', 'cid', 'name', 'age', 'date', 'time', 'right_main', 'rep', 'seq', 'clinic', 'lmp', 'gravida', 'bh', 'pdx', 'sdx', 'op', 'labs', 'fp_drugs', 'fp_charge', 'pp_bill', 'import_id'];
 // One HOSxP visit row. o.bh is an array of labels (joined with commas). visit_key = hn|date|time.
+// Unless o says otherwise the row is what a real service gives: pp_bill holds the charge of each ANC, pregnancy-test
+// and iron label (no other charge), and a Lab 1 or ultrasound label comes with a CBC lab. o.pp_bill: '' is a row
+// imported before charges were read.
 export function visit(o = {}) {
   vnSeq += 1;
+  const bh = o.bh || [];
   const base = {
     hn: '990000301', cid: '99003011', name: PP_PII[5], age: '30-00-00', date: '2026-10-05', time: '0900',
-    vn: 'V' + String(vnSeq).padStart(6, '0'), right_main: 'UCS', fp_drugs: '[]'
+    vn: 'V' + String(vnSeq).padStart(6, '0'), right_main: 'UCS', fp_drugs: '[]',
+    pp_bill: JSON.stringify(bh.filter((l) => BILL_OF_LABEL.has(l)).map((l) => BILL_OF_LABEL.get(l))),
+    ...(bh.some((l) => l === BH.lab1 || l === BH.us) ? { labs: 'CBC.' } : {})
   };
-  const m = { ...base, ...o, bh: (o.bh || []).join(',') };
+  const m = { ...base, ...o, bh: bh.join(',') };
   m.visit_key = m.hn + '|' + m.date + '|' + m.time;
   m.fy = fyOf(m.date);
   const r = {};

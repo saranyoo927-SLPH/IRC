@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadGas, plain } from '../helpers/gas.js';
-import { BH, cid13, visit } from '../helpers/pp-data.js';
+import { BH, BILL, cid13, visit } from '../helpers/pp-data.js';
 
 const { ctx: G } = loadGas();
 // FY 2569-2576 priced, so the 5-year windows can run across years
@@ -433,4 +433,65 @@ test('a visit whose drug list is not JSON counts no contraceptive drug and is co
   assert.equal(r.badDrugs, 2);
   assert.deepEqual(byCode(r, 'PPFS-032'), []);
   assert.equal(build([w({ fp_drugs: '' })]).badDrugs, 0);
+});
+
+test('ANC, pregnancy test and iron: a BH label counts only with its charge; a charge alone is an item (owner 2026-12-24)', () => {
+  const cases = [['anc', 'PPFS-001'], ['pregTest', 'PPFS-029'], ['iron', 'PPFS-068']];
+  for (const [k, code] of cases) {
+    // charges imported, none for the label: no item at all (hidden, not "not counted")
+    let r = build([w({ bh: [BH[k]], pp_bill: '[]', age: '20-00-00' })]);
+    assert.deepEqual(byCode(r, code), [], k);
+    // label + charge: the BH item
+    r = build([w({ bh: [BH[k]], pp_bill: JSON.stringify(['ค่าบริการผู้ป่วยนอก', BILL[k]]), age: '20-00-00' })]);
+    let it = only(r, code);
+    assert.deepEqual([it.src, it.status, it.qty, it.label], ['BH', 'counted', 1, BH[k]], k);
+    // the charge without the label: an item of its own, named by its kind
+    r = build([w({ pp_bill: JSON.stringify([BILL[k]]), age: '20-00-00' })]);
+    it = only(r, code);
+    assert.deepEqual([it.src, it.status, it.qty, it.label], ['BILL', 'counted', 1, G.ppKindOf_(G.ppBhKind_(BH[k])).label], k);
+    assert.deepEqual(plain(r.billUnknownByFy), {}, k);
+  }
+  // other kinds do not need a charge
+  const r = build([w({ bh: [BH.lab2, BH.ppExam, BH.ppDrug], pp_bill: '[]' })]);
+  assert.deepEqual(r.items.map((i) => [i.code, i.status]).sort(), [['PPFS-003', 'counted'], ['PPFS-027', 'counted'], ['PPFS-028', 'counted']]);
+});
+
+test('Lab 1 and ultrasound count only on a visit with a CBC lab; Lab 2 does not need one', () => {
+  assert.deepEqual(build([w({ bh: [BH.lab1, BH.us, BH.lab2], labs: '' })]).items.map((i) => i.code), ['PPFS-003']);
+  assert.deepEqual(build([w({ bh: [BH.lab1, BH.us], labs: 'Pregnancy Test | HbA1C' })]).items, []);
+  const r = build([w({ bh: [BH.lab1, BH.us], labs: 'Pregnancy Test | CBC.' })]);
+  assert.deepEqual(r.items.map((i) => [i.code, i.status]).sort(), [['PPFS-002', 'counted'], ['PPFS-004', 'counted']]);
+});
+
+test('the reported visits: a label without its service makes no item', () => {
+  // 14/10: BH ANC + Lab 1, the ANC charge, no CBC → ANC only (the Statement paid 360)
+  const a = build([w({ date: '2026-10-14', bh: [BH.anc, BH.lab1], labs: '', pp_bill: JSON.stringify([BILL.anc]) })]);
+  assert.deepEqual(a.items.map((i) => [i.code, i.status, i.rate]), [['PPFS-001', 'counted', 360]]);
+  // 30/10 at the dental clinic: BH scaling + ANC + oral exam, only the scaling charge → the dental pair only (paid 500)
+  const b = build([w({ date: '2026-10-30', clinic: 'ทันตกรรม', bh: [BH.dentalClean, BH.anc, BH.dentalExam], pp_bill: JSON.stringify(['ขูดและขัดฟัน หญิงตั้งครรภ์']) })]);
+  assert.deepEqual(b.items.map((i) => [i.code, i.status, i.rate]), [['PPFS-005', 'counted', 500]]);
+});
+
+test('a visit imported before charges were read (pp_bill empty or not a JSON list) keeps its BH labels and is counted per FY', () => {
+  const r = build([
+    w({ bh: [BH.anc], pp_bill: '' }),
+    w({ time: '1000', bh: [BH.pregTest, BH.iron], pp_bill: '{bad', age: '20-00-00' }),
+    w({ time: '1100', date: '2026-08-03', bh: [BH.anc], pp_bill: undefined }),
+    w({ time: '1200', bh: [BH.lab2], pp_bill: '' }), // no label that needs a charge
+    w({ time: '1300', bh: [BH.anc] }) // charges read
+  ]);
+  assert.deepEqual(r.items.map((i) => [i.date, i.time, i.code, i.status]).sort(), [
+    ['2026-08-03', '1100', 'PPFS-001', 'counted'], ['2026-10-05', '0900', 'PPFS-001', 'counted'], ['2026-10-05', '1000', 'PPFS-029', 'counted'],
+    ['2026-10-05', '1000', 'PPFS-068', 'counted'], ['2026-10-05', '1200', 'PPFS-003', 'counted'], ['2026-10-05', '1300', 'PPFS-001', 'counted']]);
+  assert.deepEqual(plain(r.billUnknownByFy), { 2569: 1, 2570: 2 });
+});
+
+test('a hidden label still names its kind for the staff list; a charge counts as the pregnancy test', () => {
+  const r = build([
+    w({ labs: 'Pregnancy Test', bh: [BH.pregTest], pp_bill: '[]', hn: '990000501' }),
+    w({ labs: 'Pregnancy Test', pp_bill: JSON.stringify([BILL.pregTest]), hn: '990000502' }),
+    w({ labs: 'Pregnancy Test', pp_bill: '[]', hn: '990000503' })
+  ]);
+  assert.deepEqual(r.candidates.map((c) => c.hn), ['990000503']);
+  assert.deepEqual(r.items.map((i) => [i.hn, i.code, i.src]), [['990000502', 'PPFS-029', 'BILL']]);
 });
