@@ -61,3 +61,24 @@ test('IDs and phones next to a date or code are still caught', () => {
     assert.equal(G.helpbotHasPatientData_(s), true, s);
   }
 });
+// Review of the follow-up: an ID right after a list number ("3.") or before ".digit" is still an ID,
+// a time followed by a dash date passes, and นายก is allowed only as the title of an office.
+test('an ID after a list number or before .digit is still caught', () => {
+  for (const s of ['1.' + rep('9', 13), 'ข้อ 3.' + rep('9', 13), '1.' + ID.join('-'), thai('1.' + rep('9', 13)),
+    '1.' + rep('9', 13) + ' 2.' + rep('9', 13), rep('9', 13) + '.5', ID.join('-') + '.5', rep('9', 13) + '.' + rep('9', 13)]) {
+    assert.equal(G.helpbotHasPatientData_(s), true, s);
+  }
+});
+test('a time followed by a dash date passes', () => {
+  for (const s of ['01-10-2568 09:00 03-10-2568 08:00', 'เวลา 10:05 01-10-2568', '09.00 03-10-2568']) {
+    assert.equal(G.helpbotHasPatientData_(s), false, s);
+  }
+});
+test('นายก passes only as the title of an office', () => {
+  for (const s of ['นายกเทศมนตรี', 'นายกรัฐมนตรีประกาศ', 'นายกสมาคม', 'นายกองค์การบริหารส่วนตำบล', 'นายก อบต. ถามยอด', 'นายกอบจ.', 'นายกฯ', 'ใครเป็นนายก']) {
+    assert.equal(G.helpbotHasPatientData_(s), false, s);
+  }
+  for (const s of ['นายกิตติ ใจดี', 'ผู้ป่วยนายกมล', 'นายกองแก้ว', 'นาย กิตติ']) {
+    assert.equal(G.helpbotHasPatientData_(s), true, s);
+  }
+});
