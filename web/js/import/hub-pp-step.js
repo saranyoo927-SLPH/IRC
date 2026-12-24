@@ -1,14 +1,17 @@
 // Import hub, the PP Claim step (DOM; spec 2026-12-23 PP 6.5): the HOSxP visits and the OP UC Statement rows of the
 // file list, checked ("ตรวจ PP": two staged imports, visits then Statement), imported ("นำเข้า PP": one commit per
 // import, then one pp.sync.run per changed FY, ascending) or cancelled. Apart from the AR steps: it waits for neither,
-// only for no other operation to run. pp-import-run.js holds the non-DOM part. No HN, ID number or name is drawn.
+// only for no other operation to run. Its check and commits lock the page; its syncs do not (they read only what is
+// stored, so the clerk can go on with the file list and the AR steps), but this step stays busy until they end.
+// pp-import-run.js holds the non-DOM part. No HN, ID number or name is drawn.
 import { html } from '../html.js';
 import { ApiError } from '../api.js';
 import { fmtNum, fmtBaht, fmtDateBE } from '../format.js';
 import { toast } from '../ui/toast.js';
 import {
   PP_BUSY_TEXT, PP_KIND_TEXT, ppSourcesOf, ppVisitsPayload, ppStatementPayload, ppRowErrorText, runPpImport, commitPpImport,
-  cancelPpImport, ppChangedFys, ppSyncOutcome, ppSkippedText, PP_IMPORT_MAX_ROWS, ppTooManyText,
+  cancelPpImport, ppChangedFys, ppStatementAddedFys, ppSyncOutcome, ppSkippedText, PP_IMPORT_MAX_ROWS, ppTooManyText,
+  PP_IMPORT_RANGES_MAX, PP_TOO_MANY_FILES_TEXT,
 } from './pp-import-run.js';
 
 const msgOf = (e, fallback) => (e instanceof ApiError && e.message) || fallback;
@@ -75,9 +78,10 @@ export function ppResultHtml(done, synced) {
 }
 
 // Draws the PP step into `box` and runs it. getFiles(): the file list's ppFiles() ({ name, option, pp }), read at each
-// refresh and check. pageBusy(): another part of the page works. lock(on): an operation of this step starts or ends (the
-// page locks the file list and the other steps). onChange(): an operation ended (refresh() never calls it). A page
-// callback that throws never leaves the step busy; a pageBusy that throws reads as busy.
+// refresh and check. pageBusy(): another part of the page works. lock(on): an operation of this step that holds the page
+// starts or ends (the page locks the file list and the other steps); a sync lets go of it. onChange(): an operation ended
+// (refresh() never calls it). A page callback that throws never leaves the step busy; a pageBusy that throws reads as busy.
+// working() is true while this step holds the page, not while it only syncs.
 // Returns { working(), reset(), refresh(), keep(), shown() }: keep() holds on to the PP data of the HOSxP files listed now
 // (the page calls it just before step 1 takes them out of the list); shown() is false while there is nothing to show.
 export function mountPpStep(box, { api, msgEl, getFiles, pageBusy, lock = () => {}, onChange = () => {} }) {
@@ -97,8 +101,12 @@ export function mountPpStep(box, { api, msgEl, getFiles, pageBusy, lock = () => 
   // done, result }); null when there is none. done: the imports committed by the last import, for the result. synced: the
   // sync outcome of each FY ({ ok, text }); unsynced: the FYs changed whose sync has not gone through.
   let kept = [], parts = null, done = [], synced = new Map(), unsynced = [];
-  let stepBusy = false, running = Promise.resolve();
-  const busy = () => { if (stepBusy) return true; try { return !!pageBusy(); } catch { return true; } };
+  // stepBusy: an operation holds the page (lock(true) was called and not let go: locked). syncing: the FYs sync, with the
+  // page let go; the step's own buttons stay off.
+  let stepBusy = false, syncing = false, locked = false, running = Promise.resolve();
+  const busy = () => { if (stepBusy || syncing) return true; try { return !!pageBusy(); } catch { return true; } };
+  // lock(false) only after this step's own lock(true): never let go of a lock another part of the page took since.
+  const setLock = (on) => { if (locked === on) return; locked = on; quiet(() => lock(on)); };
   const listed = () => { try { return getFiles() || []; } catch { return []; } };
   // The files to send now; a listed HOSxP file of a kept file's name replaces it for good.
   const sources = () => {
@@ -127,11 +135,14 @@ export function mountPpStep(box, { api, msgEl, getFiles, pageBusy, lock = () => 
   const hideProgress = () => { progEl.hidden = true; barEl.value = 0; progT.textContent = ''; };
 
   // The busy flag goes up before lock(true) and down before lock(false): the page reads working() in them.
-  const begin = () => { stepBusy = true; quiet(() => lock(true)); refresh(); };
-  const end = () => { stepBusy = false; hideProgress(); quiet(() => lock(false)); render(); };
-  function run(op) {
+  const begin = () => { stepBusy = true; setLock(true); refresh(); };
+  // The commits are in: the page is let go while the FYs sync.
+  const release = () => { syncing = true; stepBusy = false; setLock(false); refresh(); };
+  const end = () => { stepBusy = false; syncing = false; hideProgress(); setLock(false); render(); };
+  // free: the operation only syncs, so it never holds the page.
+  function run(op, { free = false } = {}) {
     if (busy()) return running;
-    begin();
+    if (free) { syncing = true; refresh(); } else begin();
     running = (async () => {
       try { await op(); } catch (e) { msgEl.textContent = msgOf(e, 'ทำรายการไม่สำเร็จ'); }
       try { end(); } finally { quiet(onChange); }
@@ -159,7 +170,8 @@ export function mountPpStep(box, { api, msgEl, getFiles, pageBusy, lock = () => 
     const statement = ppStatementPayload(src.statement);
     if (statement.rows.length) plan.push(statement);
     if (!plan.length) { msgEl.textContent = PP_NO_ROWS; return; }
-    // a part over the backend's limit: refused before any part is sent
+    // a part over the backend's limits: refused before any part is sent
+    if (visits.ranges.length > PP_IMPORT_RANGES_MAX) { msgEl.textContent = PP_TOO_MANY_FILES_TEXT; return; }
     const over = plan.find((p) => p.rows.length > PP_IMPORT_MAX_ROWS);
     if (over) { msgEl.textContent = ppTooManyText(over.kind); return; }
     // a failed sync waits for its own button; what the last import did goes with the new check
@@ -189,11 +201,12 @@ export function mountPpStep(box, { api, msgEl, getFiles, pageBusy, lock = () => 
   // Each FY in `fys` synced once, ascending; the ones that fail stay in unsynced for "ซิงก์ใหม่" (a FY waiting for its
   // visits does not: a sync of it cannot go through until they are imported).
   async function syncFys(fys) {
+    const stmAdded = ppStatementAddedFys(done);
     for (const fy of [...new Set(fys)].sort((a, b) => a - b)) {
       showProgress(`กำลังซิงก์ปีงบ ${fy}`);
       let r = null, err = null;
       try { r = await api('pp.sync.run', { fy }); } catch (e) { err = e; }
-      const out = ppSyncOutcome(r, err);
+      const out = ppSyncOutcome(r, err, { stmAdded: stmAdded.has(fy) });
       synced.set(fy, out);
       unsynced = out.ok || out.waiting ? unsynced.filter((x) => x !== fy) : [...new Set([...unsynced, fy])];
       resEl.innerHTML = ppResultHtml(done, synced);
@@ -202,7 +215,8 @@ export function mountPpStep(box, { api, msgEl, getFiles, pageBusy, lock = () => 
 
   // Commits the imports of the check one after the other. A refused commit stops there with the backend's words (a busy
   // lease or full storage is a CONFLICT) and the check stays, so the clerk can press again; a commit is never retried here.
-  // Once all are in, the kept files go and the changed FYs are synced.
+  // The kept files go once the visits are in (a later check must not send them again). Once all are in, the page is let
+  // go and the changed FYs are synced.
   async function commit() {
     if (!ready()) return;
     msgEl.textContent = '';
@@ -216,6 +230,7 @@ export function mountPpStep(box, { api, msgEl, getFiles, pageBusy, lock = () => 
         return;
       }
       p.state = 'done';
+      if (p.kind === 'visits') kept = [];
     }
     done = parts;
     parts = null;
@@ -224,6 +239,7 @@ export function mountPpStep(box, { api, msgEl, getFiles, pageBusy, lock = () => 
     unsynced = [...new Set([...unsynced, ...fys])];
     synced = new Map([...synced].filter(([fy]) => unsynced.includes(fy)));
     toast('นำเข้า PP แล้ว', 'success');
+    release();
     await syncFys(unsynced);
   }
 
@@ -237,8 +253,9 @@ export function mountPpStep(box, { api, msgEl, getFiles, pageBusy, lock = () => 
 
   // New files or a new template (the page's beforeChange): the stages held are cancelled and the check dropped; the kept
   // files, the result and the FYs waiting for a sync stay. Waits for an operation still running, does not call onChange
-  // and never rejects.
+  // and never rejects. While the FYs sync there is no check left to drop (all of it was committed), so it does not wait.
   function reset() {
+    if (syncing) return Promise.resolve();
     const before = running;
     running = (async () => {
       try { await before; } catch { /* over all the same */ }
@@ -257,7 +274,7 @@ export function mountPpStep(box, { api, msgEl, getFiles, pageBusy, lock = () => 
   checkBtn.addEventListener('click', () => run(check));
   goBtn.addEventListener('click', () => run(commit));
   cancelBtn.addEventListener('click', () => run(cancel));
-  againBtn.addEventListener('click', () => run(() => syncFys(unsynced)));
+  againBtn.addEventListener('click', () => run(() => syncFys(unsynced), { free: true }));
   refresh();
 
   return {

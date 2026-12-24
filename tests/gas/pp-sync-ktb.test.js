@@ -3,10 +3,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadGas, plain } from '../helpers/gas.js';
-import { makeFakeSvc } from '../helpers/fakes.js';
 import { loginAs, call } from '../helpers/dmis.js';
 import { PP_PII, assertNoPpPii } from '../helpers/pp.js';
-import { BH, cid13, visit, seedPpData, ktbRow, dmisRep, ktbItemText } from '../helpers/pp-data.js';
+import { BH, cid13, visit, ktbRow, dmisRep, ktbItemText, ppFake, svcKeyOf, ppSlotReaders } from '../helpers/pp-data.js';
 import { stmOf } from '../fixtures/pp/visits.js';
 
 const { ctx: G, ev } = loadGas();
@@ -23,28 +22,22 @@ const ancVisit = (p, date, o = {}) => visit({ ...p, date, time: '1000', bh: [BH.
 // One ITEMS_DKTP row of person p: by default an FPG paid 40 baht in REP DKTP690000000001.
 const ktb = (p, date, o = {}) => ktbRow({ pid: p.cid, name: p.name, service_date: date, ...o });
 const priceOf = (code, fy = 2569) => plain(G.ppSeedPriceRows_(fy)).find((r) => r.code === code);
-const keyOf = (v, code) => [v.hn, v.date, v.time, v.vn, code].join('|');
+const keyOf = svcKeyOf;
 // The registry key of a KTB-only item (a Krungthai group with no visit item).
 const ktbKey = (p, date, code) => ['C' + p.cid, date, '', 'KTB', code].join('|');
 
 // Stored visits/Statement rows, the seed prices of `fys`, the seed KTB_MAP, DMIS (installed by default) with one
 // active DKTP REP dated 2026-11-20 and `items` as ITEMS_DKTP. The clock is 2026-12-15 10:00 (+07:00) unless `now`.
 function setup({ visits, stm = [], items = [], reps = [dmisRep()], deny = [], map = true, installed = true, now, fys = [2569] } = {}) {
-  const props = installed ? { PIN_PEPPER: 'pep', DMIS_SPREADSHEET_ID: 'dmis-id' } : { PIN_PEPPER: 'pep' };
-  const f = makeFakeSvc({ props, ...(now ? { now } : {}) });
-  fys.forEach((fy) => f.svc.store('pp').append('PRICES', G.ppSeedPriceRows_(fy)));
+  const f = ppFake(G, { visits, stm, fys, now, props: installed ? { DMIS_SPREADSHEET_ID: 'dmis-id' } : {} });
   if (map) f.sheets.pp.KTB_MAP.push(...plain(G.ppKtbSeedRows_()));
   f.sheets.dmis.REPS.push(...reps);
   f.sheets.dmis.DENY_CODES.push(...deny);
   f.sheets.dmis.ITEMS_DKTP = items.slice();
-  seedPpData(f, G, { visits, stm });
   return f;
 }
-const sync = (f, fy = 2569) => plain(G.ppSync_(f.svc, fy, { trigger: 'manual', username: 'admin1' }));
-const live = (f, kind, fy = 2569) => f.sheets.pp[kind + '_' + fy + '_' + G.ppActiveSlot_(f.svc, fy).slot];
-const agg = (f, kind, fy = 2569) => JSON.parse(live(f, 'AGG', fy).find((x) => x.kind === kind).value_json);
+const { sync, live, agg, lastLog } = ppSlotReaders(G);
 const svcRow = (f, key, fy = 2569) => live(f, 'SVC', fy).find((x) => x.svc_key === key);
-const lastLog = (f) => f.sheets.pp.SYNC_LOG[f.sheets.pp.SYNC_LOG.length - 1];
 const warningsOf = (f) => JSON.parse(lastLog(f).warnings);
 const ZERO_KTB = { paid: { count: 0, amount: 0 }, denied: { count: 0 }, sso: { count: 0 }, waiting: { count: 0, amount: 0 }, missing: { count: 0, amount: 0 }, hosxpMissed: 0, noRegistryMonth: 0 };
 const counts = (k) => ({ paid: k.paid, denied: k.denied, sso: k.sso, waiting: k.waiting, missing: k.missing, hosxpMissed: k.hosxpMissed, noRegistryMonth: k.noRegistryMonth });
@@ -171,7 +164,7 @@ test('KTB-only group in the FY becomes an SVC row; a group outside the FY is not
   const k = agg(f, 'ktb');
   assert.deepEqual(counts(k), { ...ZERO_KTB, paid: { count: 2, amount: 80 }, hosxpMissed: 1, noRegistryMonth: 1 });
   const may = agg(f, 'months').find((m) => m.month === '2026-05');
-  assert.deepEqual(may, { month: '2026-05', expected: 0, paid: 0, count: 0, matched: 0, ktb: 1 });
+  assert.deepEqual(may, { month: '2026-05', expected: 0, paid: 0, count: 0, matched: 0, paidIneligible: 0, ktb: 1 });
   assert.deepEqual(agg(f, 'months').map((m) => m.month), ['2026-03', '2026-05']);
 });
 
@@ -269,9 +262,9 @@ test('KTB rows carry the group REP; months, funds and services rows count ktb; a
     { fund: norm(fpgPrice.category), count: 0, people: 0, registered: 0, expected: 0, paid: 0, outstanding: 0, recovery: null, alert: null, ktb: 2 });
   assert.equal(funds.find((x) => x.fund === norm(ancPrice.category)).ktb, 0);
   assert.deepEqual(services.find((x) => x.service === fpgPrice.name),
-    { service: fpgPrice.name, rate: 0, count: 1, expected: 0, paid: 0, topStatus: 'ktb-denied', price: 40, ineligible: 0, ktb: 1 });
+    { service: fpgPrice.name, rate: 0, count: 1, expected: 0, paid: 0, topStatus: 'ktb-denied', price: 40, ineligible: 0, paidIneligible: 0, ktb: 1 });
   assert.deepEqual(services.find((x) => x.service === tcPrice.name),
-    { service: tcPrice.name, rate: 0, count: 1, expected: 0, paid: 0, topStatus: 'ktb-missing', price: 160, ineligible: 0, ktb: 1 });
+    { service: tcPrice.name, rate: 0, count: 1, expected: 0, paid: 0, topStatus: 'ktb-missing', price: 160, ineligible: 0, paidIneligible: 0, ktb: 1 });
   // The engine's own row keeps its numbers.
   const a = services.find((x) => x.service === ancPrice.name);
   assert.deepEqual([a.count, a.expected, a.paid, a.topStatus, a.ktb], [1, 360, 0, 'unpaid', 0]);

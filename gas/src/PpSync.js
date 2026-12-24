@@ -3,7 +3,7 @@
 // the inactive A/B result slot, update CASES, mark stale verifications, then flip the slot pointer.
 // - Service keys, Statement keys and the job anchors built from them hold HN/CID. They stay in backend data sheets;
 //   CASES and CASE_LOG name a case by case_key = 'PPC-' + a hash of its anchor. SYNC_LOG, CASE_LOG notes, AUDIT and
-//   error messages carry only counts, tab names, run ids, the FY and generic Thai text.
+//   error messages carry only counts, run ids, the FY and generic Thai text.
 // - Result sheets go through the unlocked 'pp:raw' store: the PP_SYNC_LEASE script property keeps two syncs from
 //   writing at once. CASES, VERIFY, SETTINGS and SYNC_LOG are written under the script lock, which other actions wait
 //   on for at most 10 s: CASES and VERIFY are read and their changes worked out before it is taken.
@@ -64,7 +64,7 @@ function ppSync_(svc, fy, opts) {
     runId: ppSyncNewId_(svc), fy: fy, trigger: o.trigger === 'nightly' ? 'nightly' : 'manual', by: o.username || 'system',
     startedAt: svc.clock.nowIso(), t0: svc.clock.nowMs(),
     budgetMs: typeof o.budgetMs === 'number' ? o.budgetMs : CONFIG.PP_SYNC_BUDGET_MS,
-    slot: '', svcRows: 0, stmRows: 0, tabsRead: 0, tabsSkipped: [], warnings: [],
+    slot: '', svcRows: 0, stmRows: 0, fysRead: 0, warnings: [],
   };
   let leased;
   try {
@@ -198,6 +198,12 @@ function ppSyncRun_(svc, run) {
   });
 }
 
+// The fund of a registry item outside the engine (an excluded item, one of the Krungthai route): the category of its price
+// row (registry spec: the price category stands where the source tab's name stood), 'ไม่ระบุ' when it has none.
+function ppItemFund_(E, item) {
+  return E.normText(item.category) || 'ไม่ระบุ';
+}
+
 // A registry item as the engine reads a service row. E = ppEngineBuild_(...), for its normalisers.
 function ppItemToService_(E, item) {
   return {
@@ -218,8 +224,8 @@ function ppSyncColIndex_(col) {
   return n - 1;
 }
 
-// A stored Statement row (PP_STMROW_COLUMNS, written by ppStmIn_) as the engine reads it: the shape the Statement
-// parser of the Sheets source gave. Its natural key is the row's stm_key.
+// A stored Statement row (PP_STMROW_COLUMNS, written by ppStmIn_) as the engine reads it (the engine's Statement row
+// shape). Its natural key is the row's stm_key.
 function ppStmRowToEngine_(row) {
   const col = String(row.pp_col || '');
   return {
@@ -245,7 +251,8 @@ const PP_SYNC_KTB_UNMAPPED_MAX = 50;
 // within PP_WINDOW_DAYS of the FY. Neither excluded items nor KTB-code items reach the engine: excluded ones in the
 // FY become SVC rows of their own (route 'none'); KTB-code items get their status from ppKtbResolve_ at the run
 // clock, and those in the FY become SVC rows (route 'ktb') and, past the wait, ktb-missing jobs. run.settings and
-// run.pricesByFy are the run's reads; run.tabsRead = the FYs read; a KTB warning joins run.warnings.
+// run.pricesByFy are the run's reads; run.fysRead = how many FYs of IRC-PP-DATA it read (SYNC_LOG tabs_read, a column
+// named when the source was Sheets tabs); a KTB warning joins run.warnings.
 // Returns { services, statements, extraSvc:[{item, status, reason, paid, route}], extraJobs, criteria,
 // registryMonths:Set<yyyy-mm>, candidates, ktb, ktbRows, ktbSkipped } (candidates: the FY's visits for staff review;
 // ktb: the AGG of ppKtbAgg_; ktbRows: the ppKtbResolve_ rows of the window; ktbSkipped: the KTB read's `skipped`,
@@ -272,9 +279,10 @@ function ppSyncInputs_(svc, run, E) {
     pricesByFy[y] = run.pricesByFy[y];
     if (!countedByFy[y]) countedByFy[y] = ppCountedOf_(settings, Number(y));
   });
-  run.tabsRead = Object.keys(read).length;
+  run.fysRead = Object.keys(read).length;
   const k = ppSyncKtbRead_(svc, run);
   const reg = ppBuildRegistry_({ visits: visits, ktbGroups: k.read.groups, pricesByFy: pricesByFy, countedByFy: countedByFy });
+  if (reg.badDrugs) run.warnings.push('ครั้งบริการ ' + reg.badDrugs + ' ครั้งมีรายการยา / เวชภัณฑ์ที่อ่านไม่ได้ จึงไม่นับยาคุมกำเนิดของครั้งนั้น');
 
   const range = ppFyRange_(fy);
   const lo = ppRegDay_(range.start) - CONFIG.PP_WINDOW_DAYS, hi = ppRegDay_(range.end) + CONFIG.PP_WINDOW_DAYS;
@@ -321,7 +329,7 @@ function ppSyncInputs_(svc, run, E) {
     services: services,
     statements: stm.filter(function (x) { return inWindow(x.date); }).map(ppStmRowToEngine_),
     extraSvc: extraSvc, extraJobs: extraJobs,
-    criteria: { total: total, byReason: byReason, unknown: reg.unknownLabels.slice(0, PP_SYNC_UNKNOWN_MAX) },
+    criteria: { total: total, byReason: byReason, unknown: (reg.unknownByFy[fy] || []).slice(0, PP_SYNC_UNKNOWN_MAX) },
     registryMonths: months,
     candidates: reg.candidates.filter(function (c) { return inFy(c.date); }),
     ktb: ktb, ktbRows: res.rows, ktbSkipped: k.read.skipped || '',
@@ -426,7 +434,7 @@ function ppSyncAddKtb_(E, summary, extraSvc) {
     const it = x.item, key = ppSyncExtraService_(it);
     let s = services.get(key);
     if (!s) {
-      s = { service: key, rate: 0, count: 0, expected: 0, paid: 0, topStatus: 'ineligible', price: Math.round(E.num(it.rate) * 100) / 100, ineligible: 0, ktb: 0 };
+      s = { service: key, rate: 0, count: 0, expected: 0, paid: 0, topStatus: 'ineligible', price: Math.round(E.num(it.rate) * 100) / 100, ineligible: 0, paidIneligible: 0, ktb: 0 };
       services.set(key, s);
       summary.services.push(s);
       added.set(s, new Map());
@@ -437,12 +445,12 @@ function ppSyncAddKtb_(E, summary, extraSvc) {
     if (tally) { s.count++; tally.set(x.status, (tally.get(x.status) || 0) + 1); }
     const mk = E.monthKey(it.date);
     if (!months.has(mk)) {
-      const m = { month: mk, expected: 0, paid: 0, count: 0, matched: 0, ktb: 0 };
+      const m = { month: mk, expected: 0, paid: 0, count: 0, matched: 0, paidIneligible: 0, ktb: 0 };
       months.set(mk, m);
       summary.months.push(m);
     }
     months.get(mk).ktb++;
-    const fk = E.normText(it.category) || 'ไม่ระบุ';
+    const fk = ppItemFund_(E, it);
     if (!funds.has(fk)) {
       const o = { fund: fk, count: 0, people: 0, registered: 0, expected: 0, paid: 0, outstanding: 0, recovery: null, alert: null, ktb: 0 };
       funds.set(fk, o);
@@ -466,7 +474,7 @@ function ppSyncAddExcluded_(services, extraSvc) {
     const key = ppSyncExtraService_(x.item);
     let s = byKey.get(key);
     if (!s) {
-      s = { service: key, rate: 0, count: 0, expected: 0, paid: 0, topStatus: 'ineligible', price: null, ineligible: 0 };
+      s = { service: key, rate: 0, count: 0, expected: 0, paid: 0, topStatus: 'ineligible', price: null, ineligible: 0, paidIneligible: 0 };
       services.push(s);
       byKey.set(key, s);
     }
@@ -688,7 +696,7 @@ function ppSyncSlotRows_(svc, E, run, svcRows, stmRows, cases, summary, ruleHeal
     const s = e.s, k = s._key, it = e.x.item, viaKtb = e.x.route === 'ktb';
     SVC.push({
       run_id: runId, svc_id: extraIds[i], svc_key: k, case_id: ownCase.get(k) || namingCase.get(k) || '',
-      date: s.date || '', month: E.monthKey(s.date), fund: E.normText(s.fund_sub) || 'ไม่ระบุ', service: ppSyncExtraService_(it),
+      date: s.date || '', month: E.monthKey(s.date), fund: ppItemFund_(E, it), service: ppSyncExtraService_(it),
       hn: s.hn || '', cid: s.cid || '', name: s.name || '',
       rep: (viaKtb && it.ktb ? String(it.ktb.rep || '') : s.rep_ref) || '', seq: s.seq || '', ref_source: ppSyncRefSource_(E, s),
       // an ineligible KTB item (no 13-digit ID, out of criteria) cannot be claimed: it expects nothing
@@ -838,7 +846,7 @@ function ppSyncFinish_(svc, run, status, message) {
   svc.store('pp').append('SYNC_LOG', [{
     run_id: run.runId, fy: run.fy, trigger: run.trigger, by: run.by, started_at: run.startedAt, finished_at: svc.clock.nowIso(),
     status: status, slot: status === 'ok' ? run.slot : '', svc_rows: run.svcRows, stm_rows: run.stmRows,
-    tabs_read: run.tabsRead, tabs_skipped: JSON.stringify(run.tabsSkipped.slice(0, 50)), warnings: JSON.stringify(warnings), ms: res.ms,
+    tabs_read: run.fysRead, warnings: JSON.stringify(warnings), ms: res.ms,
   }]);
   return res;
 }

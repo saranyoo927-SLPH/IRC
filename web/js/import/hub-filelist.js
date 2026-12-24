@@ -1,7 +1,8 @@
 // Import hub: the file list (DOM). Many files are dropped at once, in several drops; each is read once, recognised by
 // the saved templates (hub-files.js) and shown with its kind, template and destination. Only what the templates read is
 // kept, never the workbook. The setup files feed step 1 (setupSource, as mountSetupFiles' list does), the STM files
-// step 2 (repFiles).
+// step 2 (repFiles). For an account with pp.import the PP columns of each file are read too (ppReadModel) and the files
+// PP takes go to the PP step (ppFiles).
 import { html, raw } from '../html.js';
 import { MAX_FILE_BYTES } from '../dmis/import-run.js';
 import { readWorkbookModel } from '../ar/view-util.js';

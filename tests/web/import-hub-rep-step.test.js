@@ -3,7 +3,7 @@
 // backend and the callbacks a page gives it. Fixtures are synthetic: HN starts with 99, no 13-digit numbers.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { installDom, flush } from '../helpers/fake-dom.js';
+import { installDom, flush, later } from '../helpers/fake-dom.js';
 
 globalThis.location = { hash: '#/', hostname: 'example.org' };
 
@@ -34,7 +34,6 @@ const refused = (message) => new ApiError('INVALID_INPUT', message);
 // After a reset or a cancel drops a register's next payer staged behind a payer imported, the result names it.
 const LEFT_LINE = 'ยังไม่ได้นำเข้า: OPD UC · ผู้จ่าย อื่น ๆ (ยกเลิกแล้ว) กด "ตรวจ REP" อีกครั้งเพื่อนำเข้า';
 // A promise the test settles when it wants: an answer of the fake backend waits on it.
-const later = () => { let release; const p = new Promise((r) => { release = r; }); return { p, release }; };
 
 // What the backend's REP preview says of the rows staged: every row matched.
 function previewOf(rows) {

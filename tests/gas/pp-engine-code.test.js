@@ -47,9 +47,22 @@ test('price_code missing from PRICES → no price', () => {
   assert.equal(r.officialPrice, null);
   assert.equal(plain(out.E.bestOfficialPriceForService(out.recon[0])), null);
   assert.equal(out.E.deterministicOfficialPriceForService(s), null);
+  assert.equal(r.expectedSource, 'ไม่พบรหัสราคา');
+  assert.deepEqual(plain(r.priceMissing), ['PPFS-062']);
+  // Its price job: an unpaid job of the same service outranks it and keeps it as a secondary type.
+  const job = plain(out.exceptions.find((e) => e.serviceId === r._id));
+  assert.equal(job.type, 'unpaid');
+  assert.ok(job.secondaryTypes.includes('price-mismatch'), JSON.stringify(job.secondaryTypes));
   // a zero rate is no price either
   const z = run([svc({ price_code: 'PPFS-062' })], [], PPFS.map((p) => (p.code === 'PPFS-062' ? { ...p, rate: 0 } : p)));
   assert.equal(z.recon[0].expected, null);
+});
+
+test('PPFS-005 binds to DENTAL_CLEANING_500, the one rule a 500-baht dental Statement label finds', () => {
+  const s = svc({ price_code: 'PPFS-005' });
+  const E = run([s], [], PPFS).E;
+  assert.equal(E.deterministicOfficialPriceForService(s)._deterministicRule, 'DENTAL_CLEANING_500');
+  assert.equal(E.uniqueAliasRuleForVirtual({ label: 'ตรวจและทำความสะอาดฟัน', amount: 500 }).id, 'DENTAL_CLEANING_500');
 });
 
 test('price_code ignores the source of the price row and returns the full price shape', () => {

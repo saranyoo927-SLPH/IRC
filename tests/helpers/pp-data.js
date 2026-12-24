@@ -3,6 +3,7 @@
 import { PP_PII } from './pp.js';
 import vm from 'node:vm';
 import { loadGas, plain } from './gas.js';
+import { makeFakeSvc } from './fakes.js';
 
 // The 21 BH labels exactly as the HOSxP export writes them (spec 2.3), double space before "(AB001-3" included.
 export const BH = {
@@ -69,6 +70,28 @@ export function stmRow(o = {}) {
 }
 
 // Writes visits and Statement rows into IRC-PP-DATA the way an import commit does, one FY at a time.
+// A PP fake for the backend G of loadGas(): the seed prices of each FY in `fys`, then the visits and Statement rows in
+// IRC-PP-DATA (seedPpData). props are added to PIN_PEPPER; now sets the fake clock.
+export function ppFake(G, { visits = [], stm = [], fys = [2569], now, props = {} } = {}) {
+  const f = makeFakeSvc({ props: { PIN_PEPPER: 'pep', ...props }, ...(now ? { now } : {}) });
+  fys.forEach((fy) => f.svc.store('pp').append('PRICES', G.ppSeedPriceRows_(fy)));
+  seedPpData(f, G, { visits, stm });
+  return f;
+}
+
+// The service key of a registry item from a visit: HN|date|time|VN|PPFS code.
+export const svcKeyOf = (v, code) => [v.hn, v.date, v.time, v.vn, code].join('|');
+
+// Readers of a PP fake for the backend G: a manual sync of one FY, the rows of a kind in the FY's live result slot, one
+// AGG kind, and the last SYNC_LOG row.
+export function ppSlotReaders(G) {
+  const sync = (f, fy = 2569) => plain(G.ppSync_(f.svc, fy, { trigger: 'manual', username: 'admin1' }));
+  const live = (f, kind, fy = 2569) => f.sheets.pp[kind + '_' + fy + '_' + G.ppActiveSlot_(f.svc, fy).slot];
+  const agg = (f, kind, fy = 2569) => JSON.parse(live(f, 'AGG', fy).find((x) => x.kind === kind).value_json);
+  const lastLog = (f) => f.sheets.pp.SYNC_LOG[f.sheets.pp.SYNC_LOG.length - 1];
+  return { sync, live, agg, lastLog };
+}
+
 export function seedPpData(f, G, { visits = [], stm = [] } = {}) {
   const byFy = new Map();
   const add = (kind, rows) => rows.forEach((r) => {

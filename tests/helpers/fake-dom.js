@@ -328,6 +328,12 @@ export async function flush(turns = 20) {
   for (let i = 0; i < turns; i++) await new Promise((r) => setImmediate(r));
 }
 
+// A promise a fake backend call can wait on until the test calls release(): { p, release }.
+export const later = () => { let release; const p = new Promise((r) => { release = r; }); return { p, release }; };
+
+// Is the element shown: neither it nor an ancestor is hidden.
+export const visible = (el) => { for (let n = el; n; n = n.parentElement) if (n.hidden) return false; return true; };
+
 // A picked Excel file for the fake XLSX: rows (one sheet, Sheet1) or { [sheet]: rows }.
 export function xlsxFile(name, sheets, { lastModified = 0, size = 1000 } = {}) {
   const fakeSheets = Array.isArray(sheets) ? { Sheet1: sheets } : sheets;

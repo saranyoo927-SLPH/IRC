@@ -18,6 +18,17 @@ function ppSetSettings_(svc, map, username) {
   });
 }
 
+// Rows of an IRC-PP sheet that a later setup() adds, with missing: true and no rows while setup() has not made it yet.
+// Any other failure is thrown.
+function ppSheetRowsOrNone_(svc, name) {
+  try {
+    return { rows: svc.store('pp').read(name), missing: false };
+  } catch (e) {
+    if (String(e && e.message) === 'missing sheet: ' + name) return { rows: [], missing: true };
+    throw e;
+  }
+}
+
 function ppPriceOut_(r) {
   return { code: r.code, category: r.category, name: r.name, rate: Number(r.rate), unit: r.unit, source: r.source, evidence: r.evidence };
 }

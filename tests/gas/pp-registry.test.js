@@ -25,11 +25,14 @@ test('BH labels map to price codes; unknown label counted, not an item', () => {
     const r = build([w({ bh: [BH[k]], age: '20-00-00' })]);
     const it = only(r, code);
     assert.equal(it.status, 'counted', k); assert.equal(it.qty, 1, k); assert.equal(it.src, 'BH', k); assert.equal(it.reason, '', k);
-    assert.equal(it.label, BH[k]); assert.equal(it.fy, 2570); assert.ok(it.rate > 0);
+    assert.equal(it.label, BH[k]); assert.equal(it.fy, 2570); assert.equal(it.rate, Number(PRICES[2570].find((p) => p.code === code).rate), k);
   }
   const r = build([w({ bh: ['PPFS-99_อะไรก็ไม่รู้ (77777)', 'PPFS-99_อะไรก็ไม่รู้ (77777)', 'PPFS-98_อีกอัน (88888)'] })]);
   assert.deepEqual(r.items, []);
-  assert.deepEqual(r.unknownLabels, [{ label: 'PPFS-99_อะไรก็ไม่รู้ (77777)', count: 2 }, { label: 'PPFS-98_อีกอัน (88888)', count: 1 }]);
+  assert.deepEqual(plain(r.unknownByFy), { 2570: [{ label: 'PPFS-99_อะไรก็ไม่รู้ (77777)', count: 2 }, { label: 'PPFS-98_อีกอัน (88888)', count: 1 }] });
+  // each FY counts its own visits' labels
+  const two = build([w({ bh: ['PPFS-99_อะไรก็ไม่รู้ (77777)'] }), w({ date: '2026-08-01', bh: ['PPFS-99_อะไรก็ไม่รู้ (77777)'] })]);
+  assert.deepEqual(plain(two.unknownByFy), { 2569: [{ label: 'PPFS-99_อะไรก็ไม่รู้ (77777)', count: 1 }], 2570: [{ label: 'PPFS-99_อะไรก็ไม่รู้ (77777)', count: 1 }] });
 });
 
 test('BRCA, 90004 and cervical are excluded by default; BRCA counts when switched on and PPFS-064 is priced', () => {
@@ -68,6 +71,11 @@ test('Lab 1 twice in one pregnancy: second "เกิน 1 ครั้งต่
   // gravida empty on one side does not split
   r = build([lab({ date: d1, gravida: '1' }), lab({ date: addDays(d1, 30), gravida: '' })]);
   assert.deepEqual(byCode(r, 'PPFS-002').map((i) => i.status), ['counted', 'ineligible']);
+  // the same number written another way is the same pregnancy: '01', 'G1', 1
+  for (const g of ['01', 'G1', 1]) {
+    r = build([lab({ date: d1, gravida: '1' }), lab({ date: addDays(d1, 30), gravida: g })]);
+    assert.deepEqual(byCode(r, 'PPFS-002').map((i) => i.status), ['counted', 'ineligible'], String(g));
+  }
   // LMP 14 days apart stays, 15 days apart splits
   r = build([lab({ date: d1, lmp: '2026-08-01' }), lab({ date: addDays(d1, 30), lmp: '2026-08-15' })]);
   assert.deepEqual(byCode(r, 'PPFS-002').map((i) => i.status), ['counted', 'ineligible']);
@@ -179,7 +187,7 @@ test('dental pair on two days counts once on the later date; one side only "ย�
   const p = byCode(r, 'PPFS-005');
   assert.equal(p.length, 1);
   assert.equal(p[0].status, 'counted'); assert.equal(p[0].qty, 1); assert.equal(p[0].date, addDays(d1, 20)); assert.equal(p[0].visit_key, c.visit_key);
-  assert.ok(p[0].key.includes(addDays(d1, 20)));
+  assert.equal(p[0].key, [c.hn, c.date, c.time, c.vn, 'PPFS-005'].join('|'));
   // the pair is not counted twice: a second pair in the same pregnancy is over
   const e2 = w({ bh: [BH.dentalExam], date: addDays(d1, 40) });
   const c2 = w({ bh: [BH.dentalClean], date: addDays(d1, 41) });
@@ -201,11 +209,13 @@ test('DMPA without BH → PPFS-032; ANNA with FP003_1 label is one item with qty
   r = build([w({ fp_charge: 'Y' })]);
   assert.equal(only(r, 'PPFS-032').status, 'counted');
   r = build([w({ fp_charge: 'Y', fp_drugs: dr([{ name: 'DMPA inj', qty: 1 }]) })]);
-  assert.equal(byCode(r, 'PPFS-032').length, 1);
+  assert.deepEqual(byCode(r, 'PPFS-032').map((i) => [i.src, i.status, i.qty]), [['DRUG', 'counted', 1]]); // one item, not two
   // 6th injection in a FY
   const six = ['2026-10-05', '2026-12-30', '2027-03-25', '2027-06-17', '2027-09-09', '2027-09-29'].map((d) => w({ fp_charge: 'Y', date: d }));
   const s = byCode(build(six), 'PPFS-032');
-  assert.equal(s[4].status, 'counted'); assert.equal(s[5].fy, 2570);
+  assert.deepEqual(s.map((i) => [i.fy, i.status, i.reason, i.qty]), [
+    ...Array(5).fill([2570, 'counted', '', 1]), [2570, 'ineligible', 'เกิน 5 ครั้งต่อปีงบ', 0],
+  ]);
   const s2 = byCode(build(['2026-10-05', '2026-10-06', '2026-10-07', '2026-10-08', '2026-10-09', '2026-10-10'].map((d) => w({ fp_charge: 'Y', date: d }))), 'PPFS-032');
   assert.equal(s2[5].status, 'ineligible'); assert.equal(s2[5].reason, 'เกิน 5 ครั้งต่อปีงบ');
   // ANNA + the combined-pill label: one item, qty from the drug rows
@@ -271,7 +281,9 @@ test('same item gives the same result when the visits of FY N+1 are also given',
   const b = build([...v69, ...v70]).items.filter((i) => i.fy === 2569);
   assert.equal(a.length, 5);
   assert.deepEqual(b, a);
-  assert.ok(build([...v69, ...v70]).items.some((i) => i.fy === 2570));
+  // FY 2570's own items: Lab 1 is the pregnancy's second (the limits count across years), FPG a new FY's first
+  assert.deepEqual(build([...v69, ...v70]).items.filter((i) => i.fy === 2570).map((i) => [i.code, i.status, i.reason]),
+    [['PPFS-002', 'ineligible', 'เกิน 1 ครั้งต่อการตั้งครรภ์'], ['PPFS-062', 'counted', '']]);
 });
 
 test('input order does not change the result: dental pair, same-day FPG with KTB, FY N+1 first', () => {
@@ -334,14 +346,19 @@ test('KTB: group merges with the BH item of same CID+date+code; KTB-only group i
   assert.equal(k.src, 'KTB'); assert.equal(k.status, 'counted'); assert.equal(k.qty, 1); assert.equal(k.name, 'ชื่อกลุ่ม'); assert.equal(k.right, 'LGO');
   assert.equal(k.fy, 2570); assert.equal(k.key, 'C' + W + '|2026-10-05||KTB|PPFS-062'); assert.equal(k.hn, ''); assert.equal(k.ktb.result, 'paid');
   assert.equal(f62[1].status, 'ineligible'); assert.equal(f62[1].reason, 'นับไปแล้วเมื่อ 5 ต.ค. 2569 (1 ครั้งต่อปีงบ)');
-  // KTB items skip eligibility checks (age 20, man) and a different cid does not merge
+  // a different cid does not merge: the BH item and a KTB item of its own
   r = build([f('2026-10-05')], { ktbGroups: [ktb({ cid: cid13('1', 99), date: '2026-10-05' })] });
-  assert.equal(byCode(r, 'PPFS-062').length, 2);
+  assert.deepEqual(byCode(r, 'PPFS-062').map((i) => [i.src, i.status]), [['KTB', 'counted'], ['BH', 'counted']]); // a KTB item has no time
   r = build([], { ktbGroups: [ktb({ code: 'PPFS-070' })] });
   assert.equal(only(r, 'PPFS-070').status, 'counted');
-  // key suffix when two KTB groups repeat the same key (KTB items are never cut by the limits)
+  // KTB items skip the checks of a visit: a man's name on an ANC group (women only) still counts
+  r = build([], { ktbGroups: [ktb({ code: 'PPFS-001', name: MAN })] });
+  assert.deepEqual([only(r, 'PPFS-001').src, only(r, 'PPFS-001').status], ['KTB', 'counted']);
+  // one group per (ID number, date, code) matches one item: a repeated group is left out, the first one wins
   r = build([], { ktbGroups: [ktb(), ktb({ rep: 'REP2' })] });
-  assert.deepEqual(byCode(r, 'PPFS-062').map((i) => [i.key.endsWith('#2'), i.status]), [[false, 'counted'], [true, 'counted']]);
+  assert.deepEqual(byCode(r, 'PPFS-062').map((i) => [i.key, i.ktb.rep]), [['C' + W + '|2026-10-05||KTB|PPFS-062', 'REP1']]);
+  r = build([f('2026-10-05')], { ktbGroups: [ktb(), ktb({ rep: 'REP2' })] });
+  assert.deepEqual(byCode(r, 'PPFS-062').map((i) => [i.src, i.ktb.rep]), [['BH', 'REP1']]);
 });
 
 test('KTB: group in the previous FY makes TC/HDL this FY over "(ทุก 5 ปี)"; FPG switched off drops its KTB groups', () => {
@@ -395,4 +412,25 @@ test('limit text for the settings page', () => {
   assert.equal(t('PPFS-067'), 'หญิง · อายุ 13–24 ปี · 1 ต่อคน');
   assert.equal(t('PPFS-070'), 'อายุ 50–70 ปี · 1 ทุก 2 ปี');
   assert.equal(t('PPFS-033'), '');
+});
+
+test('gravida reads as one number; pregnancy groups take lmp and gravida from the facts they are given', () => {
+  assert.deepEqual(['1', '01', 'G1', 1, ' 2 ', '', null, 'ไม่ทราบ'].map((v) => G.ppRegGravida_(v)), ['1', '1', '1', '1', '2', '', '', '']);
+  const it = (date) => ({ cid: W, hn: '', date, time: '0900', src: 'BH' });
+  const a = it('2026-10-05'), b = it('2026-11-05'), c = it('2026-12-05');
+  const facts = new Map([[a, { gravida: '1', lmp: '2026-08-01' }], [b, { gravida: '2' }], [c, { lmp: '2026-08-03' }]]);
+  const g = G.ppPregnancyGroups_([a, b, c], (x) => facts.get(x) || {});
+  assert.notEqual(g.get(a), g.get(b)); // another gravida
+  assert.equal(g.get(c), g.get(b)); // c joins the open group (b's): no gravida, and b's group has no LMP yet
+  // the items carry no hidden fields
+  const r = build([w({ bh: [BH.lab1], lmp: '2026-08-01', gravida: '1' })]);
+  assert.ok(!('_lmp' in r.items[0]) && !('_gravida' in r.items[0]) && !('_age' in r.items[0]));
+  assert.equal(Object.getOwnPropertyNames(G.ppBuildRegistry_({ visits: [w({ bh: [BH.lab1] })], pricesByFy: PRICES, countedByFy: {} }).items[0]).some((k) => k.startsWith('_')), false);
+});
+
+test('a visit whose drug list is not JSON counts no contraceptive drug and is counted in badDrugs', () => {
+  const r = build([w({ fp_drugs: '{bad' }), w({ time: '1000', fp_drugs: JSON.stringify({ name: 'DMPA' }) }), w({ time: '1100', fp_drugs: '[]' })]);
+  assert.equal(r.badDrugs, 2);
+  assert.deepEqual(byCode(r, 'PPFS-032'), []);
+  assert.equal(build([w({ fp_drugs: '' })]).badDrugs, 0);
 });

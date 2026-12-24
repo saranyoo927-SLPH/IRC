@@ -9,7 +9,9 @@ import { pageHead } from '../ui/page.js';
 import { fitStyle } from '../ui/fit.js';
 import { mountIris } from '../iris/controller.js';
 import { ppIrisReport } from '../iris/pages/pp.js';
-import { dashboardModel, PP_SYNC_FAILED_TEXT, alertCell, priceText, statusText, ktbShown } from '../pp/model.js';
+import {
+  dashboardModel, PP_SYNC_FAILED_TEXT, alertCell, priceText, statusText, ktbShown, monthName, shownMonths, paidIneligibleText,
+} from '../pp/model.js';
 import { emptyStateHtml, emptyCaps } from '../pp/view-util.js';
 
 const CARD_ICON = { expected: 'wallet', paid: 'banknote', atRisk: 'alert-triangle', matchRate: 'percent', critical: 'siren' };
@@ -24,14 +26,17 @@ const alertHtml = (alert) => {
   return a.badge ? html`<span class="badge ${a.badge}">${a.text}</span>${a.reasons ? html`<div class="muted">${a.reasons}</div>` : ''}` : a.text;
 };
 
-const monthName = (k) => { const l = monthLabelBE(k); return l === '—' ? String(k) : l; };
 // the scope a month choice names: 'เดือน พ.ย. 2569', or the rows with no readable month as they are (ไม่ทราบเดือน)
-const monthScope = (k) => { const l = monthLabelBE(k); return l === '—' ? String(k) : 'เดือน ' + l; };
+const monthScope = (k) => (monthLabelBE(k) === '—' ? monthName(k) : 'เดือน ' + monthName(k));
 
-// The months a view shows: the picked one, or the whole FY.
-const shownMonths = (m, month) => (month ? m.months.filter((x) => x.month === month) : m.months);
+// a warning, not a failure: amber (warn-box); a failed sync keeps the red error-box
+const banner = (text) => html`<div class="card warn-box" role="status"><p>${text}</p></div>`;
 
-const banner = (text) => html`<div class="card error-box" role="status"><p>${text}</p></div>`;
+// "PP(AI) ที่ได้รับ" of a month or a service, with the money paid for items outside the criteria under it
+const paidHtml = (o) => {
+  const note = paidIneligibleText(o);
+  return html`${fmtBaht(o.paid)}${note ? html`<div class="muted">${note}</div>` : ''}`;
+};
 
 // Banners above the cards: a result kept from before the move to imported data, months with no imported visits, and
 // the run's warnings (the KTB warning among them).
@@ -69,9 +74,9 @@ function ktbHtml(k, warnings) {
 
 // month: the picked 'yyyy-mm' ('' = the whole FY); the month table then lists that month only.
 export function bodyHtml(m, month = '') {
-  const months = shownMonths(m, month).map((x) => html`<tr><td>${monthName(x.month)}</td><td>${fmtNum(x.count)}</td><td>${fmtBaht(x.expected)}</td><td>${fmtBaht(x.paid)}</td><td>${fmtNum(x.ktb)}</td></tr>`);
+  const months = shownMonths(m, month).map((x) => html`<tr><td>${monthName(x.month)}</td><td>${fmtNum(x.count)}</td><td>${fmtBaht(x.expected)}</td><td>${paidHtml(x)}</td><td>${fmtNum(x.ktb)}</td></tr>`);
   const funds = m.funds.map((f) => html`<tr><td>${f.fund}</td><td>${fmtNum(f.count)}</td><td>${fmtNum(f.people)}</td><td>${fmtBaht(f.expected)}</td><td>${fmtBaht(f.paid)}</td><td>${fmtBaht(f.outstanding)}</td><td>${fmtPct(f.recovery)}</td><td>${fmtNum(f.ktb)}</td><td>${alertHtml(f.alert)}</td></tr>`);
-  const services = m.services.map((s) => html`<tr><td>${s.service}</td><td>${priceText(s.price)}</td><td>${fmtNum(s.count)}</td><td>${fmtNum(s.ineligible)}</td><td>${fmtPct(s.rate)}</td><td>${fmtBaht(s.expected)}</td><td>${fmtBaht(s.paid)}</td><td>${fmtNum(s.ktb)}</td><td>${statusText(s.topStatus)}</td></tr>`);
+  const services = m.services.map((s) => html`<tr><td>${s.service}</td><td>${priceText(s.price)}</td><td>${fmtNum(s.count)}</td><td>${fmtNum(s.ineligible)}</td><td>${fmtPct(s.rate)}</td><td>${fmtBaht(s.expected)}</td><td>${paidHtml(s)}</td><td>${fmtNum(s.ktb)}</td><td>${statusText(s.topStatus)}</td></tr>`);
   return html`${bannersHtml(m)}
     <div class="kpi-grid">${m.cards.map(tile)}</div>
     ${criteriaHtml(m.criteria, month)}
@@ -96,7 +101,7 @@ async function load(root, fy, month, st) {
     const d = await api('pp.dashboard', month ? { fy, month } : { fy });
     if (seq !== loadSeq) return;
     const caps = emptyCaps();
-    const m = dashboardModel(d, fy, caps);
+    const m = dashboardModel(d, fy);
     root.querySelector('#pp-asof').textContent = m.asOf;
     if (m.empty) {
       st.iris?.scopeChanged();

@@ -213,6 +213,16 @@ test('pp settings page: cards in order with the imported-data card', async () =>
   assert.ok(h.includes('data-act="add-official"') && h.includes('data-act="save-counted"') && h.includes('data-act="save-ktb"'));
 });
 
+test('setupNeeded: an amber line above the cards says setup() is to be run; none without it', async () => {
+  const { PP_SETUP_NEEDED_TEXT } = await import('../../web/js/views/pp-settings.js');
+  assert.ok(PP_SETUP_NEEDED_TEXT.includes('setup()'));
+  const p = await openPage({ setupNeeded: true, imports: [], ktbMap: { rows: [], unmapped: [] } });
+  const h = p.html();
+  assert.ok(h.includes(`<div class="card warn-box" role="status"><p>${PP_SETUP_NEEDED_TEXT}</p></div>`));
+  assert.ok(h.indexOf(PP_SETUP_NEEDED_TEXT) < h.indexOf('<h2>1. ข้อมูลที่นำเข้า</h2>'), 'above the cards, which still draw');
+  assert.ok(!(await openPage()).html().includes(PP_SETUP_NEEDED_TEXT));
+});
+
 test('missing months are flagged in the imported-data card', async () => {
   const p = await openPage();
   const h = p.html();

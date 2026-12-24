@@ -14,6 +14,7 @@
 const PP_IMPORT_GONE = 'ไม่พบการนำเข้านี้ กรุณานำเข้าใหม่';
 const PP_IMPORT_OTHER = 'การนำเข้านี้เป็นของผู้ใช้อื่น';
 const PP_IMPORT_BUSY = 'PP กำลังซิงก์หรือนำเข้าอยู่ ลองใหม่อีกครั้งภายหลัง';
+const PP_IMPORT_OVER = 'จำนวนแถวที่ส่งมาเกินจำนวนที่แจ้งไว้ กรุณานำเข้าใหม่';
 const PP_IMPORT_RANGES_MAX = 20;
 const PP_IMPORT_RANGE_DAYS_MAX = 366;
 const PP_IMPORT_LIST_MAX = 30;
@@ -23,6 +24,10 @@ const PP_IMPORT_TEXT_MAX = 2000;
 const PP_IMPORT_BH_MAX = 4000;
 const PP_IMPORT_LABS_MAX = 8000;
 const PP_IMPORT_FP_MAX = 30;
+// Text cells of a Statement row are cut to these lengths (a name may be long, the others are codes): one long cell must
+// not push a STAGE row past the 50,000 characters a sheet cell holds.
+const PP_IMPORT_STM_TEXT_MAX = 100;
+const PP_IMPORT_STM_NAME_MAX = 200;
 // The visits preview lists at most this many unknown BH labels (the most frequent) and counts the rest.
 const PP_IMPORT_UNKNOWN_MAX = 50;
 
@@ -38,7 +43,6 @@ function ppImportBadRow_(i, col) {
   return apiError_('INVALID_INPUT', 'แถวที่ ' + i + ': ' + col + ' ไม่ถูกต้อง');
 }
 
-// A real calendar date written yyyy-mm-dd.
 // The refusal of a file over CONFIG.PP_IMPORT_MAX_ROWS rows: it says how to split it (web/js/import/pp-import-run.js
 // ppTooManyText says the same words before it calls pp.import.begin).
 function ppImportTooManyText_(kind) {
@@ -48,6 +52,13 @@ function ppImportTooManyText_(kind) {
     : 'นำเข้าครั้งบริการได้ครั้งละไม่เกิน ' + max + ' แถว ให้แบ่งไฟล์ HOSxP เป็นหลายรอบ';
 }
 
+// The refusal of a visits import with more than PP_IMPORT_RANGES_MAX date ranges (one per HOSxP file); the import hub
+// (PP_TOO_MANY_FILES_TEXT in web/js/import/pp-import-run.js) says the same before it calls pp.import.begin.
+function ppImportTooManyFilesText_() {
+  return 'ส่งไฟล์ HOSxP เข้า PP ได้ครั้งละไม่เกิน ' + PP_IMPORT_RANGES_MAX + ' ไฟล์ ให้แบ่งนำเข้าเป็นหลายรอบ';
+}
+
+// A real calendar date written yyyy-mm-dd.
 function ppImportIsoOk_(s) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(typeof s === 'string' ? s : '');
   if (!m) return false;
@@ -95,17 +106,23 @@ function ppVisitIn_(raw, i) {
   };
 }
 
-// One Statement row of raw cell values → the row PP_STMROW_COLUMNS describes, converted the way the old Statement
-// parser did. A row with neither HN nor ID number is null. E = ppEngineBuild_(...).
+// One Statement row of raw cell values → the row PP_STMROW_COLUMNS describes, converted with the engine's own
+// normalisers (E = ppEngineBuild_(...)). A row with neither HN nor ID number is null. Text cells are cut to
+// PP_IMPORT_STM_TEXT_MAX (the name to PP_IMPORT_STM_NAME_MAX) before the natural key is made from them.
 function ppStmIn_(E, raw, i) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw apiError_('INVALID_INPUT', 'แถวที่ ' + i + ': ข้อมูลแถว ไม่ถูกต้อง');
   const hn = E.normHN(raw.hn), cid = E.normCID(raw.pid);
   if (!hn && !cid) return null;
   const date = E.thaiDateToISO(raw.date);
+  const cut = function (s, max) { return s.slice(0, max || PP_IMPORT_STM_TEXT_MAX); };
+  // A REP cell may list several numbers: a long list keeps whole numbers only.
+  const reps = E.normREP(raw.rep);
+  const at = reps.lastIndexOf(',', PP_IMPORT_STM_TEXT_MAX);
+  const rep = reps.length <= PP_IMPORT_STM_TEXT_MAX ? reps : (at > 0 ? reps.slice(0, at) : cut(reps));
   const row = {
-    stm_key: '', fy: date ? ppFyOfDate_(date) : '', rep: E.normREP(raw.rep), tran: E.normText(raw.tran).replace(/\.0$/, ''), hn: hn, cid: cid,
-    name: E.normText(raw.name), date: date, maininscl: E.normText(raw.maininscl), pp_paid: E.num(raw.pp), total_paid: E.num(raw.total),
-    source: E.normText(raw.source), seq: E.normText(raw.seq).replace(/\.0$/, ''), pp_col: E.normText(raw.ppCol),
+    stm_key: '', fy: date ? ppFyOfDate_(date) : '', rep: rep, tran: cut(E.normText(raw.tran).replace(/\.0$/, '')), hn: cut(hn), cid: cut(cid),
+    name: cut(E.normText(raw.name), PP_IMPORT_STM_NAME_MAX), date: date, maininscl: cut(E.normText(raw.maininscl)), pp_paid: E.num(raw.pp), total_paid: E.num(raw.total),
+    source: cut(E.normText(raw.source)), seq: cut(E.normText(raw.seq).replace(/\.0$/, '')), pp_col: cut(E.normText(raw.ppCol)),
     file: E.normText(raw.file).slice(0, 200), sheet: E.normText(raw.sheet).slice(0, 200), import_id: '',
   };
   row.stm_key = E.statementNaturalKey(row);
@@ -126,21 +143,33 @@ function ppImportOpen_(svc, ctx, importId) {
   return imp;
 }
 
-// Staged rows in file order (null for a Statement row without HN and ID number).
+// Staged rows in file order (null for a Statement row without HN and ID number). A row place staged twice (a chunk whose
+// append went through but whose counters were not saved, then sent again) counts once: the later copy wins.
 function ppImportStaged_(svc, importId) {
-  return svc.store('pp:data').read('STAGE')
-    .filter(function (r) { return r.import_id === importId; })
-    .sort(function (a, b) { return Number(a.i) - Number(b.i); })
-    .map(function (r) { return JSON.parse(r.data); });
+  const byPlace = new Map();
+  svc.store('pp:data').read('STAGE').forEach(function (r) {
+    if (r.import_id === importId) byPlace.set(Number(r.i), r);
+  });
+  return Array.from(byPlace.keys()).sort(function (a, b) { return a - b; })
+    .map(function (i) { return JSON.parse(byPlace.get(i).data); });
 }
 
-function ppImportDropStage_(svc, importIds) {
-  // STAGE has no lock of its own: a rewrite must not interleave with another import's chunk append.
+// Rows staged so far. rows_added counts them while the import stages (a commit then writes the rows it added there);
+// an import begun before that ('' there) is counted from STAGE.
+function ppImportStagedCount_(svc, imp) {
+  if (imp.rows_added !== '' && imp.rows_added !== undefined && imp.rows_added !== null) return Number(imp.rows_added) || 0;
+  const places = {};
+  svc.store('pp:data').read('STAGE').forEach(function (r) { if (r.import_id === imp.import_id) places[r.i] = true; });
+  return Object.keys(places).length;
+}
+
+// Empties STAGE once no import stages any more. While another one stages, the rows of a finished import stay: every
+// reader picks rows by a staging import's id, and rewriting a big STAGE would hold the script lock for that long.
+// STAGE has no lock of its own, so the check and the clear run under the script lock, like every chunk append.
+function ppImportDropStage_(svc) {
   svc.lock.withLock(function () {
-    const store = svc.store('pp:data');
-    const all = store.read('STAGE');
-    const kept = all.filter(function (r) { return importIds.indexOf(r.import_id) === -1; });
-    if (kept.length !== all.length) store.writeAll('STAGE', kept);
+    const live = svc.store('pp').read('IMPORTS').some(function (r) { return r.state === 'staging'; });
+    if (!live) svc.store('pp:data').writeAll('STAGE', []);
   });
 }
 
@@ -160,7 +189,8 @@ function ppImportBegin_(params, ctx, svc) {
   const fileNames = arImportFileNames_(p.fileNames);
   let ranges = [];
   if (kind === 'visits') {
-    if (!Array.isArray(p.ranges) || p.ranges.length < 1 || p.ranges.length > PP_IMPORT_RANGES_MAX) throw apiError_('INVALID_INPUT', 'ช่วงวันที่ไม่ถูกต้อง');
+    if (!Array.isArray(p.ranges) || p.ranges.length < 1) throw apiError_('INVALID_INPUT', 'ช่วงวันที่ไม่ถูกต้อง');
+    if (p.ranges.length > PP_IMPORT_RANGES_MAX) throw apiError_('INVALID_INPUT', ppImportTooManyFilesText_());
     ranges = p.ranges.map(function (r) {
       if (!r || !ppImportIsoOk_(r.from) || !ppImportIsoOk_(r.to) || r.from > r.to) throw apiError_('INVALID_INPUT', 'ช่วงวันที่ไม่ถูกต้อง');
       if ((Date.parse(r.to) - Date.parse(r.from)) / 86400000 > PP_IMPORT_RANGE_DAYS_MAX) throw apiError_('INVALID_INPUT', 'ช่วงวันที่ของไฟล์ยาวเกิน 366 วัน');
@@ -180,8 +210,8 @@ function ppImportBegin_(params, ctx, svc) {
   const store = svc.store('pp');
   const now = svc.clock.nowIso();
   const nowMs = svc.clock.nowMs();
-  // Housekeeping: a staging import older than PP_STAGE_MAX_AGE_MS is abandoned, and any STAGE row that does not
-  // belong to a live staging import goes.
+  // Housekeeping: a staging import older than PP_STAGE_MAX_AGE_MS is abandoned, and STAGE is emptied when no live
+  // import is left (while one stages, rows of finished imports stay: see ppImportDropStage_).
   const live = [], stale = [];
   store.read('IMPORTS').forEach(function (r) {
     if (r.state !== 'staging') return;
@@ -193,16 +223,13 @@ function ppImportBegin_(params, ctx, svc) {
     stale.forEach(function (id) { patches[id] = { state: 'cancelled' }; });
     store.patchMany('IMPORTS', 'import_id', patches);
   }
-  const data = svc.store('pp:data');
-  const stage = data.read('STAGE');
-  const kept = stage.filter(function (r) { return live.indexOf(r.import_id) !== -1; });
-  if (kept.length !== stage.length) data.writeAll('STAGE', kept);
+  if (!live.length) svc.store('pp:data').writeAll('STAGE', []);
   const importId = ppSyncNewId_(svc);
   store.append('IMPORTS', [{
     import_id: importId, kind: kind, state: 'staging', fys: '', file_names: fileNames.join(', ').slice(0, PP_IMPORT_FILE_NAMES_CELL),
     ranges: JSON.stringify(ranges), date_from: ranges.length ? ranges.map(function (r) { return r.from; }).sort()[0] : '',
     date_to: ranges.length ? ranges.map(function (r) { return r.to; }).sort().reverse()[0] : '', rows_in: String(rowCount),
-    rows_added: '', rows_replaced: '', rows_dup: '', pp_sum: '', chunks: '0', by: ctx.user.username, began_at: now, committed_at: '',
+    rows_added: '0', rows_replaced: '', rows_dup: '', pp_sum: '', chunks: '0', by: ctx.user.username, began_at: now, committed_at: '',
   }]);
   return { importId: importId };
   });
@@ -216,16 +243,15 @@ function ppImportChunk_(params, ctx, svc) {
   if (!Array.isArray(p.rows) || p.rows.length < 1 || p.rows.length > CONFIG.PP_IMPORT_CHUNK_MAX) {
     throw apiError_('INVALID_INPUT', 'ส่งได้ชุดละ 1 ถึง ' + CONFIG.PP_IMPORT_CHUNK_MAX + ' แถว');
   }
-  return svc.lock.withLock(function () {
+  // The rows are checked and converted before the lock is taken (an import's kind and ranges never change); the lock
+  // covers only the append and the counters.
   const imp = ppImportOpen_(svc, ctx, importId);
   const chunks = Number(imp.chunks) || 0;
   if (seq < chunks) return { received: chunks };
   if (seq > chunks) throw apiError_('INVALID_INPUT', 'ชุดข้อมูลขาดช่วง เริ่มนำเข้าใหม่');
   // Rows already staged: a chunk may be shorter than PP_IMPORT_CHUNK_MAX, so the next row's place is the staged count.
-  const base = svc.store('pp:data').read('STAGE').filter(function (r) { return r.import_id === importId; }).length;
-  if (base + p.rows.length > Number(imp.rows_in)) {
-    throw apiError_('INVALID_INPUT', 'จำนวนแถวที่ส่งมาเกินจำนวนที่แจ้งไว้ กรุณานำเข้าใหม่');
-  }
+  const base = ppImportStagedCount_(svc, imp);
+  if (base + p.rows.length > Number(imp.rows_in)) throw apiError_('INVALID_INPUT', PP_IMPORT_OVER);
   const ranges = ppImportRanges_(imp);
   const E = imp.kind === 'statement' ? ppEngineBuild_({ fy: 2569, nowMs: svc.clock.nowMs(), prices: [] }) : null;
   const staged = p.rows.map(function (raw, k) {
@@ -237,9 +263,13 @@ function ppImportChunk_(params, ctx, svc) {
     }
     return { import_id: importId, i: String(base + k), data: JSON.stringify(row) };
   });
-  svc.store('pp:data').append('STAGE', staged);
-  if (!svc.store('pp').update('IMPORTS', 'import_id', importId, { chunks: String(chunks + 1) })) throw apiError_('INTERNAL');
-  return { received: chunks + 1 };
+  return svc.lock.withLock(function () {
+    const now = Number(ppImportOpen_(svc, ctx, importId).chunks) || 0;
+    if (seq < now) return { received: now }; // a resend of this chunk went through meanwhile
+    svc.store('pp:data').append('STAGE', staged);
+    const counters = { chunks: String(chunks + 1), rows_added: String(base + p.rows.length) };
+    if (!svc.store('pp').update('IMPORTS', 'import_id', importId, counters)) throw apiError_('INTERNAL');
+    return { received: chunks + 1 };
   });
 }
 
@@ -331,7 +361,8 @@ function ppImportJob_(svc, ctx, importId) {
   const imp = ppImportOpen_(svc, ctx, importId);
   const want = Number(imp.rows_in) || 0;
   const staged = ppImportStaged_(svc, importId);
-  if (staged.length !== want) throw apiError_('INVALID_INPUT', 'ข้อมูลยังไม่ครบ ได้ ' + staged.length + ' จาก ' + want + ' แถว');
+  if (staged.length > want) throw apiError_('INVALID_INPUT', PP_IMPORT_OVER);
+  if (staged.length < want) throw apiError_('INVALID_INPUT', 'ข้อมูลยังไม่ครบ ได้ ' + staged.length + ' จาก ' + want + ' แถว');
   return { imp: imp, staged: staged };
 }
 
@@ -409,7 +440,22 @@ function ppImportCommit_(params, ctx, svc) {
         return { fy: s.fy, rows: s.rows.length, added: s.rows.length, replaced: s.removed.length, dup: 0, pp: 0 };
       });
     }
-    if (writes.length) ppDataCommitWrites_(svc, writes, ctx.user.username);
+    // A commit that failed after its data flipped (the IMPORTS update below threw, or the flip stopped part way) is
+    // finished here: a FY whose pointer already names this import keeps the counts saved before that flip, since
+    // planning again against the new data would count the import's own rows as replaced or repeated.
+    let saved = [];
+    try { saved = JSON.parse(imp.result || '[]'); } catch (e) { saved = []; }
+    const settings = ppSettings_(svc);
+    const flipped = function (fy) { return ppDataOf_(settings, fy).import === importId; };
+    fys = fys.map(function (r) {
+      if (!flipped(r.fy)) return r;
+      const before = (Array.isArray(saved) ? saved : []).filter(function (s) { return s && Number(s.fy) === r.fy; })[0];
+      return before || r;
+    });
+    const todo = writes.filter(function (w) { return !flipped(w.fy); });
+    // Saved before the flip, while the import still stages: what a retry needs for the FYs that flip now.
+    if (!svc.store('pp').update('IMPORTS', 'import_id', importId, { result: JSON.stringify(fys) })) throw apiError_('INTERNAL');
+    if (todo.length) ppDataCommitWrites_(svc, todo, ctx.user.username, importId);
     const sum = function (k) { return fys.reduce(function (a, r) { return a + r[k]; }, 0); };
     const pp = Math.round(sum('pp') * 100) / 100;
     const rowsIn = fys.reduce(function (a, r) { return a + r.rows; }, 0);
@@ -418,7 +464,7 @@ function ppImportCommit_(params, ctx, svc) {
       rows_added: String(sum('added')), rows_replaced: String(sum('replaced')), rows_dup: String(sum('dup')), pp_sum: String(pp),
       committed_at: svc.clock.nowIso(), result: JSON.stringify(fys),
     })) throw apiError_('INTERNAL');
-    ppImportDropStage_(svc, [importId]);
+    ppImportDropStage_(svc);
     audit_(svc, ctx, 'pp.import', 'pp', importId, {
       importId: importId, kind: imp.kind, fys: fys.map(function (r) { return r.fy; }), added: sum('added'), replaced: sum('replaced'), pp: pp,
     });
@@ -428,15 +474,33 @@ function ppImportCommit_(params, ctx, svc) {
   }
 }
 
+// Under the script lock, which a commit takes its lease under: a commit that holds the lease for this import goes on,
+// and the cancel is refused (CONFLICT) instead of marking a committed import cancelled.
 function ppImportCancel_(params, ctx, svc) {
   const importId = ppImportParseId_((params || {}).importId);
-  ppImportOpen_(svc, ctx, importId);
-  svc.store('pp').update('IMPORTS', 'import_id', importId, { state: 'cancelled' });
-  ppImportDropStage_(svc, [importId]);
+  svc.lock.withLock(function () {
+    ppImportOpen_(svc, ctx, importId);
+    const lease = ppSyncLease_(svc);
+    if (lease && lease.runId === importId && Number(lease.exp) > svc.clock.nowMs()) throw apiError_('CONFLICT', PP_IMPORT_BUSY);
+    if (!svc.store('pp').update('IMPORTS', 'import_id', importId, { state: 'cancelled' })) throw apiError_('INTERNAL');
+  });
+  ppImportDropStage_(svc);
   return { cancelled: true };
 }
 
-// Committed imports, newest first: { rows: [{ importId, kind, fys, fileNames, from, to, added, replaced, pp, by, at }] }.
+// Committed imports of IMPORTS rows, newest first, of one FY (null: all), at most `limit`:
+// [{ importId, kind, fys, fileNames, from, to, added, replaced, pp, by, at }].
+function ppImportsRows_(all, fy, limit) {
+  return all.filter(function (r) { return r.state === 'committed'; }).reverse().map(function (r) {
+    return {
+      importId: r.import_id, kind: r.kind, fys: r.fys ? r.fys.split(',').map(Number) : [], fileNames: r.file_names ? r.file_names.split(', ') : [],
+      from: r.date_from, to: r.date_to, added: Number(r.rows_added) || 0, replaced: Number(r.rows_replaced) || 0, pp: Number(r.pp_sum) || 0,
+      by: r.by, at: r.committed_at,
+    };
+  }).filter(function (r) { return fy === null || r.fys.indexOf(fy) !== -1; }).slice(0, limit);
+}
+
+// pp.imports.list {fy?, limit?}: { rows } as ppImportsRows_ gives them; none before setup() has made IMPORTS.
 function ppImportsList_(params, ctx, svc) {
   const p = params || {};
   let fy = null;
@@ -449,12 +513,5 @@ function ppImportsList_(params, ctx, svc) {
     if (typeof p.limit !== 'number' || !Number.isInteger(p.limit) || p.limit < 1 || p.limit > PP_IMPORT_LIST_MAX) throw apiError_('INVALID_INPUT');
     limit = p.limit;
   }
-  const rows = svc.store('pp').read('IMPORTS').filter(function (r) { return r.state === 'committed'; }).reverse().map(function (r) {
-    return {
-      importId: r.import_id, kind: r.kind, fys: r.fys ? r.fys.split(',').map(Number) : [], fileNames: r.file_names ? r.file_names.split(', ') : [],
-      from: r.date_from, to: r.date_to, added: Number(r.rows_added) || 0, replaced: Number(r.rows_replaced) || 0, pp: Number(r.pp_sum) || 0,
-      by: r.by, at: r.committed_at,
-    };
-  }).filter(function (r) { return fy === null || r.fys.indexOf(fy) !== -1; });
-  return { rows: rows.slice(0, limit) };
+  return { rows: ppImportsRows_(ppSheetRowsOrNone_(svc, 'IMPORTS').rows, fy, limit) };
 }

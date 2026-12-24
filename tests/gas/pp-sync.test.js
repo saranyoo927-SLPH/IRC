@@ -4,10 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadGas, plain } from '../helpers/gas.js';
-import { makeFakeSvc } from '../helpers/fakes.js';
 import { loginAs, call } from '../helpers/dmis.js';
 import { PP_PII, assertNoPpPii } from '../helpers/pp.js';
-import { BH, visit, seedPpData } from '../helpers/pp-data.js';
+import { BH, visit, seedPpData, ppFake, svcKeyOf, ppSlotReaders } from '../helpers/pp-data.js';
 import { PP_VISITS, PP_STMROWS, PP_VISIT, PP_STM, PP_PEOPLE, stmOf } from '../fixtures/pp/visits.js';
 
 const { ctx: G, ev } = loadGas();
@@ -18,25 +17,18 @@ const inFy69 = (d) => d >= '2025-10-01' && d <= '2026-09-30';
 const setting = (f, key) => (f.sheets.pp.SETTINGS.find((r) => r.key === key) || {}).value;
 // The live-slot pointer of an FY: its one SETTINGS row parsed, {} before the first sync.
 const active = (f, fy = 2569) => JSON.parse(setting(f, 'fy.' + fy + '.active') || '{}');
-const lastLog = (f) => f.sheets.pp.SYNC_LOG[f.sheets.pp.SYNC_LOG.length - 1];
 const warningsOf = (row) => JSON.parse(row.warnings);
 const priceName = (code) => plain(G.ppSeedPriceRows_(2569)).find((p) => p.code === code).name;
 // The registry key of a visit's item: HN | date | time | VN | price code.
-const keyOf = (v, code) => [v.hn, v.date, v.time, v.vn, code].join('|');
+const keyOf = svcKeyOf;
 
 // The fixture's visits and Statement rows in IRC-PP-DATA, the FY 2569 seed prices (and those of `fys`).
-function setup({ visits = PP_VISITS, stm = PP_STMROWS, now, fys = [2569] } = {}) {
-  const f = makeFakeSvc({ props: { PIN_PEPPER: 'pep' }, ...(now ? { now } : {}) });
-  fys.forEach((fy) => f.svc.store('pp').append('PRICES', G.ppSeedPriceRows_(fy)));
-  seedPpData(f, G, { visits, stm });
-  return f;
-}
+const setup = ({ visits = PP_VISITS, stm = PP_STMROWS, now, fys = [2569] } = {}) => ppFake(G, { visits, stm, now, fys });
 // Replaces one kind of one FY in the store, the way an import commit does.
 const store = (f, kind, fy, rows) => G.ppDataCommitWrites_(f.svc, [{ kind, fy, rows }], 'seed');
 const sync = (f, opts = {}) => plain(G.ppSync_(f.svc, opts.fy || 2569, { trigger: 'manual', username: 'admin1', ...opts }));
 const slotSheet = (f, kind, slot, fy = 2569) => f.sheets.pp[kind + '_' + fy + '_' + slot];
-const live = (f, kind, fy = 2569) => slotSheet(f, kind, active(f, fy).slot, fy);
-const agg = (f, kind, fy = 2569) => JSON.parse(live(f, 'AGG', fy).find((x) => x.kind === kind).value_json);
+const { live, agg, lastLog } = ppSlotReaders(G);
 
 // Wraps svc.store so a test can watch or act on one db's writes (the fake builds a store per call).
 function hookStore(f, db, hooks) {
@@ -186,7 +178,9 @@ test('pp sync: writes slot A from the store, flips pointer, logs ok, rows only i
   assert.deepEqual([log[0].run_id, log[0].fy, log[0].trigger, log[0].by, log[0].status, log[0].slot, log[0].svc_rows, log[0].stm_rows],
     [r.runId, '2569', 'manual', 'admin1', 'ok', 'A', String(r.svcRows), String(r.stmRows)]);
   // FYs read: the visits of 2568, 2569 and 2570, the Statement rows of 2569 and 2570.
-  assert.deepEqual([log[0].tabs_read, log[0].tabs_skipped], ['3', '[]']);
+  // tabs_read holds the FYs read; tabs_skipped (a column of the Sheets source) is left blank
+  assert.equal(log[0].tabs_read, '3');
+  assert.ok(!log[0].tabs_skipped);
   assert.ok(Array.isArray(warningsOf(log[0])));
   assert.equal(f.propsMap.has('PP_SYNC_LEASE'), false);
 
@@ -399,7 +393,7 @@ test('excluded items are SVC rows with status ineligible, route none, reason, an
   assert.equal(agg(f, 'cards').expected, 360 + 80 + 360 + 150 + 80 + 0 + 80);
   // The services summary counts it as not counted, on a row of its own.
   assert.deepEqual(agg(f, 'services').find((x) => x.service === 'BRCA'),
-    { service: 'BRCA', rate: 0, count: 0, expected: 0, paid: 0, topStatus: 'ineligible', price: null, ineligible: 1, ktb: 0 });
+    { service: 'BRCA', rate: 0, count: 0, expected: 0, paid: 0, topStatus: 'ineligible', price: null, ineligible: 1, paidIneligible: 0, ktb: 0 });
   // An excluded item that has a price adds to the row of its price name: switch FPG off and sync again.
   G.ppSetSettings_(f.svc, { 'fy.2569.counted': JSON.stringify({ fpg: false }) }, 'admin1');
   sync(f);
@@ -422,6 +416,35 @@ test('ineligible items reach the engine: STM money at their price is allocated, 
   sync(g);
   assert.equal(live(g, 'SVC').find((x) => x.svc_key === row.svc_key).status, 'ineligible');
   assert.ok(!live(g, 'EXC').some((x) => x.svc_ids.includes(live(g, 'SVC').find((s) => s.svc_key === row.svc_key).svc_id)));
+  // That money expects nothing, so it is not ได้รับ of its service or month: the FY AGG and the month view show it
+  // apart, as paidIneligible, and paid stays what it is without that Statement row.
+  const name = priceName('PPFS-062'), month = PP_VISIT.ineligible.date.slice(0, 7);
+  const of = (h) => {
+    const view = call(h, G, null, 'pp.dashboard', { fy: 2569, month }).data;
+    const s = agg(h, 'services').find((x) => x.service === name), m = agg(h, 'months').find((x) => x.month === month);
+    const v = view.services.find((x) => x.service === name);
+    return { fy: [s.paid, s.paidIneligible], month: [m.paid, m.paidIneligible], view: [v.paid, v.paidIneligible] };
+  };
+  const withPay = of(f), without = of(g);
+  assert.deepEqual(without, { fy: [without.fy[0], 0], month: [without.month[0], 0], view: [without.view[0], 0] });
+  assert.deepEqual(withPay, { fy: [without.fy[0], 40], month: [without.month[0], 40], view: [without.view[0], 40] });
+});
+
+test('a counted item whose price row has rate 0 expects no money and gets a price-mismatch job', () => {
+  // The registry keeps an item whose price row has rate 0; the engine finds no price for its code.
+  const key = keyOf(PP_VISIT.paid, 'PPFS-001');
+  const priceJob = (h, id) => live(h, 'EXC').find((x) => x.type === 'price-mismatch' && x.svc_ids.split(',').includes(id));
+  const f = setup();
+  sync(f);
+  const priced = live(f, 'SVC').find((x) => x.svc_key === key);
+  assert.deepEqual([priced.status, Number(priced.expected)], ['paid', 360]);
+  assert.equal(priceJob(f, priced.svc_id), undefined);
+  const g = setup();
+  g.sheets.pp.PRICES.forEach((p) => { if (p.code === 'PPFS-001') p.rate = '0'; });
+  sync(g);
+  const row = live(g, 'SVC').find((x) => x.svc_key === key);
+  assert.deepEqual([row.expected, row.route], ['', 'stm']);
+  assert.equal(priceJob(g, row.svc_id).reason, 'ยังไม่มีราคาทางการ: ฝากครรภ์');
 });
 
 test('pp-candidate job: score from base 50, risk 0, anchor VIS; the case survives a re-sync', () => {
@@ -459,6 +482,8 @@ test('criteria AGG groups "นับไปแล้วเมื่อ …" reaso
     fpg(C, '2025-11-11'), fpg(C, '2026-06-06'), // the second: นับไปแล้วเมื่อ 11 พ.ย. 2568 (1 ครั้งต่อปีงบ)
     visit({ ...A, date: '2026-03-03', time: '1000', bh: ['PPFS-99_ไม่รู้จัก (ZZZ)', BH.anc] }),
     visit({ ...B, date: '2026-03-04', time: '1000', bh: ['PPFS-99_ไม่รู้จัก (ZZZ)'] }),
+    // an unknown label of another FY's visit is that FY's, not this sync's
+    visit({ ...B, date: '2026-11-04', time: '1000', bh: ['PPFS-99_ไม่รู้จัก (ZZZ)', 'PPFS-98_ปีหน้า (YYY)'] }),
   ];
   const f = setup({ visits });
   sync(f);
@@ -1095,4 +1120,13 @@ test('one FY sync with 5 stored FYs (~105,000 synthetic visits, 78,000 Statement
   assert.equal(live(f, 'STM').filter((x) => x.pp === '360').length, STM_FY / 25);
   assert.ok(live(f, 'STM').length < STM_FY);
   assert.ok(ms < 30000, ms + ' ms');
+});
+
+test('pp sync: visits whose drug list cannot be read are named in the run warnings', () => {
+  const f = setup({ visits: [...PP_VISITS, visit({ ...A, date: '2026-03-05', time: '1500', fp_drugs: '{bad' })] });
+  sync(f);
+  assert.ok(warningsOf(lastLog(f)).includes('ครั้งบริการ 1 ครั้งมีรายการยา / เวชภัณฑ์ที่อ่านไม่ได้ จึงไม่นับยาคุมกำเนิดของครั้งนั้น'), lastLog(f).warnings);
+  const g = setup();
+  sync(g);
+  assert.ok(!warningsOf(lastLog(g)).some((w) => w.includes('ยา / เวชภัณฑ์')));
 });

@@ -4,21 +4,15 @@ import { loadGas, plain } from '../helpers/gas.js';
 import { makeFakeSvc } from '../helpers/fakes.js';
 import { loginAs, call } from '../helpers/dmis.js';
 import { PP_PII, assertNoPpPii } from '../helpers/pp.js';
-import { BH, cid13, visit, seedPpData, ktbRow, dmisRep } from '../helpers/pp-data.js';
+import { BH, cid13, visit, ktbRow, dmisRep, ppFake, ppSlotReaders } from '../helpers/pp-data.js';
 import { PP_VISITS, PP_STMROWS, PP_STM, stmOf } from '../fixtures/pp/visits.js';
 
 const { ctx: G, ev } = loadGas();
 
 // The fixture's visits and Statement rows in IRC-PP-DATA, with the FY 2569 seed prices (and those of `fys`).
-function seeded({ visits = PP_VISITS, stm = PP_STMROWS, fys = [2569], now } = {}) {
-  const f = makeFakeSvc({ props: { PIN_PEPPER: 'pep' }, ...(now ? { now } : {}) });
-  fys.forEach((fy) => f.svc.store('pp').append('PRICES', G.ppSeedPriceRows_(fy)));
-  seedPpData(f, G, { visits, stm });
-  return f;
-}
-const sync = (f, fy = 2569) => plain(G.ppSync_(f.svc, fy, { trigger: 'manual', username: 'admin1' }));
+const seeded = ({ visits = PP_VISITS, stm = PP_STMROWS, fys = [2569], now } = {}) => ppFake(G, { visits, stm, fys, now });
+const { sync, live: slotRows } = ppSlotReaders(G);
 const synced = (o) => { const f = seeded(o); sync(f); return f; };
-const slotRows = (f, kind) => f.sheets.pp[kind + '_2569_' + G.ppActiveSlot_(f.svc, 2569).slot];
 const num = (v) => (v === '' || v === null || v === undefined ? 0 : Number(v));
 const sum = (rows, k) => rows.reduce((a, r) => a + num(r[k]), 0);
 const keysDeep = (v, out = new Set()) => {
@@ -157,7 +151,7 @@ test('pp dashboard: month filter recomputes from the active slot rows of that mo
     assert.equal(d.services.reduce((a, x) => a + x.count, 0), svcM.length, m);
     assert.equal(d.services.reduce((a, x) => a + x.ineligible, 0), all.filter((r) => NOT_COUNTED.includes(r.status)).length, m);
     d.services.forEach((x) => {
-      assert.deepEqual(Object.keys(x).sort(), ['count', 'expected', 'ineligible', 'ktb', 'paid', 'price', 'rate', 'service', 'topStatus'], m);
+      assert.deepEqual(Object.keys(x).sort(), ['count', 'expected', 'ineligible', 'ktb', 'paid', 'paidIneligible', 'price', 'rate', 'service', 'topStatus'], m);
       // A month's service shows the PPFS price the FY summary gives its label.
       assert.equal(x.price, fyPrice.has(x.service) ? fyPrice.get(x.service) : null, x.service);
     });
@@ -167,7 +161,7 @@ test('pp dashboard: month filter recomputes from the active slot rows of that mo
   // November holds an excluded and an ineligible item: neither moves the expected amount or the rate.
   const nov = call(f, G, null, 'pp.dashboard', { fy: 2569, month: '2025-11' }).data;
   assert.deepEqual([nov.cards.expected, nov.cards.matchRate], [360, 100]);
-  assert.deepEqual(nov.services.find((x) => x.service === 'BRCA'), { service: 'BRCA', rate: 0, count: 0, expected: 0, paid: 0, topStatus: 'ineligible', price: null, ineligible: 1, ktb: 0 });
+  assert.deepEqual(nov.services.find((x) => x.service === 'BRCA'), { service: 'BRCA', rate: 0, count: 0, expected: 0, paid: 0, topStatus: 'ineligible', price: null, ineligible: 1, ktb: 0, paidIneligible: 0 });
   // A month with no rows gives zeros, not an error.
   const empty = call(f, G, null, 'pp.dashboard', { fy: 2569, month: '2024-01' }).data;
   assert.deepEqual(empty.cards, { expected: 0, paid: 0, atRisk: 0, matchRate: 0, critical: 0 });
@@ -216,7 +210,7 @@ test('pp dashboard: ktb and warnings from the AGG; a month\'s ktb block from its
   });
   assert.deepEqual(total, counts(d.ktb));
   const jan = call(f, G, null, 'pp.dashboard', { fy: 2569, month: '2026-01' }).data;
-  assert.deepEqual(jan.services.find((x) => x.ktb), { service: jan.services.find((x) => x.ktb).service, rate: 0, count: 2, expected: 0, paid: 0, topStatus: 'ktb-paid', price: 40, ineligible: 0, ktb: 2 });
+  assert.deepEqual(jan.services.find((x) => x.ktb), { service: jan.services.find((x) => x.ktb).service, rate: 0, count: 2, expected: 0, paid: 0, topStatus: 'ktb-paid', price: 40, ineligible: 0, ktb: 2, paidIneligible: 0 });
   assert.deepEqual(jan.cards, { expected: 0, paid: 0, atRisk: 0, matchRate: 0, critical: 0 });
   assertNoPpPii(jan);
 
@@ -403,6 +397,33 @@ test('pp read: the slot cache is best effort, lives 600 s and skips a sheet over
   assert.equal(reads, 2);
   assert.ok(![...h.cacheMap.keys()].some((k) => k.startsWith('pp:SVC:')), 'nothing of the big sheet in the cache');
   assert.ok(h.cacheMap.size >= before);
+});
+
+test('pp read: the cache keeps rows packed (column names once), so a sheet over the cap as objects still caches', () => {
+  const h = synced();
+  const u = loginAs(h, G, 'EXECUTIVE');
+  const rows = slotRows(h, 'SVC');
+  const cols = Object.keys(rows[0]);
+  // copies of real rows until the objects' JSON passes the cap while the packed JSON stays under it
+  const one = JSON.stringify(rows[0]).length;
+  const packedOne = JSON.stringify(cols.map((k) => rows[0][k])).length;
+  const n = Math.ceil(1000001 / one);
+  assert.ok(n * packedOne + JSON.stringify(cols).length < 1000000, 'the test rows must fit when packed');
+  for (let i = rows.length; i < n; i++) rows.push({ ...rows[0], svc_id: 's' + String(i).padStart(15, '0') });
+  assert.ok(JSON.stringify(rows).length > 1000000);
+  let reads = 0;
+  const store = h.svc.store;
+  h.svc.store = (db) => {
+    const s = store.call(h.svc, db);
+    return db === 'pp:raw' ? { ...s, read: (name) => { if (name.startsWith('SVC_')) reads++; return s.read(name); } } : s;
+  };
+  const first = plain(G.ppReadSlot_(h.svc, 2569, 'SVC'));
+  const second = plain(G.ppReadSlot_(h.svc, 2569, 'SVC'));
+  h.svc.store = store;
+  assert.equal(reads, 1);
+  assert.deepEqual(second, first);
+  assert.deepEqual(second, plain(slotRows(h, 'SVC')));
+  assert.equal(call(h, G, u, 'pp.services.list', { fy: 2569 }).data.total, rows.length);
 });
 
 test('pp read: no PII reaches the audit trail', () => {
