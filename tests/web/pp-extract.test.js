@@ -181,3 +181,14 @@ test('every kept visit row passes the backend ppVisitIn_ unchanged', () => {
     assert.equal(out.visit_key, `${row.hn}|${row.date}|${row.time}`);
   });
 });
+
+test('statement header row needs two of REP/HN/PID: an ID header worded เลขประจำตัวประชาชน is read; one header alone is skipped', () => {
+  const h = stmHeader(40, null); h[5] = 'เลขประจำตัวประชาชน';
+  const detail = [h, stmRow(40, { 0: 'R1', 3: '990001', 5: cid13('3', 2), 34: 5 })];
+  const one = [['REP', 'x', 'y', 'z', 'w', 'v'], stmRow(6, { 0: 'R1' })];
+  const r = ppStatementFromModel(model({ Detail: detail, One: one, Sum: [['สรุป', 'ยอด'], ['a', 1]] }), { name: 'f' });
+  assert.deepEqual(r.skipped, ['One', 'Sum']);
+  assert.equal(r.sheets.length, 1);
+  assert.equal(r.sheets[0].rows[0].pid, cid13('3', 2));
+  assert.equal(r.sheets[0].rows[0].pp, 5);
+});
