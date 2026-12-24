@@ -220,8 +220,8 @@ test('commit writes IMPORTS + AUDIT with counts and dates only, bumps CT_VER, th
   const r = call(f, G, token, 'ct.import.commit', file(rows));
   assert.equal(r.ok, true);
   assert.ok(r.data.importId);
-  assert.ok('sync' in r.data);
-  assert.equal(ev('ctVersion_')(f.svc), '1');
+  assert.equal(r.data.sync.ok, true);
+  assert.equal(ev('ctVersion_')(f.svc), '2');
   const im = f.sheets.ct.IMPORTS;
   assert.equal(im.length, 1);
   assert.equal(im[0].import_id, r.data.importId);
@@ -243,7 +243,7 @@ test('commit writes IMPORTS + AUDIT with counts and dates only, bumps CT_VER, th
   // a raw HOSxP file (no comp key) is kind HOSXP
   call(f, G, token, 'ct.import.commit', file([row()]));
   assert.equal(f.sheets.ct.IMPORTS[1].kind, 'HOSXP');
-  assert.equal(ev('ctVersion_')(f.svc), '2');
+  assert.equal(ev('ctVersion_')(f.svc), '4');
 });
 
 test('commit still succeeds when the sync fails (busy flag set) and reports sync.ok false', () => {
