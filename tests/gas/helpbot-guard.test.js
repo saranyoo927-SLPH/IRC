@@ -82,3 +82,11 @@ test('นายก passes only as the title of an office', () => {
     assert.equal(G.helpbotHasPatientData_(s), true, s);
   }
 });
+// Re-review: the time exemption needs an hour before the minutes, so "โทร." in front of a phone is no time;
+// อบต/อบจ after นายก must end the word; an ID after "digit." in 4-4-5 grouping is caught (pins the dropped lookbehind).
+test('a phone after โทร. and a name after นายกอบ are caught; an ID after a list number in any grouping', () => {
+  for (const s of ['โทร.08-12-34-2512', 'เบอร์:06-1-23-2012', 'นายกอบจิต', '1.' + [rep('9', 4), rep('9', 4), rep('9', 5)].join(' ')]) {
+    assert.equal(G.helpbotHasPatientData_(s), true, s);
+  }
+  for (const s of ['นายกอบต.', 'นายกอบจ.', 'นายกอบต', 'เวลา 10:05 01-10-2568']) assert.equal(G.helpbotHasPatientData_(s), false, s);
+});
