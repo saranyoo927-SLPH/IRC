@@ -56,6 +56,15 @@ test('summary filters fy / month / type / main_right and counts money once per a
   assert.equal(sum(f, token, { fy: 'abc' }).error.code, 'INVALID_INPUT');
 });
 
+test('unknown main_right -> INVALID_INPUT on summary and items; ไม่ระบุ selects the unmapped episodes', () => {
+  const { f, token } = setup('AUDITOR', { orders: [...orders(), ctOrder({ ep_key: '990000005', hn: '99005', right_name: 'สิทธิ ไม่มี' })] });
+  assert.equal(sum(f, token, { main_right: 'x'.repeat(300) }).error.code, 'INVALID_INPUT');
+  assert.equal(call(f, G, token, 'ct.items', { fy: 'all', main_right: 'อื่นๆ' }).error.code, 'INVALID_INPUT');
+  assert.equal(sum(f, token, { main_right: 'ไม่ระบุ' }).data.kpi.ep_n, 1);
+  assert.deepEqual(call(f, G, token, 'ct.items', { fy: 'all', main_right: 'ไม่ระบุ' }).data.rows.map((r) => r.ep), ['990000005']);
+  assert.equal(sum(f, token, { main_right: 'UC  ในCUP' }).data.kpi.ep_n, 2);
+});
+
 test('summary fy all; filters list FYs desc, months and main rights present in data', () => {
   const { f, token } = setup();
   const d = sum(f, token).data;

@@ -18,6 +18,7 @@ function ctParseFilters_(p) {
   const type = src.type === undefined || src.type === null ? '' : String(src.type);
   if (type !== '' && CT_TYPES.indexOf(type) < 0) throw apiError_('INVALID_INPUT');
   const mainRight = src.main_right === undefined || src.main_right === null ? '' : ctNorm_(src.main_right);
+  if (mainRight !== '' && mainRight !== 'ไม่ระบุ' && CT_MAIN_RIGHTS.indexOf(mainRight) < 0) throw apiError_('INVALID_INPUT');
   const status = src.status === undefined || src.status === null ? '' : String(src.status);
   if (status !== '' && CT_STATUSES.indexOf(status) < 0) throw apiError_('INVALID_INPUT');
   return {
