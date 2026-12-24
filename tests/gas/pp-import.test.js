@@ -281,6 +281,13 @@ test('bad row cites row number and column name only', () => {
   }
 });
 
+test('ppVisitIn_ takes up to PP_IMPORT_FP_MAX (30) drug entries; one more refuses the row', () => {
+  assert.equal(ev('PP_IMPORT_FP_MAX'), 30);
+  const drugs = (n) => Array.from({ length: n }, () => ({ name: 'DMPA', qty: 1 }));
+  assert.equal(JSON.parse(G.ppVisitIn_(raw({ fp_drugs: drugs(30) }), 1).fp_drugs).length, 30);
+  assert.throws(() => G.ppVisitIn_(raw({ fp_drugs: drugs(31) }), 1), (e) => e.message === 'INVALID_INPUT: แถวที่ 1: รายการยา / เวชภัณฑ์ ไม่ถูกต้อง');
+});
+
 test('ppVisitIn_ shapes the stored row; ppStmIn_ converts like the old parser', () => {
   const v = plain(G.ppVisitIn_(raw({ fp_drugs: [{ name: 'DMPA', qty: 1 }], fp_charge: true, labs: 'x'.repeat(9000), pdx: ' Z340 ' }), 1));
   assert.deepEqual(Object.keys(v), plain(ev('PP_VISIT_COLUMNS')));

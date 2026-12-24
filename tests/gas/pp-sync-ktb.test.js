@@ -171,7 +171,7 @@ test('KTB-only group in the FY becomes an SVC row; a group outside the FY is not
   const k = agg(f, 'ktb');
   assert.deepEqual(counts(k), { ...ZERO_KTB, paid: { count: 2, amount: 80 }, hosxpMissed: 1, noRegistryMonth: 1 });
   const may = agg(f, 'months').find((m) => m.month === '2026-05');
-  assert.deepEqual(may, { month: '2026-05', expected: 0, paid: 0, count: 0, matched: 0, ktb: 1 });
+  assert.deepEqual(may, { month: '2026-05', expected: 0, paid: 0, count: 0, matched: 0, paidIneligible: 0, ktb: 1 });
   assert.deepEqual(agg(f, 'months').map((m) => m.month), ['2026-03', '2026-05']);
 });
 
@@ -269,9 +269,9 @@ test('KTB rows carry the group REP; months, funds and services rows count ktb; a
     { fund: norm(fpgPrice.category), count: 0, people: 0, registered: 0, expected: 0, paid: 0, outstanding: 0, recovery: null, alert: null, ktb: 2 });
   assert.equal(funds.find((x) => x.fund === norm(ancPrice.category)).ktb, 0);
   assert.deepEqual(services.find((x) => x.service === fpgPrice.name),
-    { service: fpgPrice.name, rate: 0, count: 1, expected: 0, paid: 0, topStatus: 'ktb-denied', price: 40, ineligible: 0, ktb: 1 });
+    { service: fpgPrice.name, rate: 0, count: 1, expected: 0, paid: 0, topStatus: 'ktb-denied', price: 40, ineligible: 0, paidIneligible: 0, ktb: 1 });
   assert.deepEqual(services.find((x) => x.service === tcPrice.name),
-    { service: tcPrice.name, rate: 0, count: 1, expected: 0, paid: 0, topStatus: 'ktb-missing', price: 160, ineligible: 0, ktb: 1 });
+    { service: tcPrice.name, rate: 0, count: 1, expected: 0, paid: 0, topStatus: 'ktb-missing', price: 160, ineligible: 0, paidIneligible: 0, ktb: 1 });
   // The engine's own row keeps its numbers.
   const a = services.find((x) => x.service === ancPrice.name);
   assert.deepEqual([a.count, a.expected, a.paid, a.topStatus, a.ktb], [1, 360, 0, 'unpaid', 0]);

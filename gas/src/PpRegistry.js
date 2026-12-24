@@ -59,15 +59,16 @@ function ppRegCompare_(a, b) {
   return PP_REG_SRC_RANK_[a.src] - PP_REG_SRC_RANK_[b.src];
 }
 
-// lmp, gravida and age ride on the item without showing up in its shape.
-function ppRegHide_(item, lmp, gravida, age) {
-  Object.defineProperty(item, '_age', { value: age, enumerable: false });
-  Object.defineProperty(item, '_lmp', { value: lmp, enumerable: false, writable: true });
-  Object.defineProperty(item, '_gravida', { value: gravida, enumerable: false, writable: true });
+// The pregnancy number of a visit as one comparable value: its first run of digits without leading zeros ('01', 'G1'
+// and 1 all give '1'), or '' when it has none.
+function ppRegGravida_(v) {
+  const m = /\d+/.exec(String(v == null ? '' : v));
+  return m ? String(Number(m[0])) : '';
 }
 
-// Groups the items of one patient into runs: an item joins the open group when join(first item of group, group, item) holds.
-function ppRegGroup_(items, prefix, join, onJoin) {
+// Groups the items of one patient into runs: an item joins the open group when join(group, item) holds.
+// factsOf(item) = { lmp, gravida } of the item's visit ({} for an item of no visit).
+function ppRegGroup_(items, prefix, join, onJoin, factsOf) {
   const out = new Map();
   const byPatient = new Map();
   items.forEach(function (it) {
@@ -81,31 +82,42 @@ function ppRegGroup_(items, prefix, join, onJoin) {
     let g = null;
     list.forEach(function (it) {
       if (g && join(g, it)) onJoin(g, it);
-      else { n++; g = { id: p + '#' + prefix + n, first: ppRegDay_(it.date), lmp: it._lmp || '', gravida: it._gravida || '' }; }
+      else {
+        const f = factsOf(it);
+        n++;
+        g = { id: p + '#' + prefix + n, first: ppRegDay_(it.date), lmp: f.lmp || '', gravida: f.gravida || '' };
+      }
       out.set(it, g.id);
     });
   });
   return out;
 }
 
-// Item -> pregnancy id (spec 8.5): <=300 days from the first item, same gravida and LMP within 14 days when both are known.
-function ppPregnancyGroups_(items) {
+// Item -> pregnancy id (spec 8.5): <=300 days from the first item, same gravida and LMP within 14 days when both are
+// known; a group takes the first gravida and LMP it meets. factsOf(item) = { lmp, gravida } (gravida as ppRegGravida_).
+function ppPregnancyGroups_(items, factsOf) {
   return ppRegGroup_(items, 'P',
     function (g, it) {
+      const f = factsOf(it);
       if (ppRegDay_(it.date) - g.first > 300) return false;
-      if (g.gravida && it._gravida && g.gravida !== it._gravida) return false;
-      if (g.lmp && it._lmp) {
-        const a = ppRegDay_(g.lmp), b = ppRegDay_(it._lmp);
+      if (g.gravida && f.gravida && g.gravida !== f.gravida) return false;
+      if (g.lmp && f.lmp) {
+        const a = ppRegDay_(g.lmp), b = ppRegDay_(f.lmp);
         if (a !== null && b !== null && Math.abs(a - b) > 14) return false;
       }
       return true;
     },
-    function (g, it) { if (!g.gravida && it._gravida) g.gravida = it._gravida; if (!g.lmp && it._lmp) g.lmp = it._lmp; });
+    function (g, it) {
+      const f = factsOf(it);
+      if (!g.gravida && f.gravida) g.gravida = f.gravida;
+      if (!g.lmp && f.lmp) g.lmp = f.lmp;
+    },
+    factsOf);
 }
 
 // Item -> delivery id: <=180 days from the first item.
 function ppDeliveryGroups_(items) {
-  return ppRegGroup_(items, 'D', function (g, it) { return ppRegDay_(it.date) - g.first <= 180; }, function () {});
+  return ppRegGroup_(items, 'D', function (g, it) { return ppRegDay_(it.date) - g.first <= 180; }, function () {}, function () { return {}; });
 }
 
 function ppRegRate_(v) {
@@ -113,11 +125,13 @@ function ppRegRate_(v) {
   return isFinite(n) ? n : 0;
 }
 
+// The drug list of a visit's fp_drugs cell; bad: the cell is not a JSON list (only a hand-edited cell can be, since the
+// import writes it), and then no drug of the visit counts.
 function ppRegDrugs_(text) {
   try {
     const a = JSON.parse(String(text || '[]'));
-    return Array.isArray(a) ? a : [];
-  } catch (e) { return []; }
+    return Array.isArray(a) ? { list: a, bad: false } : { list: [], bad: true };
+  } catch (e) { return { list: [], bad: true }; }
 }
 
 function ppBuildRegistry_(args) {
@@ -130,7 +144,7 @@ function ppBuildRegistry_(args) {
   const priceOf = function (fy, code) {
     if (!code) return null;
     if (!priceIdx[fy]) {
-      const m = {};
+      const m = Object.create(null); // a code may be any text an admin saved, 'constructor' too
       (pricesByFy[fy] || []).forEach(function (r) { if (!(r.code in m)) m[r.code] = r; });
       priceIdx[fy] = m;
     }
@@ -146,6 +160,10 @@ function ppBuildRegistry_(args) {
   const unknown = new Map(); // FY of the visit → Map(label → count)
   const candidates = [];
   let items = [];
+  // lmp, gravida and age of each visit item, for the pregnancy groups and the age check (items of a KTB group have none).
+  const facts = new Map();
+  const factsOf = function (it) { return facts.get(it) || {}; };
+  let badDrugs = 0;
 
   const mk = function (v, src, kind, label, qtyIn) {
     const k = ppKindOf_(kind);
@@ -154,7 +172,7 @@ function ppBuildRegistry_(args) {
       hn: v.hn, cid: v.cid, name: v.name, right: v.right_main, rep: v.rep, seq: v.seq, qty: 0, qtyIn: qtyIn, rate: 0, category: '', priceName: '',
       status: 'counted', reason: '', ktb: null
     };
-    ppRegHide_(it, v.lmp, v.gravida, ppAgeYears_(v.age));
+    facts.set(it, { lmp: v.lmp || '', gravida: ppRegGravida_(v.gravida), age: ppAgeYears_(v.age) });
     const p = priceOf(it.fy, it.code);
     if (p) { it.rate = ppRegRate_(p.rate); it.category = p.category; it.priceName = p.name; }
     return it;
@@ -163,7 +181,9 @@ function ppBuildRegistry_(args) {
   // 1. Items of each visit, and the candidates for staff review.
   visits.forEach(function (v) {
     const labels = ppSplitBh_(v.bh);
-    const drugs = ppRegDrugs_(v.fp_drugs);
+    const parsed = ppRegDrugs_(v.fp_drugs);
+    if (parsed.bad) badDrugs++;
+    const drugs = parsed.list;
     const sums = {};
     let hasDmpa = false;
     drugs.forEach(function (d) {
@@ -227,15 +247,15 @@ function ppBuildRegistry_(args) {
       if (sexCache.get(it.name) === 'M') return fail(it, 'ineligible', 'เพศไม่อยู่ในเกณฑ์');
     }
     if (lim.age) {
-      const v = it._age;
-      if (v !== null && (v < lim.age[0] || v > lim.age[1])) return fail(it, 'ineligible', 'อายุไม่อยู่ในเกณฑ์ (' + lim.age[0] + '–' + lim.age[1] + ' ปี)');
+      const v = factsOf(it).age;
+      if (v !== null && v !== undefined && (v < lim.age[0] || v > lim.age[1])) return fail(it, 'ineligible', 'อายุไม่อยู่ในเกณฑ์ (' + lim.age[0] + '–' + lim.age[1] + ' ปี)');
     }
     return undefined;
   });
 
   // 3. Pregnancy / delivery groups over the items that passed so far, then the dental pairs.
   const live = items.filter(function (it) { return it.status === 'counted'; });
-  const preg = ppPregnancyGroups_(live.filter(function (it) { return ppKindOf_(it.kind).group === 'pregnancy'; }));
+  const preg = ppPregnancyGroups_(live.filter(function (it) { return ppKindOf_(it.kind).group === 'pregnancy'; }), factsOf);
   const deliv = ppDeliveryGroups_(live.filter(function (it) { return ppKindOf_(it.kind).group === 'delivery'; }));
   const dropped = new Set();
   const pairs = new Map();
@@ -256,7 +276,9 @@ function ppBuildRegistry_(args) {
   });
   items = items.filter(function (it) { return !dropped.has(it); });
 
-  // 4. Krungthai groups: merge with a visit item or add as an item of their own.
+  // 4. Krungthai groups: merge with a visit item or add as an item of their own. One group per (ID number, date, code)
+  //    matches one item (KTB doc 5.2-5.3): a repeat of a key already taken is left out, whether a visit item or an earlier
+  //    group took it.
   const firstOf = new Map();
   items.forEach(function (it) {
     const c = ppCid13_(it.cid);
@@ -278,6 +300,7 @@ function ppBuildRegistry_(args) {
       name: g.name, right: g.right, rep: g.rep, seq: '', qty: 1, qtyIn: 1, rate: ppRegRate_(p.rate), category: p.category, priceName: p.name, status: 'counted', reason: '', ktb: g
     };
     items.push(it);
+    firstOf.set(c + '|' + g.date + '|' + g.code, it);
   });
 
   // 5. Quotas, in the order of the visits across all fiscal years.
@@ -360,5 +383,5 @@ function ppBuildRegistry_(args) {
     list.sort(function (a, b) { return b.count - a.count; });
     unknownByFy[fy] = list;
   });
-  return { items: items, candidates: candidates, unknownByFy: unknownByFy };
+  return { items: items, candidates: candidates, unknownByFy: unknownByFy, badDrugs: badDrugs };
 }

@@ -23,7 +23,8 @@ const FP_CHARGE = 'ค่าฉีดคุมกำเนิด';
 // The backend's HN pattern (ppVisitIn_); opd-map.js does not export its own. A test pins this one.
 export const PP_HN_PATTERN = '^[0-9A-Za-z-]{1,20}$';
 const HN_RE = new RegExp(PP_HN_PATTERN);
-const MAX_FP_DRUGS = 30; // PP_IMPORT_FP_MAX
+// The most contraceptive entries one visit sends: the backend refuses a row with more (PP_IMPORT_FP_MAX).
+export const MAX_FP_DRUGS = 30;
 const HEADER_LIMIT = 15;
 
 // Each `[ a | b | c ]` of a cell → its trimmed parts.

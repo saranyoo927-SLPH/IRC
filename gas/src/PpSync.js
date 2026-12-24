@@ -198,6 +198,12 @@ function ppSyncRun_(svc, run) {
   });
 }
 
+// The fund of a registry item outside the engine (an excluded item, one of the Krungthai route): the category of its price
+// row (registry spec: the price category stands where the source tab's name stood), 'ไม่ระบุ' when it has none.
+function ppItemFund_(E, item) {
+  return E.normText(item.category) || 'ไม่ระบุ';
+}
+
 // A registry item as the engine reads a service row. E = ppEngineBuild_(...), for its normalisers.
 function ppItemToService_(E, item) {
   return {
@@ -276,6 +282,7 @@ function ppSyncInputs_(svc, run, E) {
   run.fysRead = Object.keys(read).length;
   const k = ppSyncKtbRead_(svc, run);
   const reg = ppBuildRegistry_({ visits: visits, ktbGroups: k.read.groups, pricesByFy: pricesByFy, countedByFy: countedByFy });
+  if (reg.badDrugs) run.warnings.push('ครั้งบริการ ' + reg.badDrugs + ' ครั้งมีรายการยา / เวชภัณฑ์ที่อ่านไม่ได้ จึงไม่นับยาคุมกำเนิดของครั้งนั้น');
 
   const range = ppFyRange_(fy);
   const lo = ppRegDay_(range.start) - CONFIG.PP_WINDOW_DAYS, hi = ppRegDay_(range.end) + CONFIG.PP_WINDOW_DAYS;
@@ -427,7 +434,7 @@ function ppSyncAddKtb_(E, summary, extraSvc) {
     const it = x.item, key = ppSyncExtraService_(it);
     let s = services.get(key);
     if (!s) {
-      s = { service: key, rate: 0, count: 0, expected: 0, paid: 0, topStatus: 'ineligible', price: Math.round(E.num(it.rate) * 100) / 100, ineligible: 0, ktb: 0 };
+      s = { service: key, rate: 0, count: 0, expected: 0, paid: 0, topStatus: 'ineligible', price: Math.round(E.num(it.rate) * 100) / 100, ineligible: 0, paidIneligible: 0, ktb: 0 };
       services.set(key, s);
       summary.services.push(s);
       added.set(s, new Map());
@@ -438,12 +445,12 @@ function ppSyncAddKtb_(E, summary, extraSvc) {
     if (tally) { s.count++; tally.set(x.status, (tally.get(x.status) || 0) + 1); }
     const mk = E.monthKey(it.date);
     if (!months.has(mk)) {
-      const m = { month: mk, expected: 0, paid: 0, count: 0, matched: 0, ktb: 0 };
+      const m = { month: mk, expected: 0, paid: 0, count: 0, matched: 0, paidIneligible: 0, ktb: 0 };
       months.set(mk, m);
       summary.months.push(m);
     }
     months.get(mk).ktb++;
-    const fk = E.normText(it.category) || 'ไม่ระบุ';
+    const fk = ppItemFund_(E, it);
     if (!funds.has(fk)) {
       const o = { fund: fk, count: 0, people: 0, registered: 0, expected: 0, paid: 0, outstanding: 0, recovery: null, alert: null, ktb: 0 };
       funds.set(fk, o);
@@ -467,7 +474,7 @@ function ppSyncAddExcluded_(services, extraSvc) {
     const key = ppSyncExtraService_(x.item);
     let s = byKey.get(key);
     if (!s) {
-      s = { service: key, rate: 0, count: 0, expected: 0, paid: 0, topStatus: 'ineligible', price: null, ineligible: 0 };
+      s = { service: key, rate: 0, count: 0, expected: 0, paid: 0, topStatus: 'ineligible', price: null, ineligible: 0, paidIneligible: 0 };
       services.push(s);
       byKey.set(key, s);
     }
@@ -689,7 +696,7 @@ function ppSyncSlotRows_(svc, E, run, svcRows, stmRows, cases, summary, ruleHeal
     const s = e.s, k = s._key, it = e.x.item, viaKtb = e.x.route === 'ktb';
     SVC.push({
       run_id: runId, svc_id: extraIds[i], svc_key: k, case_id: ownCase.get(k) || namingCase.get(k) || '',
-      date: s.date || '', month: E.monthKey(s.date), fund: E.normText(s.fund_sub) || 'ไม่ระบุ', service: ppSyncExtraService_(it),
+      date: s.date || '', month: E.monthKey(s.date), fund: ppItemFund_(E, it), service: ppSyncExtraService_(it),
       hn: s.hn || '', cid: s.cid || '', name: s.name || '',
       rep: (viaKtb && it.ktb ? String(it.ktb.rep || '') : s.rep_ref) || '', seq: s.seq || '', ref_source: ppSyncRefSource_(E, s),
       // an ineligible KTB item (no 13-digit ID, out of criteria) cannot be claimed: it expects nothing

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  PP_VISIT_HEADERS, PP_FP_DRUG_PATTERNS, PP_PREG_LAB_PATTERN, PP_HN_PATTERN, ppBracketEntries, ppVisitsFromModel, ppMergeVisitFiles, ppStatementFromModel,
+  PP_VISIT_HEADERS, PP_FP_DRUG_PATTERNS, PP_PREG_LAB_PATTERN, PP_HN_PATTERN, MAX_FP_DRUGS, ppBracketEntries, ppVisitsFromModel, ppMergeVisitFiles, ppStatementFromModel,
 } from '../../web/js/import/pp-extract.js';
 import { BH, cid13 } from '../helpers/pp-data.js';
 import { loadGas, plain } from '../helpers/gas.js';
@@ -148,6 +148,17 @@ test('statement detail sheet: header row 12, PP at AI; a 30-column sheet uses th
   assert.equal(r.sheets[1].rows[0].ppCol, 'U(PP)');
 });
 
+test('a narrow sheet finds PP on the header row or the row below it; of two PP columns the later one wins', () => {
+  // PP only on the row below the header: that row has no HN and no PID, so it is not a data row.
+  const sub = Array(30).fill('');
+  sub[12] = 'PP';
+  const below = [stmHeader(30, null).slice(0, 30), sub, stmRow(30, { 0: 'R3', 3: '990003', 12: 45 })];
+  const two = [stmHeader(30, 10).slice(0, 30).map((c, i) => (i === 20 ? 'PP' : c)), stmRow(30, { 0: 'R4', 3: '990004', 10: 1, 20: 60 })];
+  const r = ppStatementFromModel(model({ Below: below, Two: two }), { name: 'n.xlsx' });
+  assert.deepEqual(r.skipped, []);
+  assert.deepEqual(r.sheets.map((s) => s.rows.map((x) => [x.hn, x.pp, x.ppCol])), [[['990003', 45, 'M(PP)']], [['990004', 60, 'U(PP)']]]);
+});
+
 test('statement raw values kept (serial date stays a number)', () => {
   const rows = [stmHeader(40, null), stmRow(40, { 0: 'R1', 3: '990001', 7: 46000, 34: '12.50', 37: 7 })];
   const [row] = ppStatementFromModel(model({ D: rows }), { name: 'f' }).sheets[0].rows;
@@ -162,10 +173,19 @@ test('patterns mirror the backend', () => {
   assert.equal(PP_PREG_LAB_PATTERN, g.ev('PP_PREG_LAB_RE_.source'));
   assert.deepEqual(plain(g.ev('PP_FP_DRUGS_.map(d => d.re.flags)')), ['i', 'i', 'i']);
   assert.equal(g.ev('PP_PREG_LAB_RE_.flags'), 'i');
+  // the drug cap: the backend refuses a row with more entries than the page sends
+  assert.equal(MAX_FP_DRUGS, g.ev('PP_IMPORT_FP_MAX'));
   // the HN pattern of ppVisitIn_: the same strings pass and fail
   const re = new RegExp(PP_HN_PATTERN);
   const fn = g.ev('(function (hn) { try { return !!ppVisitIn_({ vn: "1", hn: hn, date: "2026-01-02", time: "0830" }, 1); } catch (e) { return false; } })');
   for (const hn of ['990001', 'A-1', 'x'.repeat(20), 'x'.repeat(21), '', 'a b', 'ก1', '99_1']) assert.equal(re.test(hn), fn(hn), JSON.stringify(hn));
+});
+
+test('a visit keeps its first MAX_FP_DRUGS (30) contraceptive entries', () => {
+  const drugs = Array.from({ length: 31 }, (_, i) => `[ t | x | D${i} | DMPA | ${i + 1} | 1 | 1 ]`).join(', ');
+  const [row] = ppVisitsFromModel(hosxp(visitRow({ drugs }))).rows;
+  assert.equal(row.fp_drugs.length, 30);
+  assert.deepEqual([row.fp_drugs[0].qty, row.fp_drugs[29].qty], [1, 30]);
 });
 
 test('every kept visit row passes the backend ppVisitIn_ unchanged', () => {

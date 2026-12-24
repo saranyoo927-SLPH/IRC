@@ -401,7 +401,7 @@ test('excluded items are SVC rows with status ineligible, route none, reason, an
   assert.equal(agg(f, 'cards').expected, 360 + 80 + 360 + 150 + 80 + 0 + 80);
   // The services summary counts it as not counted, on a row of its own.
   assert.deepEqual(agg(f, 'services').find((x) => x.service === 'BRCA'),
-    { service: 'BRCA', rate: 0, count: 0, expected: 0, paid: 0, topStatus: 'ineligible', price: null, ineligible: 1, ktb: 0 });
+    { service: 'BRCA', rate: 0, count: 0, expected: 0, paid: 0, topStatus: 'ineligible', price: null, ineligible: 1, paidIneligible: 0, ktb: 0 });
   // An excluded item that has a price adds to the row of its price name: switch FPG off and sync again.
   G.ppSetSettings_(f.svc, { 'fy.2569.counted': JSON.stringify({ fpg: false }) }, 'admin1');
   sync(f);
@@ -424,6 +424,35 @@ test('ineligible items reach the engine: STM money at their price is allocated, 
   sync(g);
   assert.equal(live(g, 'SVC').find((x) => x.svc_key === row.svc_key).status, 'ineligible');
   assert.ok(!live(g, 'EXC').some((x) => x.svc_ids.includes(live(g, 'SVC').find((s) => s.svc_key === row.svc_key).svc_id)));
+  // That money expects nothing, so it is not ได้รับ of its service or month: the FY AGG and the month view show it
+  // apart, as paidIneligible, and paid stays what it is without that Statement row.
+  const name = priceName('PPFS-062'), month = PP_VISIT.ineligible.date.slice(0, 7);
+  const of = (h) => {
+    const view = call(h, G, null, 'pp.dashboard', { fy: 2569, month }).data;
+    const s = agg(h, 'services').find((x) => x.service === name), m = agg(h, 'months').find((x) => x.month === month);
+    const v = view.services.find((x) => x.service === name);
+    return { fy: [s.paid, s.paidIneligible], month: [m.paid, m.paidIneligible], view: [v.paid, v.paidIneligible] };
+  };
+  const withPay = of(f), without = of(g);
+  assert.deepEqual(without, { fy: [without.fy[0], 0], month: [without.month[0], 0], view: [without.view[0], 0] });
+  assert.deepEqual(withPay, { fy: [without.fy[0], 40], month: [without.month[0], 40], view: [without.view[0], 40] });
+});
+
+test('a counted item whose price row has rate 0 expects no money and gets a price-mismatch job', () => {
+  // The registry keeps an item whose price row has rate 0; the engine finds no price for its code.
+  const key = keyOf(PP_VISIT.paid, 'PPFS-001');
+  const priceJob = (h, id) => live(h, 'EXC').find((x) => x.type === 'price-mismatch' && x.svc_ids.split(',').includes(id));
+  const f = setup();
+  sync(f);
+  const priced = live(f, 'SVC').find((x) => x.svc_key === key);
+  assert.deepEqual([priced.status, Number(priced.expected)], ['paid', 360]);
+  assert.equal(priceJob(f, priced.svc_id), undefined);
+  const g = setup();
+  g.sheets.pp.PRICES.forEach((p) => { if (p.code === 'PPFS-001') p.rate = '0'; });
+  sync(g);
+  const row = live(g, 'SVC').find((x) => x.svc_key === key);
+  assert.deepEqual([row.expected, row.route], ['', 'stm']);
+  assert.equal(priceJob(g, row.svc_id).reason, 'ยังไม่มีราคาทางการ: ฝากครรภ์');
 });
 
 test('pp-candidate job: score from base 50, risk 0, anchor VIS; the case survives a re-sync', () => {
@@ -1099,4 +1128,13 @@ test('one FY sync with 5 stored FYs (~105,000 synthetic visits, 78,000 Statement
   assert.equal(live(f, 'STM').filter((x) => x.pp === '360').length, STM_FY / 25);
   assert.ok(live(f, 'STM').length < STM_FY);
   assert.ok(ms < 30000, ms + ' ms');
+});
+
+test('pp sync: visits whose drug list cannot be read are named in the run warnings', () => {
+  const f = setup({ visits: [...PP_VISITS, visit({ ...A, date: '2026-03-05', time: '1500', fp_drugs: '{bad' })] });
+  sync(f);
+  assert.ok(warningsOf(lastLog(f)).includes('ครั้งบริการ 1 ครั้งมีรายการยา / เวชภัณฑ์ที่อ่านไม่ได้ จึงไม่นับยาคุมกำเนิดของครั้งนั้น'), lastLog(f).warnings);
+  const g = setup();
+  sync(g);
+  assert.ok(!warningsOf(lastLog(g)).some((w) => w.includes('ยา / เวชภัณฑ์')));
 });
