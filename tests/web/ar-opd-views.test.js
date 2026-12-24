@@ -146,6 +146,13 @@ test('ambiguousHtml: count and sheet row numbers', () => {
   assert.equal(ambiguousHtml(undefined), '');
 });
 
+test('ambiguousHtml names sheet and row when the rows came from several sheets', () => {
+  const out = ambiguousHtml({ n: 3, rows: [4, 9, 2], where: 'ชีต ปกติ แถวที่ 4, 9 · ชีต อุทธรณ์ แถวที่ 2' });
+  assert.ok(out.includes('ชีต ปกติ แถวที่ 4, 9 · ชีต อุทธรณ์ แถวที่ 2'));
+  assert.ok(!out.includes('แถวที่ ชีต'));
+  assert.ok(ambiguousHtml({ n: 150, rows: [1, 2], where: 'ชีต ก แถวที่ 1, 2' }).includes('แสดง 2 แถวแรก'));
+});
+
 test('opdSetupWarnings: one line per non-zero stat, and each R19 winner by file name', () => {
   // crAmbiguous / crNotFound are shown with their rows by crUnplacedHtml (I2), not here
   const stats = { dupAcross: 3, dupWithin: 2, crNotFound: 11, crAmbiguous: 4, crOverGross: 5, crNegative: 8, crDupAcross: 9, zero: 6, negative: 7, dupCrFiles: 1 };
@@ -258,6 +265,20 @@ test('opdRepRowsHtml never shows an HN; dates in B.E.', () => {
   assert.ok(out.includes('ไม่มีเวลา 1 แถว'));
 });
 
+test('opdRepRowsHtml lists the rows read per sheet and the repeats not sent when it read several sheets', () => {
+  const res = {
+    rows: [{ key: '990001|2026-11-05|0830', ref: 'R1', comp: 100, cr: null }], skipped: 0, errors: [],
+    sheets: [{ sheet: 'รายละเอียด(ข้อมูลปกติ) 1 OP', rows: 1 }, { sheet: 'รายละเอียด(ข้อมูลอุทธรณ์) OP', rows: 1 }],
+    dupInRound: { n: 1, refs: [{ file: 'S.xls', sheet: 'รายละเอียด(ข้อมูลอุทธรณ์) OP', row: 4 }] },
+  };
+  const out = opdRepRowsHtml(res);
+  assert.ok(out.includes('อ่าน 2 ชีตที่หัวคอลัมน์ตรงกัน: รายละเอียด(ข้อมูลปกติ) 1 OP 1 แถว · รายละเอียด(ข้อมูลอุทธรณ์) OP 1 แถว'));
+  assert.ok(out.includes('ซ้ำในรอบนี้ 1 แถว (ไม่ส่ง): ชีต รายละเอียด(ข้อมูลอุทธรณ์) OP แถวที่ 4'));
+  assert.ok(!out.includes('990001'));
+  const one = opdRepRowsHtml({ ...res, sheets: [{ sheet: 'S', rows: 1 }], dupInRound: { n: 0, refs: [] } });
+  assert.ok(!one.includes('ชีตที่หัวคอลัมน์ตรงกัน') && !one.includes('ซ้ำในรอบนี้'), 'one sheet reads as before');
+});
+
 test('sheetRowsOf turns backend positions (1-based into the rows sent) into sheet rows', () => {
   const sent = { rows: [{}, {}, {}], rowNos: [4, 8, 10] };
   assert.deepEqual(sheetRowsOf([1, 3], sent.rowNos), [4, 10]);
@@ -266,9 +287,12 @@ test('sheetRowsOf turns backend positions (1-based into the rows sent) into shee
   assert.deepEqual(sheetRowsOf([1], undefined), []);
 });
 
-test('opdNotFoundRows exports the sheet row and the backend label, never the browser key', () => {
-  const sent = { rows: [{ key: '990001|2026-11-05|0830', ref: 'R', comp: 10, cr: null }, { hn: '990002', date: '2026-11-06', ref: 'R', comp: 5, cr: null }], rowNos: [4, 8] };
-  assert.deepEqual(opdNotFoundRows(sent, [{ i: 1, an: '99xx02 2026-11-06' }]), [[8, '99xx02 06/11/2569', 'R', 5]]);
+test('opdNotFoundRows exports the sheet, the sheet row and the backend label, never the browser key', () => {
+  const sent = {
+    rows: [{ key: '990001|2026-11-05|0830', ref: 'R', comp: 10, cr: null }, { hn: '990002', date: '2026-11-06', ref: 'R', comp: 5, cr: null }],
+    refs: [{ file: 'S.xls', sheet: 'ปกติ', row: 4 }, { file: 'S.xls', sheet: 'อุทธรณ์', row: 8 }],
+  };
+  assert.deepEqual(opdNotFoundRows(sent, [{ i: 1, an: '99xx02 2026-11-06' }]), [['อุทธรณ์', 8, '99xx02 06/11/2569', 'R', 5]]);
   assert.deepEqual(opdNotFoundRows(sent, [{ i: 9, an: 'x' }]), []);
   assert.deepEqual(opdNotFoundRows(null, [{ i: 0, an: 'x' }]), []);
 });

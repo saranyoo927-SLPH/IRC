@@ -9,6 +9,8 @@ export const TYPE_LABEL = {
   'price-mismatch': 'ราคา / Rule ต้องตรวจ',
   'statement-unmatched': 'Statement ผูกบริการไม่ได้',
   residual: 'ยอดคงเหลืออธิบายไม่ได้',
+  'ktb-missing': 'ยังไม่พบใน KTB',
+  'pp-candidate': 'อาจตกหล่นจาก PP Fee schedule',
 };
 export const LEVEL_LABEL = { critical: 'วิกฤต', high: 'สูง', medium: 'กลาง', low: 'ต่ำ' };
 export const STATE_LABEL = { TODO: 'รอดำเนินการ', IN_PROGRESS: 'กำลังดำเนินการ', RESUBMITTED: 'ส่งเบิกแก้ไขแล้ว', WONT_FIX: 'ไม่ดำเนินการ', CLOSED: 'ปิดจากข้อมูลต้นทาง' };

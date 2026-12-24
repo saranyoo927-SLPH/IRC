@@ -35,7 +35,7 @@ const data = (fy = 2570) => plain(G.irisDataDmis_(f.svc, { user: { username: 'vi
 test('dmis data: cards cut to totals, tlm numeric stats only', () => {
   const r = data();
   assert.equal(r.usable, true);
-  assert.equal(r.asOf, null);
+  assert.equal(r.asOf, f.svc.clock.nowIso()); // worked out from the sheets now: the card's "ข้อมูล ณ"
   assert.equal(r.data.cards[0].code, 'OVERVIEW');
   r.data.cards.forEach((c) => assert.deepEqual(Object.keys(c), KEEP));
   const o = r.data.cards[0];
@@ -113,6 +113,16 @@ test('prompt has no PII', () => {
   // the DMIS people (PEOPLE) and the TLM people (the records of the TLM fixture): IDs and names
   const tlmPeople = tlmFx.data.filter((r) => typeof r.id === 'number').flatMap((r) => [r.cid, r.name]);
   assert.ok(tlmPeople.length >= 10);
-  [...AR_PII, ...Object.values(PEOPLE).flatMap((x) => [x.pid, x.name]).filter(Boolean), ...tlmPeople].forEach((w) => assert.ok(!p.includes(w), w));
+  const words = [...AR_PII, ...Object.values(PEOPLE).flatMap((x) => [x.pid, x.name]).filter(Boolean), ...tlmPeople];
+  words.forEach((w) => assert.ok(!p.includes(w), w));
+  // each part of a Thai name on its own too, in the data (the fixed wording of the prompt has words like ห้าม)
+  const dataText = p.slice(p.lastIndexOf('<DATA>\n') + 7, p.lastIndexOf('\n</DATA>'));
+  const parts = words.filter((w) => typeof w === 'string' && /[ก-๙]/.test(w)).flatMap((w) => w.split(/\s+/)).filter((w) => w.length >= 2);
+  assert.ok(parts.length >= 10);
+  parts.forEach((w) => assert.ok(!dataText.includes(w), w));
   assert.ok(p.includes('OVERVIEW') && p.includes('วัณโรค'));
+  // and the cards carry the fund fields only: no description, no row of any kind
+  const body = JSON.parse(dataText);
+  body.cards.forEach((c) => assert.deepEqual(Object.keys(c), KEEP));
+  assert.deepEqual(Object.keys(body).filter((k) => !['cards', 'tlm', 'tlmMissing', 'overviewShown'].includes(k)), []);
 });

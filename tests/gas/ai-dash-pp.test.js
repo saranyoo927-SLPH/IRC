@@ -2,22 +2,19 @@ import { test, beforeEach } from 'node:test'; import assert from 'node:assert/st
 import { loadGas, plain } from '../helpers/gas.js';
 import { makeFakeSvc } from '../helpers/fakes.js';
 import { loginAs } from '../helpers/dmis.js';
-import { PP_PII, toTabs } from '../helpers/pp.js';
-import { PP_SCENARIOS } from '../fixtures/pp/scenarios.js';
+import { PP_PII } from '../helpers/pp.js';
+import { seedPpData } from '../helpers/pp-data.js';
+import { PP_VISITS, PP_STMROWS } from '../fixtures/pp/visits.js';
 const { ctx: G } = loadGas();
 
 const FEW = 'ข้อมูลของช่วงที่เลือกยังไม่พอให้ IRIS วิเคราะห์';
-const SVC_FILE = 'S1b2C3d4E5f6G7h8I9j0K1l2';
-const STM_FILE = 'T1b2C3d4E5f6G7h8I9j0K1l2';
-const ALL_SVC = [...new Set(PP_SCENARIOS.flatMap((s) => s.services))];
-const ALL_STM = [...new Set(PP_SCENARIOS.flatMap((s) => s.stm))];
 const gem = (o) => ({ status: 200, text: JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(o) }] } }] }) });
 let f, aiCalls, tok;
+// The fixture's visits and Statement rows stored in IRC-PP-DATA (as an import commit leaves them), FY 2569 seed prices.
 const build = (sync) => {
-  const sources = { [SVC_FILE]: toTabs(ALL_SVC, 'service'), [STM_FILE]: toTabs(ALL_STM, 'statement') };
-  const r = makeFakeSvc({ gas: G, sources, props: { PIN_PEPPER: 'pep', GEMINI_API_KEY: 'test-key-0123456789abcdefWXYZ' }, ai: () => gem({ summary: 'ทดสอบ', status: 'green' }) });
+  const r = makeFakeSvc({ gas: G, props: { PIN_PEPPER: 'pep', GEMINI_API_KEY: 'test-key-0123456789abcdefWXYZ' }, ai: () => gem({ summary: 'ทดสอบ', status: 'green' }) });
   r.svc.store('pp').append('PRICES', G.ppSeedPriceRows_(2569));
-  G.ppSetSettings_(r.svc, { 'fy.2569.service_ids': JSON.stringify([SVC_FILE]), 'fy.2569.statement_ids': JSON.stringify([STM_FILE]) }, 'admin1');
+  seedPpData(r, G, { visits: PP_VISITS, stm: PP_STMROWS });
   if (sync) G.ppSync_(r.svc, 2569, { trigger: 'manual', username: 'admin1' });
   f = r; aiCalls = r.aiCalls;
   tok = loginAs(f, G, 'VIEWER');
@@ -91,13 +88,28 @@ test('payload months carry Thai labels (CE yyyy-mm keys never reach the prompt d
   });
 });
 
+test('cards and month rows send numbers only, whatever text the dashboard adds to them', () => {
+  const d = plain(G.ppDashboard_({ fy: 2569 }, { user: { username: 'viewer1' } }, f.svc));
+  assert.deepEqual(plain(G.irisPpShape_(d)), data('')); // irisDataPp_ is this cut of the real answer
+  const r = plain(G.irisPpShape_({ ...d, cards: { ...d.cards, note: 'สมชาย ทดสอบ', bad: NaN }, months: d.months.map((m) => ({ ...m, who: 'สมชาย ทดสอบ' })) }));
+  assert.ok(Object.values(r.data.cards).every((v) => typeof v === 'number' && Number.isFinite(v)));
+  assert.deepEqual(Object.keys(r.data.cards), ['expected', 'paid', 'atRisk', 'matchRate', 'critical']);
+  r.data.months.forEach((m) => {
+    assert.equal(typeof m.month, 'string');
+    assert.ok(Object.entries(m).every(([k, v]) => k === 'month' || typeof v === 'number'));
+  });
+  assert.ok(!JSON.stringify(r.data).includes('สมชาย'));
+});
+
 test('syncedBy and the run log never reach the prompt', () => {
-  const d = G.ppDashboard_;
-  G.ppDashboard_ = (p, c, s) => ({ ...d(p, c, s), syncedBy: 'สมชาย ทดสอบ', lastRun: { status: 'ok', finished_at: 'สมชาย ทดสอบ' } });
-  try {
-    assert.equal(call({}).ok, true);
-  } finally { G.ppDashboard_ = d; }
-  assert.ok(!promptOf(0).includes('สมชาย ทดสอบ'));
+  // the run log itself carries the name, so the real ppDashboard_ returns it (no stand-in for the function)
+  const NAME = 'สมชาย ทดสอบ';
+  f.sheets.pp.SYNC_LOG.forEach((r) => { r.trigger = NAME; r.finished_at = NAME; });
+  const d = plain(G.ppDashboard_({ fy: 2569 }, { user: { username: 'viewer1' } }, f.svc));
+  assert.equal(d.syncedBy, NAME);
+  assert.equal(d.lastRun.finished_at, NAME);
+  assert.equal(call({}).ok, true);
+  assert.ok(!promptOf(0).includes(NAME));
 });
 
 test('prompt has no PII', () => {

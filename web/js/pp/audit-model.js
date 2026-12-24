@@ -9,6 +9,13 @@ export const STATUS_LABEL = {
   'evidence-only': 'ข้อมูลประกอบ · ไม่มีมูลค่าชดเชย',
   ambiguous: 'จับคู่หลายรายการ',
   unpaid: 'ยังไม่พบชดเชย',
+  ineligible: 'ไม่ผ่านเกณฑ์',
+  'paid-ineligible': 'ได้เงินแม้เกินเกณฑ์',
+  'ktb-paid': 'จ่ายแล้วทาง KTB',
+  'ktb-denied': 'KTB ไม่ชดเชย · ติดตามที่ DMIS',
+  'ktb-sso': 'ประกันสังคมจ่าย (KT099)',
+  'ktb-waiting': 'รอผล KTB',
+  'ktb-missing': 'ยังไม่พบใน KTB',
 };
 
 export const REF_SOURCE_LABEL = { raw: 'ทะเบียน', sameDay: 'บริการวันเดียวกัน', backfill: 'Statement', none: 'ไม่มี' };
@@ -32,12 +39,13 @@ export function listParams(f, fy) {
 }
 
 export const CSV_HEADERS = ['วันที่', 'กองทุน', 'บริการ', 'ชื่อ-สกุล', 'เลข HN', 'เลขบัตร', 'เลข REP', 'ลำดับ SEQ', 'ที่มา REP/SEQ',
-  'ตามสิทธิ', 'PP(AI) ที่ได้รับ', 'สถานะ'];
+  'ตามสิทธิ', 'PP(AI) ที่ได้รับ', 'สถานะ', 'เหตุผล'];
 
-// Masked values are exported exactly as the server returned them.
+// Masked values are exported exactly as the server returned them. A Krungthai-route row leaves PP(AI) empty: its
+// paid amount is KTB money, counted in DMIS.
 export function csvRows(rows) {
   return (rows || []).map((r) => [r.date, r.fund, r.service, r.name, r.hn, r.cid, r.rep, r.seq, REF_SOURCE_LABEL[r.refSource] || r.refSource,
-    r.expected, r.paid, STATUS_LABEL[r.status] || r.status].map(safeCell));
+    r.expected, r.route === 'ktb' ? '' : r.paid, STATUS_LABEL[r.status] || r.status, r.reason].map(safeCell));
 }
 
 export const csvFilename = (fy) => `pp-audit-${fy}.csv`;

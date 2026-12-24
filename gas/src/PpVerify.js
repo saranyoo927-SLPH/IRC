@@ -58,6 +58,9 @@ function ppVerifySave_(params, ctx, svc) {
     seen[svcId] = true;
     const row = ppVerifyFind_(svcRows, 'svc_id', svcId);
     if (!row) throw apiError_('INVALID_INPUT', 'ไม่พบบริการ');
+    // Only rows the engine matches to Statements: an excluded (route 'none') or KTB row never reaches it, so a
+    // verification naming one would go stale at the next sync. A row of a slot written before routes existed is 'stm'.
+    if ((row.route || 'stm') !== 'stm') throw apiError_('INVALID_INPUT', 'บริการนี้ไม่ได้จับคู่กับ Statement จึงยืนยันไม่ได้');
     if (typeof a.qty !== 'number' || !Number.isInteger(a.qty) || a.qty < 1) throw apiError_('INVALID_INPUT', 'จำนวนต้องเป็นจำนวนเต็มตั้งแต่ 1 ขึ้นไป');
     if (typeof a.amount !== 'number' || !isFinite(a.amount) || !(a.amount > 0)) throw apiError_('INVALID_INPUT', 'ยอดจัดสรรต้องมากกว่า 0');
     // The engine's own rule: ID numbers when both sides have one, else HNs.

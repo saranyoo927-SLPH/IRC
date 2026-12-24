@@ -80,6 +80,24 @@ test('mount: params follow #pp-month and the report follows the month', async ()
   assert.ok(o.textContent.includes('600') || o.textContent.includes('฿600'));
 });
 
+test('the ไม่ทราบเดือน choice: the card and report name it as it is, never "เดือน —"', async () => {
+  const NO = 'ไม่ทราบเดือน';
+  const withNo = { ...D, months: [...D.months, { month: NO, expected: 50, paid: 0 }] };
+  env = installDom({ api: async (action, params) => (action === 'pp.dashboard' ? (params.month ? { ...DM, months: withNo.months } : withNo) : reply(action, params)) });
+  await V.mount(env.root);
+  await flush();
+  await pick(env.root.querySelector('#pp-month'), NO);
+  env.root.querySelector('#iris-go').click(); await flush();
+  assert.equal(aiCalls().at(-1)[1].month, NO);
+  const card = env.root.querySelector('#iris-card').textContent;
+  assert.ok(card.includes('ปีงบ 2570 · ไม่ทราบเดือน'), card);
+  assert.ok(!card.includes('เดือน —'));
+  // a real month still reads 'เดือน …'
+  await pick(env.root.querySelector('#pp-month'), '2026-11');
+  env.root.querySelector('#iris-go').click(); await flush();
+  assert.ok(env.root.querySelector('#iris-card').textContent.includes('ปีงบ 2570 · เดือน พ.ย. 2569'));
+});
+
 test('changing the month hides the old card', async () => {
   env = installDom({ api: reply });
   await V.mount(env.root);

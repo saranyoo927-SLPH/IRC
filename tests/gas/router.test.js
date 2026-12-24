@@ -44,10 +44,11 @@ test('unexpected error → INTERNAL without leaking message or logging it', () =
   const orig = G.console;
   G.console = { error: (...a) => calls.push(a) };
   try {
-    const table = { ...G.actionTable_(), 'test.boom': { cap: 'view.summary', fn: () => { throw new Error('นาย ก 1103700012345'); } } };
+    const cid = '1103700' + '012345'; // synthetic, built so the file holds no 13-digit run
+    const table = { ...G.actionTable_(), 'test.boom': { cap: 'view.summary', fn: () => { throw new Error('นาย ก ' + cid); } } };
     const r = G.handle_({ action: 'test.boom' }, svc, table);
     assert.equal(r.error.code, 'INTERNAL'); assert.equal(r.error.message, 'เกิดข้อผิดพลาดในระบบ');
-    assert.ok(!JSON.stringify(r).includes('1103700012345'));
+    assert.ok(!JSON.stringify(r).includes(cid));
     assert.deepEqual(plain(calls), [['INTERNAL', 'test.boom', 'Error']]);
   } finally { G.console = orig; }
 });
@@ -74,7 +75,7 @@ test('actionTable_ returns a fresh object each call', () => {
       'auth.changePin', 'auth.login', 'auth.logout', 'auth.me', 'auth.unmask', 'chart.overdue', 'chart.patients', 'chart.summary', 'ct.import.commit', 'ct.import.preview', 'ct.items', 'ct.settings.get', 'ct.settings.save', 'ct.summary', 'ct.sync', 'dmis.assignees', 'dmis.cases.bulkUpdate',
       'dmis.cases.history', 'dmis.cases.list', 'dmis.cases.update', 'dmis.codes', 'dmis.compare', 'dmis.dashboard',
       'dmis.deleteRep', 'dmis.funds', 'dmis.importBegin', 'dmis.importChunk',
-      'dmis.importCommit', 'dmis.imports.list', 'dmis.itemNames', 'dmis.items', 'dmis.precheck', 'dmis.reps', 'dmis.search', 'dmis.settings.get', 'dmis.settings.saveCode', 'dmis.settings.saveFund', 'dmis.settings.saveHcode', 'erp.ai', 'erp.billing', 'erp.budget', 'erp.exec', 'erp.fin', 'erp.fkpi', 'erp.kpi', 'help.ask', 'home.summary', 'inst.aiBatch', 'inst.aiItem', 'inst.analyzeBatch', 'inst.analyzeItems', 'inst.dashboard', 'inst.right', 'inst.search', 'inst.table', 'inst.updatePrices', 'meta.config', 'pp.dashboard', 'pp.patterns.promote', 'pp.patterns.setActive', 'pp.prices.copyFrom', 'pp.prices.save', 'pp.services.get', 'pp.services.list', 'pp.settings.get', 'pp.settings.saveFiles', 'pp.sources.check', 'pp.sync.log', 'pp.sync.run', 'pp.verify.revoke', 'pp.verify.save', 'pp.work.assignees', 'pp.work.bulkUpdate', 'pp.work.get', 'pp.work.list', 'pp.work.update', 'tlm.rows', 'tlm.summary']);
+      'dmis.importCommit', 'dmis.imports.list', 'dmis.itemNames', 'dmis.items', 'dmis.precheck', 'dmis.reps', 'dmis.search', 'dmis.settings.get', 'dmis.settings.saveCode', 'dmis.settings.saveFund', 'dmis.settings.saveHcode', 'erp.ai', 'erp.billing', 'erp.budget', 'erp.exec', 'erp.fin', 'erp.fkpi', 'erp.kpi', 'help.ask', 'home.summary', 'inst.aiBatch', 'inst.aiItem', 'inst.analyzeBatch', 'inst.analyzeItems', 'inst.dashboard', 'inst.right', 'inst.search', 'inst.table', 'inst.updatePrices', 'meta.config', 'pp.counted.save', 'pp.dashboard', 'pp.import.begin', 'pp.import.cancel', 'pp.import.chunk', 'pp.import.commit', 'pp.import.preview', 'pp.imports.list', 'pp.ktbMap.save', 'pp.patterns.promote', 'pp.patterns.setActive', 'pp.prices.addOfficial', 'pp.prices.copyFrom', 'pp.prices.save', 'pp.services.get', 'pp.services.list', 'pp.settings.get', 'pp.sync.log', 'pp.sync.run', 'pp.verify.revoke', 'pp.verify.save', 'pp.work.assignees', 'pp.work.bulkUpdate', 'pp.work.get', 'pp.work.list', 'pp.work.update', 'tlm.rows', 'tlm.summary']);
 });
 test('Main.js doGet/doPost via fake ContentService', () => {
   const out = (x) => ({ body: x, setMimeType() { return this; } });

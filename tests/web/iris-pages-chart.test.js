@@ -56,12 +56,27 @@ test('four charts in the page order', () => {
   assert.deepEqual(ALL.charts[3].datasets[0].data, [3, 1]);
 });
 
-test('one month: charts carry that month only; empty charts are left out', () => {
+test('one month: charts carry that month only; an empty chart is named, not drawn', () => {
   assert.deepEqual(ONE.charts[0].labels, ['พ.ย.69']);
   assert.deepEqual(ONE.charts[2].labels, ['พ.ย.69']);
   assert.equal(ONE.tiles[0].value, fmtNum(2));
   const oct = chartIrisReport(S, 'ต.ค.69');
-  assert.deepEqual(oct.charts.map((c) => c.title), ['ส่งชาร์ตรายเดือน', 'ส่งทันเวลา / ชาร์ตช้า', 'สัดส่วนส่งทันเวลารายเดือน (%)']);
+  assert.deepEqual(oct.charts.map((c) => [c.title, !!c.empty]), [['ส่งชาร์ตรายเดือน', false], ['ส่งทันเวลา / ชาร์ตช้า', false], ['สัดส่วนส่งทันเวลารายเดือน (%)', false], ['จำนวนวันที่เกินกำหนด', true]]);
+  // a scope with no on-time or late chart: the doughnut is named too
+  const none = chartIrisReport({ ...S, monthly: { ...S.monthly, 'ต.ค.69': { ...S.monthly['ต.ค.69'], onTime: 0 } } }, 'ต.ค.69');
+  assert.deepEqual(none.charts.filter((c) => c.empty).map((c) => c.title), ['ส่งทันเวลา / ชาร์ตช้า', 'จำนวนวันที่เกินกำหนด']);
+});
+
+test('empty charts: the report says "no data" where the chart would be, and draws only the others', async () => {
+  const { buildIrisReport, reportDocxModel, reportPreviewHtml, IRIS_NO_DATA } = await import('../../web/js/iris/report.js');
+  const rm = buildIrisReport({ page: chartIrisReport(S, 'ต.ค.69'), scopeLabel: 'ปีงบ 2570 · เดือน ต.ค.69', asOfText: '', nowIso: '2026-12-24T03:00:00.000Z', filterNote: '', iris: null, irisError: 'x' });
+  assert.deepEqual(rm.charts.map((c) => c.id), ['chart-bar', 'chart-pie', 'chart-pct']);
+  assert.deepEqual(rm.emptyCharts, ['จำนวนวันที่เกินกำหนด']);
+  const img = { section: 2, caption: 'c', dataUrl: 'data:image/png;base64,AA==' };
+  assert.deepEqual(reportDocxModel(rm, [img]).sections[2].paragraphs, ['จำนวนวันที่เกินกำหนด: ' + IRIS_NO_DATA]);
+  assert.ok(reportPreviewHtml(rm, [img]).toString().includes('จำนวนวันที่เกินกำหนด: ' + IRIS_NO_DATA));
+  // no chart could be drawn: both notes
+  assert.equal(reportDocxModel(rm, []).sections[2].paragraphs.length, 2);
 });
 
 test('table: one row per month, strings only', () => {
@@ -104,6 +119,17 @@ test('changing the month hides the old card', async () => {
   assert.equal(env.root.querySelector('#iris-card').hidden, false);
   await pick(env.root.querySelector('#c-month'), 'ต.ค.69');
   assert.equal(env.root.querySelector('#iris-card').hidden, true);
+});
+
+test('page: a chart with nothing to draw keeps its card with the same "no data" line as the report', async () => {
+  const { IRIS_NO_DATA } = await import('../../web/js/iris/report.js');
+  env = installDom({ api: reply });
+  await V.mount(env.root);
+  await flush();
+  await pick(env.root.querySelector('#c-month'), 'ต.ค.69'); // no late chart that month: no histogram
+  const card = env.root.querySelectorAll('#chart-body .card').find((c) => c.querySelector('h2')?.textContent === 'จำนวนวันที่เกินกำหนด');
+  assert.ok(card && card.textContent.includes(IRIS_NO_DATA));
+  assert.equal(card.querySelector('canvas'), null);
 });
 
 test('summary fails: buttons stay off', async () => {

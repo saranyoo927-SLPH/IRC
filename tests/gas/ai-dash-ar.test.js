@@ -2,13 +2,12 @@ import { test, beforeEach } from 'node:test'; import assert from 'node:assert/st
 import { loadGas, plain } from '../helpers/gas.js';
 import { makeFakeSvc } from '../helpers/fakes.js';
 import { loginAs } from '../helpers/dmis.js';
-import { AR_PII } from '../helpers/ar.js';
+import { AR_PII, arDashRow as rw } from '../helpers/ar.js';
 const { ctx: G } = loadGas();
 const V = await import('../../web/js/views/ar-dashboard.js');
 
 const FEW = 'ข้อมูลของช่วงที่เลือกยังไม่พอให้ IRIS วิเคราะห์';
 const gem = (o) => ({ status: 200, text: JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(o) }] } }] }) });
-const rw = (o) => ({ fn: 'UCS', db: 1000, cp: 800, pd: 300, ou: 500, md: '04/2567', st: 'ค้างชำระ', ag: '30 วัน', cl: 'ส่งแล้ว', ...o });
 // mixed month shapes on purpose: BE, CE, the empty-date cell and nothing at all; 04/2567 and 10/2568 are fiscal year 2567 and 2569
 const ROWS = [
   rw({}), rw({ fn: 'SSS', db: 200, cp: 150, pd: 50, ou: 100, md: '4/2567', ag: '90 วัน' }),
@@ -53,6 +52,15 @@ test('fy all: totals are every row, with the month shapes merged', () => {
   assert.ok(r.data.byGroup.length <= 10);
 });
 
+test('age bands the page does not know go last, in the same Thai order as the page', () => {
+  const odd = [...ROWS, rw({ ag: 'ไม่ระบุ', ou: 1 }), rw({ ag: 'เกิน 2 ปี', ou: 900 }), rw({ ag: 'อื่น ๆ', ou: 5 }), rw({ ag: 'ข้อมูลไม่ครบ', ou: 50 })] // the hub reads an empty age as ไม่ระบุ, so none here;
+  build(odd);
+  const got = data('all').data.byAge.map((x) => x.name);
+  const want = V.arAgg(V.arPrepRows(odd), 'ag').sort((a, b) => V.ageCompare(a.name, b.name)).map((x) => x.name);
+  assert.deepEqual(got, want);
+  assert.deepEqual(got.slice(0, 4), ['30 วัน', '90 วัน', 'ไม่เกิน 1 ปี', 'เกิน 1 ปี']);
+});
+
 test('a fiscal year keeps only its months; rows without a month are in all only', () => {
   const r = data(2567);
   assert.equal(r.data.totals.count, 2);
@@ -80,5 +88,15 @@ test('prompt has no PII', () => {
   assert.equal(call().ok, true);
   const p = promptOf(0);
   AR_PII.forEach((w) => assert.ok(!p.includes(w), w));
+  // each part of a name on its own too, in the data (the fixed wording of the prompt is not the data)
+  const dataText = p.slice(p.lastIndexOf('<DATA>\n') + 7, p.lastIndexOf('\n</DATA>'));
+  AR_PII.filter((w) => /[ก-๙]/.test(w)).flatMap((w) => w.split(/\s+/)).forEach((w) => assert.ok(!dataText.includes(w), w));
   assert.ok(p.includes('UCS') && p.includes('byGroup'));
+  // and nothing but the aggregate fields: a row field of any name cannot ride along
+  const body = JSON.parse(dataText);
+  const keys = new Set();
+  const walk = (v) => { if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === 'object') Object.entries(v).forEach(([k, x]) => { keys.add(k); walk(x); }); };
+  walk(body);
+  const allowed = ['totals', 'byGroup', 'byAge', 'byClaim', 'byMonth', 'name', 'db', 'cp', 'pd', 'ou', 'count', 'pComp', 'pPaid', 'pOut'];
+  assert.deepEqual([...keys].filter((k) => !allowed.includes(k)), []);
 });

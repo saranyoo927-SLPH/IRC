@@ -9,7 +9,7 @@ import { collectAllPages, loginBox, noteBox as note, pagerHtml } from '../dmis/v
 import { pageHead } from '../ui/page.js';
 import { currentFyBE } from './home.js';
 import { toCsv, downloadCsv } from '../pp/csv.js';
-import { dash, monthName, setFacet, emptyStateHtml } from '../pp/view-util.js';
+import { dash, monthName, setFacet, emptyStateHtml, emptyCaps } from '../pp/view-util.js';
 import { asOfText } from '../pp/model.js';
 import { TYPE_LABEL, LEVEL_LABEL, STATE_LABEL, MANUAL_STATES, STATE_FILTER, verifyCheck, verifyLines, levelApplies, listParams,
   CSV_HEADERS, csvRows, csvFilename } from '../pp/work-model.js';
@@ -147,7 +147,7 @@ export async function mount(root) {
       $('#w-asof').textContent = asOfText(data.syncedAt, data.syncedBy);
       if (data.empty) {
         st.total = 0; st.rows = []; st.selected.clear(); totalEl.textContent = ''; pagerEl.innerHTML = ''; bulkEl.hidden = true;
-        listEl.innerHTML = emptyStateHtml(data.empty, fy, hasCap('admin') ? ['admin'] : []);
+        listEl.innerHTML = emptyStateHtml(data.empty, fy, emptyCaps());
         loading = false; updateButtons(); listEl.removeAttribute('aria-busy');
         return;
       }
