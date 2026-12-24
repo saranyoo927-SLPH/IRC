@@ -35,7 +35,7 @@ Object.entries(parsed.byType).forEach(([t, v]) => console.log(`  ${t}: ${v.n} �
 if (!parsed.rows.length) die('ไม่พบแถวข้อมูลที่นำเข้าได้');
 
 const { ctx } = loadGas();
-const fake = makeFakeSvc({ gas: ctx, props: { PIN_PEPPER: 'verify', CT_SPREADSHEET_ID: 'verify' } });
+const fake = makeFakeSvc({ props: { PIN_PEPPER: 'verify', CT_SPREADSHEET_ID: 'verify' } });
 const token = loginAs(fake, ctx, 'ADMIN');
 const imp = call(fake, ctx, token, 'ct.import.commit', { fileName: path.basename(file), sheet: parsed.sheet, rows: parsed.rows });
 if (!imp.ok) die(`ผิดพลาด ${imp.error.code}: ${imp.error.message} ที่ขั้นนำเข้าจำลอง`);

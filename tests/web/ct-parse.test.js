@@ -99,6 +99,11 @@ test('time: day fraction, datetime serial, HH:MM[:SS], blank -> ""', () => {
   assert.equal(ctTime(''), '');
   assert.equal(ctTime(null), '');
   assert.equal(ctTime('25:00'), '');
+  assert.equal(ctTime('09.05'), '09:05');
+  assert.equal(ctTime('0905'), '09:05');
+  assert.equal(ctTime('9.05 น.'), '09:05');
+  assert.equal(ctTime('2026-10-05 09:05:30'), '09:05');
+  assert.equal(ctTime('abc'), '');
   assert.equal(ctTime(0.99999), '00:00');
 });
 

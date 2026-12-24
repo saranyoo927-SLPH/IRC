@@ -29,6 +29,7 @@ export function ctPreviewHtml({ fileName, sheet, preview: p, errors }) {
     <p class="ct-warn">⚠ สิทธิที่ยังไม่มีในตาราง ${fmtNum(unknown.length)} ชื่อ</p>${unknown.length ? html`<ul>${unknown}</ul>` : ''}
     <p class="ct-warn">⚠ ชนิด CT ที่ยังไม่มีต้นทุน ${fmtNum(missing.length)} ชนิด${missing.length ? ` (${fmtNum(missingRows)} แถว)` : ''} ${missing.length ? html`<a href="#/ct/settings">ไปหน้าตั้งค่า</a>` : ''}</p>${missing.length ? html`<ul>${missing}</ul>` : ''}
     <p class="ct-warn">⚠ แถวที่อ่านไม่ได้ ${fmtNum(errors.length)} แถว (ไม่นำเข้า)</p>
+    ${errors.length ? html`<p class="ct-warn" id="ci-err-warn">⚠ แถวที่มีข้อผิดพลาดจะไม่ถูกนำเข้า แต่แถวเดิมที่เก็บไว้ในประเภทและช่วงวันที่เดียวกันยังถูกแทนที่ ควรแก้ไฟล์แล้วนำเข้าใหม่ และอย่ากรองรายงาน HOSxP ตามสิทธิหรือตึกก่อนส่งออก</p>` : ''}
     ${shown.length ? html`<ul id="ci-errors">${shown.map((e) => html`<li>แถวที่ ${e.n}: ${e.msg}</li>`)}</ul>${errors.length > shown.length ? html`<p class="muted">และอีก ${fmtNum(errors.length - shown.length)} แถว</p>` : ''}` : ''}`.toString();
 }
 

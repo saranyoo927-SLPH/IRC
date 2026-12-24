@@ -12,3 +12,6 @@ export const CT_STATUS_TEXT = {
   AMBIGUOUS: 'จับคู่ไม่ชัดเจน',
   NOT_FOUND: 'ไม่พบในทะเบียนลูกหนี้',
 };
+// Pseudo status of the list: every case still waiting for money (CT_WAITING together). The backend knows it as 'WAITING'.
+export const CT_WAITING_VALUE = 'WAITING';
+export const CT_WAITING_TEXT = 'ยังรอเงิน';

@@ -1,6 +1,7 @@
 // Reads the CT report (HOSxP raw export or the staff's legacy Excel) by header name. Pure, no DOM. CID, name, age and PID
 // are never read into a row; a row carries only the keys of the backend's CT_ROW_KEYS.
 import { normText, toYmd, toAmount, toNum } from '../ar/util.js';
+import { parseTime } from '../ar/opd-map.js';
 
 export const CT_HEADERS = {
   type: ['ประเภท'], date: ['วันที่'], time: ['เวลา'], hn: ['hn'], ep: ['an/vn', 'an'], order: ['ct order'],
@@ -16,16 +17,15 @@ const LEGACY_TEXT = ['main_right', 'billing'];
 const LEGACY_NUM = ['cost', 'comp', 'total'];
 const norm = (v) => normText(v).toLowerCase();
 
-// Day fraction (0.4375), datetime serial (46000.5) or 'H:MM[:SS]' -> 'HH:MM'; blank or unreadable -> ''.
+// Day fraction (0.4375), datetime serial (46000.5) or a time text the AR reader accepts -> 'HH:MM'; blank or unreadable -> ''.
 export function ctTime(v) {
   if (typeof v === 'number') {
     if (!Number.isFinite(v) || v < 0) return '';
     const mins = Math.round((v - Math.floor(v)) * 1440) % 1440;
     return `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`;
   }
-  const m = /^(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(normText(v));
-  if (!m || Number(m[1]) > 23 || Number(m[2]) > 59) return '';
-  return `${m[1].padStart(2, '0')}:${m[2]}`;
+  const t = parseTime(normText(v)); // the AR reader: 9:05, 09.05, 0905, '9.05 น.', a date-time text
+  return t ? `${t.slice(0, 2)}:${t.slice(2)}` : '';
 }
 
 // Type column (IP/IPD/OP/OPD/ผู้ป่วยใน/ผู้ป่วยนอก); else the AN/VN length: 9 digits IP, 12 digits OP; else null.

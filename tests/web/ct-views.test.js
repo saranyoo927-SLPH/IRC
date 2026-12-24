@@ -68,6 +68,20 @@ test('dashboard: last sync line, ar_changed notice, sync button only with ct.imp
   assert.equal(b.calls.filter((c) => c[0] === 'ct.summary').length >= 2, true, 'reloaded after the sync');
 });
 
+test('dashboard: the ยังรอเงิน tile links to the WAITING list only with view.individual', async (t) => {
+  const a = await mountDash(t, { caps: ['view.reports', 'view.individual'] });
+  await a.done; await flush();
+  const link = a.dom.root.querySelectorAll('.kpi-grid a')[0];
+  assert.equal(a.dom.root.querySelectorAll('.kpi-grid a').length, 1);
+  assert.equal(link.getAttribute('href'), '#/ct/items?fy=2570&status=WAITING');
+  assert.match(link.textContent, /ยังรอเงิน/);
+  a.dom.uninstall();
+  const b = await mountDash(t, { caps: ['view.reports'] });
+  await b.done; await flush();
+  assert.equal(b.dom.root.querySelectorAll('.kpi-grid a').length, 0);
+  assert.match(b.q('.kpi-grid').textContent, /ยังรอเงิน/);
+});
+
 test('dashboard: status counts link to #/ct/items?status=… only with view.individual; filter reload', async (t) => {
   const a = await mountDash(t, { caps: ['view.reports', 'view.individual'] });
   await a.done; await flush();
@@ -161,8 +175,49 @@ test('items: export calls audit.export first with module ct.items, then writes t
   assert.equal(it.aoa.length, 1 + 4, 'one row per CT item');
   assert.ok(!it.aoa[0].some((h) => /ชดเชย|ค่าใช้จ่าย|สุทธิ/.test(h)));
   assert.ok(ep.aoa[0].includes('ชดเชย'));
-  assert.equal(ep.aoa[1][1], '990000001');
+  assert.equal(ep.aoa[1][0], 1);
+  assert.equal(ep.aoa[1][2], '990000001');
   assert.equal(ep.aoa[2][ep.aoa[0].indexOf('ชดเชย')], null, 'unknown compensation stays empty, not 0');
+});
+
+test('items: ยังรอเงิน is a status option; a WAITING route preselects it and sends WAITING', async (t) => {
+  const p = await mountItems(t, { query: { fy: '2570', status: 'WAITING' } });
+  const opt = p.dom.root.querySelectorAll('#ci-status option').find((o) => o.value === 'WAITING');
+  assert.ok(opt);
+  assert.equal(opt.textContent, 'ยังรอเงิน');
+  assert.equal(p.q('#ci-status').value, 'WAITING');
+  assert.equal(p.calls.find((c) => c[0] === 'ct.items')[1].status, 'WAITING');
+});
+
+test('items: the sync button shows only with ct.import, calls ct.sync, then reloads the list', async (t) => {
+  const a = await mountItems(t);
+  assert.equal(a.q('#ct-sync'), null);
+  a.dom.uninstall();
+  const calls = [];
+  const api = async (action, p) => { calls.push(action); if (action === 'ct.items') return { total: 1, page: 1, pageSize: 100, rows: [ROW('990000001')] }; if (action === 'ct.sync') return { ok: true }; throw new Error(action); };
+  const dom = installDom({ api, caps: ['view.reports', 'view.individual', 'ct.import'] });
+  t.after(() => dom.uninstall());
+  await items.mount(dom.root, { query: { fy: '2570' } }); await flush();
+  const btn = dom.root.querySelector('#ct-sync');
+  assert.ok(btn);
+  assert.match(btn.textContent, /ดึงเงินชดเชยล่าสุด/);
+  btn.click(); await flush();
+  assert.deepEqual(calls, ['ct.items', 'ct.sync', 'ct.items']);
+});
+
+test('items: rows whose masked AN/VN collide expand independently; the exports carry a ลำดับ per admission', async (t) => {
+  const A = ROW('69*****45', { hn: '99****1' }), B = ROW('69*****45', { hn: '99****2', items: [{ order: 'CT Knee', date: '2026-10-09', time: '08:00:00', qty: 1, price: 1, billed: 1, cost: 1 }] });
+  const p = await mountItems(t, { pages: { 1: { total: 2, page: 1, pageSize: 100, rows: [A, B] } } });
+  p.dom.root.querySelectorAll('.ct-toggle')[1].click(); await flush();
+  const toggles = p.dom.root.querySelectorAll('.ct-toggle');
+  assert.deepEqual(toggles.map((b) => b.getAttribute('aria-expanded')), ['false', 'true']);
+  assert.equal(p.dom.root.querySelectorAll('.ct-detail').length, 1);
+  assert.match(p.q('.ct-detail').textContent, /CT Knee/);
+  const [ep, it] = items.ctExportSheets([A, B]);
+  assert.equal(ep.headers[0], 'ลำดับ');
+  assert.equal(it.headers[0], 'ลำดับ');
+  assert.deepEqual(ep.rows.map((r) => r[0]), [1, 2]);
+  assert.deepEqual(it.rows.map((r) => r[0]), [1, 1, 2]);
 });
 
 test('items: filters and search are sent to ct.items; query status preselects the filter', async (t) => {
@@ -268,6 +323,16 @@ test('import: preview lists per-type rows, ranges (B.E.), replaced rows, legacy 
   assert.match(box, /แถวที่ 4: วันที่อ่านไม่ได้/);
   assert.match(box, /แถวที่อ่านไม่ได้ 1 แถว/);
   assert.ok(p.q('#ci-commit'));
+});
+
+test('import: with row errors the preview warns that error rows are skipped and old rows in the range are still replaced; no warning without errors', async (t) => {
+  const p = await mountImport(t);
+  await p.pick(p.file());
+  assert.match(p.q('#ci-preview').textContent, /แถวที่มีข้อผิดพลาดจะไม่ถูกนำเข้า แต่แถวเดิมที่เก็บไว้ในประเภทและช่วงวันที่เดียวกันยังถูกแทนที่/);
+  const q = await mountImport(t, { rows: [HEAD, FILE_ROWS[1]] });
+  await q.pick(q.file());
+  assert.ok(q.q('#ci-commit'));
+  assert.doesNotMatch(q.q('#ci-preview').textContent, /ยังถูกแทนที่/);
 });
 
 test('import: more than 20 row errors lists the first 20 and counts the rest', async (t) => {
@@ -389,6 +454,52 @@ test('settings: edit a right main/billing, add and delete a cost row, save sends
     { right_name: 'สิทธิใหม่', main_right: 'ชำระเงินเอง', billing: 'เรียกเก็บได้' }]);
   assert.deepEqual(save.costs, [{ ct_order: 'CT Chest', cost: 2200, from_date: '2026-01-01' }, { ct_order: 'CT Abdomen', cost: 2500.5, from_date: '2026-12-01' }]);
   assert.match(p.q('#cs-msg').textContent, /บันทึกแล้ว/);
+});
+
+test('settings: a cost typed as "1,980" is sent as 1980', async (t) => {
+  const p = await mountSettings(t);
+  const mains = p.all('.cs-main');
+  mains[2].value = 'ชำระเงินเอง'; fire(mains[2], 'change');
+  p.all('.cs-billing')[2].value = 'เรียกเก็บได้'; fire(p.all('.cs-billing')[2], 'change');
+  const a = p.all('.cs-cost-amount');
+  a[0].value = ' 1,980 '; fire(a[0], 'input');
+  a[1].value = '2 200.50'; fire(a[1], 'input');
+  p.q('#cs-save').click(); await flush();
+  const save = p.calls.find((c) => c[0] === 'ct.settings.save')[1];
+  assert.deepEqual(save.costs.map((c) => c.cost), [1980, 2200.5]);
+});
+
+test('settings: after a successful save the settings are fetched again so the missing bars update', async (t) => {
+  let n = 0;
+  const calls = [];
+  const api = async (action, p) => {
+    calls.push(action);
+    if (action === 'ct.settings.get') return ++n === 1 ? SETTINGS : { ...SETTINGS, missing_rights: [], missing_costs: [], right_mixed_n: 0 };
+    if (action === 'ct.settings.save') return { rights: 3, costs: 2 };
+    throw new Error(action);
+  };
+  const dom = installDom({ api, caps: ['admin'] });
+  t.after(() => dom.uninstall());
+  await settings.mount(dom.root); await flush();
+  const q = (s) => dom.root.querySelector(s);
+  assert.ok(q('#cs-missing-rights') && q('#cs-missing-costs'));
+  const mains = dom.root.querySelectorAll('.cs-main');
+  mains[2].value = 'ชำระเงินเอง'; fire(mains[2], 'change');
+  dom.root.querySelectorAll('.cs-billing')[2].value = 'เรียกเก็บได้'; fire(dom.root.querySelectorAll('.cs-billing')[2], 'change');
+  q('#cs-save').click(); await flush(); await flush();
+  assert.deepEqual(calls, ['ct.settings.get', 'ct.settings.save', 'ct.settings.get']);
+  assert.equal(q('#cs-missing-rights'), null);
+  assert.equal(q('#cs-missing-costs'), null);
+  assert.match(q('#cs-msg').textContent, /บันทึกแล้ว/);
+});
+
+test('settings: the mixed-rights warning counts right names, not main rights', async (t) => {
+  const api = async (action) => (action === 'ct.settings.get' ? { ...SETTINGS, right_mixed_n: 3 } : {});
+  const dom = installDom({ api, caps: ['admin'] });
+  t.after(() => dom.uninstall());
+  await settings.mount(dom.root); await flush();
+  assert.match(dom.root.textContent, /ใช้หลายชื่อสิทธิ 3 ราย/);
+  assert.doesNotMatch(dom.root.textContent, /หลายสิทธิหลัก/);
 });
 
 test('settings: a missing right with an unfilled select blocks the save with a Thai message', async (t) => {

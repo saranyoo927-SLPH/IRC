@@ -6,7 +6,8 @@ import { currentFyBE } from './home.js';
 import { barChart, chartRegistry, CHART_COLORS } from '../ui/charts.js';
 import { pageHead } from '../ui/page.js';
 import { tlmKpiTileHtml } from './tlm-dashboard.js';
-import { CT_STATUSES, CT_STATUS_TEXT } from '../ct/labels.js';
+import { CT_STATUSES, CT_STATUS_TEXT, CT_WAITING_VALUE } from '../ct/labels.js';
+import { bindCtSync } from '../ct/sync.js';
 
 // A money tile: a million or more reads as "2.0 ล้าน"; below that the full baht; unknown (null) stays a dash.
 export function ctMoneyTile(v) {
@@ -21,7 +22,7 @@ export function ctKpiTiles(k) {
     { icon: 'table', st: 'info', label: 'ต้นทุนจ่ายตึก CT', value: ctMoneyTile(k.cost), sub: 'ตามราคาสัญญา' },
     { icon: 'file-search', st: 'info', label: 'ยอดเรียกเก็บ CT', value: ctMoneyTile(k.billed), sub: 'ตามรายงาน HOSxP' },
     { icon: 'bar-chart-3', st: 'ok', label: 'ชดเชยที่ได้', value: ctMoneyTile(k.comp), sub: `จาก ${fmtNum(k.comp_n)} ราย` },
-    { icon: 'refresh-cw', st: Number(k.waiting_n) > 0 ? 'warn' : 'ok', label: 'ยังรอเงิน', value: `${fmtNum(k.waiting_n)} ราย`, sub: 'รอ REP · จับคู่ไม่ชัดเจน · ไม่พบ' },
+    { icon: 'refresh-cw', st: Number(k.waiting_n) > 0 ? 'warn' : 'ok', status: CT_WAITING_VALUE, label: 'ยังรอเงิน', value: `${fmtNum(k.waiting_n)} ราย`, sub: 'รอ REP · จับคู่ไม่ชัดเจน · ไม่พบ' },
   ];
 }
 
@@ -53,7 +54,7 @@ function bodyHtml(s, f) {
     return canList ? html`<a class="status-link" data-status="${c}" href="${ctItemsHref(f, c)}">${label}</a>` : html`<span class="status-link" data-status="${c}">${label}</span>`;
   });
   const hasMonths = (s.months || []).length > 0;
-  return html`<div class="kpi-grid">${ctKpiTiles(k).map(tlmKpiTileHtml)}</div>
+  return html`<div class="kpi-grid">${ctKpiTiles(k).map((t) => (canList && t.status ? html`<a class="kpi-link" data-kpi="${t.status}" href="${ctItemsHref(f, t.status)}">${raw(tlmKpiTileHtml(t).toString())}</a>` : tlmKpiTileHtml(t)))}</div>
     <div class="card"><h2>รายเดือน</h2>${hasMonths ? html`<div class="chart-box" id="ct-chart-box"><canvas id="ct-chart" role="img" aria-label="กราฟแท่งต้นทุน CT และเงินชดเชยรายเดือน"></canvas></div>` : raw('<p class="muted">ไม่มีข้อมูลในช่วงที่เลือก</p>')}</div>
     <div class="card"><h2>แยกตามสิทธิหลัก</h2><div class="table-wrap"><table id="ct-by-main"><thead><tr><th>สิทธิหลัก</th><th>ราย</th><th>CT</th><th>เรียกเก็บ</th><th>ต้นทุน</th><th>ได้ชดเชย (ราย)</th><th>ชดเชย</th><th>ชดเชย−ต้นทุน</th><th>ยังรอ (ราย)</th></tr></thead>
       <tbody>${mainRows.length ? mainRows : raw('<tr><td colspan="9" class="muted">ไม่มีข้อมูลในช่วงที่เลือก</td></tr>')}</tbody></table></div></div>
@@ -81,7 +82,6 @@ export async function mount(root, { query = {} } = {}) {
     <div id="ct-body">${skeleton()}</div>`.toString();
   const $ = (id) => root.querySelector('#' + id);
   const body = $('ct-body'), syncBtn = $('ct-sync');
-  let syncing = false;
 
   const fillOptions = (id, first, values, cur, label = (v) => v) => {
     const list = values.includes(cur) || cur === '' ? values : [...values, cur];
@@ -119,20 +119,6 @@ export async function mount(root, { query = {} } = {}) {
   const bind = (id, key) => $(id).addEventListener('change', () => { state[key] = $(id).value; load(); });
   $('ct-fy').addEventListener('change', () => { state.fy = $('ct-fy').value; state.month = ''; state.main = ''; load(); });
   bind('ct-month', 'month'); bind('ct-type', 'type'); bind('ct-main', 'main');
-  if (syncBtn) {
-    syncBtn.addEventListener('click', async () => {
-      if (syncing) return;
-      syncing = true; syncBtn.disabled = true;
-      try {
-        await api('ct.sync', {});
-      } catch (err) {
-        $('ct-notice').innerHTML = html`<div class="card error-box" role="alert"><p>${(err && err.message) || 'ดึงเงินชดเชยไม่สำเร็จ'}</p></div>`.toString();
-        syncing = false; syncBtn.disabled = false;
-        return;
-      }
-      syncing = false; syncBtn.disabled = false;
-      await load();
-    });
-  }
+  bindCtSync(syncBtn, $('ct-notice'), load);
   await load();
 }
