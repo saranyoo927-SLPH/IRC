@@ -17,12 +17,18 @@ const IRIS_PAGE_INFO_ = {
     about: 'ทะเบียนลูกหนี้ผู้ป่วยใน (IPD): ยอดเรียกเก็บ ประมาณการชดเชย รับชำระแล้ว และลูกหนี้คงเหลือ แยกตามกลุ่มสิทธิ ช่วงอายุหนี้ และสถานะการเคลม ปีงบนับจากเดือนตั้งหนี้ (ต.ค.–ก.ย.) ถ้าช่วงข้อมูลเป็น all คือสะสมทุกปีงบ',
     units: 'ยอดเงินเป็นบาท; db คือภาระหนี้ (เรียกเก็บ), cp คือประมาณการชดเชย, pd คือรับชำระแล้ว, ou คือลูกหนี้คงเหลือ; count คือจำนวนราย; pComp, pPaid, pOut คือร้อยละ',
   },
+  chart: {
+    name: 'ติดตามชาร์ต IP',
+    about: 'การติดตามการส่งชาร์ตผู้ป่วยในที่จำหน่ายแล้วให้ประกัน: ส่งแล้ว รอส่ง ค้างส่งเกินกำหนด ส่งทันเวลาเทียบชาร์ตช้า และจำนวนวันที่เกินกำหนด ทั้งปีงบประมาณ (stat คือยอดรวมของช่วงที่เลือก, monthly คือยอดรายเดือน)',
+    units: 'จำนวนเป็นราย (ชาร์ต); patients คือผู้ป่วยจำหน่าย, due คือถึงกำหนดส่ง, notDue คือยังไม่ถึงกำหนด, insSent คือส่งแล้ว, dueNotSent คือค้างส่ง (เกินกำหนดแต่ยังไม่ส่ง), onTime คือส่งทันเวลา, late คือส่งช้า; lateDaysDist คือจำนวนชาร์ตตามจำนวนวันที่เกินกำหนด (คีย์คือจำนวนวัน)',
+  },
 };
 
 const IRIS_FY_ = {
   bill: function (svc, v) { return billParseFy_(svc, v); },
   dmis: function (svc, v) { return dmisParseFy_(v); },
   'ar-ipd': function (svc, v) { return v === 'all' || v === '' ? 'all' : tlmParseFy_(v); },
+  chart: function (svc, v) { return tlmParseFy_(v); },
 };
 
 // aggregates of the Claim Center: the sections of billAiData_ plus the fund pivot as names and amounts only
@@ -63,10 +69,36 @@ function irisDataDmis_(svc, ctx, fy) {
   return { usable: cards.some(function (c) { return c.hasData === true; }), data: data, asOf: null };
 }
 
+// aggregates of the IP chart tracking: counts of one stat (the selected month, else the fiscal year) and the month stats.
+// Counts only: no patient rows, and a histogram key that is not a whole number of days is dropped.
+function irisChartStat_(s) {
+  const o = {};
+  ['patients', 'due', 'notDue', 'insSent', 'dueNotSent', 'onTime', 'late'].forEach(function (k) { o[k] = Number(s[k]) || 0; });
+  o.lateDaysDist = {};
+  Object.keys(s.lateDaysDist || {}).forEach(function (k) {
+    if (/^\d{1,4}$/.test(k)) o.lateDaysDist[k] = Number(s.lateDaysDist[k]) || 0;
+  });
+  return o;
+}
+
+function irisDataChart_(svc, ctx, fy, month) {
+  const s = chartSummary_({ fy: fy }, Object.assign({}, ctx), svc);
+  if (month && s.months.indexOf(month) === -1) throw apiError_('INVALID_INPUT');
+  const months = month ? [month] : s.months.slice();
+  const monthly = {};
+  months.forEach(function (m) {
+    if (Object.prototype.hasOwnProperty.call(s.monthly, m)) monthly[m] = irisChartStat_(s.monthly[m]);
+  });
+  const src = month ? (Object.prototype.hasOwnProperty.call(s.monthly, month) ? s.monthly[month] : null) : s.overall;
+  const stat = src ? irisChartStat_(src) : null;
+  return { usable: !!stat && stat.patients > 0, data: { stat: stat, months: months, monthly: monthly }, asOf: null };
+}
+
 const IRIS_DATA_ = {
   bill: irisDataBill_,
   dmis: irisDataDmis_,
   'ar-ipd': irisDataAr_,
+  chart: irisDataChart_,
 };
 
 // Ports of the AR dashboard's helpers (web/js/views/ar-dashboard.js); tests/gas/ai-dash-ar.test.js holds both to the same answers.
