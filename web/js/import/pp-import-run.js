@@ -140,10 +140,19 @@ export function ppChangedFys(kind, result) {
   return ((result && result.fys) || []).filter((r) => kind === 'visits' || Number(r.added) > 0).map((r) => Number(r.fy));
 }
 
-// The words of a sync for "ซิงก์ปีงบ <fy>: <ผล>" (the words of the PP settings page's sync log), and whether it went
-// through. A manual sync throws when it fails, and CONFLICT when another sync runs.
+// pp.sync.run refuses a FY with no stored visits (gas/src/PpSync.js:114: INVALID_INPUT, these words + the FY). Such a FY
+// holds Statement rows only, often a few of a neighbouring FY whose HOSxP months are not imported yet: it waits, it has
+// not failed, and pressing "ซิงก์ใหม่" could not help.
+const PP_SYNC_NO_VISITS = 'ยังไม่มีข้อมูลนำเข้าของปีงบ';
+export const PP_SYNC_WAITING_TEXT = 'ยังไม่ซิงก์ เพราะยังไม่มีข้อมูลรับบริการของปีงบนี้ (เก็บแถว Statement แล้ว)';
+
+// The words of a sync for "ซิงก์ปีงบ <fy>: <ผล>" (the words of the PP settings page's sync log); ok: it went through;
+// waiting: the FY has no visits yet (not a failure). A manual sync throws when it fails, and CONFLICT when another sync runs.
 export function ppSyncOutcome(r, err) {
   if (err) {
+    if (err?.code === 'INVALID_INPUT' && String(err?.message || '').startsWith(PP_SYNC_NO_VISITS)) {
+      return { ok: false, waiting: true, text: PP_SYNC_WAITING_TEXT };
+    }
     const m = msgOf(err, '');
     return { ok: false, text: syncRowLabel(err?.code === 'CONFLICT' ? { status: 'busy' } : { status: 'failed', warnings: m ? [m] : [] }) };
   }

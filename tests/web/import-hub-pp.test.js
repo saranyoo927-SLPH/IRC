@@ -255,6 +255,44 @@ test('a failed sync shows "ซิงก์ใหม่"; the imported data stays
   assert.ok(visible(busy.$('#hp-again')));
 });
 
+// The waiting line of a FY that holds Statement rows but no visits yet (pp.sync.run refuses it, gas/src/PpSync.js:114).
+const WAITING = 'ยังไม่ซิงก์ เพราะยังไม่มีข้อมูลรับบริการของปีงบนี้ (เก็บแถว Statement แล้ว)';
+
+test('a Statement-only FY waits for its visits: not a failure, and no "ซิงก์ใหม่" when it is the only FY not synced', async (t) => {
+  const pg = openPage(t, { commits: { visits: C_VISITS, statement: { fys: [{ fy: 2569, rows: 1, added: 1, replaced: 0, dup: 0, pp: 360 }] } } });
+  pg.back.answers['pp.sync.run'] = [new ApiError('INVALID_INPUT', 'ยังไม่มีข้อมูลนำเข้าของปีงบ 2569')];
+  await pg.open();
+  await pg.drop(hos(), stm());
+  await pg.click('#hp-check');
+  await pg.click('#hp-go');
+  assert.deepEqual(pg.pp().filter((c) => c.startsWith('sync')), ['sync 2569', 'sync 2570']);
+  assert.deepEqual(pg.lines('#hp-res').slice(-2), [`ซิงก์ปีงบ 2569: ${WAITING}`, 'ซิงก์ปีงบ 2570: สำเร็จ']);
+  assert.equal(visible(pg.$('#hp-again')), false);
+});
+
+test('a mixed run: one FY synced, one waiting for its visits, one failing for another reason; "ซิงก์ใหม่" is for the failing one only', async (t) => {
+  const pg = openPage(t, { commits: { visits: C_VISITS, statement: { fys: [{ fy: 2569, rows: 1, added: 1, replaced: 0, dup: 0, pp: 360 }, { fy: 2571, rows: 1, added: 1, replaced: 0, dup: 0, pp: 90 }] } } });
+  pg.back.answers['pp.sync.run'] = [
+    new ApiError('INVALID_INPUT', 'ยังไม่มีข้อมูลนำเข้าของปีงบ 2569'),
+    { runId: 'b', status: 'ok', svcRows: 1, stmRows: 1, ms: 1 },
+    // the same words with another code is a failure, and so is another refusal
+    new ApiError('INTERNAL', 'ยังไม่มีข้อมูลนำเข้าของปีงบ 2571'),
+  ];
+  await pg.open();
+  await pg.drop(hos(), stm());
+  await pg.click('#hp-check');
+  await pg.click('#hp-go');
+  assert.deepEqual(pg.lines('#hp-res').slice(-3), [
+    `ซิงก์ปีงบ 2569: ${WAITING}`, 'ซิงก์ปีงบ 2570: สำเร็จ', 'ซิงก์ปีงบ 2571: ล้ม — ยังไม่มีข้อมูลนำเข้าของปีงบ 2571']);
+  assert.ok(visible(pg.$('#hp-again')));
+  const from = pg.dom.calls.length;
+  pg.back.answers['pp.sync.run'] = [new ApiError('INVALID_INPUT', 'ยังไม่มีตารางราคาของปีงบนี้')];
+  await pg.click('#hp-again');
+  assert.deepEqual(pg.pp(from), ['sync 2571'], 'only the FY that failed, not the one waiting for its visits');
+  assert.deepEqual(pg.lines('#hp-res').slice(-1), ['ซิงก์ปีงบ 2571: ล้ม — ยังไม่มีตารางราคาของปีงบนี้']);
+  assert.ok(visible(pg.$('#hp-again')), 'another refusal stays a failure with its retry');
+});
+
 test('commit CONFLICT shows the busy text and keeps the check result for retry', async (t) => {
   const pg = openPage(t);
   assert.equal(PP_BUSY_TEXT, 'PP กำลังซิงก์หรือนำเข้าอยู่ ลองใหม่อีกครั้งภายหลัง');

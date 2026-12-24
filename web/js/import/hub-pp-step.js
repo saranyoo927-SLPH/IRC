@@ -179,7 +179,8 @@ export function mountPpStep(box, { api, msgEl, getFiles, pageBusy, lock = () => 
     parts = plan;
   }
 
-  // Each FY in `fys` synced once, ascending; the ones that fail stay in unsynced for "ซิงก์ใหม่".
+  // Each FY in `fys` synced once, ascending; the ones that fail stay in unsynced for "ซิงก์ใหม่" (a FY waiting for its
+  // visits does not: a sync of it cannot go through until they are imported).
   async function syncFys(fys) {
     for (const fy of [...new Set(fys)].sort((a, b) => a - b)) {
       showProgress(`กำลังซิงก์ปีงบ ${fy}`);
@@ -187,7 +188,7 @@ export function mountPpStep(box, { api, msgEl, getFiles, pageBusy, lock = () => 
       try { r = await api('pp.sync.run', { fy }); } catch (e) { err = e; }
       const out = ppSyncOutcome(r, err);
       synced.set(fy, out);
-      unsynced = out.ok ? unsynced.filter((x) => x !== fy) : [...new Set([...unsynced, fy])];
+      unsynced = out.ok || out.waiting ? unsynced.filter((x) => x !== fy) : [...new Set([...unsynced, fy])];
       resEl.innerHTML = ppResultHtml(done, synced);
     }
   }
