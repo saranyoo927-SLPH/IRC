@@ -1,13 +1,14 @@
-import { html } from '../html.js';
+import { html, raw } from '../html.js';
 import { api } from '../api.js';
 import { fmtBaht, fmtNum, fmtPct, monthLabelBE } from '../format.js';
-import { getFy, hasCap } from '../session.js';
+import { getFy } from '../session.js';
 import { currentFyBE } from './home.js';
 import { barChart, CHART_COLORS } from '../ui/charts.js';
 import { skeletonRows } from '../auth-ui.js';
 import { pageHead } from '../ui/page.js';
 import { fitStyle } from '../ui/fit.js';
-import { dashboardModel, PP_SYNC_FAILED_TEXT, alertCell, priceText, statusText } from '../pp/model.js';
+import { dashboardModel, PP_SYNC_FAILED_TEXT, alertCell, priceText, statusText, ktbShown } from '../pp/model.js';
+import { emptyStateHtml, emptyCaps } from '../pp/view-util.js';
 
 const CARD_ICON = { expected: 'wallet', paid: 'banknote', atRisk: 'alert-triangle', matchRate: 'percent', critical: 'siren' };
 const CARD_ST = { expected: 'info', paid: 'ok', atRisk: 'bad', matchRate: 'ok', critical: 'warn' };
@@ -21,17 +22,62 @@ const alertHtml = (alert) => {
   return a.badge ? html`<span class="badge ${a.badge}">${a.text}</span>${a.reasons ? html`<div class="muted">${a.reasons}</div>` : ''}` : a.text;
 };
 
-export function bodyHtml(m) {
-  const funds = m.funds.map((f) => html`<tr><td>${f.fund}</td><td>${fmtNum(f.count)}</td><td>${fmtNum(f.people)}</td><td>${fmtBaht(f.expected)}</td><td>${fmtBaht(f.paid)}</td><td>${fmtBaht(f.outstanding)}</td><td>${fmtPct(f.recovery)}</td><td>${alertHtml(f.alert)}</td></tr>`);
-  const services = m.services.map((s) => html`<tr><td>${s.service}</td><td>${priceText(s.price)}</td><td>${fmtNum(s.count)}</td><td>${fmtPct(s.rate)}</td><td>${fmtBaht(s.expected)}</td><td>${fmtBaht(s.paid)}</td><td>${statusText(s.topStatus)}</td></tr>`);
-  return html`<div class="kpi-grid">${m.cards.map(tile)}</div>
-    <div class="card"><h2>รายเดือน (มูลค่าตามสิทธิ / PP(AI) ที่ได้รับ)</h2>
-      <div class="chart-box" id="pp-chart-box"><canvas id="pp-chart" role="img" aria-label="กราฟแท่งมูลค่าตามสิทธิและ PP(AI) ที่ได้รับรายเดือน"></canvas></div></div>
-    ${table('รายกองทุน', html`<thead><tr><th>กองทุน</th><th>รายการ</th><th>จำนวนคน</th><th>มูลค่าตามสิทธิ</th><th>PP(AI) ที่ได้รับ</th><th>ค้างรับ</th><th>% ได้รับ</th><th>Executive Alert</th></tr></thead>`, funds)}
-    ${table('PP(AI) รายบริการ', html`<thead><tr><th>บริการ</th><th>ราคา PPFS</th><th>รายการ</th><th>อัตราจับคู่</th><th>มูลค่าตามสิทธิ</th><th>PP(AI) ที่ได้รับ</th><th>สถานะเด่น</th></tr></thead>`, services)}`;
+const monthName = (k) => { const l = monthLabelBE(k); return l === '—' ? String(k) : l; };
+
+// The months a view shows: the picked one, or the whole FY.
+const shownMonths = (m, month) => (month ? m.months.filter((x) => x.month === month) : m.months);
+
+const banner = (text) => html`<div class="card error-box" role="status"><p>${text}</p></div>`;
+
+// Banners above the cards: a result kept from before the move to imported data, months with no imported visits, and
+// the run's warnings (the KTB warning among them).
+function bannersHtml(m) {
+  return html`${m.staleText ? banner(m.staleText) : ''}
+    ${m.missingMonths.length ? banner(`เดือนที่ยังไม่มีข้อมูลนำเข้า: ${m.missingMonths.map(monthName).join(', ')}`) : ''}
+    ${m.warnings.map((w) => banner(w))}`;
 }
 
-const monthName = (k) => { const l = monthLabelBE(k); return l === '—' ? String(k) : l; };
+// The items left out by the criteria, by reason. The backend counts them for the whole FY, also in a month view.
+function criteriaHtml(c, month) {
+  if (!(c.total > 0)) return '';
+  return html`<div class="card"><p><strong>ไม่นับตามเกณฑ์ ${fmtNum(c.total)} รายการ${month ? ' (ทั้งปีงบ)' : ''}</strong></p>
+    ${c.byReason.length ? html`<ul>${c.byReason.map((r) => html`<li>${r.reason} · ${fmtNum(r.count)} รายการ</li>`)}</ul>` : ''}</div>`;
+}
+
+// The "ผ่าน KTB" group: items claimed through Krungthai, whose money is counted in DMIS and not in PP(AI). Hidden when
+// all zero and no KTB warning; a warning already shown as a banner is not repeated here.
+function ktbHtml(k, warnings) {
+  if (!ktbShown(k)) return '';
+  const g = (o) => o || {};
+  const row = (label, count, amount, note = '') => html`<tr><td>${label}${note ? html` <span class="muted">${note}</span>` : ''}</td><td>${fmtNum(count || 0)}</td><td>${amount === null ? '—' : fmtBaht(amount || 0)}</td></tr>`;
+  return html`<div class="card"><h2>ผ่าน KTB</h2>
+    ${k.warning && !warnings.includes(k.warning) ? html`<p class="imp-warn" role="status">${k.warning}</p>` : ''}
+    <div class="table-wrap"><table><thead><tr><th>ผล KTB</th><th>รายการ</th><th>บาท</th></tr></thead><tbody>
+      ${row('ได้รับ (นับใน DMIS)', g(k.paid).count, g(k.paid).amount)}
+      ${row('KTB ไม่ชดเชย', g(k.denied).count, null)}
+      ${row('ประกันสังคมจ่าย', g(k.sso).count, null)}
+      ${row('รอผล KTB ภายใน 180 วัน', g(k.waiting).count, g(k.waiting).amount, 'ไม่นับเป็นความเสี่ยง')}
+      ${row('ยังไม่พบใน KTB เกิน 180 วัน', g(k.missing).count, g(k.missing).amount)}
+    </tbody></table></div>
+    <p>KTB จ่ายแต่ HOSxP ไม่ได้ติด PP: ${fmtNum(k.hosxpMissed || 0)} รายการ</p>
+    <p>จาก KTB ในเดือนที่ยังไม่มีทะเบียน: ${fmtNum(k.noRegistryMonth || 0)} รายการ</p></div>`;
+}
+
+// month: the picked 'yyyy-mm' ('' = the whole FY); the month table then lists that month only.
+export function bodyHtml(m, month = '') {
+  const months = shownMonths(m, month).map((x) => html`<tr><td>${monthName(x.month)}</td><td>${fmtNum(x.count)}</td><td>${fmtBaht(x.expected)}</td><td>${fmtBaht(x.paid)}</td><td>${fmtNum(x.ktb)}</td></tr>`);
+  const funds = m.funds.map((f) => html`<tr><td>${f.fund}</td><td>${fmtNum(f.count)}</td><td>${fmtNum(f.people)}</td><td>${fmtBaht(f.expected)}</td><td>${fmtBaht(f.paid)}</td><td>${fmtBaht(f.outstanding)}</td><td>${fmtPct(f.recovery)}</td><td>${fmtNum(f.ktb)}</td><td>${alertHtml(f.alert)}</td></tr>`);
+  const services = m.services.map((s) => html`<tr><td>${s.service}</td><td>${priceText(s.price)}</td><td>${fmtNum(s.count)}</td><td>${fmtNum(s.ineligible)}</td><td>${fmtPct(s.rate)}</td><td>${fmtBaht(s.expected)}</td><td>${fmtBaht(s.paid)}</td><td>${fmtNum(s.ktb)}</td><td>${statusText(s.topStatus)}</td></tr>`);
+  return html`${bannersHtml(m)}
+    <div class="kpi-grid">${m.cards.map(tile)}</div>
+    ${criteriaHtml(m.criteria, month)}
+    ${ktbHtml(m.ktb, m.warnings)}
+    <div class="card"><h2>รายเดือน (มูลค่าตามสิทธิ / PP(AI) ที่ได้รับ)</h2>
+      <div class="chart-box" id="pp-chart-box"><canvas id="pp-chart" role="img" aria-label="กราฟแท่งมูลค่าตามสิทธิและ PP(AI) ที่ได้รับรายเดือน"></canvas></div>
+      ${months.length ? html`<div class="table-wrap"><table><thead><tr><th>เดือน</th><th>รายการ</th><th>มูลค่าตามสิทธิ</th><th>PP(AI) ที่ได้รับ</th><th>ผ่าน KTB</th></tr></thead><tbody>${months}</tbody></table></div>` : ''}</div>
+    ${table('รายกองทุน', html`<thead><tr><th>กองทุน</th><th>รายการ</th><th>จำนวนคน</th><th>มูลค่าตามสิทธิ</th><th>PP(AI) ที่ได้รับ</th><th>ค้างรับ</th><th>% ได้รับ</th><th>ผ่าน KTB</th><th>Executive Alert</th></tr></thead>`, funds)}
+    ${table('PP(AI) รายบริการ', html`<thead><tr><th>บริการ</th><th>ราคา PPFS</th><th>รายการ</th><th>ไม่นับ</th><th>อัตราจับคู่</th><th>มูลค่าตามสิทธิ</th><th>PP(AI) ที่ได้รับ</th><th>ผ่าน KTB</th><th>สถานะเด่น</th></tr></thead>`, services)}`;
+}
 
 let loadSeq = 0;
 
@@ -42,14 +88,15 @@ async function load(root, fy, month) {
   try {
     const d = await api('pp.dashboard', month ? { fy, month } : { fy });
     if (seq !== loadSeq) return;
-    const m = dashboardModel(d, fy, hasCap('admin') ? ['admin'] : []);
+    const caps = emptyCaps();
+    const m = dashboardModel(d, fy, caps);
     root.querySelector('#pp-asof').textContent = m.asOf;
     if (m.empty) {
-      body.innerHTML = html`<div class="card"><p class="muted">${m.emptyText}</p>${m.settingsHref ? html`<p><a class="btn" href="${m.settingsHref}">ตั้งค่า PP Claim</a></p>` : ''}</div>`.toString();
+      body.innerHTML = html`<div class="card">${raw(emptyStateHtml(m.empty, fy, caps))}</div>`.toString();
       return;
     }
-    body.innerHTML = html`${m.syncFailed ? html`<div class="card error-box" role="alert"><p>${PP_SYNC_FAILED_TEXT}</p></div>` : ''}${bodyHtml(m)}`.toString();
-    const shown = month ? m.months.filter((x) => x.month === month) : m.months;
+    body.innerHTML = html`${m.syncFailed ? html`<div class="card error-box" role="alert"><p>${PP_SYNC_FAILED_TEXT}</p></div>` : ''}${bodyHtml(m, month)}`.toString();
+    const shown = shownMonths(m, month);
     const chart = barChart(body.querySelector('#pp-chart'), {
       labels: shown.map((x) => monthName(x.month)),
       series: [

@@ -29,11 +29,12 @@ test('pp work model: every csv cell is formula-safe', () => {
   assert.ok(r.every((c) => typeof c !== 'string' || !/^[=+\-@\t\r]/.test(c)));
 });
 
-test('pp work model: labels cover every type the engine emits; no source-conflict', () => {
+test('pp work model: TYPE_LABEL equals EXCEPTION_META labels incl. ktb-missing and pp-candidate; no source-conflict', () => {
   const { ev } = loadGas();
   const meta = ev('ppEngineBuild_')({ fy: 2569, nowMs: 0, prices: [] }).EXCEPTION_META;
   assert.deepEqual(Object.keys(M.TYPE_LABEL).sort(), Object.keys(meta).sort());
   for (const k of Object.keys(meta)) assert.equal(M.TYPE_LABEL[k], meta[k].label, k);
+  assert.deepEqual([M.TYPE_LABEL['ktb-missing'], M.TYPE_LABEL['pp-candidate']], ['ยังไม่พบใน KTB', 'อาจตกหล่นจาก PP Fee schedule']);
   assert.ok(!('source-conflict' in M.TYPE_LABEL));
   assert.deepEqual(M.LEVEL_LABEL, { critical: 'วิกฤต', high: 'สูง', medium: 'กลาง', low: 'ต่ำ' });
   assert.equal(M.STATE_LABEL.CLOSED, 'ปิดจากข้อมูลต้นทาง');

@@ -48,3 +48,26 @@ test('every page in the menu has a card in the manual', async () => {
 test('menu pages list equals the card titles of each topic (search keywords)', async () => {
   for (const t of HELP_TOPICS) assert.deepEqual(t.pages, (await loadTopic(t.key)).pages.map((p) => p.title), t.key);
 });
+test('help: PP topic says the data comes from the import hub and mentions no Google Sheets', async () => {
+  const pp = await loadTopic('pp');
+  const text = JSON.stringify(pp);
+  assert.match(pp.intro, /ศูนย์นำเข้าไฟล์/);
+  assert.doesNotMatch(text, /Google|Sheet|ชีต/i);
+  assert.doesNotMatch(text, /\bIRC\b/);
+  assert.doesNotMatch(text, /ยังไม่ได้ตั้งค่าไฟล์|ไฟล์ต้นทาง|ตรวจไฟล์|บันทึกไฟล์/);
+  assert.ok(text.includes('ยังไม่มีข้อมูลนำเข้าของปีงบ') && text.includes('ไปศูนย์นำเข้าไฟล์'));
+  // the settings card follows the page's cards: imported data, counted kinds, prices with limits, the KTB map
+  const settings = pp.pages.find((p) => p.href === '#/pp/settings');
+  const st = JSON.stringify(settings);
+  for (const s of ['ข้อมูลที่นำเข้า', 'รายการที่นับ', 'บันทึกรายการที่นับ', 'ป้าย BH ที่ไม่รู้จัก', 'ตารางราคา PPFS', 'ข้อจำกัด', 'เพิ่มแถวจากตารางทางการ',
+    'จับคู่รายการ KTB', 'บันทึกการจับคู่', 'เพิ่มคู่']) assert.ok(st.includes(s), s);
+  // notes: the criteria checked, those that cannot be checked, and the KTB statuses
+  const notes = settings.notes.join(' ');
+  for (const s of ['อายุ', 'เพศ', 'คนไทย', 'ข้อจำกัด', 'เบาหวาน', 'ไขมัน', 'หลังคลอด', 'หน่วยบริการอื่น']) assert.ok(notes.includes(s), s);
+  for (const s of ['จ่ายแล้วทาง KTB', 'KTB ไม่ชดเชย · ติดตามที่ DMIS', 'ประกันสังคมจ่าย (KT099)', 'รอผล KTB', 'ยังไม่พบใน KTB']) assert.ok(notes.includes(s), s);
+  // the dashboard, work centre and audit cards name what changed on those pages
+  const card = (href) => JSON.stringify(pp.pages.find((p) => p.href === href));
+  for (const s of ['ไม่นับตามเกณฑ์', 'ผ่าน KTB', 'ได้รับ (นับใน DMIS)', 'เดือนที่ยังไม่มีข้อมูลนำเข้า']) assert.ok(card('#/pp').includes(s), s);
+  for (const s of ['ยังไม่พบใน KTB', 'อาจตกหล่นจาก PP Fee schedule']) assert.ok(card('#/pp/work').includes(s), s);
+  for (const s of ['เหตุผล', 'ติดตามที่ DMIS', 'KTB จ่าย']) assert.ok(card('#/pp/audit').includes(s), s);
+});
