@@ -21,7 +21,8 @@ test('table is cut at 30 rows with a note', () => {
   const rm = base();
   assert.equal(IRIS_TABLE_MAX, 30);
   assert.equal(rm.tables[0].rows.length, 30);
-  assert.equal(rm.tables[0].note, 'แสดง 30 จาก 45 แถว ดูทั้งหมดในหน้า #/bill');
+  assert.equal(rm.tables[0].note, 'แสดง 30 จาก 45 แถว ดูทั้งหมดในหน้า รายงาน Claim Center');
+  assert.ok(!rm.tables[0].note.includes('#/'));
   assert.equal(page().tables[0].rows.length, 45);
   const small = buildIrisReport({ page: { ...page(), tables: [{ title: 't', columns: ['a'], rows: [['1']], moreHref: '#/x' }] }, scopeLabel: 's', nowIso: '2026-12-23T03:00:00.000Z', iris: iris() });
   assert.equal(small.tables[0].note, '');
@@ -41,7 +42,7 @@ test('subtitle, file name and filterNote', () => {
 });
 
 test('docx model has the five headings in order when IRIS answered', () => {
-  const m = reportDocxModel(base());
+  const m = reportDocxModel(base(), [{ section: 2, caption: 'กราฟทดสอบ', dataUrl: 'data:image/png;base64,AAAA' }]);
   assert.deepEqual(m.sections.map((s) => s.heading), ['1. บทสรุป', '2. ตัวชี้วัดหลัก', '3. กราฟ', '4.1 ตารางหนึ่ง', '5. ข้อสังเกตและข้อเสนอแนะ']);
   assert.deepEqual(m.sections[1].table.columns, ['รายการ', 'ค่า', 'หมายเหตุ']);
   assert.deepEqual(m.sections[2].paragraphs, []);
@@ -96,6 +97,15 @@ test('preview escapes everything and shows images or the missing-chart note', ()
   assert.ok(reportPreviewHtml(base(), []).toString().includes('<h2>รายงาน Claim Center · ปีงบ 2570</h2>'));
   assert.equal(reportDocxModel(base()).title, 'รายงาน Claim Center · ปีงบ 2570');
   assert.ok(!reportPreviewHtml(base(), []).toString().includes('<img'));
+});
+
+test('Word model: charts that could not be drawn leave the no-chart note under "3. กราฟ"', () => {
+  assert.deepEqual(reportDocxModel(base(), []).sections[2].paragraphs, ['ไม่มีกราฟ (โหลดตัววาดกราฟไม่สำเร็จ)']);
+  assert.deepEqual(reportDocxModel(base()).sections[2].paragraphs, ['ไม่มีกราฟ (โหลดตัววาดกราฟไม่สำเร็จ)']);
+  const noCharts = buildIrisReport({ page: { ...page(), charts: [] }, scopeLabel: 's', nowIso: '2026-12-23T03:00:00.000Z', iris: iris() });
+  assert.deepEqual(reportDocxModel(noCharts, []).sections[2].paragraphs, []);
+  const none = reportPreviewHtml(base(), []).toString();
+  assert.equal(none.split('ไม่มีกราฟ').length - 1, 1, 'the preview shows the note once');
 });
 
 test('no charts and no images: no missing-chart note', () => {

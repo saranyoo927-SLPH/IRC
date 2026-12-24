@@ -338,6 +338,75 @@ test('focus returns to the report button when the opener is gone or was <body>',
   assert.equal(document.activeElement, btn);
 });
 
+test('report waiting for a new IRIS call shows the busy line; it clears when the window opens', async () => {
+  const g = gate();
+  env = setup({ api: async () => { await g.p; return result(); } });
+  mountIris(env.root, adapter());
+  env.root.querySelector('#iris-report').click();
+  await flush();
+  assert.equal(env.root.querySelector('#iris-status').textContent, IRIS_TEXT.busy);
+  assert.ok(!env.root.querySelector('#iris-card').hidden);
+  g.open();
+  await flush();
+  assert.ok(overlay());
+  assert.equal(env.root.querySelector('#iris-status').textContent, '');
+  assert.ok(env.root.querySelector('#iris-card').hidden);
+});
+
+test('report when IRIS fails: the busy line gives way to the reason line in the window', async () => {
+  const g = gate();
+  env = setup({ api: async () => { await g.p; throw new ApiError('UPSTREAM_FAILED', 'AI ไม่ว่างชั่วคราว กรุณาลองใหม่ภายหลัง'); } });
+  mountIris(env.root, adapter());
+  env.root.querySelector('#iris-report').click();
+  await flush();
+  assert.equal(env.root.querySelector('#iris-status').textContent, IRIS_TEXT.busy);
+  g.open();
+  await flush();
+  assert.ok(overlay().textContent.includes('ยังไม่มีคำบรรยายจาก IRIS'));
+  assert.equal(env.root.querySelector('#iris-status').textContent, '');
+});
+
+test('report with the result already in hand: no busy line, the card stays', async () => {
+  env = setup({ api: async () => result() });
+  mountIris(env.root, adapter());
+  env.root.querySelector('#iris-go').click();
+  await flush();
+  const seen = [];
+  const status = env.root.querySelector('#iris-status');
+  env.root.querySelector('#iris-report').click();
+  seen.push(status.textContent);
+  await flush();
+  assert.deepEqual(seen, ['']);
+  assert.ok(overlay());
+  assert.ok(!env.root.querySelector('#iris-card').hidden && env.root.querySelector('#iris-card').textContent.includes('สรุปทดสอบ'));
+});
+
+test('navigating away closes the report window; the hashchange listener goes with it', async () => {
+  const L = new Set();
+  const had = { add: Object.getOwnPropertyDescriptor(globalThis, 'addEventListener'), remove: Object.getOwnPropertyDescriptor(globalThis, 'removeEventListener') };
+  globalThis.addEventListener = (t, fn) => { if (t === 'hashchange') L.add(fn); };
+  globalThis.removeEventListener = (t, fn) => { if (t === 'hashchange') L.delete(fn); };
+  try {
+    env = setup({ api: async () => result() });
+    mountIris(env.root, adapter());
+    env.root.querySelector('#iris-report').click();
+    await flush();
+    assert.ok(overlay());
+    assert.equal(L.size, 1);
+    [...L].forEach((fn) => fn());
+    assert.equal(overlay(), null);
+    assert.equal(L.size, 0);
+    env.root.querySelector('#iris-report').click();
+    await flush();
+    assert.equal(L.size, 1);
+    overlay().querySelector('#iris-close').click();
+    assert.equal(overlay(), null);
+    assert.equal(L.size, 0);
+  } finally {
+    for (const [k, d] of [['addEventListener', had.add], ['removeEventListener', had.remove]]) { if (d) Object.defineProperty(globalThis, k, d); else delete globalThis[k]; }
+  }
+});
+
 test('the no-key text is the one the hub sends', () => {
   const src = readFileSync(new URL('../../gas/src/Ai.js', import.meta.url), 'utf8');
   const m = src.match(/const AI_NOKEY = '([^']+)'/);

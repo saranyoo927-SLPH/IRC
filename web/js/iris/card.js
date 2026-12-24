@@ -47,8 +47,8 @@ export function irisCardHtml(res, { at, scopeLabel, asOfText, filterNote } = {})
     <div class="iris-card-head"><img class="iris-card-logo" src="img/iris/iris.svg" alt=""> <strong>${[IRIS_TEXT.done, str(scopeLabel)].filter(Boolean).join(' · ')}</strong></div>
     <div class="ai-status" data-st="${stat.st}"><span aria-hidden="true">${stat.icon}</span> <strong>${statText}</strong></div>
     <p>${str(r.summary)}</p>
-    ${findings.map(findingHtml)}
-    ${recs.length ? html`<ol>${recs.map((x) => html`<li>${x}</li>`)}</ol>` : ''}
+    ${findings.length ? html`<h3>ข้อสังเกต</h3>${findings.map(findingHtml)}` : ''}
+    ${recs.length ? html`<h3>ข้อเสนอแนะ</h3><ol>${recs.map((x) => html`<li>${x}</li>`)}</ol>` : ''}
     <p class="muted ai-meta">${meta}</p>
     ${filterNote ? html`<p class="muted">${filterNote}</p>` : ''}
     <p class="muted ai-disclaimer">${IRIS_TEXT.disclaimer}</p>

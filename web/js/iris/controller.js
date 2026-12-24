@@ -60,6 +60,8 @@ export function mountIris(root, adapter) {
   };
   const setBusy = (v) => { busy = v; refresh(); };
   const showStatus = (h) => { status.innerHTML = String(h); card.hidden = false; shownKey = keyOf(); };
+  // the busy line of a report that waited for IRIS: gone once the window (or its reason line) shows; a result card stays
+  const clearWait = () => { status.textContent = ''; if (out.innerHTML === '') { card.hidden = true; shownKey = null; } };
   const hideCard = () => { card.hidden = true; status.textContent = ''; out.innerHTML = ''; shownKey = null; };
 
   function failureHtml(err) {
@@ -142,16 +144,20 @@ export function mountIris(root, adapter) {
     const msg = el.querySelector('#iris-report-status');
     const setMsg = (m) => { msg.textContent = m; };
     const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
-    function close() {
+    const onHash = () => close(false); // the report must not outlive a move to another page
+    function close(refocus = true) {
       el.remove();
       document.removeEventListener('keydown', onKey);
+      globalThis.removeEventListener?.('hashchange', onHash);
       if (me.closeReport === close) me.closeReport = null;
+      if (!refocus) return;
       const back = opener && opener !== document.body && opener.isConnected ? opener : rep;
       back?.focus?.();
     }
     me.closeReport = close;
     document.addEventListener('keydown', onKey);
-    el.querySelector('#iris-close').addEventListener('click', close);
+    globalThis.addEventListener?.('hashchange', onHash);
+    el.querySelector('#iris-close').addEventListener('click', () => close());
     el.querySelector('#iris-copy').addEventListener('click', () => copyText(reportPlainText(rm), setMsg));
     const word = el.querySelector('#iris-word');
     word.addEventListener('click', async () => {
@@ -160,7 +166,7 @@ export function mountIris(root, adapter) {
       setMsg('');
       try {
         const D = await loadDocx();
-        downloadBlob(await buildReportDocx(reportDocxModel(rm), images, D), rm.fileName);
+        downloadBlob(await buildReportDocx(reportDocxModel(rm, images), images, D), rm.fileName);
       } catch (err) { setMsg(errText(err, WORD_FAILED)); } finally { word.disabled = false; }
     });
     el.querySelector('#iris-pdf').addEventListener('click', () => {
@@ -181,6 +187,8 @@ export function mountIris(root, adapter) {
     try {
       if (!adapter.report()) { showStatus(html`${NOT_READY}`); return; }
       let iris = null, irisError = '';
+      const waits = !(cached && cached.key === keyOf()); // a new IRIS call: 10-40 s on a cold call
+      if (waits) showStatus(html`${IRIS_TEXT.busy}`);
       try {
         const r = await ensureResult();
         if (r) iris = r.res; else if (alive()) { showStatus(html`${CHANGED}`); return; }
@@ -191,6 +199,7 @@ export function mountIris(root, adapter) {
       let images = [];
       try { images = await renderChartPngs(rm.charts); } catch { images = []; }
       if (!alive()) return;
+      if (waits) clearWait();
       openReport(rm, images, opener);
     } catch {
       if (alive()) showStatus(html`${REPORT_FAILED}`);

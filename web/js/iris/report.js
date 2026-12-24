@@ -6,6 +6,7 @@ import { AI_STATUS, AI_LEVEL } from '../exec/ai.js';
 import { IRIS_TEXT } from './card.js';
 
 export const IRIS_TABLE_MAX = 30;
+const NO_CHART = 'ไม่มีกราฟ (โหลดตัววาดกราฟไม่สำเร็จ)';
 
 const own = (t, k) => (typeof k === 'string' && Object.prototype.hasOwnProperty.call(t, k) ? t[k] : null);
 const str = (v) => (typeof v === 'string' ? v : '');
@@ -37,7 +38,7 @@ export function buildIrisReport({ page, scopeLabel, asOfText, nowIso, filterNote
     const total = t.rows.length;
     const cut = total > IRIS_TABLE_MAX;
     return { title: t.title, columns: t.columns, rows: cut ? t.rows.slice(0, IRIS_TABLE_MAX) : t.rows, moreHref: t.moreHref,
-      note: cut ? `แสดง ${IRIS_TABLE_MAX} จาก ${total} แถว ดูทั้งหมดในหน้า ${t.moreHref}` : '' };
+      note: cut ? `แสดง ${IRIS_TABLE_MAX} จาก ${total} แถว ดูทั้งหมดในหน้า ${page.title}` : '' };
   });
   const fileName = ('รายงาน_' + page.shortName + '_' + scopeLabel).replace(/[\s·/\\:*?"<>|]/g, '') + '.docx';
   // The title names the period, so the Word heading, the preview, the dialog label and the copied text all carry it.
@@ -49,11 +50,12 @@ const findingLine = (f) => `[${f.level}] ${f.title} — ${f.detail}${f.action ? 
 const adviceParas = (rm) => (rm.irisMissing ? [rm.irisMissing]
   : [...rm.findings.map(findingLine), ...rm.recommendations.map((x, i) => `${i + 1}. ${x}`)]);
 
-export function reportDocxModel(rm) {
+// images: the charts that were drawn (renderChartPngs); charts that could not be drawn leave the no-chart note in section 3.
+export function reportDocxModel(rm, images = []) {
   const sections = [
     { heading: '1. บทสรุป', paragraphs: rm.irisMissing ? [rm.irisMissing] : rm.summary },
     { heading: '2. ตัวชี้วัดหลัก', paragraphs: [], table: { columns: ['รายการ', 'ค่า', 'หมายเหตุ'], rows: rm.tiles.map((t) => [t.label, t.value, t.sub || '']) } },
-    { heading: '3. กราฟ', paragraphs: [] },
+    { heading: '3. กราฟ', paragraphs: rm.charts.length && !images.length ? [NO_CHART] : [] },
     ...rm.tables.map((t, i) => ({ heading: `4.${i + 1} ${t.title}`, paragraphs: t.note ? [t.note] : [], table: { columns: t.columns, rows: t.rows } })),
     { heading: '5. ข้อสังเกตและข้อเสนอแนะ', paragraphs: adviceParas(rm) },
   ];
@@ -61,13 +63,12 @@ export function reportDocxModel(rm) {
 }
 
 export function reportPreviewHtml(rm, images = []) {
-  const m = reportDocxModel(rm);
+  const m = reportDocxModel(rm, images);
   const body = m.sections.map((s, i) => {
-    const imgs = i === 2 ? (images.length ? images.map((im) => html`<figure><img src="${im.dataUrl}" alt="${im.caption}"><figcaption>${im.caption}</figcaption></figure>`)
-      : (rm.charts.length ? html`<p class="muted">ไม่มีกราฟ (โหลดตัววาดกราฟไม่สำเร็จ)</p>` : '')) : '';
+    const imgs = i === 2 ? images.map((im) => html`<figure><img src="${im.dataUrl}" alt="${im.caption}"><figcaption>${im.caption}</figcaption></figure>`) : '';
     const tbl = s.table ? html`<div class="table-wrap"><table><thead><tr>${s.table.columns.map((c) => html`<th>${c}</th>`)}</tr></thead>
       <tbody>${s.table.rows.map((row) => html`<tr>${row.map((c) => html`<td>${c}</td>`)}</tr>`)}</tbody></table></div>` : '';
-    return html`<section><h3>${s.heading}</h3>${s.paragraphs.map((p) => html`<p>${p}</p>`)}${tbl}${imgs}</section>`;
+    return html`<section><h3>${s.heading}</h3>${s.paragraphs.map((p) => (i === 2 ? html`<p class="muted">${p}</p>` : html`<p>${p}</p>`))}${tbl}${imgs}</section>`;
   });
   return html`<article class="iris-report"><h2>${m.title}</h2>${m.subtitle.map((s) => html`<p class="muted">${s}</p>`)}${body}
     <p class="muted ai-disclaimer">${rm.disclaimer}</p></article>`;

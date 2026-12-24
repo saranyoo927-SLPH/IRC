@@ -42,6 +42,15 @@ test('card header classes do not collide with the help chatbot panel (.iris-head
   assert.match(css, /\.iris-card-logo \{/);
 });
 
+test('the two lists have the labels ข้อสังเกต and ข้อเสนอแนะ; empty lists have none', () => {
+  const s = irisCardHtml(evil(), {}).toString();
+  assert.ok(s.includes('<h3>ข้อสังเกต</h3>') && s.includes('<h3>ข้อเสนอแนะ</h3>'));
+  assert.ok(s.indexOf('<h3>ข้อสังเกต</h3>') < s.indexOf('class="ai-anomaly"'));
+  assert.ok(s.indexOf('<h3>ข้อเสนอแนะ</h3>') < s.indexOf('<ol>'));
+  const e = irisCardHtml({ result: { summary: 'x', findings: [], recommendations: [] }, model: 'm' }).toString();
+  assert.ok(!e.includes('ข้อสังเกต') && !e.includes('ข้อเสนอแนะ'));
+});
+
 test('asOfText wins over asOf; no asOf at all leaves the part out; filterNote shows', () => {
   const a = irisCardHtml({ result: {}, model: 'm', asOf: '2026-12-18T03:00:00.000Z' }, { asOfText: 'ข้อมูล ณ ของหน้า', filterNote: IRIS_TEXT.filterNote }).toString();
   assert.ok(a.includes('ข้อมูล ณ ของหน้า') && a.includes(IRIS_TEXT.filterNote));
