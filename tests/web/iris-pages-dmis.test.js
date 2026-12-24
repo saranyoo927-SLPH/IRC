@@ -101,6 +101,31 @@ test('mount: IRIS buttons once the funds are in; the search box never filters th
   assert.equal(typeof ai[1].fy, 'number');
 });
 
+test('mount: a filter chip never cuts the report, and the card note follows the chip', async () => {
+  env = installDom({ api: reply() });
+  await V.mount(env.root);
+  await flush();
+  env.root.querySelector('#iris-go').click();
+  await flush();
+  const note = () => env.root.querySelector('#iris-card [data-iris-note]').textContent;
+  assert.equal(note(), '');
+  const chip = env.root.querySelectorAll('#dmis-chips [data-filter]').find((b) => b.getAttribute('data-filter') !== 'all');
+  assert.ok(chip, 'a chip other than all');
+  chip.click();
+  await flush();
+  assert.equal(note(), 'วิเคราะห์ตามปีงบที่เลือก ไม่รวมตัวกรองอื่นที่ตั้งไว้');
+  env.root.querySelector('#iris-report').click();
+  await flush();
+  const o = overlay();
+  // every fund row of the unfiltered model is in the report, whatever the chip hides on the page
+  for (const name of ['ไตวายเรื้อรัง', 'วัณโรค', 'ธาลัสซีเมีย']) assert.ok(o.textContent.includes(name), name);
+  o.querySelector('#iris-close').click();
+  env.root.querySelector('#dmis-chips [data-filter="all"]').click();
+  await flush();
+  assert.equal(note(), '');
+  assert.equal(env.calls.filter((c) => c[0] === 'erp.ai').length, 1);
+});
+
 test('mount: tlm.summary fails, IRIS buttons still work', async () => {
   env = installDom({ api: reply({ tlmFails: true }) });
   await V.mount(env.root);

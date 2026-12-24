@@ -24,10 +24,32 @@ const data = (fy, month) => plain(G.irisDataChart_(f.svc, { user: { username: 'v
 test('whole fy: overall stat, every month, per-month stats', () => {
   const r = data(2570, '');
   assert.equal(r.usable, true);
-  assert.equal(r.asOf, null);
+  assert.equal(r.asOf, f.svc.clock.nowIso()); // when the hub fetched the stats: the card's "ข้อมูล ณ"
   assert.deepEqual(r.data.stat, { patients: 4, due: 3, notDue: 1, insSent: 2, dueNotSent: 2, onTime: 1, late: 1, lateDaysDist: { '10': 1 } });
   assert.deepEqual(r.data.months, ['ต.ค.69', 'พ.ย.69']);
   assert.deepEqual(Object.keys(r.data.monthly), ['ต.ค.69', 'พ.ย.69']);
+});
+
+test('asOf: a cached stats fetch keeps the time it was fetched', () => {
+  const first = f.svc.clock.nowIso();
+  data(2570, '');
+  f.setNow(new Date(f.svc.clock.nowMs() + 60 * 1000).toISOString());
+  assert.equal(data(2570, '').asOf, first);
+});
+
+test('a histogram key that is not a whole number of days: its count goes in lateDaysOther, its text never does', () => {
+  const odd = JSON.parse(JSON.stringify(stats));
+  odd.overallByFY[2570].lateDaysDist = { '10': 1, '30+': 2, 'สมชาย ทดสอบ': 3, '2.5': 4 };
+  build(odd);
+  const r = data(2570, '');
+  assert.deepEqual(r.data.stat.lateDaysDist, { '10': 1 });
+  assert.equal(r.data.stat.lateDaysOther, 9);
+  assert.equal(call().ok, true);
+  const p = promptOf(0);
+  assert.ok(p.includes('lateDaysOther') && !p.includes('30+') && !p.includes('สมชาย'));
+  // none of them: no lateDaysOther at all
+  build();
+  assert.ok(!('lateDaysOther' in data(2570, '').data.stat));
 });
 
 test('one month: only that month', () => {

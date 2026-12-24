@@ -6,20 +6,33 @@ import { AI_STATUS, AI_LEVEL } from '../exec/ai.js';
 import { IRIS_TEXT } from './card.js';
 
 export const IRIS_TABLE_MAX = 30;
+// A chart with nothing to draw for the scope: the page card and the report both say so, never leave a gap.
+export const IRIS_NO_DATA = 'ไม่มีข้อมูลในช่วงที่เลือก';
 const NO_CHART = 'ไม่มีกราฟ (โหลดตัววาดกราฟไม่สำเร็จ)';
 
 const own = (t, k) => (typeof k === 'string' && Object.prototype.hasOwnProperty.call(t, k) ? t[k] : null);
 const str = (v) => (typeof v === 'string' ? v : '');
 // Word fonts and a plain-text paste may lack emoji glyphs: the report uses the labels of AI_LEVEL / AI_STATUS without the leading emoji.
-const plain = (s) => s.replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\s]+/u, '');
+// Emoji parts: pictographs, flag letters, the keycap mark, variation selector, joiner and the tag letters of subdivision flags.
+const EMOJI = '\\p{Extended_Pictographic}\\p{Regional_Indicator}\\uFE0F\\u200D\\u20E3\\u{E0020}-\\u{E007F}';
+const LEAD_EMOJI = new RegExp('^[' + EMOJI + '\\s]+', 'u');
+const ANY_EMOJI = new RegExp('[' + EMOJI + ']', 'gu');
+const plain = (s) => s.replace(LEAD_EMOJI, '');
 // AI-written text must carry no markdown or emoji into the Word file or the copied text.
-const clean = (v) => str(v).replace(/\*\*|__/g, '').replace(/^\s*#+\s*/gm, '').replace(/\|/g, ' ').replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, '')
+const clean = (v) => str(v).replace(/\*\*|__/g, '').replace(/^\s*#+\s*/gm, '').replace(/\|/g, ' ').replace(ANY_EMOJI, '')
   .replace(/[ \t]{2,}/g, ' ').replace(/^[ \t]+|[ \t]+$/gm, '').trim();
 const levelText = (lv) => plain((own(AI_LEVEL, lv) || AI_LEVEL.info).text);
 
 export function irisChart({ id, title, type, labels, datasets, stacked, unit }) {
   return { id, title, type, labels, datasets, stacked, unit, width: 1000, height: 500, docWidth: 600, section: 2, caption: title };
 }
+
+// A chart the page shows as a "no data" card: the report names it with IRIS_NO_DATA instead of drawing it.
+export function irisEmptyChart(title) {
+  return { title, empty: true };
+}
+
+const numbered = (list) => list.map((x, i) => `${i + 1}. ${x}`);
 
 export function buildIrisReport({ page, scopeLabel, asOfText, nowIso, filterNote, iris, irisError }) {
   const r = (iris && iris.result) || null;
@@ -35,27 +48,37 @@ export function buildIrisReport({ page, scopeLabel, asOfText, nowIso, filterNote
   })) : [];
   const recommendations = r && Array.isArray(r.recommendations) ? r.recommendations.map(clean).filter(Boolean) : [];
   const tables = (page.tables || []).map((t) => {
-    const total = t.rows.length;
+    // a row is cut or padded to the header, so a short or long row never shifts the columns of the Word table
+    const width = t.columns.length;
+    const rows = (Array.isArray(t.rows) ? t.rows : []).map((r) => Array.from({ length: width }, (_, i) => (Array.isArray(r) && r[i] !== undefined && r[i] !== null ? r[i] : '')));
+    const total = rows.length;
     const cut = total > IRIS_TABLE_MAX;
-    return { title: t.title, columns: t.columns, rows: cut ? t.rows.slice(0, IRIS_TABLE_MAX) : t.rows, moreHref: t.moreHref,
+    return { title: t.title, columns: t.columns, rows: cut ? rows.slice(0, IRIS_TABLE_MAX) : rows, moreHref: t.moreHref,
       note: cut ? `แสดง ${IRIS_TABLE_MAX} จาก ${total} แถว ดูทั้งหมดในหน้า ${page.title}` : '' };
   });
   const fileName = ('รายงาน_' + page.shortName + '_' + scopeLabel).replace(/[\s·/\\:*?"<>|]/g, '') + '.docx';
   // The title names the period, so the Word heading, the preview, the dialog label and the copied text all carry it.
   const title = [page.title, str(scopeLabel)].filter(Boolean).join(' · ');
-  return { title, subtitle, summary, irisMissing, tiles: page.tiles || [], charts: page.charts || [], tables, findings, recommendations, disclaimer: IRIS_TEXT.disclaimer, fileName };
+  const allCharts = page.charts || [];
+  const charts = allCharts.filter((c) => !c.empty);
+  const emptyCharts = allCharts.filter((c) => c.empty).map((c) => c.title);
+  return { title, subtitle, summary, irisMissing, tiles: page.tiles || [], charts, emptyCharts, tables, findings, recommendations, disclaimer: IRIS_TEXT.disclaimer, fileName };
 }
 
 const findingLine = (f) => `[${f.level}] ${f.title} — ${f.detail}${f.action ? ' แนะนำ: ' + f.action : ''}`;
 const adviceParas = (rm) => (rm.irisMissing ? [rm.irisMissing]
-  : [...rm.findings.map(findingLine), ...rm.recommendations.map((x, i) => `${i + 1}. ${x}`)]);
+  : [...rm.findings.map(findingLine), ...numbered(rm.recommendations)]);
+const chartNotes = (rm, images) => [
+  ...(rm.charts.length && !images.length ? [NO_CHART] : []),
+  ...(rm.emptyCharts || []).map((t) => `${t}: ${IRIS_NO_DATA}`),
+];
 
 // images: the charts that were drawn (renderChartPngs); charts that could not be drawn leave the no-chart note in section 3.
 export function reportDocxModel(rm, images = []) {
   const sections = [
     { heading: '1. บทสรุป', paragraphs: rm.irisMissing ? [rm.irisMissing] : rm.summary },
     { heading: '2. ตัวชี้วัดหลัก', paragraphs: [], table: { columns: ['รายการ', 'ค่า', 'หมายเหตุ'], rows: rm.tiles.map((t) => [t.label, t.value, t.sub || '']) } },
-    { heading: '3. กราฟ', paragraphs: rm.charts.length && !images.length ? [NO_CHART] : [] },
+    { heading: '3. กราฟ', paragraphs: chartNotes(rm, images) },
     ...rm.tables.map((t, i) => ({ heading: `4.${i + 1} ${t.title}`, paragraphs: t.note ? [t.note] : [], table: { columns: t.columns, rows: t.rows } })),
     { heading: '5. ข้อสังเกตและข้อเสนอแนะ', paragraphs: adviceParas(rm) },
   ];
@@ -81,7 +104,7 @@ export function reportPlainText(rm) {
   if (rm.irisMissing) L.push('ข้อสังเกตและข้อเสนอแนะ', rm.irisMissing, '');
   else {
     if (rm.findings.length) L.push('ข้อสังเกต', ...rm.findings.map((f) => '• ' + findingLine(f)), '');
-    if (rm.recommendations.length) L.push('ข้อเสนอแนะ', ...rm.recommendations.map((x, i) => `${i + 1}. ${x}`), '');
+    if (rm.recommendations.length) L.push('ข้อเสนอแนะ', ...numbered(rm.recommendations), '');
   }
   L.push(rm.disclaimer);
   return L.join('\n');

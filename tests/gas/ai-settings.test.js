@@ -73,6 +73,25 @@ test('bad key', () => {
   assert.deepEqual(Array.from(propsMap.entries()), before);
 });
 
+test('a good key with a bad model saves nothing: the old key, its time and the model all stay', () => {
+  A('admin.ai.save', { key: KEY, model: 'gemini-2.5-pro' });
+  const before = Array.from(propsMap.entries());
+  adv(60);
+  const r = A('admin.ai.save', { key: 'other-key-9876543210zyxwvuABCD', model: 'Bad Model!' });
+  assert.equal(r.error.code, 'INVALID_INPUT');
+  assert.equal(r.error.message, MODEL_BAD);
+  assert.deepEqual(Array.from(propsMap.entries()), before);
+  assert.equal(sheets.core.AUDIT.filter((x) => x.action === 'ai.settings.save').length, 1);
+});
+
+test('keyTail is the last four characters exactly, never more', () => {
+  const k = 'abcdefghij0123456789KLMNOPQR';
+  const r = A('admin.ai.save', { key: k });
+  assert.equal(r.data.keyTail, 'OPQR');
+  const all = JSON.stringify(r) + JSON.stringify(A('admin.ai.get'));
+  for (let n = 5; n <= k.length; n++) assert.ok(!all.includes(k.slice(-n)), String(n));
+});
+
 test('model', () => {
   assert.equal(A('admin.ai.save', { model: 'gemini-2.5-pro' }).data.model, 'gemini-2.5-pro');
   assert.equal(propsMap.get('GEMINI_MODEL'), 'gemini-2.5-pro');

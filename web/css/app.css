@@ -573,7 +573,7 @@ td.cell-wrap { white-space:normal; min-width:14em; line-height:1.5; overflow-wra
 /* ---------- น้อง IRIS: การ์ด หน้าต่างรายงาน พิมพ์ PDF ---------- */
 #iris-card { margin:0 0 16px; }
 #iris-card[hidden] { display:none; }
-#iris-status:empty { display:none; }
+#iris-status:empty, [data-iris-note]:empty { display:none; }
 #iris-card .iris-card { background:var(--surface); border:1px solid var(--line); border-radius:16px; padding:16px 20px; }
 .iris-report-overlay { position:fixed; inset:0; z-index:70; overflow:auto; background:rgba(18,51,91,.55); padding:0 12px 24px; }
 .iris-report-bar { position:sticky; top:0; z-index:1; display:flex; flex-wrap:wrap; align-items:center; gap:8px; max-width:900px; margin:0 auto 12px; padding:10px 12px; background:var(--ink); border-radius:0 0 12px 12px; }
@@ -583,12 +583,13 @@ td.cell-wrap { white-space:normal; min-width:14em; line-height:1.5; overflow-wra
 .iris-report-paper .iris-report h2:focus { outline:none; }
 .iris-report-paper table { width:100%; border-collapse:collapse; }
 .iris-report-paper th, .iris-report-paper td { border:1px solid #bbb; padding:4px 8px; text-align:left; }
+/* พิมพ์ขณะหน้าต่างรายงานเปิดอยู่ = พิมพ์รายงาน ทั้งจากปุ่ม "บันทึก PDF" (คลาส iris-printing) และจาก Ctrl+P (:has) */
 @media print {
-  body.iris-printing > *:not(.iris-report-overlay) { display:none !important; }
-  body.iris-printing .iris-report-overlay { position:static; inset:auto; overflow:visible; background:#fff; padding:0; }
-  body.iris-printing .iris-report-bar { display:none !important; }
-  body.iris-printing .iris-report-paper { max-width:none; padding:0; border:0; box-shadow:none; border-radius:0; }
-  body.iris-printing img, body.iris-printing tr { break-inside:avoid; }
+  body.iris-printing > *:not(.iris-report-overlay), body:has(> .iris-report-overlay) > *:not(.iris-report-overlay) { display:none !important; }
+  body.iris-printing .iris-report-overlay, body:has(> .iris-report-overlay) .iris-report-overlay { position:static; inset:auto; overflow:visible; background:#fff; padding:0; }
+  body.iris-printing .iris-report-bar, body:has(> .iris-report-overlay) .iris-report-bar { display:none !important; }
+  body.iris-printing .iris-report-paper, body:has(> .iris-report-overlay) .iris-report-paper { max-width:none; padding:0; border:0; box-shadow:none; border-radius:0; }
+  body.iris-printing img, body.iris-printing tr, body:has(> .iris-report-overlay) img, body:has(> .iris-report-overlay) tr { break-inside:avoid; }
 }
 
 /* ---------- IRIS ผู้ช่วยตอบคำถาม (js/helpbot/panel.js) ----------

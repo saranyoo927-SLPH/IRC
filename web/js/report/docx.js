@@ -2,6 +2,14 @@
 // docx is never imported statically and index.html never loads it; the <script> is created when a report button is clicked.
 export const DOCX_URL = 'https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js';
 const LOAD_ERROR = 'โหลดตัวสร้างไฟล์ Word ไม่สำเร็จ กรุณาตรวจการเชื่อมต่ออินเทอร์เน็ต';
+export const WORD_FAILED = 'สร้างไฟล์ Word ไม่สำเร็จ กรุณาลองใหม่';
+
+// The line a Word button shows when building the file failed: our own Thai messages (the loader, Chart.js missing) as
+// they are; anything else, such as an English error from the docx library or the browser, becomes WORD_FAILED.
+export function wordErrorText(err) {
+  const m = err && typeof err.message === 'string' ? err.message : '';
+  return /[\u0E01-\u0E5B]/.test(m) ? m : WORD_FAILED;
+}
 const FONT = 'TH Sarabun New';
 const FONT_UI = "'IBM Plex Sans Thai', system-ui, sans-serif";
 
@@ -121,7 +129,7 @@ export function chartConfig(spec) {
   const n = ds0.data.length;
   if (horiz) { options.indexAxis = 'y'; options.layout = { padding: { right: 150 } }; }
   plugins.push(valueLabels(fmtVal(spec.valueFormat)));
-  const base = horiz ? SKY : TEAL;
+  const base = ds0.color || (horiz ? SKY : TEAL); // an IRIS chart keeps its page colour; the Claim Center specs pass none
   const last = horiz ? NAVY : AMBER;
   return {
     type: 'bar',
@@ -183,9 +191,11 @@ export async function buildReportDocx(model, images = [], D = globalThis.docx) {
   });
   const tableOf = (t) => {
     const n = t.columns.length;
+    // every row has exactly one cell per column: a short row is padded, a long one cut, so Word never gets a ragged table
+    const rows = (Array.isArray(t.rows) ? t.rows : []).map((r) => Array.from({ length: n }, (_, i) => (Array.isArray(r) ? r[i] : undefined)));
     const w = Math.floor(CONTENT_W / n);
     const widths = t.columns.map(() => w);
-    const numeric = t.columns.map((_, i) => t.rows.some((r) => NUMERIC.test(String(r[i] ?? ''))));
+    const numeric = t.columns.map((_, i) => rows.some((r) => NUMERIC.test(String(r[i] ?? ''))));
     const edge = { style: BorderStyle.SINGLE, size: 4, color: 'BBBBBB' };
     return new Table({
       width: { size: w * n, type: WidthType.DXA },
@@ -193,13 +203,15 @@ export async function buildReportDocx(model, images = [], D = globalThis.docx) {
       borders: { top: edge, bottom: edge, left: edge, right: edge, insideHorizontal: edge, insideVertical: edge },
       rows: [
         new TableRow({ tableHeader: true, cantSplit: true, children: t.columns.map((c, i) => cell(c, w, { head: true, num: numeric[i] })) }),
-        ...t.rows.map((r) => new TableRow({ cantSplit: true, children: r.map((v, i) => cell(v, w, { num: numeric[i] })) })),
+        ...rows.map((r) => new TableRow({ cantSplit: true, children: r.map((v, i) => cell(v, w, { num: numeric[i] })) })),
       ],
     });
   };
 
   const K = [para(model.title, { bold: true, size: 40, color: '064e3b', align: AlignmentType.CENTER, after: 240 })];
-  for (const [i, t] of (model.subtitle || []).entries()) K.push(para(t, { size: 28, color: '555555', align: AlignmentType.CENTER, after: i === model.subtitle.length - 1 ? 200 : 40 }));
+  // subtitle: a list of lines; a single string is one line, anything else none
+  const subs = Array.isArray(model.subtitle) ? model.subtitle.map(String) : (typeof model.subtitle === 'string' && model.subtitle ? [model.subtitle] : []);
+  for (const [i, t] of subs.entries()) K.push(para(t, { size: 28, color: '555555', align: AlignmentType.CENTER, after: i === subs.length - 1 ? 200 : 40 }));
   const imageBlock = (im) => [
     new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 80, after: 60 },
       children: [new ImageRun({ data: im.png, transformation: { width: im.width, height: im.height } })] }),
