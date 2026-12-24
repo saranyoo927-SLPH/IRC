@@ -388,12 +388,14 @@ function dmisItems_(params, ctx, svc) {
 
 // The รายการ names (as AGG keeps them: trimmed, single spaces) of the funds whose items the caller may read, most rows
 // first. No person data, so no AUDIT; the cache key carries whether the caller sees DNAP, so OVERVIEW lists never mix.
+// FORBIDDEN needs no sheet, so it is checked before the cache; a cache hit reads no sheet at all.
 function dmisItemNames_(params, ctx, svc) {
   const p = params || {};
   const fund = dmisParseFund_(p.fund === undefined ? 'OVERVIEW' : p.fund);
-  const reps = dmisActiveReps_(svc);
-  const funds = dmisItemFunds_(reps, fund, ctx);
+  if (fund !== 'OVERVIEW' && !dmisCanSeeFund_(ctx, fund)) throw apiError_('FORBIDDEN');
   return dmisCached_(svc, ctx, 'dmis.itemNames', [fund, dmisCanSeeFund_(ctx, 'DNAP') ? 'dnap' : 'nodnap'], function () {
+    const reps = dmisActiveReps_(svc);
+    const funds = dmisItemFunds_(reps, fund, ctx);
     const repNos = Object.create(null);
     reps.forEach(function (r) { if (funds.indexOf(r.fund) !== -1) repNos[r.rep_no] = true; });
     const aggRows = svc.store('dmis').read('AGG').filter(function (a) { return repNos[a.rep_no] === true; });

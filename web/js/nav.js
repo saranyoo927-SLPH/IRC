@@ -146,6 +146,7 @@ export function navFor(caps, legacyUrls = LEGACY_URLS, modules = MODULES) {
     byGroup.get('ผู้ดูแลระบบ').push(
       { label: 'จัดการผู้ใช้', href: '#/admin/users', locked: false, icon: 'users' },
       { label: 'ประวัติการใช้งาน', href: '#/admin/audit', locked: false, icon: 'history' },
+      { label: 'ตั้งค่า AI', href: '#/admin/ai', locked: false, icon: 'settings' },
     );
   }
   // The manual: the hub, then one entry per topic, all under one parent row.
@@ -182,6 +183,7 @@ export function searchIndex(caps, legacyUrls = LEGACY_URLS, modules = MODULES) {
   if (has(caps, 'admin')) {
     out.push({ label: 'จัดการผู้ใช้', href: '#/admin/users', keywords: ['admin', 'users'] });
     out.push({ label: 'ประวัติการใช้งาน', href: '#/admin/audit', keywords: ['admin', 'audit'] });
+    out.push({ label: 'ตั้งค่า AI', href: '#/admin/ai', keywords: ['admin', 'ai', 'gemini', 'IRIS', 'คีย์'] });
   }
   out.push({ label: HELP_HUB.title, href: HELP_HUB.href, keywords: ['คู่มือ', 'วิธีใช้', HELP_HUB.title], locked: false });
   for (const t of HELP_TOPICS) out.push({ label: t.label, href: t.href, keywords: ['คู่มือ', 'วิธีใช้', t.title, ...t.pages], locked: !has(caps, t.cap) });

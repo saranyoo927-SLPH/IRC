@@ -32,7 +32,7 @@ const fake = makeFakeSvc({
   now: 'real',
   // Dev-only IP Dashboard service user (matches the fake login below); never a real secret.
   props: { PIN_PEPPER: 'dev', CHART_SVC_USER: CHART_DEV_USER, CHART_SVC_PIN: CHART_DEV_PIN, GEMINI_API_KEY: BILL_DEV_GEMINI_KEY, HELPBOT_KB_URL: KB_URL, HELPBOT_ROLES: 'VIEWER,EXECUTIVE,AUDITOR,CLAIM_STAFF,ADMIN' },
-  fetch: makeKbFetch(KB_URL, makeLegacyFetch({ tlmUrl: urlOf('TLM'), chartUrl: urlOf('CHART'), arUrl: urlOf('AR'), instUrl: urlOf('INST'), billUrl: urlOf('BILL'), d70Url: urlOf('D70'), kpiUrl: urlOf('KPI') }), path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../web/kb')),
+  fetch: makeKbFetch(KB_URL, makeLegacyFetch({ tlmUrl: urlOf('TLM'), chartUrl: urlOf('CHART'), arUrl: urlOf('AR'), instUrl: urlOf('INST'), billUrl: urlOf('BILL'), d70Url: urlOf('D70'), kpiUrl: urlOf('KPI') })),
   ai: makeGeminiFake(),
 });
 const { svc } = fake;

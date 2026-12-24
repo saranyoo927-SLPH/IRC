@@ -7,6 +7,9 @@ import { currentFyBE } from './home.js';
 import { skeletonRows } from '../auth-ui.js';
 import { pageHead } from '../ui/page.js';
 import { fitStyle } from '../ui/fit.js';
+import { mountIris } from '../iris/controller.js';
+import { IRIS_TEXT } from '../iris/card.js';
+import { dmisIrisReport } from '../iris/pages/dmis.js';
 
 const has = (caps, c) => Array.isArray(caps) && caps.includes(c);
 
@@ -195,6 +198,11 @@ export async function mount(root) {
       </div>
       <div id="dmis-grid" class="home-grid" aria-busy="true">${skeletonRows(6)}</div>
     </section>`.toString();
+  const iris = mountIris(root, {
+    page: 'dmis', href: '#/dmis', params: () => (state.data ? { fy } : null), scopeLabel: () => 'ปีงบ ' + fy,
+    asOfText: () => '', filterNote: () => (state.q.trim() !== '' || state.filter !== 'all' ? IRIS_TEXT.filterNote : ''),
+    report: () => dmisIrisReport(state.data, state.tlm, state.tlmError),
+  });
   const gridEl = root.querySelector('#dmis-grid');
   const chipsEl = root.querySelector('#dmis-chips');
   const qEl = root.querySelector('#dmis-q');
@@ -209,18 +217,21 @@ export async function mount(root) {
   // Treatment numbers come from the legacy TLM sheet: loaded beside the funds, never holding them up.
   const tlmDone = api('tlm.summary', { fy })
     .then((d) => { state.tlm = d; }, (err) => { state.tlmError = (err && err.message) || LOAD_FAILED; })
-    .then(() => { if (state.data) draw(); });
-  qEl.addEventListener('input', () => { state.q = qEl.value; if (state.data) draw(); });
+    .then(() => { if (state.data) draw(); iris.scopeChanged(); });
+  qEl.addEventListener('input', () => { state.q = qEl.value; if (state.data) draw(); iris.scopeChanged(); });
   chipsEl.addEventListener('click', (e) => {
     const b = e.target.closest('[data-filter]');
     if (!b) return;
     state.filter = b.dataset.filter;
     if (state.data) draw();
+    iris.scopeChanged();
   });
   try {
     state.data = await api('dmis.funds', { fy });
+    iris.scopeChanged();
     draw();
   } catch (err) {
+    iris.scopeChanged();
     gridEl.removeAttribute('aria-busy');
     gridEl.innerHTML = html`<div class="card error-box" role="alert"><h2>โหลดข้อมูลไม่สำเร็จ</h2><p class="muted">${(err && err.message) || ''}</p></div>`.toString();
   }

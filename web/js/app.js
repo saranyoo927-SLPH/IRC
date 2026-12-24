@@ -58,6 +58,7 @@ const ROUTES = [
   { pattern: 'dmis/:fund/items', view: () => import('./views/dmis-items.js') },
   { pattern: 'admin/users', view: () => import('./views/admin-users.js') },
   { pattern: 'admin/audit', view: () => import('./views/admin-audit.js') },
+  { pattern: 'admin/ai', view: () => import('./views/admin-ai.js') },
   { pattern: 'help', view: () => import('./views/help.js') },
   { pattern: 'help/:topic', view: () => import('./views/help.js') },
   { pattern: '', view: () => import('./views/home.js') },

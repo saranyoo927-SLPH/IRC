@@ -145,7 +145,7 @@ test('billReportModesHtml: three modes, no free text or key input', () => {
 test('static checks: no localStorage/apiKey/generativelanguage in the view; docx not statically imported', () => {
   const view = read('web/js/views/bill-report.js');
   for (const w of ['localStorage', 'apiKey', 'generativelanguage']) assert.ok(!view.includes(w), w);
-  const dx = read('web/js/bill/docx.js');
+  const dx = read('web/js/report/docx.js');
   assert.ok(!/^\s*import[^;\n]*docx@|^\s*import[^;\n]*from\s+['"][^'"]*docx@/m.test(dx));
   assert.ok(!/import\s*\(/.test(dx), 'no dynamic import either');
   assert.ok(dx.includes('https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js'));
