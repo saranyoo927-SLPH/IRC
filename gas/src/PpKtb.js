@@ -83,7 +83,8 @@ function ppKtbAddDays_(iso, days) {
   return d.getUTCFullYear() + '-' + p2(d.getUTCMonth() + 1) + '-' + p2(d.getUTCDate());
 }
 
-// Reads the DKTP evidence of Seamless For DMIS. Never throws: a missing DMIS or a failed read is a `skipped` value.
+// Reads the DKTP evidence of Seamless For DMIS. Never throws: a missing DMIS, one with no active DKTP REP yet and a
+// failed read are `skipped` values ('not-installed' | 'no-rep' | 'unreadable'): such a run cannot judge KTB items.
 // unmapped and warning never carry an ID, a name, an HN or a sheet ID. mapRows: the KTB_MAP rows when the caller has
 // read them already (the sync reads the sheet once per run); without them the sheet is read here.
 function ppKtbRead_(svc, nowMs, mapRows) {
@@ -99,7 +100,7 @@ function ppKtbRead_(svc, nowMs, mapRows) {
       if (r.rep_date > latest) latest = r.rep_date;
     });
     out.latestRepDate = latest;
-    if (!latest) { out.stale = true; out.warning = PP_KTB_WARN_NONE_; return out; }
+    if (!latest) { out.stale = true; out.skipped = 'no-rep'; out.warning = PP_KTB_WARN_NONE_; return out; }
     const age = ppKtbDaysSince_(latest, nowMs);
     out.stale = age === null || age > CONFIG.PP_KTB_STALE_DAYS;
     if (out.stale) out.warning = PP_KTB_WARN_STALE_;
@@ -142,7 +143,8 @@ function ppKtbRead_(svc, nowMs, mapRows) {
 }
 
 // The KTB status of each registry item of a KTB code. Pure. Items the criteria excluded (status 'excluded') are not
-// judged and get no row. Returns rows [{item, status, reason, paid}] and a job for each ktb-missing item.
+// judged and get no row. opts.skipped (the read's): an item without a group waits, with the reason of the skip, and
+// makes no job. Returns rows [{item, status, reason, paid}] and a job for each ktb-missing item.
 function ppKtbResolve_(items, opts) {
   const nowMs = opts.nowMs;
   const rows = [];
@@ -159,7 +161,10 @@ function ppKtbResolve_(items, opts) {
     }
     if (ineligible) { rows.push({ item: it, status: 'ineligible', reason: it.reason, paid: 0 }); return; }
     if (!ppCid13_(it.cid)) { rows.push({ item: it, status: 'ineligible', reason: 'ไม่มีเลขบัตร จับคู่ KTB ไม่ได้', paid: 0 }); return; }
-    if (opts.skipped) { rows.push({ item: it, status: 'ktb-waiting', reason: 'ยังอ่านข้อมูล KTB จาก DMIS ไม่ได้', paid: 0 }); return; }
+    if (opts.skipped) {
+      rows.push({ item: it, status: 'ktb-waiting', reason: opts.skipped === 'no-rep' ? PP_KTB_WARN_NONE_ : 'ยังอ่านข้อมูล KTB จาก DMIS ไม่ได้', paid: 0 });
+      return;
+    }
     const age = ppKtbDaysSince_(it.date, nowMs);
     if (age === null || age <= CONFIG.PP_KTB_WAIT_DAYS) { rows.push({ item: it, status: 'ktb-waiting', reason: '', paid: 0 }); return; }
     rows.push({ item: it, status: 'ktb-missing', reason: '', paid: 0 });

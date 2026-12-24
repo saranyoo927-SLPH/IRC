@@ -74,11 +74,11 @@ test('DMIS not installed → skipped not-installed, no groups', () => {
   assert.deepEqual(r.groups, []);
 });
 
-test('DMIS installed but no DKTP REP and no ITEMS_DKTP sheet → no throw, warning "ยังไม่มี REP DKTP ใน Seamless For DMIS"', () => {
+test('DMIS installed but no DKTP REP and no ITEMS_DKTP sheet → no throw, skipped no-rep, warning "ยังไม่มี REP DKTP ใน Seamless For DMIS"', () => {
   const f = setup({ reps: [], items: null });
   delete f.sheets.dmis.ITEMS_DKTP;
   const r = read(f);
-  assert.equal(r.skipped, '');
+  assert.equal(r.skipped, 'no-rep');
   assert.deepEqual(r.groups, []);
   assert.equal(r.stale, true);
   assert.equal(r.warning, 'ยังไม่มี REP DKTP ใน Seamless For DMIS');
@@ -194,6 +194,9 @@ test('resolve: skipped DMIS → waiting with reason, no jobs', () => {
   assert.deepEqual(r.jobs, []);
   // a group found still wins over the skip flag
   assert.equal(resolve([item({ ktb: grp() })], { skipped: 'unreadable' }).rows[0].status, 'ktb-paid');
+  // no DKTP REP at all: the same, with the read's own words
+  const none = resolve([item({ date: '2025-10-01' })], { skipped: 'no-rep' });
+  assert.deepEqual([none.rows.map((x) => [x.status, x.reason]), none.jobs], [[['ktb-waiting', 'ยังไม่มี REP DKTP ใน Seamless For DMIS']], []]);
 });
 
 test('agg counts the FY only and splits KTB-only items by registry months', () => {

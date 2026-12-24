@@ -298,17 +298,14 @@ test('DMIS not installed or unreadable: warning in SYNC_LOG, items ktb-waiting, 
 
 test('latest DKTP REP older than 31 days: warning in SYNC_LOG and pp.dashboard.warnings; jobs still made', () => {
   const fpg = fpgVisit(P(25), '2026-01-10');
-  const cases = { [WARN_STALE]: [dmisRep({ rep_date: '2026-11-13' })], [WARN_NONE]: [] };
-  for (const [warning, reps] of Object.entries(cases)) {
-    const f = setup({ visits: [fpg], reps });
-    sync(f);
-    assert.ok(warningsOf(f).includes(warning), warning);
-    assert.equal(svcRow(f, keyOf(fpg, 'PPFS-062')).status, 'ktb-missing', warning);
-    assert.deepEqual(live(f, 'EXC').map((x) => x.type), ['ktb-missing'], warning);
-    const d = call(f, G, null, 'pp.dashboard', { fy: 2569 }).data;
-    assert.deepEqual(d.warnings, [warning]);
-    assert.deepEqual([d.ktb.stale, d.ktb.skipped, d.ktb.latestRepDate], [true, '', reps.length ? '2026-11-13' : '']);
-  }
+  const f = setup({ visits: [fpg], reps: [dmisRep({ rep_date: '2026-11-13' })] });
+  sync(f);
+  assert.ok(warningsOf(f).includes(WARN_STALE));
+  assert.equal(svcRow(f, keyOf(fpg, 'PPFS-062')).status, 'ktb-missing');
+  assert.deepEqual(live(f, 'EXC').map((x) => x.type), ['ktb-missing']);
+  const d = call(f, G, null, 'pp.dashboard', { fy: 2569 }).data;
+  assert.deepEqual(d.warnings, [WARN_STALE]);
+  assert.deepEqual([d.ktb.stale, d.ktb.skipped, d.ktb.latestRepDate], [true, '', '2026-11-13']);
   // 31 days old is fresh enough.
   const fresh = setup({ visits: [fpg], reps: [dmisRep({ rep_date: '2026-11-14' })] });
   sync(fresh);
@@ -386,10 +383,25 @@ const caseOf = (f, key) => plain(f.sheets.pp.CASES.find((c) => c.case_key === G.
 const notesOf = (f, c) => f.sheets.pp.CASE_LOG.filter((l) => l.case_id === c.case_id).map((l) => l.note);
 const storeStm = (f, rows) => G.ppDataCommitWrites_(f.svc, [{ kind: 'STMROWS', fy: 2569, rows }], 'seed');
 
-test('a run whose KTB read is skipped (DMIS unreadable or not installed) leaves open ktb-missing cases alone; other cases still close; a later good run closes them', () => {
+test('DMIS installed with no DKTP REP at all: a skipped read: the warning, FPG past 180 days waits, no ktb-missing job', () => {
+  const fpg = fpgVisit(P(25), '2026-01-10');
+  const f = setup({ visits: [fpg], reps: [] });
+  assert.equal(sync(f).status, 'ok');
+  assert.ok(warningsOf(f).includes(WARN_NONE));
+  const row = svcRow(f, keyOf(fpg, 'PPFS-062'));
+  assert.deepEqual([row.status, row.reason, row.expected], ['ktb-waiting', WARN_NONE, '40']);
+  assert.deepEqual([live(f, 'EXC').length, f.sheets.pp.CASES.length, agg(f, 'cards').atRisk], [0, 0, 0]);
+  const d = call(f, G, null, 'pp.dashboard', { fy: 2569 }).data;
+  assert.deepEqual(d.warnings, [WARN_NONE]);
+  assert.deepEqual([d.ktb.skipped, d.ktb.warning, d.ktb.latestRepDate], ['no-rep', WARN_NONE, '']);
+  assert.deepEqual(counts(d.ktb), { ...ZERO_KTB, waiting: { count: 1, amount: 40 } });
+});
+
+test('a run whose KTB read is skipped (DMIS unreadable, not installed or with no DKTP REP) leaves open ktb-missing cases alone; other cases still close; a later good run closes them', () => {
   const modes = {
     unreadable: { off: (f) => { delete f.sheets.dmis.ITEMS_DKTP; }, on: () => {} },
     'not-installed': { off: (f) => f.svc.props.remove('DMIS_SPREADSHEET_ID'), on: (f) => f.svc.props.set('DMIS_SPREADSHEET_ID', 'dmis-id') },
+    'no-rep': { off: (f) => { f.sheets.dmis.REPS = []; }, on: (f) => { f.sheets.dmis.REPS = [dmisRep()]; } },
   };
   for (const [mode, m] of Object.entries(modes)) {
     const fpg = fpgVisit(P(40), '2026-01-10');
@@ -406,7 +418,8 @@ test('a run whose KTB read is skipped (DMIS unreadable or not installed) leaves 
     const r2 = sync(f);
     assert.equal(r2.status, 'ok', mode);
     assert.equal(agg(f, 'ktb').skipped, mode, mode);
-    assert.equal(svcRow(f, keyOf(fpg, 'PPFS-062')).status, 'ktb-waiting', mode);
+    assert.deepEqual([svcRow(f, keyOf(fpg, 'PPFS-062')).status, svcRow(f, keyOf(fpg, 'PPFS-062')).reason],
+      ['ktb-waiting', mode === 'no-rep' ? WARN_NONE : 'ยังอ่านข้อมูล KTB จาก DMIS ไม่ได้'], mode);
     assert.deepEqual(caseOf(f, keyOf(fpg, 'PPFS-062')), k1, mode + ': the ktb-missing case is not patched');
     assert.deepEqual(notesOf(f, k1), kNotes, mode + ': no CASE_LOG line for the ktb-missing case');
     assert.deepEqual([caseOf(f, keyOf(anc, 'PPFS-001')).open, notesOf(f, u1)], ['FALSE', ['ปิดจากข้อมูลต้นทาง']], mode + ': the unpaid case closes');
@@ -422,7 +435,7 @@ test('a run whose KTB read is skipped (DMIS unreadable or not installed) leaves 
   }
 });
 
-test('a KTB read that is stale or finds no DKTP REP is not skipped: ktb-missing cases it no longer makes close', () => {
+test('a stale KTB read is not skipped: ktb-missing cases it no longer makes close', () => {
   // A stale REP pays the FPG.
   const fpg = fpgVisit(P(42), '2026-01-10');
   const f = setup({ visits: [fpg] });
@@ -434,18 +447,6 @@ test('a KTB read that is stale or finds no DKTP REP is not skipped: ktb-missing 
   sync(f);
   assert.deepEqual([agg(f, 'ktb').skipped, agg(f, 'ktb').warning, svcRow(f, keyOf(fpg, 'PPFS-062')).status], ['', WARN_STALE, 'ktb-paid']);
   assert.deepEqual([caseOf(f, keyOf(fpg, 'PPFS-062')).open, notesOf(f, c1)], ['FALSE', ['ปิดจากข้อมูลต้นทาง']]);
-
-  // No DKTP REP at all, and FPG switched off: the item is no KTB item any more.
-  const fpg2 = fpgVisit(P(43), '2026-01-10');
-  const g = setup({ visits: [fpg2] });
-  sync(g);
-  const c2 = caseOf(g, keyOf(fpg2, 'PPFS-062'));
-  assert.equal(c2.exc_type, 'ktb-missing');
-  g.sheets.dmis.REPS = [];
-  G.ppSetSettings_(g.svc, { 'fy.2569.counted': JSON.stringify({ fpg: false }) }, 'admin1');
-  sync(g);
-  assert.deepEqual([agg(g, 'ktb').skipped, agg(g, 'ktb').warning], ['', WARN_NONE]);
-  assert.deepEqual([caseOf(g, keyOf(fpg2, 'PPFS-062')).open, notesOf(g, c2)], ['FALSE', ['ปิดจากข้อมูลต้นทาง']]);
 });
 
 test('an FY 2568 FPG inside the read window, over 180 days with no group: a KTB item, but no SVC row and no ktb-missing job in FY 2569', () => {

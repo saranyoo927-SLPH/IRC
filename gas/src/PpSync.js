@@ -249,7 +249,7 @@ const PP_SYNC_KTB_UNMAPPED_MAX = 50;
 // Returns { services, statements, extraSvc:[{item, status, reason, paid, route}], extraJobs, criteria,
 // registryMonths:Set<yyyy-mm>, candidates, ktb, ktbRows, ktbSkipped } (candidates: the FY's visits for staff review;
 // ktb: the AGG of ppKtbAgg_; ktbRows: the ppKtbResolve_ rows of the window; ktbSkipped: the KTB read's `skipped`,
-// 'not-installed' or 'unreadable' when this run could not judge KTB items, else '').
+// 'not-installed', 'no-rep' or 'unreadable' when this run could not judge KTB items, else '').
 function ppSyncInputs_(svc, run, E) {
   const fy = run.fy, settings = run.settings;
   const visits = [], stm = [], pricesByFy = {}, countedByFy = {}, read = {};
@@ -333,6 +333,8 @@ function ppSyncInputs_(svc, run, E) {
 //   seed pairs decide which codes go through KTB, so those items wait instead of raising Statement jobs.
 // - DMIS not installed warns like an unreadable read when the FY has a KTB code: either way the run makes no
 //   ktb-missing job (KTB doc 5.2). With no KTB code nothing goes through KTB and there is nothing to warn about.
+// - DMIS with no active DKTP REP yet is skipped the same way (no job, KTB doc 5.2's "no false set of jobs") and keeps
+//   its own warning 'ยังไม่มี REP DKTP ใน Seamless For DMIS'.
 function ppSyncKtbRead_(svc, run) {
   let mapRows = null;
   try { mapRows = svc.store('pp').read('KTB_MAP'); } catch (e) { mapRows = null; }
@@ -734,9 +736,9 @@ function ppSyncSlotRows_(svc, E, run, svcRows, stmRows, cases, summary, ruleHeal
 // sync owns are patched, and only on rows where one of them changes: manual_state, assignee, note, updated_at and
 // updated_by belong to the staff (set once when the sync adds a case). last_seen_run is written with any change; an
 // open case is seen by every run until one closes it, which sets the last run that saw it (the live run before this).
-// ktbSkipped (the run's KTB read `skipped`: DMIS not installed or unreadable): such a run makes no ktb-missing job by
-// design, so it leaves the open ktb-missing cases it did not make as they are, unpatched and unlogged; every other
-// case type closes as usual. A KTB read that worked (stale or without a DKTP REP included) closes them as usual.
+// ktbSkipped (the run's KTB read `skipped`: DMIS not installed, without a DKTP REP, or unreadable): such a run makes no
+// ktb-missing job by design, so it leaves the open ktb-missing cases it did not make as they are, unpatched and
+// unlogged; every other case type closes as usual. A KTB read that worked (a stale one included) closes them as usual.
 function ppSyncCasePlan_(svc, run, cases, rows, lastRunId, ktbSkipped) {
   const now = svc.clock.nowIso();
   const fy = String(run.fy);
