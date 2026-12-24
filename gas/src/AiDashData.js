@@ -22,6 +22,11 @@ const IRIS_PAGE_INFO_ = {
     about: 'การติดตามการส่งชาร์ตผู้ป่วยในที่จำหน่ายแล้วให้ประกัน: ส่งแล้ว รอส่ง ค้างส่งเกินกำหนด ส่งทันเวลาเทียบชาร์ตช้า และจำนวนวันที่เกินกำหนด ทั้งปีงบประมาณ (stat คือยอดรวมของช่วงที่เลือก, monthly คือยอดรายเดือน)',
     units: 'จำนวนเป็นราย (ชาร์ต); patients คือผู้ป่วยจำหน่าย, due คือถึงกำหนดส่ง, notDue คือยังไม่ถึงกำหนด, insSent คือส่งแล้ว, dueNotSent คือค้างส่ง (เกินกำหนดแต่ยังไม่ส่ง), onTime คือส่งทันเวลา, late คือส่งช้า; lateDaysDist คือจำนวนชาร์ตตามจำนวนวันที่เกินกำหนด (คีย์คือจำนวนวัน)',
   },
+  inst: {
+    name: 'อุปกรณ์/อวัยวะเทียม',
+    about: 'การเบิกอุปกรณ์และอวัยวะเทียมจากระบบอุปกรณ์: จำนวนครั้งและยอดชดเชยผู้ป่วยนอก (OP) และผู้ป่วยใน (IP) แนวโน้มรายเดือน และรายการอุปกรณ์ 10 อันดับแรกตามยอดชดเชยและตามปริมาณการใช้ หน้านี้ไม่มีปีงบ แสดงข้อมูลล่าสุดจากระบบอุปกรณ์',
+    units: 'ยอดชดเชยเป็นบาท; opCount/ipCount คือจำนวนครั้ง; monthly คืออนุกรมรายเดือน (labels, op, ip เป็นยอดชดเชย); topOpComp/topIpComp คืออุปกรณ์เรียงตามยอดชดเชย (บาท); topOpUsage/topIpUsage คืออุปกรณ์เรียงตามจำนวนที่ใช้ (ชิ้น)',
+  },
 };
 
 const IRIS_FY_ = {
@@ -29,6 +34,7 @@ const IRIS_FY_ = {
   dmis: function (svc, v) { return dmisParseFy_(v); },
   'ar-ipd': function (svc, v) { return v === 'all' || v === '' ? 'all' : tlmParseFy_(v); },
   chart: function (svc, v) { return tlmParseFy_(v); },
+  inst: function (svc, v) { return 'all'; },
 };
 
 // aggregates of the Claim Center: the sections of billAiData_ plus the fund pivot as names and amounts only
@@ -94,11 +100,22 @@ function irisDataChart_(svc, ctx, fy, month) {
   return { usable: !!stat && stat.patients > 0, data: { stat: stat, months: months, monthly: monthly }, asOf: null };
 }
 
+// aggregates of the equipment dashboard: the reduced summary only (item names and numbers); no fiscal year, no month
+function irisDataInst_(svc, ctx, fy, month) {
+  const loaded = instDashLoad_(svc);
+  const s = loaded.summary;
+  if (!s) return { usable: false, data: {}, asOf: loaded.fetchedAt || null };
+  const data = {};
+  ['opCount', 'opComp', 'ipCount', 'ipComp', 'monthly', 'topOpComp', 'topIpComp', 'topOpUsage', 'topIpUsage'].forEach(function (k) { data[k] = s[k]; });
+  return { usable: true, data: data, asOf: loaded.fetchedAt || null };
+}
+
 const IRIS_DATA_ = {
   bill: irisDataBill_,
   dmis: irisDataDmis_,
   'ar-ipd': irisDataAr_,
   chart: irisDataChart_,
+  inst: irisDataInst_,
 };
 
 // Ports of the AR dashboard's helpers (web/js/views/ar-dashboard.js); tests/gas/ai-dash-ar.test.js holds both to the same answers.
