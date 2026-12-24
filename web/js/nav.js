@@ -24,7 +24,7 @@ const AR_SUB_SET = { label: 'การตั้งค่าลูกหนี้
 export const MODULES = [
   { code: 'EXEC', title: 'ภาพรวมผู้บริหาร', desc: 'รายได้รวมและความคืบหน้าเทียบแผนของโรงพยาบาล', icon: 'layout-dashboard', group: 'ภาพรวม', live: true, routes: { dashboard: '#/exec' } },
   { code: 'BILL', title: 'รายงานการเรียกเก็บชดเชยค่าบริการทางการแพทย์', desc: 'ยอดเรียกเก็บและเงินชดเชยจาก สปสช. แยกตามกองทุน', icon: 'receipt', group: 'รายได้-การเงิน', live: true, routes: { dashboard: '#/bill' },
-    sub: { label: 'Claim Center', icon: 'receipt' },
+    sub: { label: 'Claim Center', icon: 'money-growth' },
     extra: [
       { label: 'ตารางรายกองทุน', href: '#/bill/detail', cap: 'view.summary', icon: 'list-checks' },
       { label: 'รายงานผู้บริหาร (AI/Word)', href: '#/bill/report', cap: 'view.reports', icon: 'file-text' },
@@ -32,7 +32,7 @@ export const MODULES = [
   // The finance group reads Claim Center, Seamless For DMIS, then การเงินการคลัง (FIN and FKPI).
   { code: 'DMIS', title: 'Seamless For DMIS', desc: 'ติดตามไฟล์ REP และเงินชดเชยรายกองทุนจาก DMIS', icon: 'file-check', group: 'รายได้-การเงิน', live: true,
     routes: { dashboard: '#/dmis', summary: '#/dmis/OVERVIEW/summary', individual: '#/dmis/OVERVIEW/items' },
-    sub: { label: 'Seamless For DMIS', icon: 'file-check' },
+    sub: { label: 'Seamless For DMIS', icon: 'insurance-clipboard' },
     // The guide and settings stay inside the DMIS submenu: the group is shared with Claim Center and FIN.
     extra: [
       { label: 'ติดตามรายการไม่ชดเชย', href: '#/dmis/cases', cap: 'view.individual', icon: 'list-checks' },
@@ -43,18 +43,18 @@ export const MODULES = [
     ] },
   { code: 'PP', title: 'PP Claim', desc: 'ตรวจเงินชดเชยบริการส่งเสริมสุขภาพและป้องกันโรค (PP Fee Schedule) จาก Statement รายบริการ',
     icon: 'heart-pulse', group: 'รายได้-การเงิน', live: true, routes: { dashboard: '#/pp' },
-    sub: { label: 'PP Claim', icon: 'heart-pulse' },
+    sub: { label: 'PP Claim', icon: 'people-care' },
     extra: [
       { label: 'ศูนย์งานที่ต้องดำเนินการ', href: '#/pp/work', cap: 'view.individual', icon: 'list-checks' },
       { label: 'ตรวจรายกองทุน/รายคน', href: '#/pp/audit', cap: 'view.individual', icon: 'search' },
       { label: 'ตั้งค่า PP Claim', href: '#/pp/settings', cap: 'admin', icon: 'settings' },
     ] },
   { code: 'FIN', title: 'การเงินการคลัง', desc: 'รายรับ รายจ่าย และแผนการเงินการคลังประจำปี', icon: 'wallet', group: 'รายได้-การเงิน', live: true, routes: { dashboard: '#/fin' },
-    sub: { label: 'การเงินการคลัง', icon: 'wallet' }, short: { dashboard: 'แผนเงินบำรุง' },
+    sub: { label: 'การเงินการคลัง', icon: 'coins-sprout' }, short: { dashboard: 'แผนเงินบำรุง' },
     extra: [{ label: 'PlanFin', href: '#/fin/planfin', cap: 'view.summary', icon: 'line-chart' }] },
   // TPS, Risk Score and Unit Cost share the FIN submenu, after its own pages.
   { code: 'FKPI', title: 'ตัวชี้วัดการเงิน', desc: 'คะแนน TPS, Risk Score และต้นทุนต่อหน่วย', icon: 'gauge', group: 'รายได้-การเงิน', live: true, routes: { dashboard: '#/fkpi' },
-    sub: { label: 'การเงินการคลัง', icon: 'wallet' }, short: { dashboard: 'TPS' },
+    sub: { label: 'การเงินการคลัง', icon: 'coins-sprout' }, short: { dashboard: 'TPS' },
     extra: [{ label: 'Risk Score', href: '#/fkpi/risk', cap: 'view.summary', icon: 'shield-check' },
       { label: 'Unit Cost', href: '#/fkpi/unitcost', cap: 'view.summary', icon: 'calculator' }] },
   { code: 'STRAT', title: 'แผนยุทธศาสตร์', desc: 'ตัวชี้วัด KPI และการใช้งบตามแผนยุทธศาสตร์', icon: 'target', group: 'ยุทธศาสตร์', live: true, routes: { dashboard: '#/strat' },

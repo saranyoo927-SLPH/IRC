@@ -10,7 +10,8 @@ const read = (p) => readFileSync(new URL('../../' + p, import.meta.url), 'utf8')
 test('every icon name used by the app is in the bundled set', () => {
   const names = new Set(['circle', 'file-check', 'folder']);
   for (const m of MODULES) names.add(m.icon);
-  for (const g of navFor(['admin', 'view.summary', 'view.individual', 'dmis.import'])) for (const i of g.items) names.add(i.icon);
+  // menu items and the submenu heads they sit under
+  for (const g of navFor(['admin', 'view.summary', 'view.individual', 'dmis.import'])) for (const i of g.items) { names.add(i.icon); if (i.parentIcon) names.add(i.parentIcon); }
   const files = ['web/js/shell.js', 'web/js/ui/cmdk.js', ...readdirSync(new URL('../../web/js/views/', import.meta.url)).map((f) => 'web/js/views/' + f),
     ...readdirSync(new URL('../../web/js/inst/', import.meta.url)).map((f) => 'web/js/inst/' + f),
     ...readdirSync(new URL('../../web/js/bill/', import.meta.url)).map((f) => 'web/js/bill/' + f),

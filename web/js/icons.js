@@ -84,6 +84,15 @@ const SHAPES = {
   'city-bus': '<path %a d="M5 5.5h14a2 2 0 0 1 2 2v9H3v-9a2 2 0 0 1 2-2z"/><path d="M3 11h13M7.5 5.5V11M12 5.5V11M16.5 6v10"/><circle cx="6" cy="18.5" r="1.8"/><circle cx="18" cy="18.5" r="1.8"/>',
   teacher: '<circle cx="5.5" cy="7" r="2.5"/><path d="M2 21v-4a3.5 3.5 0 0 1 7 0v4z"/><rect %a x="11.5" y="3.5" width="10" height="11.5" rx="1.2"/><rect x="15" y="7" width="3.5" height="4" rx="0.4"/><path d="M8.5 20 16.5 10"/>',
   'passenger-train': '<path %a d="M3 7h6v9H3z"/><path d="M13 8h6.5a1.5 1.5 0 0 1 1.5 1.5V16h-8z"/><path d="M3 11h6M13 11.5h8M9 14h4"/><circle cx="5.5" cy="18.5" r="1.2"/><circle cx="17.5" cy="18.5" r="1.2"/><path d="M2 21h20M2 17.5h1M21 17.5h1"/>',
+  // Finance submenu heads. Not IconSaga: drawn for this app from the owner's pictures, in the same duo style.
+  // Claim Center: a coin with a rising arrow
+  'money-growth': '<circle %a cx="10" cy="8.5" r="6"/><path d="M12.1 6.7c-.4-.6-1.1-.9-2.1-.9-1.2 0-2 .6-2 1.4 0 1.9 4.2 1 4.2 2.9 0 .9-.9 1.4-2.2 1.4-1 0-1.8-.3-2.2-.9"/><path d="M10 4.4v1.4M10 11.5v1.4"/><path d="M3 20.5 9 15.8l3.5 2.7L21 10"/><path d="M17 10h4v4"/>',
+  // Seamless For DMIS: a clipboard with a cross and a shield
+  'insurance-clipboard': '<rect %a x="3.5" y="4" width="13" height="17.5" rx="2"/><rect %a x="7" y="2.5" width="6" height="3" rx="1"/><path d="M8.9 8.3h2.2v1.9H13v2.2h-1.9v1.9H8.9v-1.9H7v-2.2h1.9z"/><path d="M6.5 17.5h4"/><path %a d="M17.5 11.5 21.5 13v3.3c0 2.5-1.7 4.3-4 5.2-2.3-.9-4-2.7-4-5.2V13z"/><path d="M15.8 16.4l1.2 1.2 2.4-2.5"/>',
+  // PP Claim: three people under a cross
+  'people-care': '<path %a d="M10.9 1.75h2.2v1.4h1.4v2.2h-1.4v1.4h-2.2v-1.4H9.5v-2.2h1.4z"/><circle cx="12" cy="11.5" r="2.6"/><path %a d="M6.8 21a5.2 5.2 0 0 1 10.4 0z"/><circle cx="5.3" cy="12.8" r="2.1"/><circle cx="18.7" cy="12.8" r="2.1"/><path d="M2.5 20.5a3.4 3.4 0 0 1 3.6-3.4"/><path d="M21.5 20.5a3.4 3.4 0 0 0-3.6-3.4"/>',
+  // การเงินการคลัง: coin stacks, a sprout and a rising arrow
+  'coins-sprout': '<path %a d="M3 13.5v6c0 .9 2.1 1.6 4.75 1.6s4.75-.7 4.75-1.6v-6z"/><ellipse cx="7.75" cy="13.5" rx="4.75" ry="1.6"/><path d="M3 16.5c0 .9 2.1 1.6 4.75 1.6s4.75-.7 4.75-1.6"/><path d="M7.75 11.9V7.5"/><path %a d="M7.75 9.5C7.75 7.3 6.1 6 3.8 6c0 2.2 1.7 3.5 3.95 3.5z"/><path %a d="M7.75 7.5c0-2.5 2-4.5 5-4.5 0 3-2 4.5-5 4.5z"/><path %a d="M14.5 17v3c0 .7 1.5 1.2 3.25 1.2S21 20.7 21 20v-3z"/><ellipse cx="17.75" cy="17" rx="3.25" ry="1.2"/><path d="M17.75 14V4.5M15.25 7l2.5-2.5L20.25 7"/>',
 };
 
 // Name used in the markup (lucide naming) -> IconSaga icon id, where the two differ.
