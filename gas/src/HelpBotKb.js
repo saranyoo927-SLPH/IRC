@@ -45,13 +45,21 @@ function helpbotFetchJson_(svc, base, file) {
   return obj;
 }
 
+// A section the prompts can read: an id and a [first, last] page pair of whole numbers.
+function helpbotSectionOk_(s) {
+  return !!s && typeof s === 'object' && typeof s.id === 'string' && Array.isArray(s.pages) && s.pages.length === 2 &&
+    Number.isInteger(s.pages[0]) && Number.isInteger(s.pages[1]);
+}
+
 function helpbotKb_(svc) {
   // The property is the off-switch: with it removed IRIS refuses at once, even while the KB is still cached.
   let base = String(svc.props.get('HELPBOT_KB_URL') || '');
   if (!base) throw apiError_('UPSTREAM_FAILED', HELPBOT_NOT_READY);
-  const cached = cacheGetJson_(svc, 'hb:kb');
-  if (cached) return cached;
   if (base.charAt(base.length - 1) !== '/') base += '/';
+  // keyed by the URL (hashed: a cache key is at most 250 characters), so a new URL loads its own KB at once
+  const cacheKey = 'hb:kb:' + aiHash_(base);
+  const cached = cacheGetJson_(svc, cacheKey);
+  if (cached) return cached;
   let kb;
   try {
     const index = helpbotFetchJson_(svc, base, 'index.json');
@@ -59,9 +67,10 @@ function helpbotKb_(svc) {
     if (!Array.isArray(manual.topics) || !Array.isArray(index.docs)) throw new Error('bad shape');
     const docs = index.docs.map(function (d) {
       const doc = helpbotFetchJson_(svc, base, d && d.file);
-      if (!Array.isArray(doc.pages) || !Array.isArray(doc.sections)) throw new Error('bad shape');
+      if (!Array.isArray(doc.pages) || !Array.isArray(doc.sections) || !doc.sections.every(helpbotSectionOk_)) throw new Error('bad shape');
       return doc;
     });
+    if (!index.docs.every(function (d) { return d && typeof d.label === 'string' && d.label.trim() !== ''; })) throw new Error('bad label');
     let ver = String(manual.version);
     docs.forEach(function (d) { ver += String(d.version); });
     kb = {
@@ -73,6 +82,6 @@ function helpbotKb_(svc) {
   } catch (e) {
     throw apiError_('UPSTREAM_FAILED', HELPBOT_NOT_READY);
   }
-  try { cachePutJson_(svc, 'hb:kb', kb, HELPBOT_KB_TTL_SEC); } catch (e) { /* best effort */ }
+  try { cachePutJson_(svc, cacheKey, kb, HELPBOT_KB_TTL_SEC); } catch (e) { /* best effort */ }
   return kb;
 }
