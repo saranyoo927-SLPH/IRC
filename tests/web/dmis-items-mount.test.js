@@ -2,6 +2,7 @@
 // backend: the รายการ box gets its suggestions from dmis.itemNames and sends what was typed with ค้นหา.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { installDom, fire, flush } from '../helpers/fake-dom.js';
 
 globalThis.location = { hash: '#/', hostname: 'example.org' };
@@ -54,6 +55,21 @@ test('the two service-date boxes wrap as one pair', async () => {
     assert.ok(pair, 'ตั้งแต่ is in a .field-pair');
     assert.equal(dom.root.querySelector('#i-to').closest('.field-pair'), pair);
   } finally { dom.uninstall(); }
+});
+
+test('รายการ sits after สิทธิ and before วันรับบริการ ตั้งแต่', async () => {
+  const dom = await openPage(() => ({ names: [] }));
+  try {
+    assert.deepEqual(dom.root.querySelectorAll('#i-form label').map((l) => l.textContent),
+      ['เลข REP', 'สถานะ', 'รหัส', 'สิทธิ', 'รายการ', 'วันรับบริการ ตั้งแต่', 'ถึง', 'ค้นหา PID / Trans ID']);
+  } finally { dom.uninstall(); }
+});
+
+test('the date pair may still wrap inside itself (a 320px phone)', () => {
+  const css = readFileSync(new URL('../../web/css/app.css', import.meta.url), 'utf8');
+  const rule = css.match(/\.filters \.field-pair \{([^}]*)\}/);
+  assert.ok(rule, '.filters .field-pair rule');
+  assert.match(rule[1], /flex-wrap:\s*wrap/);
 });
 
 test('names that fail to load leave no suggestions and no toast', async () => {
