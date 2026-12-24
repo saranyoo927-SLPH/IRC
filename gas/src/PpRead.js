@@ -88,7 +88,8 @@ function ppSyncedBy_(svc, runId) {
 // Dashboard numbers of one month from the slot's rows. Same fields as the FY summary; fund alerts exist only per FY.
 // The expected amount, the match rate and the funds count only the rows the engine judged (route 'stm'; a slot written
 // before routes existed has none) that are within the criteria; the services count the engine's rows and, like the
-// FY summary, every row outside the criteria as `ineligible`. A service's PPFS price is the one the FY summary gives
+// FY summary, every row outside the criteria as `ineligible`, and a service's rate is over its engine rows within
+// the criteria. A service's PPFS price is the one the FY summary gives
 // its label (fyServices = AGG services; null when absent). Rows of route 'ktb' with a KTB status count in the funds'
 // and services' `ktb`, as ppSyncAddKtb_ counts them for the FY (a service with no engine row counts its KTB rows and
 // shows their most common status), and make the month's own ktb block (ppMonthKtb_).
@@ -139,12 +140,14 @@ function ppMonthDashboard_(svcRows, stmRows, excRows, fyServices) {
   };
   svcRows.forEach(function (r) {
     const key = r.service || 'ไม่ระบุรายการ';
-    if (!services.has(key)) services.set(key, { service: key, count: 0, matched: 0, expected: 0, paid: 0, ineligible: 0, ktb: 0, status: new Map(), ktbStatus: new Map() });
+    if (!services.has(key)) services.set(key, { service: key, count: 0, counted: 0, matched: 0, expected: 0, paid: 0, ineligible: 0, ktb: 0, status: new Map(), ktbStatus: new Map() });
     const o = services.get(key);
-    if (PP_NOT_COUNTED_STATUSES.indexOf(r.status) !== -1) o.ineligible++;
+    const notCounted = PP_NOT_COUNTED_STATUSES.indexOf(r.status) !== -1;
+    if (notCounted) o.ineligible++;
     if (viaKtb(r)) { o.ktb++; tally(o.ktbStatus, r.status); }
     if ((r.route || 'stm') !== 'stm') return;
     o.count++;
+    if (!notCounted) o.counted++;
     if (PP_MATCHED_STATUSES.indexOf(r.status) !== -1) o.matched++;
     if (r.expected !== '') o.expected += ppNum_(r.expected);
     o.paid += ppNum_(r.paid);
@@ -155,7 +158,7 @@ function ppMonthDashboard_(svcRows, stmRows, excRows, fyServices) {
   const serviceOut = [];
   services.forEach(function (o) {
     serviceOut.push({
-      service: o.service, rate: o.count ? o.matched / o.count * 100 : 0, count: o.count || o.ktb, expected: ppRound2_(o.expected), paid: ppRound2_(o.paid),
+      service: o.service, rate: o.counted ? o.matched / o.counted * 100 : 0, count: o.count || o.ktb, expected: ppRound2_(o.expected), paid: ppRound2_(o.paid),
       topStatus: o.count ? topOf(o.status) : o.ktb ? topOf(o.ktbStatus) : 'ineligible', price: priceOf.has(o.service) ? priceOf.get(o.service) : null,
       ineligible: o.ineligible, ktb: o.ktb,
     });

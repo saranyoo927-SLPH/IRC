@@ -64,7 +64,8 @@ function executiveAlertData(rows){
  }).sort((a,b)=>b.alertScore-a.alertScore||b.outstanding-a.outstanding||((a.recovery??101)-(b.recovery??101)));
  return {alerts,p50,p75,totalOutstanding};
 }
-function aggregateServices(){let m=new Map();state.recon.forEach(r=>{let key=r.service_type||r.source_sheet||r.fund_sub||r.items?.[0]||'ไม่ระบุรายการ';if(!m.has(key))m.set(key,{key,count:0,matched:0,people:new Set(),expected:0,expectedN:0,paid:0});let o=m.get(key);o.count++;if(X.isMatchedStatus(r.matchStatus))o.matched++;if(r.cid||r.hn)o.people.add(r.cid||r.hn);if(r.expected!=null){o.expected+=r.expected;o.expectedN++}o.paid+=r.paid});return [...m.values()].map(o=>({...o,peopleCount:o.people.size,matchRate:o.count?o.matched/o.count*100:0,gap:o.expectedN?o.paid-o.expected:null}))}
+// Changed on purpose: matchRate leaves ineligible rows out (they have no entitlement to match); count keeps them.
+function aggregateServices(){let m=new Map();state.recon.forEach(r=>{let key=r.service_type||r.source_sheet||r.fund_sub||r.items?.[0]||'ไม่ระบุรายการ';if(!m.has(key))m.set(key,{key,count:0,counted:0,matched:0,people:new Set(),expected:0,expectedN:0,paid:0});let o=m.get(key);o.count++;if(r.ineligible!==true)o.counted++;if(X.isMatchedStatus(r.matchStatus))o.matched++;if(r.cid||r.hn)o.people.add(r.cid||r.hn);if(r.expected!=null){o.expected+=r.expected;o.expectedN++}o.paid+=r.paid});return [...m.values()].map(o=>({...o,peopleCount:o.people.size,matchRate:o.counted?o.matched/o.counted*100:0,gap:o.expectedN?o.paid-o.expected:null}))}
 function fundAuditKey(r){
  if(state.serviceMode==='sheet-services')return X.normText(r.source_sheet||r.fund_sub||r.service_type)||'ไม่ระบุ';
  return X.normText(r.fund_sub||r.source_sheet||r.service_type||r.right_sub||r.right_main)||'ไม่ระบุ';

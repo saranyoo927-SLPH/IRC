@@ -115,9 +115,21 @@ test('matchRate ignores ineligible rows; services rows count ineligible', () => 
   const row = s.services.find((v) => v.service === 'อะไรก็ได้');
   assert.equal(row.count, 4);
   assert.equal(row.ineligible, 2);
+  // the service's rate leaves its ineligible rows out too: 1 matched of 2 counted
+  assert.equal(row.rate, 50);
   // a run with only ineligible rows has no rate to show
   const only = run([svc({ price_code: 'PPFS-062', ineligible: true, ineligible_reason: 'x' })]);
   assert.equal(plain(G.ppSummarize_(only.E, only.exceptions, 2569)).cards.matchRate, 0);
+});
+
+test('a service with one matched row and one over-limit row has rate 100, ineligible 1', () => {
+  const ok = svc({ price_code: 'PPFS-062' });
+  const over = svc({ price_code: 'PPFS-062', ineligible: true, ineligible_reason: 'นับไปแล้ว' });
+  const out = run([ok, over], [stm(ok, 40)]);
+  const s = plain(G.ppSummarize_(out.E, out.exceptions, 2569));
+  const row = s.services.find((v) => v.service === 'อะไรก็ได้');
+  assert.deepEqual([row.rate, row.count, row.ineligible], [100, 2, 1]);
+  assert.equal(s.cards.matchRate, 100);
 });
 
 test('new exception types are known and ranked the same in sync and engine', () => {

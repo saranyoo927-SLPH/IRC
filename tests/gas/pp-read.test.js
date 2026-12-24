@@ -5,7 +5,7 @@ import { makeFakeSvc } from '../helpers/fakes.js';
 import { loginAs, call } from '../helpers/dmis.js';
 import { PP_PII, assertNoPpPii } from '../helpers/pp.js';
 import { BH, cid13, visit, seedPpData, ktbRow, dmisRep } from '../helpers/pp-data.js';
-import { PP_VISITS, PP_STMROWS, PP_STM } from '../fixtures/pp/visits.js';
+import { PP_VISITS, PP_STMROWS, PP_STM, stmOf } from '../fixtures/pp/visits.js';
 
 const { ctx: G, ev } = loadGas();
 
@@ -71,6 +71,24 @@ test('pp dashboard: missingMonths are the FY months up to now (or the FY end) wi
   G.ppDataCommitWrites_(f.svc, [{ kind: 'VISITS', fy: 2570, rows: [] }], 'seed');
   const d = call(f, G, null, 'pp.dashboard', { fy: 2570 }).data;
   assert.deepEqual([d.missingMonths, d.staleSource], [[], true]);
+});
+
+test('pp dashboard: a service\'s rate leaves its over-limit rows out (FY services and month view): rate 100, ineligible 1', () => {
+  const who = { hn: '990000351', cid: '99003511', name: PP_PII[6] };
+  const fpg = (date, time) => visit({ ...who, age: '40-00-00', date, time, bh: [BH.fpg], rep: '690000351' });
+  const first = fpg('2026-03-05', '0900'), again = fpg('2026-03-20', '0900'); // the second: นับไปแล้ว (1 ครั้งต่อปีงบ)
+  const f = synced({ visits: [first, again], stm: [stmOf(who, '2026-03-05', '690000351', '710351', 40)] });
+  const rows = slotRows(f, 'SVC');
+  assert.deepEqual(rows.map((r) => [r.date, r.status, r.route]).sort(), [['2026-03-05', 'paid', 'stm'], ['2026-03-20', 'ineligible', 'stm']]);
+  const name = rows[0].service;
+  const pick = (d) => d.services.find((x) => x.service === name);
+  const fy = call(f, G, null, 'pp.dashboard', { fy: 2569 }).data;
+  const month = call(f, G, null, 'pp.dashboard', { fy: 2569, month: '2026-03' }).data;
+  [fy, month].forEach((d, i) => {
+    const s = pick(d);
+    assert.deepEqual([s.rate, s.ineligible, s.count], [100, 1, 2], i ? 'month' : 'FY');
+    assert.equal(d.cards.matchRate, 100);
+  });
 });
 
 test('pp dashboard: lastRun skips busy runs (a refused run is not a run)', () => {
