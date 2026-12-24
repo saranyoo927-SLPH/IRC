@@ -13,7 +13,7 @@ import {
   planEntries, stageEntries, commitEntries, cancelEntries, setInclude, retryRegs, heldRegs, missingEntries, countsAfterCommit, anyImported,
 } from './opd-all-run.js';
 import { packSetupFiles } from './setup-files.js';
-import { previewHtml } from '../views/ar-opd-setup.js';
+import { previewHtml } from './opd-setup-preview.js';
 
 // Status words of an entry (opd-all-run.js); failed and commit-failed entries show their error instead.
 export const STATE_TEXT = {

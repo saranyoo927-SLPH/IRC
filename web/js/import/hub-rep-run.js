@@ -5,11 +5,12 @@ import { ApiError } from '../api.js';
 import { runArImport, commitArImport, withRowCapHint } from '../ar/import-run.js';
 
 // Only an API error (a backend answer or a network failure) has words fit for the clerk; anything else is a fixed line.
-const msgOf = (e, fallback) => (e instanceof ApiError && e.message) || fallback;
+export const msgOf = (e, fallback) => (e instanceof ApiError && e.message) || fallback;
 
 export const REP_STATE_TEXT = { pending: 'รอตรวจ', waiting: 'รอนำเข้าผู้จ่ายก่อนหน้า', ready: 'พร้อมนำเข้า', done: 'นำเข้าแล้ว' };
 
-const failedState = (e) => e.state === 'failed' || e.state === 'commit-failed';
+// A stage or a commit that failed: not imported without a retry.
+export const failedState = (e) => e.state === 'failed' || e.state === 'commit-failed';
 const held = (e) => e.state === 'ready' || (failedState(e) && e.importId);
 
 // groups (ordered by register) -> entries: the first group of each register is pending, the rest of it waits.
@@ -29,7 +30,7 @@ export async function stageRepEntries(api, entries, { ids = null, onProgress = (
     n++;
     try {
       const out = await runArImport(api, { reg: e.reg, kind: 'REP', fileNames: e.fileNames, rows: e.rows, meta: { payer: e.payer, template: e.template } },
-        { onProgress: (p) => onProgress({ id: e.id, n, of: todo.length, sent: p.sent, total: p.total }) });
+        { onProgress: (p) => { try { onProgress({ id: e.id, n, of: todo.length, sent: p.sent, total: p.total }); } catch { /* progress display only */ } } });
       Object.assign(e, { state: 'ready', importId: out.importId, preview: out.preview, sent: { rows: e.rows, refs: e.refs }, error: '' });
     } catch (err) {
       Object.assign(e, { state: 'failed', error: withRowCapHint(msgOf(err, 'ตรวจไฟล์ไม่สำเร็จ'), e.rows.length), importId: err?.importId ?? null });

@@ -9,7 +9,7 @@ import { installDom, fire, flush, xlsxFile } from '../helpers/fake-dom.js';
 globalThis.location = { hash: '#/', hostname: 'example.org' };
 
 const { ApiError } = await import('../../web/js/api.js');
-const { mount, hubHistoryHtml, STEP2_GATE, STEP1_HELD, REP_HELD, SETUP_PICK_GATE, HUB_MAX_FILE_BYTES } = await import('../../web/js/views/import-hub.js');
+const { mount, hubHistoryHtml, STEP2_GATE, STEP1_HELD, REP_HELD, SETUP_PICK_GATE, SETUP_UNREAD_GATE, HUB_MAX_FILE_BYTES } = await import('../../web/js/views/import-hub.js');
 const { parseHash, matchRoute } = await import('../../web/js/router.js');
 const { AR_REGS } = await import('../../web/js/ar/registers.js');
 const { fmtDateTimeBE } = await import('../../web/js/format.js');
@@ -37,6 +37,7 @@ const later = () => { let release; const p = new Promise((r) => { release = r; }
 // One ar.imports.list row.
 const H = (kind, day, file, state = 'done') => ({ kind, started_at: `2026-12-${day}T03:00:00Z`, username: 'ผู้ทดสอบ', file_names: file, row_count: 4, state });
 const HISTORY_FAILED = 'โหลดประวัติการนำเข้าไม่สำเร็จ';
+const HIST_HEAD = 'ประวัติการนำเข้า (ทุกงาน)';
 // Shown: neither it nor an ancestor is hidden.
 const visible = (el) => { for (let n = el; n; n = n.parentElement) if (n.hidden) return false; return true; };
 
@@ -162,6 +163,7 @@ test('the page head, its cards and the file cap; nothing dropped shows neither s
   await mid.drop(xlsxFile('mid.xls', HOS, { size: 30 * 1024 * 1024 }));
   assert.deepEqual(mid.listed(), ['mid.xls']);
   assert.doesNotMatch(mid.$('#h-list').textContent, /ไฟล์ใหญ่เกิน/, 'a 30 MB file on this page is read, not rejected');
+  assert.ok(visible(mid.$('#s-check')), 'and it was read: the HOSxP file went to step 1');
   assert.equal(visible(pg.$('#s-step')), false, 'a file that could not be read goes nowhere');
   assert.equal(visible(pg.$('#h2-step')), false);
 });
@@ -225,7 +227,8 @@ test('a setup file waiting for its template keeps step 2 shut and step 1 shown, 
   await pg.open();
   await pg.drop(hos(), stm());
   assert.equal(pg.$('#h-list tr.h-row').querySelectorAll('td')[2].querySelector('select') !== null, true);
-  assert.equal(SETUP_PICK_GATE, 'เลือกแม่แบบของไฟล์ในตาราง "ไฟล์ที่เลือก" ก่อน หรือกด "ข้ามขั้นที่ 1"');
+  // the way on names both: importing step 1 (with the template picked first) or the skip
+  assert.equal(SETUP_PICK_GATE, 'ตรวจ REP ได้หลังนำเข้าขั้นที่ 1 แล้ว หรือกด "ข้ามขั้นที่ 1" (ไฟล์ตั้งหนี้ที่ยังไม่ได้เลือกแม่แบบจะไม่ถูกนำเข้า: เลือกแม่แบบในตาราง "ไฟล์ที่เลือก" ก่อน)');
   assert.equal(pg.$('#h2-check').disabled, true);
   assert.equal(pg.$('#h2-gate').textContent, SETUP_PICK_GATE);
   assert.ok(visible(pg.$('#h-step1')));
@@ -524,10 +527,11 @@ test('history lists SETUP and REP of every installed register, newest first, and
   assert.deepEqual(pg.asked('ar.imports.list', at), ['OPD_UC', 'OPD_OFC', 'OPD_SSS']);
 });
 
-test('history that no register can answer, or without MAPPING, says it could not be loaded; a register that fails is left out', async (t) => {
+test('history that no register can answer says it could not be loaded; a register that fails is left out', async (t) => {
   const pg = openPage(t, { history: { OPD_UC: new Error('x'), OPD_OFC: new Error('x') } });
   await pg.open();
-  assert.equal(pg.$('#h-hist').textContent.trim(), HISTORY_FAILED);
+  assert.equal(pg.$('#h-hist h2').textContent, HIST_HEAD);
+  assert.equal(pg.$('#h-hist p').textContent.trim(), HISTORY_FAILED);
   assert.equal(pg.$('#h-hist').getAttribute('aria-busy'), null);
   // one register answers: the other is left out
   pg.back.history.OPD_OFC = [H('SETUP', '02', 'hos-2.xls')];
@@ -541,7 +545,8 @@ test('history waits on MAPPING: when it cannot be read, the history says it coul
   const pg = openPage(t, { mappings: new Error('ติดต่อไม่ได้') });
   await pg.open();
   assert.deepEqual(pg.asked('ar.imports.list'), []);
-  assert.equal(pg.$('#h-hist').textContent.trim(), HISTORY_FAILED);
+  assert.equal(pg.$('#h-hist h2').textContent, HIST_HEAD);
+  assert.equal(pg.$('#h-hist p').textContent.trim(), HISTORY_FAILED);
   assert.equal(pg.$('#h-hist').getAttribute('aria-busy'), null);
 });
 
@@ -582,7 +587,10 @@ test("the manual card tells what the page asks of the clerk: the period box, the
     'งวดของแม่แบบ', // the period box of a fixed-period template
     'กด "นำเข้า REP" อีกครั้ง', // the next payer of the same register
     'ไม่ได้ใช้', // files left out while their template is not picked
-    'เลือกแม่แบบของไฟล์ในตาราง "ไฟล์ที่เลือก" ก่อน',
+    'เลือกแม่แบบในตาราง "ไฟล์ที่เลือก" ก่อน',
+    'ไฟล์ HOSxP จะขึ้นว่า "ไม่รู้จัก"', // the setup templates could not be loaded
+    'ยังไม่ได้นำเข้า', // a next payer dropped by a cancel
+    'แถวที่มีเวลา', // the repeat rule of a row without a time
     'โหลดแม่แบบของทะเบียน', // what to do after a template-load warning
     'วางไฟล์เดิมอีกครั้ง',
     'ไม่ตรงกับเวลาใน VN (ราว 0.1%)', // spec 6.11
@@ -627,4 +635,49 @@ test("step 2's retry waits while step 1 holds a check", async (t) => {
   assert.equal(pg.$('#h2-again').disabled, true, 'a REP begin now would cancel the stage step 1 holds');
   await pg.click('#s-cancel');
   assert.equal(pg.$('#h2-again').disabled, false);
+});
+
+test('the skip button sits at the top of step 1, above its check and plan', async (t) => {
+  const pg = openPage(t);
+  await pg.open();
+  await pg.drop(hos(), stm());
+  const kids = pg.$('#h-step1').children;
+  const at = (el) => kids.indexOf(kids.find((k) => k === el || k.contains(el)));
+  assert.ok(at(pg.$('#h-skip')) < at(pg.$('#s-step')), 'the skip comes before step 1\'s check');
+  assert.ok(at(pg.$('#h-skip')) > at(pg.$('#s-msg')), 'and after its message line');
+});
+
+test('the history card keeps its heading while it loads', async (t) => {
+  const hold = later();
+  const pg = openPage(t, { listHolds: [hold.p] });
+  await pg.open();
+  assert.equal(pg.$('#h-hist').getAttribute('aria-busy'), 'true');
+  assert.equal(pg.$('#h-hist h2').textContent, HIST_HEAD);
+  hold.release();
+  await flush();
+  assert.equal(pg.$('#h-hist h2').textContent, HIST_HEAD);
+});
+
+test('setup templates that failed to load keep step 2 shut while a file read then is unknown, until it is dropped again or step 1 is skipped', async (t) => {
+  const STM_OFC = { ...STM_T, name: 'STM OFC', payer: 'จ่ายตรง' };
+  const pg = openPage(t, { templates: { OPD_UC: [SETUP_T, STM_T], OPD_OFC: [STM_OFC] }, fail: { 'ar.templates.list': { OPD_UC: new Error('down') } } });
+  await pg.open();
+  await pg.drop(hos(), stm());
+  assert.equal(pg.$('#h-list tr.h-row').querySelectorAll('td')[1].textContent, 'ไม่รู้จัก');
+  assert.ok(visible(pg.$('#h-step2')));
+  assert.equal(pg.$('#h2-check').disabled, true);
+  assert.equal(pg.$('#h2-gate').textContent, SETUP_UNREAD_GATE);
+  assert.equal(SETUP_UNREAD_GATE, 'ตรวจ REP ได้หลังนำเข้าขั้นที่ 1 แล้ว หรือกด "ข้ามขั้นที่ 1" (โหลดแม่แบบตั้งหนี้ไม่สำเร็จ ไฟล์ที่ขึ้นว่า "ไม่รู้จัก" อาจเป็นไฟล์ตั้งหนี้: วางไฟล์นั้นอีกครั้ง)');
+  assert.ok(visible(pg.$('#h-skip')));
+  // the templates load again: the HOSxP file dropped again is read in its row as a setup file
+  delete pg.back.fail['ar.templates.list'];
+  await pg.drop(hos());
+  assert.deepEqual(pg.listed(), ['hos.xls', 'stm.xls']);
+  assert.equal(pg.$('#h2-gate').textContent, STEP2_GATE);
+  // or skipped, while the file is still unknown
+  pg.back.fail['ar.templates.list'] = { OPD_UC: new Error('down') };
+  await pg.drop(unknown('u2.xlsx'));
+  assert.equal(pg.$('#h2-gate').textContent, SETUP_UNREAD_GATE);
+  await pg.click('#h-skip');
+  assert.equal(pg.$('#h2-gate').hidden, true);
 });

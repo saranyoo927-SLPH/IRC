@@ -539,3 +539,110 @@ test('the select or period box in use keeps the focus when the list is drawn aga
   assert.notEqual(s.box.querySelector('.h-ref'), ref);
   assert.equal(s.dom.document.activeElement, s.box.querySelector('.h-ref'));
 });
+
+test('one file is read with a bar that runs without a value (no stuck 0); the bar has a name', async (t) => {
+  const s = mountList(t);
+  const bar = () => s.box.querySelector('#h-read-bar');
+  assert.equal(bar().getAttribute('aria-label'), 'ความคืบหน้าการอ่านไฟล์');
+  const held = gate();
+  await s.drop({ ...xlsxFile('a.xls', HOS), arrayBuffer: async () => { await held.p; return { fakeSheets: { Sheet1: HOS } }; } });
+  assert.equal(s.box.querySelector('#h-read').hidden, false);
+  assert.equal(bar().hasAttribute('value'), false);
+  held.open();
+  await flush();
+  // two files: the bar counts the files read
+  const held2 = gate();
+  await s.drop(stm('b.xls'), { ...xlsxFile('c.xls', HOS), arrayBuffer: async () => { await held2.p; return { fakeSheets: { Sheet1: HOS } }; } });
+  assert.equal(bar().getAttribute('value'), '50');
+  held2.open();
+  await flush();
+});
+
+test('a large file is read with a line that says the page may not answer for a while', async (t) => {
+  const s = mountList(t);
+  const held = gate();
+  await s.drop({ ...xlsxFile('big.xls', HOS, { size: 12 * 1024 * 1024 }), arrayBuffer: async () => { await held.p; return { fakeSheets: { Sheet1: HOS } }; } });
+  assert.equal(s.msgEl.textContent, 'กำลังอ่านไฟล์ 1/1: big.xls · ไฟล์ใหญ่ หน้าจออาจไม่ตอบสนองสักครู่ระหว่างอ่าน');
+  held.open();
+  await flush();
+  const held2 = gate();
+  await s.drop({ ...xlsxFile('small.xls', HOS, { size: 2 * 1024 * 1024 }), arrayBuffer: async () => { await held2.p; return { fakeSheets: { Sheet1: HOS } }; } });
+  assert.equal(s.msgEl.textContent, 'กำลังอ่านไฟล์ 1/1: small.xls');
+  held2.open();
+  await flush();
+});
+
+test('after a remove the focus goes to the next row\'s remove button, else the one before, else the drop box', async (t) => {
+  const s = mountList(t);
+  await s.drop(xlsxFile('a.xls', HOS), stm('b.xls'), stm('c.xls'));
+  const removeBtn = (i) => s.box.querySelectorAll('#h-list tr.h-row')[i].querySelector('.h-remove');
+  removeBtn(1).focus();
+  await s.remove(1);
+  assert.deepEqual(s.rows().map((r) => r[0]), ['a.xls', 'c.xls']);
+  assert.equal(s.dom.document.activeElement, removeBtn(1));
+  await s.remove(1);
+  assert.equal(s.dom.document.activeElement, removeBtn(0));
+  await s.remove(0);
+  assert.equal(s.dom.document.activeElement, s.box.querySelector('#h-drop'));
+});
+
+test('a pick that leaves no select in the row puts the focus on the row\'s remove button', async (t) => {
+  const s = mountList(t, { templates: { OPD_UC: [STM_T], OPD_OFC: [STM_T] } });
+  s.down.add('OPD_OFC');
+  await s.drop(stm('s1.xls'));
+  s.box.querySelector('.h-pick').focus();
+  await s.pick(0, 0);
+  assert.equal(s.box.querySelector('.h-pick'), null);
+  assert.equal(s.dom.document.activeElement, s.box.querySelector('#h-list tr.h-row').querySelector('.h-remove'));
+});
+
+test('an onChange that throws leaves the list usable', async (t) => {
+  const dom = installDom();
+  t.after(() => dom.uninstall());
+  dom.root.innerHTML = '<div id="h-files"></div><p id="h-msg"></p>';
+  const box = dom.root.querySelector('#h-files');
+  const files = mountHubFiles(box, {
+    api: async () => ({ templates: [SETUP_T, STM_T] }), msgEl: dom.root.querySelector('#h-msg'), maxBytes: MB25,
+    onChange: () => { throw new Error('page fault'); },
+  });
+  fire(box.querySelector('#h-drop'), 'drop', { dataTransfer: { files: [xlsxFile('a.xls', HOS)] } });
+  await flush();
+  assert.equal(files.busy(), false);
+  assert.equal(files.hasSetup(), true);
+  box.querySelector('.h-remove').click();
+  await flush();
+  assert.equal(files.busy(), false);
+  assert.equal(files.hasSetup(), false);
+});
+
+test('while files are read, a remove click and clear() change nothing; the files read are all listed', async (t) => {
+  const s = mountList(t);
+  await s.drop(stm('a.xls'));
+  const held = gate();
+  await s.drop({ ...xlsxFile('b.xls', HOS), arrayBuffer: async () => { await held.p; return { fakeSheets: { Sheet1: HOS } }; } });
+  const before = s.log.length;
+  s.box.querySelector('.h-remove').click();
+  s.files.clear();
+  s.files.setupSource.clear();
+  await flush();
+  assert.equal(s.log.length, before);
+  held.open();
+  await flush();
+  assert.deepEqual(s.rows().map((r) => r[0]), ['a.xls', 'b.xls']);
+});
+
+test('setupUnread counts the files read as unknown while OPD_UC\'s templates (the setup ones) failed', async (t) => {
+  const s = mountList(t, { templates: { OPD_UC: [SETUP_T, STM_T], OPD_OFC: [STM_T] } });
+  s.down.add('OPD_UC');
+  await s.drop(xlsxFile('hos.xls', HOS), stm('s.xls'));
+  assert.deepEqual(s.rows().map((r) => r.slice(0, 2)), [['hos.xls', 'ไม่รู้จัก'], ['s.xls', 'REP/Statement (3 ชีต)']]);
+  assert.equal(s.files.setupUnread(), 1);
+  s.down.clear();
+  await s.drop(xlsxFile('hos.xls', HOS));
+  assert.equal(s.files.setupUnread(), 0);
+  assert.equal(s.files.hasSetup(), true);
+  // another register down does not count: OPD_UC holds every setup template
+  s.down.add('OPD_OFC');
+  await s.drop(unknown('u.xlsx'));
+  assert.equal(s.files.setupUnread(), 0);
+});

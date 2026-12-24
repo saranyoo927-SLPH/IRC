@@ -111,3 +111,61 @@ test('refsAt, refsText and hubNotFoundRows name file, sheet and row, never the H
   assert.equal(out[0][5], 100);
   assert.ok(!JSON.stringify(out).includes('990001'));
 });
+
+// M5: the backend resolves a row without a time to the visit of that HN and date, so a row with a time and a row
+// without one of the same HN + date + period are the same visit when the day has one visit (importing sheet by sheet
+// marks the second "ซ้ำ"), and the row without a time is ambiguous when it has two (not imported either way). The row
+// with the time is kept, whichever sheet comes first; the row without one is a repeat of this round.
+const noTime = (hn, ref = 'REP1', comp = 100) => ({ hn, date: '2026-10-05', ref, comp, cr: null });
+
+test('a row without a time in a later sheet repeats a row with a time of the same HN, date and period', () => {
+  const { groups } = combineRepFiles([{ name: 'S1.xls', option: opt([['ก', [r1]], ['ข', [noTime('990001')]]]) }]);
+  assert.deepEqual(groups[0].rows, [r1]);
+  assert.deepEqual(groups[0].dupInRound, { n: 1, refs: [ref('S1.xls', 'ข', 13)] });
+});
+
+test('a row with a time in a later sheet replaces an earlier row without one; the earlier row is the repeat', () => {
+  const { groups } = combineRepFiles([
+    { name: 'S1.xls', option: opt([['ก', [noTime('990001'), noTime('990002')]]]) },
+    { name: 'S2.xls', option: opt([['ข', [r1]]]) },
+  ]);
+  assert.deepEqual(groups[0].rows, [noTime('990002'), r1]);
+  assert.deepEqual(groups[0].refs, [ref('S1.xls', 'ก', 14), ref('S2.xls', 'ข', 13)]);
+  assert.deepEqual(groups[0].dupInRound, { n: 1, refs: [ref('S1.xls', 'ก', 13)] });
+  assert.deepEqual(groups[0].fileNames, ['S1.xls', 'S2.xls']);
+});
+
+test('the replaced row of another payer of the register is its repeat; a payer left with no row is in repeatsOnly', () => {
+  const { groups, repeatsOnly } = combineRepFiles([
+    { name: 'a.xls', option: opt([['ก', [noTime('990001')]]], { payer: 'อื่น ๆ' }) },
+    { name: 'b.xls', option: opt([['ก', [r1]]]) },
+  ]);
+  assert.deepEqual(groups.map((g) => [g.id, g.rows.length]), [['OPD_UC|UC', 1]]);
+  assert.deepEqual(repeatsOnly, [{ id: 'OPD_UC|อื่น ๆ', reg: 'OPD_UC', payer: 'อื่น ๆ', dupInRound: { n: 1, refs: [ref('a.xls', 'ก', 13)] } }]);
+});
+
+test('time or no time: another period, another day or another register is not a repeat; one sheet sends all its rows', () => {
+  const sameSheet = combineRepFiles([{ name: 'S1.xls', option: opt([['ก', [r1, noTime('990001')]]]) }]);
+  assert.equal(sameSheet.groups[0].rows.length, 2);
+  const other = combineRepFiles([
+    { name: 'a.xls', option: opt([['ก', [r1]]]) },
+    { name: 'b.xls', option: opt([['ก', [noTime('990001', 'REP2'), { ...noTime('990001'), date: '2026-10-06' }]]]) },
+    { name: 'c.xls', option: opt([['ก', [noTime('990001')]]], { reg: 'OPD_OFC', payer: 'จ่ายตรง' }) },
+  ]);
+  assert.deepEqual(other.groups.map((g) => [g.id, g.rows.length, g.dupInRound.n]), [['OPD_UC|UC', 3, 0], ['OPD_OFC|จ่ายตรง', 1, 0]]);
+});
+
+test('a row with neither a visit key nor HN and date is sent and never taken for a repeat', () => {
+  const odd = { ref: 'REP1', comp: 1, cr: null };
+  const { groups } = combineRepFiles([{ name: 'S1.xls', option: opt([['ก', [odd]], ['ข', [{ ...odd }]]]) }]);
+  assert.equal(groups[0].rows.length, 2);
+  assert.equal(groups[0].dupInRound.n, 0);
+});
+
+test('a row whose sheet row number is missing is named with "-", not "undefined"', () => {
+  const o = opt([['ก', [r1, row('990002')]]]);
+  o.sheets[0].read.rowNos = [13];
+  const { groups } = combineRepFiles([{ name: 'S1.xls', option: o }]);
+  assert.deepEqual(groups[0].refs, [ref('S1.xls', 'ก', 13), ref('S1.xls', 'ก', '-')]);
+  assert.equal(refsText(groups[0].refs), 'S1.xls ชีต ก แถวที่ 13, -');
+});
