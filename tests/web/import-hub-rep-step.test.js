@@ -297,7 +297,7 @@ test('export of not-found rows writes the audit first, then the file with file, 
   const st = openStep(t, { files, preview: { OPD_UC: { notFoundTotal: 1, notFound: [{ i: 1, an: label }] } } });
   await st.click('#h2-check');
   st.$('#h2-regs details > summary').click(); // the preview sits in a closed <details>
-  assert.equal(st.text('#h2-export-0'), 'ส่งออก "ไม่พบรายใน IRC"');
+  assert.equal(st.text('#h2-export-0'), 'ส่งออก "ไม่พบรายใน IRIS"');
   // no export library: a toast, no audit, no file
   globalThis.XLSX = undefined;
   await st.click('#h2-export-0');
@@ -366,7 +366,7 @@ test('commit imports every ready register, stages the next payer, and calls onCo
   assert.deepEqual(st.table().map((r) => r.at(-1)), ['นำเข้าแล้ว', 'พร้อมนำเข้า', 'นำเข้าแล้ว']);
   const sum = st.text('#h2-sum');
   assert.ok(sum.includes('สรุปผลการนำเข้า REP'));
-  assert.ok(sum.includes('OPD UC · ผู้จ่าย UC: บันทึกผล 1 รายการ · ปรับยอดทะเบียน 1 รายการ · ไม่พบใน IRC 0 · กำกวม (ไม่ลง) 0 · ซ้ำ (ข้าม) 0'), sum);
+  assert.ok(sum.includes('OPD UC · ผู้จ่าย UC: บันทึกผล 1 รายการ · ปรับยอดทะเบียน 1 รายการ · ไม่พบใน IRIS 0 · กำกวม (ไม่ลง) 0 · ซ้ำ (ข้าม) 0'), sum);
   assert.ok(sum.includes('OPD จ่ายตรง · ผู้จ่าย จ่ายตรง: บันทึกผล 1 รายการ'), sum);
   // UC's next payer staged and waiting is not a failure: no "นำเข้าไม่ครบ" for it, the line says what to do next
   assert.ok(!sum.includes('นำเข้าไม่ครบ'), sum);
@@ -652,7 +652,7 @@ test('repEntriesHtml and repResultHtml escape what they draw and name each regis
   assert.ok(table.includes('&lt;b&gt;') && table.includes('&lt;i&gt;') && !table.includes('<b>') && !table.includes('<i>'));
   assert.ok(table.includes('รอนำเข้าผู้จ่ายก่อนหน้า'));
   const res = repResultHtml(entries);
-  assert.ok(res.includes('OPD UC · ผู้จ่าย &lt;b&gt;: บันทึกผล 2 รายการ · ปรับยอดทะเบียน 1 รายการ · ไม่พบใน IRC 0 · กำกวม (ไม่ลง) 0 · ซ้ำ (ข้าม) 1'), res);
+  assert.ok(res.includes('OPD UC · ผู้จ่าย &lt;b&gt;: บันทึกผล 2 รายการ · ปรับยอดทะเบียน 1 รายการ · ไม่พบใน IRIS 0 · กำกวม (ไม่ลง) 0 · ซ้ำ (ข้าม) 1'), res);
   assert.ok(res.includes('นำเข้าไม่ครบ: OPD UC<'), res);
   assert.ok(res.includes('พื้นที่เก็บข้อมูลของทะเบียน OPD UC ใกล้เต็ม'));
 });
