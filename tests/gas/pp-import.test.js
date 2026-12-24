@@ -44,6 +44,22 @@ function stageStm(f, t, rows) {
 const stored = (f, kind, fy) => plain(G.ppReadData_(f.svc, kind, fy));
 const lease = (f, runId) => assert.equal(G.ppSyncTakeLease_(f.svc, 2570, runId), true);
 
+test('visits preview: at most 50 unknown labels, the most frequent first, and the count of the rest', () => {
+  const f = fake(); const t = staff(f);
+  const label = (i) => 'PPFS-99_แปลก ' + String(i).padStart(2, '0') + ' (ZZZ)';
+  const rows = Array.from({ length: 60 }, (_, i) => raw({ time: String(800 + i).padStart(4, '0'), bh: label(i) }));
+  rows.push(raw({ date: '2026-10-06', bh: label(59) }));
+  const { pv } = stageVisits(f, t, rows, [{ from: '2026-10-01', to: '2026-10-31' }]);
+  assert.equal(pv.ok, true, JSON.stringify(pv));
+  assert.equal(pv.data.unknown.length, 50);
+  assert.deepEqual(pv.data.unknown[0], { label: label(59), count: 2 });
+  assert.deepEqual(pv.data.unknown.slice(1, 3), [{ label: label(0), count: 1 }, { label: label(1), count: 1 }]);
+  assert.equal(pv.data.unknownMore, 10);
+  // a short list has nothing more
+  const g = fake(); const u = staff(g);
+  assert.equal(stageVisits(g, u, [raw({ bh: label(1) })], [{ from: '2026-10-01', to: '2026-10-31' }]).pv.data.unknownMore, 0);
+});
+
 test('visits: begin → chunk → preview → commit stores rows and reports counts', () => {
   const f = fake(); const t = staff(f);
   const rows = [raw(), raw({ time: '1000', bh: BH.lab1 + ',' + BH.us }), raw({ date: '2026-10-06', bh: 'PPFS-99_ไม่รู้จัก (ZZZ)' })];

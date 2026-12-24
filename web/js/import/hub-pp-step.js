@@ -44,7 +44,7 @@ export function ppCheckHtml(parts) {
   const fewer = [...vBy.values()].filter((r) => Number(r.oldInRange) > Number(r.rows)).map((r) => html`<div class="imp-warn">${
     `ปีงบ ${r.fy}: ครั้งบริการเดิมในช่วงวันที่ ${fmtNum(r.oldInRange)} ครั้ง มากกว่าที่จะเก็บ ${fmtNum(r.rows)} ครั้ง ครั้งบริการเดิมที่ไม่อยู่ในไฟล์จะหายไป`}</div>`);
   if (skipped > 0) fewer.push(html`<div class="imp-warn">${ppSkippedText(skipped)}</div>`);
-  const kinds = v?.kinds || [], unknown = v?.unknown || [];
+  const kinds = v?.kinds || [], unknown = v?.unknown || [], moreUnknown = Number(v?.unknownMore) || 0;
   const undated = s?.undated?.rows > 0 ? html`<div class="imp-warn">${
     `แถว Statement ไม่มีวันที่ ${fmtNum(s.undated.rows)} แถว ยอด PP ${fmtNum(s.undated.pp)} บาท ไม่ถูกเก็บ`}</div>` : '';
   const states = parts.map((p) => `${PP_KIND_TEXT[p.kind]}: ${PP_STATE_TEXT[p.state] || ''}`).join(' · ');
@@ -53,7 +53,8 @@ export function ppCheckHtml(parts) {
     <th class="num">ยอด PP แถวใหม่</th></tr></thead><tbody>${rows}</tbody></table></div>${fewer}${
     kinds.length ? html`<h3>จำนวน BH ต่อชนิด</h3><div class="table-wrap"><table id="hp-kinds"><thead><tr><th>ชนิด</th><th class="num">รายการ</th></tr></thead>
       <tbody>${kinds.map((k) => html`<tr><td>${k.label}</td><td class="num">${fmtNum(k.count)}</td></tr>`)}</tbody></table></div>` : ''}${
-    unknown.length ? html`<div class="imp-warn">${`ป้าย BH ที่ไม่รู้จัก: ${unknown.map((u) => `${u.label} (${fmtNum(u.count)})`).join(', ')}`}</div>` : ''}${
+    unknown.length ? html`<div class="imp-warn">${`ป้าย BH ที่ไม่รู้จัก: ${unknown.map((u) => `${u.label} (${fmtNum(u.count)})`).join(', ')}${
+      moreUnknown > 0 ? ` และอีก ${fmtNum(moreUnknown)} แบบ` : ''}`}</div>` : ''}${
     undated}<p class="muted">${states}</p>`.toString();
 }
 

@@ -23,6 +23,8 @@ const PP_IMPORT_TEXT_MAX = 2000;
 const PP_IMPORT_BH_MAX = 4000;
 const PP_IMPORT_LABS_MAX = 8000;
 const PP_IMPORT_FP_MAX = 30;
+// The visits preview lists at most this many unknown BH labels (the most frequent) and counts the rest.
+const PP_IMPORT_UNKNOWN_MAX = 50;
 
 // Thai column names of the HOSxP export (spec 2.3) for the error text.
 const PP_VISIT_COLUMN_NAMES = {
@@ -341,13 +343,15 @@ function ppImportPreview_(params, ctx, svc) {
       if (k) kinds[k] = (kinds[k] || 0) + 1; else unknown[label] = (unknown[label] || 0) + 1;
     });
   });
+  const labels = Object.keys(unknown).map(function (label) { return { label: label, count: unknown[label] }; })
+    .sort(function (a, b) { return b.count - a.count || (a.label < b.label ? -1 : a.label > b.label ? 1 : 0); });
   return {
     kind: 'visits', rows: ppImportVisitsDedup_(job.staged).length,
     byFy: plan.filter(function (s) { return s.rows.length || s.removed.length; }).map(function (s) {
       return { fy: s.fy, rows: s.rows.length, from: s.from, to: s.to, oldInRange: s.removed.length, oldKept: s.kept.length };
     }),
     kinds: Object.keys(kinds).map(function (k) { return { kind: k, label: (ppKindOf_(k) || {}).label || k, count: kinds[k] }; }),
-    unknown: Object.keys(unknown).map(function (label) { return { label: label, count: unknown[label] }; }),
+    unknown: labels.slice(0, PP_IMPORT_UNKNOWN_MAX), unknownMore: Math.max(0, labels.length - PP_IMPORT_UNKNOWN_MAX),
   };
 }
 

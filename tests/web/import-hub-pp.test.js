@@ -230,6 +230,20 @@ test('a PP visit whose time cannot be read: the file row and the PP check say it
   assert.ok(!ok.text('#hp-sum').includes('อ่านไม่ได้'), ok.text('#hp-sum'));
 });
 
+test('the check lists the unknown labels the backend sends and "และอีก n แบบ" for the rest', async (t) => {
+  const pg = openPage(t, { previews: { visits: { ...PV_VISITS, unknown: [{ label: 'ก', count: 3 }, { label: 'ข', count: 1 }], unknownMore: 1234 }, statement: PV_STM } });
+  await pg.open();
+  await pg.drop(hos());
+  await pg.click('#hp-check');
+  assert.ok(pg.text('#hp-sum').includes('ป้าย BH ที่ไม่รู้จัก: ก (3), ข (1) และอีก 1,234 แบบ'), pg.text('#hp-sum'));
+  // nothing more: no "และอีก"
+  const one = openPage(t);
+  await one.open();
+  await one.drop(hos());
+  await one.click('#hp-check');
+  assert.ok(!one.text('#hp-sum').includes('และอีก'), one.text('#hp-sum'));
+});
+
 test('นำเข้า PP: commit visits then statement, then pp.sync.run per changed FY ascending', async (t) => {
   // the statement commit was a retry of one already done: its stored result is replayed
   const pg = openPage(t, { commits: { visits: C_VISITS, statement: { ...C_STM, replay: true } } });
