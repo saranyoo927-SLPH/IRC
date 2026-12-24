@@ -1,6 +1,7 @@
 import { html, raw } from '../html.js';
 import { api } from '../api.js';
 import { fmtNum, fmtBaht } from '../format.js';
+import { repPreviewHtml } from '../ar/rep-preview.js';
 import { getSession, hasCap } from '../session.js';
 import { toast } from '../ui/toast.js';
 import { exportXlsx } from '../ui/export.js';
@@ -19,6 +20,9 @@ export const MANY_TEMPLATES_MSG = 'ไฟล์นี้ตรงกับหล
 export const CR_HINT = 'เลือกคอลัมน์ CR เฉพาะเมื่อคอลัมน์ยอดชดเชยที่เลือกไม่รวม CR ถ้าคอลัมน์ยอดชดเชยเป็นยอดรวมอยู่แล้ว (เช่น "ยอดชดเชยทั้งสิ้น" ของ UC IP Statement ซึ่งอาจรวม CR) อย่าเพิ่มคอลัมน์ CR เพราะยอด CR จะถูกนับซ้ำ เดือนแรกให้ตรวจกับไฟล์จริงอย่างน้อย 1 ไฟล์ต่อผู้จ่าย';
 const TEMPLATE_NAME_MAX = 60;
 const COLS_MAX = 10;
+// moved to ar/ (the import hub draws it too); kept here for the pages and tests that import it from this page
+export { repPreviewHtml };
+
 const msgOf = (e, fallback) => (e && e.message) || fallback;
 const textOf = (v) => String(v ?? '').trim();
 
@@ -98,21 +102,6 @@ function rowsPreviewHtml(res) {
     ${res.errors.length ? html`<div class="imp-warn">${res.errors.slice(0, 5).map((e) => html`<div>${e}</div>`)}${res.errors.length > 5 ? html`<div>และอีก ${fmtNum(res.errors.length - 5)} แถว</div>` : ''}</div>` : ''}
     ${res.rows.length ? html`<div class="table-wrap"><table><thead><tr><th>งวด</th><th class="num">แถว</th><th class="num">ยอดชดเชย</th></tr></thead><tbody>${refs}</tbody></table></div>
       <h3>ตัวอย่าง 10 แถวแรก</h3><div class="table-wrap"><table><thead><tr><th>AN</th><th>งวด</th><th class="num">ชดเชย</th><th class="num">CR</th></tr></thead><tbody>${sample}</tbody></table></div>` : ''}`.toString();
-}
-
-// exportId: the id of the "ไม่พบรายใน IRIS" export button (a page with several previews gives each its own).
-export function repPreviewHtml(pv, { exportId = 'r-export' } = {}) {
-  const refs = (pv.refs || []).map((r) => html`<tr><td>${r.ref}</td><td class="num">${fmtNum(r.rows)}</td><td class="num">${fmtBaht(r.comp)}</td></tr>`);
-  const m = pv.matched || {}, d = pv.dup || {}, cm = pv.crMissing || {}, cd = pv.crDup || {};
-  return html`<h2>ตรวจก่อนนำเข้า</h2>
-    <div class="table-wrap"><table><thead><tr><th>งวด</th><th class="num">แถว</th><th class="num">ยอดชดเชย</th></tr></thead><tbody>${refs}</tbody></table></div>
-    <ul><li>จับคู่ได้ ${fmtNum(m.n)} ราย · ชดเชย ${fmtBaht(m.comp)} · ส่วน CR ${fmtBaht(m.cr)}</li>
-      <li>ไม่พบรายใน IRIS ${fmtNum(pv.notFoundTotal)} ราย</li>
-      <li>ซ้ำ (มีผลงวดนี้แล้ว ข้าม) ${fmtNum(d.n)} ราย · ${fmtBaht(d.comp)}</li>
-      <li>ไม่มีแถว CR ให้ลง ${fmtNum(cm.n)} ราย · ${fmtBaht(cm.amount)}${cd.n ? html` · CR ซ้ำ ${fmtNum(cd.n)} ราย · ${fmtBaht(cd.amount)}` : ''}</li>
-      ${pv.merged ? html`<li>รวมแถวซ้ำในไฟล์ ${fmtNum(pv.merged)} แถว</li>` : ''}</ul>
-    ${pv.received?.refs ? html`<div class="imp-warn">ไฟล์นี้มี ${fmtNum(pv.received.refs)} งวดที่ลงรับเงินแล้ว: ${fmtNum(pv.received.cases)} รายที่จับคู่ได้ในงวดนั้นจะนับเป็นชำระแล้วทันทีหลังนำเข้า (เมื่อทุกงวดของรายนั้นลงรับแล้ว)</div>` : ''}
-    ${pv.notFoundTotal ? html`<button type="button" class="btn" id="${exportId}">ส่งออก "ไม่พบรายใน IRIS"</button>${pv.notFoundTotal > (pv.notFound || []).length ? html` <span class="muted">ส่งออกได้ ${fmtNum(pv.notFound.length)} รายแรก</span>` : ''}` : ''}`.toString();
 }
 
 function summaryHtml(r) {
