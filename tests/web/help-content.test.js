@@ -70,4 +70,7 @@ test('help: PP topic says the data comes from the import hub and mentions no Goo
   for (const s of ['ไม่นับตามเกณฑ์', 'ผ่าน KTB', 'ได้รับ (นับใน DMIS)', 'เดือนที่ยังไม่มีข้อมูลนำเข้า']) assert.ok(card('#/pp').includes(s), s);
   for (const s of ['ยังไม่พบใน KTB', 'อาจตกหล่นจาก PP Fee schedule']) assert.ok(card('#/pp/work').includes(s), s);
   for (const s of ['เหตุผล', 'ติดตามที่ DMIS', 'KTB จ่าย']) assert.ok(card('#/pp/audit').includes(s), s);
+  // a KTB row's REP cell holds the REP DKTP number only once KTB has it; before that it is HOSxP's REP, if any
+  assert.ok(card('#/pp/audit').includes('รายการที่พบใน REP DKTP แล้ว ช่องเลข REP แสดงเลข REP DKTP นั้น ส่วนรายการที่ยังไม่พบแสดงเลข REP จาก HOSxP ถ้ามี'));
+  assert.ok(!card('#/pp/audit').includes('ช่องเลข REP ของรายการเหล่านี้เป็นเลข REP DKTP'));
 });
