@@ -115,7 +115,7 @@ export function ppMergeVisitFiles(files) {
 
 // ---- Statement ----
 
-// Same patterns and fallback positions as the old ppParseStatementTabs_.
+// Each column by its header text, or at its place in the e-Claim STM layout when no header names it.
 const STM_COLUMNS = {
   rep: [[/^REP$/i], 0], tran: [[/TRAN_ID/i], 2], hn: [[/^HN$/i], 3], pid: [[/^PID$/i, /ประชาชน/i], 5], name: [[/ชื่อ.*สกุล/i], 6],
   date: [[/วันเข้ารักษา/i], 7], maininscl: [[/MAININSCL/i], 9], total: [[/ยอดชดเชยทั้งสิ้น|ยอดชดเชย$/], 37],
@@ -141,7 +141,7 @@ export function ppStatementFromModel(model, { name = '' } = {}) {
     let hr = -1;
     for (let r = 0; r < Math.min(rows.length, STM_HEADER_LIMIT) && hr < 0; r++) {
       const cells = (rows[r] || []).map(normText);
-      if (STM_HEADER_TESTS.filter((re) => cells.some((c) => re.test(c))).length >= 2) hr = r; // like the old ppHeaderRow_
+      if (STM_HEADER_TESTS.filter((re) => cells.some((c) => re.test(c))).length >= 2) hr = r; // the first row naming two key columns
     }
     if (rows.length < 2 || width < 6 || hr < 0) { skipped.push(sheet); continue; }
     const h1 = rows[hr].map(normText), h2 = (rows[hr + 1] || []).map(normText);

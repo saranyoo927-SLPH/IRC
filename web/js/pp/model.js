@@ -1,4 +1,4 @@
-import { fmtBaht, fmtNum, fmtPct } from '../format.js';
+import { fmtBaht, fmtNum, fmtPct, monthLabelBE } from '../format.js';
 import { STATUS_LABEL } from './audit-model.js';
 
 // Why an FY shows nothing (pp.dashboard / list pages `empty`): no imported visits yet, or imported but never synced.
@@ -8,6 +8,14 @@ export const PP_EMPTY_TEXT = {
 };
 
 export const PP_SYNC_FAILED_TEXT = 'ซิงก์ล่าสุดไม่สำเร็จ แสดงผลรอบก่อน';
+
+// A month key as the PP pages name it ('พ.ย. 2569'); a key with no readable month as it is (ไม่ทราบเดือน), '—' when empty.
+export const monthName = (k) => { const l = monthLabelBE(k); return l === '—' ? String(k || '—') : l; };
+// The note under a month's or service's "PP(AI) ที่ได้รับ": money paid for items outside the criteria, which the backend
+// keeps out of paid (they expect nothing, so it would look paid over what they should get). '' when there is none.
+export const paidIneligibleText = (o) => (Number(o?.paidIneligible) > 0 ? `ได้เงินแม้เกินเกณฑ์ ${fmtBaht(o.paidIneligible)}` : '');
+// The months a dashboard view shows (the page and its IRIS report): the picked one, or the whole FY.
+export const shownMonths = (m, month) => (month ? m.months.filter((x) => x.month === month) : m.months);
 
 const TH_MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
 
@@ -79,18 +87,16 @@ export function ktbShown(k) {
     g(k.missing).count, g(k.missing).amount, k.hosxpMissed, k.noRegistryMonth].some((v) => (Number(v) || 0) !== 0);
 }
 
-// Dashboard data -> what the page shows. caps: the user's capabilities (they decide the empty state's link).
-export function dashboardModel(data, fy, caps = []) {
+// Dashboard data -> what the page shows. An empty FY keeps only `empty` (the page draws emptyStateHtml from it) and the
+// same lists, empty.
+export function dashboardModel(data, fy) {
   const d = data || {};
   if (d.empty) {
-    return { empty: d.empty, emptyText: ppEmptyText(d.empty, fy),
-      emptyHref: emptyHref(d.empty, caps),
-      asOf: '', syncFailed: false, cards: [], months: [], funds: [], services: [],
-      criteria: NO_CRITERIA(), ktb: null, staleSource: false, staleText: '', missingMonths: [], warnings: [] };
+    return { empty: d.empty, asOf: '', syncFailed: false, cards: [], months: [], funds: [], services: [],
+      criteria: NO_CRITERIA(), ktb: null, staleText: '', missingMonths: [], warnings: [] };
   }
   const c = d.cards || {};
   const status = d.lastRun && d.lastRun.status;
-  const staleSource = d.staleSource === true;
   return {
     asOf: asOfText(d.syncedAt, d.syncedBy),
     syncFailed: status === 'failed' || status === 'timeout',
@@ -106,8 +112,7 @@ export function dashboardModel(data, fy, caps = []) {
     services: d.services || [],
     criteria: criteriaOf(d.criteria),
     ktb: d.ktb && typeof d.ktb === 'object' ? d.ktb : null,
-    staleSource,
-    staleText: staleSource ? ppStaleSourceText(fy) : '',
+    staleText: d.staleSource === true ? ppStaleSourceText(fy) : '',
     missingMonths: list(d.missingMonths),
     warnings: list(d.warnings),
   };

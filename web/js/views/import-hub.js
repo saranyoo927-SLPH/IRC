@@ -2,7 +2,8 @@
 // uses them. The file list (import/hub-filelist.js) recognises each file by the saved templates; step 1 is the
 // all-registers OPD setup (ar/opd-setup-step.js, shared with #/ar/OPD/setup); step 2 is the REP of every register
 // (import/hub-rep-step.js), open once step 1 imported a register, when there is no setup file, or after "ข้ามขั้นที่ 1".
-// One operation at a time: while one piece works, the others are locked. Leaving the page mid-way needs nothing: a stage
+// The PP Claim step (import/hub-pp-step.js, accounts with pp.import) sends the HOSxP visits and the OP UC Statement rows
+// to PP. One operation at a time: while one piece works, the others are locked (a PP sync locks only the PP step). Leaving the page mid-way needs nothing: a stage
 // left behind is cancelled by the next ar.import.begin of its register, as on the other import pages.
 import { html, raw } from '../html.js';
 import { api } from '../api.js';
@@ -89,7 +90,7 @@ export async function mount(root) {
   const step1El = $('#h-step1'), step2El = $('#h-step2'), crEl = $('#h-s1-cr'), waitEl = $('#h-s1-wait'), skipBtn = $('#h-skip'),
     histEl = $('#h-hist');
 
-  // The three pieces read each other's state and refresh each other; each is mounted after the one before, so every
+  // The pieces (the file list, step 1, step 2 and the PP step) read each other's state and refresh each other; each is mounted after the one before, so every
   // callback below works (and never throws) while a later piece does not exist yet. A refresh only redraws: it never
   // starts an operation or calls an onChange, so the pieces cannot call each other round and round.
   let files = null, setup = null, rep = null;
@@ -219,7 +220,7 @@ export async function mount(root) {
     onCommitted: () => { if (installed !== undefined) loadHistory(); },
   });
   // PP: apart from the AR steps (it waits for neither), but one operation at a time: it is busy while another piece works,
-  // and its lock locks the file list.
+  // and its lock locks the file list. Its syncs let go of the lock (working() is false then), so the page goes on.
   if (hasCap('pp.import')) {
     pp = mountPpStep($('#hp-step'), {
       api, msgEl: $('#hp-msg'), getFiles: () => files.ppFiles(),

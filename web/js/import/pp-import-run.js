@@ -2,7 +2,7 @@
 // (spec 2026-12-23 PP 6). Visits and the Statement are two imports, run one after the other; rows go in file-list order.
 // Messages name a file, sheet and place only, never a value from a row.
 import { ApiError } from '../api.js';
-import { chunkRows, RETRYABLE } from '../dmis/import-run.js';
+import { chunkRows, withRetry, defaultSleep } from '../dmis/import-run.js';
 import { ppVisitsFromModel, ppStatementFromModel, ppMergeVisitFiles } from './pp-extract.js';
 import { destinationsOf } from './hub-files.js';
 import { syncRowLabel } from '../pp/settings-model.js';
@@ -17,8 +17,11 @@ export const PP_IMPORT_MAX_ROWS = 30000;
 export const ppTooManyText = (kind) => (kind === 'statement'
   ? `นำเข้า Statement ได้ครั้งละไม่เกิน ${fmtNum(PP_IMPORT_MAX_ROWS)} แถว ให้แบ่งไฟล์ STM เป็นหลายรอบ (ประมาณ 3 เดือนต่อรอบ)`
   : `นำเข้าครั้งบริการได้ครั้งละไม่เกิน ${fmtNum(PP_IMPORT_MAX_ROWS)} แถว ให้แบ่งไฟล์ HOSxP เป็นหลายรอบ`);
+// A visits import takes at most this many date ranges, one per HOSxP file (PP_IMPORT_RANGES_MAX); more are refused
+// here with the backend's words (ppImportTooManyFilesText_ in gas/src/PpImport.js).
+export const PP_IMPORT_RANGES_MAX = 20;
+export const PP_TOO_MANY_FILES_TEXT = `ส่งไฟล์ HOSxP เข้า PP ได้ครั้งละไม่เกิน ${PP_IMPORT_RANGES_MAX} ไฟล์ ให้แบ่งนำเข้าเป็นหลายรอบ`;
 
-const defaultSleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const msgOf = (e, fallback) => (e instanceof ApiError && e.message) || fallback;
 
 // The PP columns of a workbook, read while the hub still holds its model (the model is not kept). null when they cannot
@@ -43,11 +46,15 @@ export function ppTakes(pp, d) {
 // still replaces the stored visits in the file's date range, so a stored copy of such a visit goes.
 export const ppSkippedText = (n) => `ครั้งบริการ PP ที่อ่านไม่ได้ ${fmtNum(n)} ครั้ง ไม่ส่งเข้า PP (ข้อมูลเดิมในช่วงวันที่นี้จะถูกแทนที่)`;
 
+export const PP_READ_FAILED_TEXT = 'อ่านข้อมูล PP ของไฟล์นี้ไม่ได้ จึงไม่ส่งเข้า PP';
+
 // The line under a file's row when a PP destination of its type cannot take it, or takes a HOSxP file with PP visits it
-// could not read ('' none).
+// could not read ('' none). pp is null when ppReadModel failed on the file, undefined when its PP columns were not read
+// (no pp.import).
 export function ppFileNote(pp, option, caps) {
-  if (!pp) return '';
+  if (pp === undefined) return '';
   const dest = destinationsOf(option, caps).filter((d) => d.id.startsWith('pp-') && !d.skip);
+  if (pp === null) return dest.length ? PP_READ_FAILED_TEXT : '';
   for (const d of dest) {
     if (ppTakes(pp, d)) {
       if (d.id === 'pp-visits' && pp.visits.skipped > 0) return ppSkippedText(pp.visits.skipped);
@@ -107,24 +114,14 @@ export function ppRowErrorText(message, origins) {
   return (o.sheet ? `ไฟล์ ${o.name} ชีต ${o.sheet} แถว Statement ลำดับที่ ${o.k}` : `ไฟล์ ${o.name} ครั้งบริการที่ส่งเข้า PP ลำดับที่ ${o.k}`) + m[2];
 }
 
-// Up to `retries` retries (waits 1, 2, 4 s) while the error code is retryable.
-async function withRetry(fn, { retries, sleep }) {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      return await fn();
-    } catch (e) {
-      if (!RETRYABLE.includes(e?.code) || attempt >= retries) throw e;
-      await sleep(1000 * 2 ** attempt);
-    }
-  }
-}
-
 // begin (not retried: its refusal is for the clerk) -> chunks of CHUNK_SIZE in order (a resent seq is safe) -> preview.
-// Over PP_IMPORT_MAX_ROWS rows it refuses (INVALID_INPUT) and calls nothing.
+// Over PP_IMPORT_MAX_ROWS rows, or a visits import over PP_IMPORT_RANGES_MAX ranges, it refuses (INVALID_INPUT) and
+// calls nothing.
 // A visits import of 0 rows sends no chunk: its ranges still clear the stored visits in them. A failure after the begin
 // goes out with the importId, so the caller can cancel the stage.
 export async function runPpImport(apiFn, { kind, fileNames, rows, ranges }, { onProgress = () => {}, retries = 3, sleep = defaultSleep } = {}) {
   if (rows.length > PP_IMPORT_MAX_ROWS) throw new ApiError('INVALID_INPUT', ppTooManyText(kind));
+  if (kind === 'visits' && (ranges || []).length > PP_IMPORT_RANGES_MAX) throw new ApiError('INVALID_INPUT', PP_TOO_MANY_FILES_TEXT);
   const opts = { retries, sleep };
   const params = { kind, fileNames, rowCount: rows.length };
   if (kind === 'visits') params.ranges = ranges;
@@ -159,18 +156,25 @@ export function ppChangedFys(kind, result) {
   return ((result && result.fys) || []).filter((r) => kind === 'visits' || Number(r.added) > 0).map((r) => Number(r.fy));
 }
 
-// pp.sync.run refuses a FY with no stored visits (gas/src/PpSync.js:114: INVALID_INPUT, these words + the FY). Such a FY
-// holds Statement rows only, often a few of a neighbouring FY whose HOSxP months are not imported yet: it waits, it has
-// not failed, and pressing "ซิงก์ใหม่" could not help.
+// pp.sync.run refuses a FY with no stored visits (ppSync_ in gas/src/PpSync.js: INVALID_INPUT, these words + the FY).
+// Such a FY often holds a few Statement rows of a neighbouring FY whose HOSxP months are not imported yet: it waits, it
+// has not failed, and pressing "ซิงก์ใหม่" could not help.
 const PP_SYNC_NO_VISITS = 'ยังไม่มีข้อมูลนำเข้าของปีงบ';
-export const PP_SYNC_WAITING_TEXT = 'ยังไม่ซิงก์ เพราะยังไม่มีข้อมูลรับบริการของปีงบนี้ (เก็บแถว Statement แล้ว)';
+export const PP_SYNC_WAITING_TEXT = 'ยังไม่ซิงก์ เพราะยังไม่มีข้อมูลรับบริการของปีงบนี้';
+const PP_SYNC_STM_KEPT = ' (เก็บแถว Statement แล้ว)';
+
+// The FYs where a Statement import of `done` (the committed parts) added rows.
+export function ppStatementAddedFys(done) {
+  return new Set((done || []).filter((p) => p.kind === 'statement').flatMap((p) => ppChangedFys(p.kind, p.result)));
+}
 
 // The words of a sync for "ซิงก์ปีงบ <fy>: <ผล>" (the words of the PP settings page's sync log); ok: it went through;
-// waiting: the FY has no visits yet (not a failure). A manual sync throws when it fails, and CONFLICT when another sync runs.
-export function ppSyncOutcome(r, err) {
+// waiting: the FY has no visits yet (not a failure), and says its Statement rows are kept when the import added some
+// (stmAdded). A manual sync throws when it fails, and CONFLICT when another sync runs.
+export function ppSyncOutcome(r, err, { stmAdded = false } = {}) {
   if (err) {
     if (err?.code === 'INVALID_INPUT' && String(err?.message || '').startsWith(PP_SYNC_NO_VISITS)) {
-      return { ok: false, waiting: true, text: PP_SYNC_WAITING_TEXT };
+      return { ok: false, waiting: true, text: PP_SYNC_WAITING_TEXT + (stmAdded ? PP_SYNC_STM_KEPT : '') };
     }
     const m = msgOf(err, '');
     return { ok: false, text: syncRowLabel(err?.code === 'CONFLICT' ? { status: 'busy' } : { status: 'failed', warnings: m ? [m] : [] }) };

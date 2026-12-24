@@ -4,10 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadGas, plain } from '../helpers/gas.js';
-import { makeFakeSvc } from '../helpers/fakes.js';
 import { loginAs, call } from '../helpers/dmis.js';
 import { PP_PII, assertNoPpPii } from '../helpers/pp.js';
-import { BH, visit, seedPpData } from '../helpers/pp-data.js';
+import { BH, visit, seedPpData, ppFake, svcKeyOf, ppSlotReaders } from '../helpers/pp-data.js';
 import { PP_VISITS, PP_STMROWS, PP_VISIT, PP_STM, PP_PEOPLE, stmOf } from '../fixtures/pp/visits.js';
 
 const { ctx: G, ev } = loadGas();
@@ -18,25 +17,18 @@ const inFy69 = (d) => d >= '2025-10-01' && d <= '2026-09-30';
 const setting = (f, key) => (f.sheets.pp.SETTINGS.find((r) => r.key === key) || {}).value;
 // The live-slot pointer of an FY: its one SETTINGS row parsed, {} before the first sync.
 const active = (f, fy = 2569) => JSON.parse(setting(f, 'fy.' + fy + '.active') || '{}');
-const lastLog = (f) => f.sheets.pp.SYNC_LOG[f.sheets.pp.SYNC_LOG.length - 1];
 const warningsOf = (row) => JSON.parse(row.warnings);
 const priceName = (code) => plain(G.ppSeedPriceRows_(2569)).find((p) => p.code === code).name;
 // The registry key of a visit's item: HN | date | time | VN | price code.
-const keyOf = (v, code) => [v.hn, v.date, v.time, v.vn, code].join('|');
+const keyOf = svcKeyOf;
 
 // The fixture's visits and Statement rows in IRC-PP-DATA, the FY 2569 seed prices (and those of `fys`).
-function setup({ visits = PP_VISITS, stm = PP_STMROWS, now, fys = [2569] } = {}) {
-  const f = makeFakeSvc({ props: { PIN_PEPPER: 'pep' }, ...(now ? { now } : {}) });
-  fys.forEach((fy) => f.svc.store('pp').append('PRICES', G.ppSeedPriceRows_(fy)));
-  seedPpData(f, G, { visits, stm });
-  return f;
-}
+const setup = ({ visits = PP_VISITS, stm = PP_STMROWS, now, fys = [2569] } = {}) => ppFake(G, { visits, stm, now, fys });
 // Replaces one kind of one FY in the store, the way an import commit does.
 const store = (f, kind, fy, rows) => G.ppDataCommitWrites_(f.svc, [{ kind, fy, rows }], 'seed');
 const sync = (f, opts = {}) => plain(G.ppSync_(f.svc, opts.fy || 2569, { trigger: 'manual', username: 'admin1', ...opts }));
 const slotSheet = (f, kind, slot, fy = 2569) => f.sheets.pp[kind + '_' + fy + '_' + slot];
-const live = (f, kind, fy = 2569) => slotSheet(f, kind, active(f, fy).slot, fy);
-const agg = (f, kind, fy = 2569) => JSON.parse(live(f, 'AGG', fy).find((x) => x.kind === kind).value_json);
+const { live, agg, lastLog } = ppSlotReaders(G);
 
 // Wraps svc.store so a test can watch or act on one db's writes (the fake builds a store per call).
 function hookStore(f, db, hooks) {

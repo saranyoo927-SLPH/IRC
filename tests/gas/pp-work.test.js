@@ -1,20 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadGas, plain } from '../helpers/gas.js';
-import { makeFakeSvc } from '../helpers/fakes.js';
+import { loadGas } from '../helpers/gas.js';
 import { loginAs, call } from '../helpers/dmis.js';
 import { PP_PII } from '../helpers/pp.js';
-import { seedPpData } from '../helpers/pp-data.js';
+import { ppFake, ppSlotReaders } from '../helpers/pp-data.js';
 import { PP_VISITS, PP_STMROWS } from '../fixtures/pp/visits.js';
 
 const { ctx: G } = loadGas();
 
+const { sync } = ppSlotReaders(G);
 function synced() {
-  const f = makeFakeSvc({ props: { PIN_PEPPER: 'pep' } });
-  f.svc.store('pp').append('PRICES', G.ppSeedPriceRows_(2569));
-  seedPpData(f, G, { visits: PP_VISITS, stm: PP_STMROWS });
-  const r = plain(G.ppSync_(f.svc, 2569, { trigger: 'manual', username: 'admin1' }));
-  assert.equal(r.status, 'ok');
+  const f = ppFake(G, { visits: PP_VISITS, stm: PP_STMROWS });
+  assert.equal(sync(f).status, 'ok');
   return f;
 }
 const list = (f, tok, p = {}) => call(f, G, tok, 'pp.work.list', { fy: 2569, ...p });

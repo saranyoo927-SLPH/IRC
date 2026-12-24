@@ -4,21 +4,15 @@ import { loadGas, plain } from '../helpers/gas.js';
 import { makeFakeSvc } from '../helpers/fakes.js';
 import { loginAs, call } from '../helpers/dmis.js';
 import { PP_PII, assertNoPpPii } from '../helpers/pp.js';
-import { BH, cid13, visit, seedPpData, ktbRow, dmisRep } from '../helpers/pp-data.js';
+import { BH, cid13, visit, ktbRow, dmisRep, ppFake, ppSlotReaders } from '../helpers/pp-data.js';
 import { PP_VISITS, PP_STMROWS, PP_STM, stmOf } from '../fixtures/pp/visits.js';
 
 const { ctx: G, ev } = loadGas();
 
 // The fixture's visits and Statement rows in IRC-PP-DATA, with the FY 2569 seed prices (and those of `fys`).
-function seeded({ visits = PP_VISITS, stm = PP_STMROWS, fys = [2569], now } = {}) {
-  const f = makeFakeSvc({ props: { PIN_PEPPER: 'pep' }, ...(now ? { now } : {}) });
-  fys.forEach((fy) => f.svc.store('pp').append('PRICES', G.ppSeedPriceRows_(fy)));
-  seedPpData(f, G, { visits, stm });
-  return f;
-}
-const sync = (f, fy = 2569) => plain(G.ppSync_(f.svc, fy, { trigger: 'manual', username: 'admin1' }));
+const seeded = ({ visits = PP_VISITS, stm = PP_STMROWS, fys = [2569], now } = {}) => ppFake(G, { visits, stm, fys, now });
+const { sync, live: slotRows } = ppSlotReaders(G);
 const synced = (o) => { const f = seeded(o); sync(f); return f; };
-const slotRows = (f, kind) => f.sheets.pp[kind + '_2569_' + G.ppActiveSlot_(f.svc, 2569).slot];
 const num = (v) => (v === '' || v === null || v === undefined ? 0 : Number(v));
 const sum = (rows, k) => rows.reduce((a, r) => a + num(r[k]), 0);
 const keysDeep = (v, out = new Set()) => {

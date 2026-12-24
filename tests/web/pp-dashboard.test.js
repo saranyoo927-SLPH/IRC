@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-const { dashboardModel, PP_EMPTY_TEXT, ppDateTimeBE } = await import('../../web/js/pp/model.js');
+const { dashboardModel, PP_EMPTY_TEXT, ppDateTimeBE, ppEmptyText, monthName, shownMonths } = await import('../../web/js/pp/model.js');
 
 const data = (over = {}) => ({ fy: 2570, syncedAt: '2026-12-20T19:14:00Z', syncedBy: 'nightly', lastRun: { status: 'ok', finished_at: '' },
   cards: { expected: 1000, paid: 800, atRisk: 200, matchRate: 80, critical: 3 }, months: [{ month: '2026-10' }], funds: [{ fund: 'A' }], services: [{ service: 'B' }], ...over });
@@ -20,18 +20,14 @@ test('pp dashboard model: five cards in order with the PP(AI) label, empty state
   assert.equal(m.syncFailed, false);
   assert.equal(dashboardModel(data({ lastRun: { status: 'failed' } }), 2570).syncFailed, true);
   assert.equal(dashboardModel(data({ lastRun: { status: 'timeout' } }), 2570).syncFailed, true);
+  // an empty FY keeps only why: the page draws its text and link with emptyStateHtml (pp-view-util.test.js)
   const nd = dashboardModel({ fy: 2570, empty: 'no-data' }, 2570);
   assert.equal(nd.empty, 'no-data');
-  assert.equal(nd.emptyText, 'ยังไม่มีข้อมูลนำเข้าของปีงบ 2570');
-  assert.equal(nd.emptyHref, '');
-  assert.equal(dashboardModel({ fy: 2570, empty: 'no-data' }, 2570, ['pp.import']).emptyHref, '#/import');
-  assert.equal(dashboardModel({ fy: 2570, empty: 'no-data' }, 2570, ['admin']).emptyHref, '');
-  const ns = dashboardModel({ fy: 2570, empty: 'not-synced' }, 2570, ['admin']);
-  assert.equal(ns.emptyText, 'ยังไม่ได้ซิงก์ข้อมูลของปีงบ 2570');
-  assert.equal(ns.emptyHref, '#/pp/settings');
-  assert.equal(dashboardModel({ fy: 2570, empty: 'not-synced' }, 2570, ['pp.import']).emptyHref, '');
+  assert.equal(dashboardModel({ fy: 2570, empty: 'not-synced' }, 2570).empty, 'not-synced');
+  assert.equal(ppEmptyText('no-data', 2570), 'ยังไม่มีข้อมูลนำเข้าของปีงบ 2570');
+  assert.equal(ppEmptyText('not-synced', 2570), 'ยังไม่ได้ซิงก์ข้อมูลของปีงบ 2570');
   assert.deepEqual(Object.keys(PP_EMPTY_TEXT), ['no-data', 'not-synced']);
-  assert.ok(!('settingsHref' in nd));
+  for (const k of ['settingsHref', 'emptyText', 'emptyHref', 'staleSource']) assert.ok(!(k in nd), k);
 });
 
 test('pp dashboard model: never labels money as SMT PP', () => {
@@ -87,10 +83,10 @@ test('pp dashboard view: fund table has the Executive Alert column; service tabl
 const zeroKtb = () => ({ paid: { count: 0, amount: 0 }, denied: { count: 0 }, sso: { count: 0 }, waiting: { count: 0, amount: 0 }, missing: { count: 0, amount: 0 },
   hosxpMissed: 0, noRegistryMonth: 0, latestRepDate: '', stale: false, skipped: '', warning: '', unmapped: [] });
 const full = (over = {}) => data({
-  months: [{ month: '2025-10', count: 4, expected: 720, paid: 360, matched: 2, ktb: 3 }, { month: '2025-11', count: 1, expected: 360, paid: 0, matched: 0, ktb: 0 }],
+  months: [{ month: '2025-10', count: 4, expected: 720, paid: 360, matched: 2, ktb: 3, paidIneligible: 40 }, { month: '2025-11', count: 1, expected: 360, paid: 0, matched: 0, ktb: 0, paidIneligible: 0 }],
   funds: [{ fund: 'ANC', count: 2, people: 1, expected: 720, paid: 360, outstanding: 360, recovery: 50, alert: null, ktb: 5 }],
   services: [{ service: 'ฝากครรภ์', count: 2, rate: 50, expected: 720, paid: 360, topStatus: 'unpaid', price: 360, ineligible: 4, ktb: 0 },
-    { service: 'FPG', count: 3, rate: 0, expected: 0, paid: 0, topStatus: 'ktb-paid', price: 40, ineligible: 0, ktb: 3 }],
+    { service: 'FPG', count: 3, rate: 0, expected: 0, paid: 0, topStatus: 'ktb-paid', price: 40, ineligible: 0, ktb: 3, paidIneligible: 40 }],
   criteria: { total: 7, byReason: [{ reason: 'อายุไม่อยู่ในเกณฑ์ (35–59 ปี)', count: 5 }, { reason: '<b>เกิน</b> 4 ครั้งต่อปีงบ', count: 2 }], unknown: [] },
   ktb: { ...zeroKtb(), paid: { count: 2, amount: 80 }, denied: { count: 1 }, sso: { count: 1 }, waiting: { count: 3, amount: 120 }, missing: { count: 2, amount: 320 },
     hosxpMissed: 4, noRegistryMonth: 6, warning: 'REP DKTP ล่าสุดใน Seamless For DMIS เก่ากว่า 1 เดือน ควรนำเข้า REP ใหม่ก่อนเชื่อผล ยังไม่พบใน KTB' },
@@ -98,23 +94,34 @@ const full = (over = {}) => data({
   missingMonths: ['2025-11', '2025-12'], staleSource: true, ...over,
 });
 
-test('pp dashboard model: passes criteria, ktb, staleSource, missingMonths and warnings on, with safe defaults', () => {
+test('pp dashboard model: passes criteria, ktb, missingMonths and warnings on, staleSource as its banner text, with safe defaults', () => {
   const m = dashboardModel(full(), 2570);
   assert.deepEqual(m.criteria, full().criteria);
   assert.deepEqual(m.ktb, full().ktb);
-  assert.equal(m.staleSource, true);
+  assert.ok(!('staleSource' in m));
   assert.equal(m.staleText, 'ยังไม่มีข้อมูลนำเข้าของปีงบ 2570 ผลที่เห็นเป็นของรอบก่อนย้าย');
   assert.deepEqual(m.missingMonths, ['2025-11', '2025-12']);
   assert.deepEqual(m.warnings, full().warnings);
   const bare = dashboardModel(data(), 2570);
   assert.deepEqual(bare.criteria, { total: 0, byReason: [], unknown: [] });
   assert.equal(bare.ktb, null);
-  assert.equal(bare.staleSource, false);
   assert.equal(bare.staleText, '');
   assert.deepEqual([bare.missingMonths, bare.warnings], [[], []]);
   // an empty FY has the same fields, so the page body never reads an undefined list
   const nd = dashboardModel({ fy: 2570, empty: 'no-data' }, 2570);
-  assert.deepEqual([nd.criteria, nd.ktb, nd.staleSource, nd.missingMonths, nd.warnings], [{ total: 0, byReason: [], unknown: [] }, null, false, [], []]);
+  assert.deepEqual([nd.criteria, nd.ktb, nd.staleText, nd.missingMonths, nd.warnings], [{ total: 0, byReason: [], unknown: [] }, null, '', [], []]);
+});
+
+test('pp month names and the months a view shows are shared by the dashboard, its IRIS report and the list pages', () => {
+  assert.equal(monthName('2025-11'), 'พ.ย. 2568');
+  assert.equal(monthName('ไม่ทราบเดือน'), 'ไม่ทราบเดือน');
+  assert.equal(monthName(''), '—');
+  const m = { months: [{ month: '2025-10' }, { month: '2025-11' }] };
+  assert.deepEqual(shownMonths(m, ''), m.months);
+  assert.deepEqual(shownMonths(m, '2025-11'), [{ month: '2025-11' }]);
+  for (const f of ['web/js/views/pp-dashboard.js', 'web/js/iris/pages/pp.js', 'web/js/pp/view-util.js']) {
+    assert.doesNotMatch(readFileSync(f, 'utf8'), /const (monthName|shownMonths) =/, f);
+  }
 });
 
 test('pp dashboard view: shows the stale-source banner, missing months, criteria line, the ผ่าน KTB group and the ไม่นับ column', async () => {
@@ -148,6 +155,16 @@ test('pp dashboard view: shows the stale-source banner, missing months, criteria
   assert.ok(fund.includes('<th>ผ่าน KTB</th>') && fund.split('<tr>').find((r) => r.includes('<td>ANC</td>')).includes('<td>5</td>'));
   assert.ok(month.includes('<th>ผ่าน KTB</th>') && month.includes('ต.ค. 2568') && month.includes('พ.ย. 2568'));
   assert.ok(month.split('<tr>').find((r) => r.includes('ต.ค. 2568')).includes('<td>3</td>'));
+  // money paid for items outside the criteria shows under "PP(AI) ที่ได้รับ", only where there is some
+  const NOTE = 'ได้เงินแม้เกินเกณฑ์ ฿40';
+  assert.ok(month.split('<tr>').find((r) => r.includes('ต.ค. 2568')).includes(NOTE));
+  assert.ok(!month.split('<tr>').find((r) => r.includes('พ.ย. 2568')).includes('ได้เงินแม้เกินเกณฑ์'));
+  assert.ok(svc.split('<tr>').find((r) => r.includes('<td>FPG</td>')).includes(NOTE));
+  assert.ok(!svc.split('<tr>').find((r) => r.includes('<td>ฝากครรภ์</td>')).includes('ได้เงินแม้เกินเกณฑ์'));
+  // the banners are warnings (amber warn-box), not failures
+  assert.equal(out.split('class="card warn-box" role="status"').length - 1, 3);
+  assert.ok(!out.includes('error-box'));
+  assert.ok(readFileSync('web/css/app.css', 'utf8').includes('.warn-box {'));
   // a month view lists only that month; the criteria line stays the FY's and says so
   const one = V.bodyHtml(dashboardModel(full(), 2570), '2025-11').toString();
   const oneMonth = one.slice(one.indexOf('<th>เดือน</th>')).split('</table>')[0];

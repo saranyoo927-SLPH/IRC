@@ -5,7 +5,7 @@ import { loginAs } from '../helpers/dmis.js';
 import { PP_PII } from '../helpers/pp.js';
 import { seedPpData } from '../helpers/pp-data.js';
 import { PP_VISITS, PP_STMROWS } from '../fixtures/pp/visits.js';
-const { ctx: G } = loadGas();
+const { ctx: G, ev } = loadGas();
 
 const FEW = 'ข้อมูลของช่วงที่เลือกยังไม่พอให้ IRIS วิเคราะห์';
 const gem = (o) => ({ status: 200, text: JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(o) }] } }] }) });
@@ -35,7 +35,12 @@ test('pp data: cards, months, funds and the top services; asOf is the sync time'
   assert.ok(r.data.funds.length > 0);
   r.data.funds.forEach((x) => assert.deepEqual(Object.keys(x), ['fund', 'count', 'people', 'expected', 'paid', 'outstanding', 'recovery', 'alertLevel']));
   assert.ok(r.data.services.length > 0 && r.data.services.length <= 10);
-  r.data.services.forEach((x) => assert.deepEqual(Object.keys(x), ['service', 'price', 'count', 'rate', 'expected', 'paid']));
+  r.data.services.forEach((x) => assert.deepEqual(Object.keys(x), ['service', 'price', 'count', 'rate', 'expected', 'paid', 'paidIneligible']));
+  // money paid for an item outside the criteria rides apart from paid, and the prompt's units say what it is
+  assert.ok(r.data.services.every((x) => typeof x.paidIneligible === 'number'));
+  assert.equal(plain(G.irisPpShape_({ funds: [], services: [{ service: 'x', expected: 0, paid: 0 }] })).data.services[0].paidIneligible, 0);
+  assert.deepEqual(plain(G.irisPpShape_({ funds: [], services: [{ service: 'x', expected: 0, paid: 0, paidIneligible: 40 }] })).data.services.map((x) => x.paidIneligible), [40]);
+  assert.ok(ev('IRIS_PAGE_INFO_.pp.units').includes('paidIneligible คือ PP(AI) ที่ได้รับของรายการที่ไม่อยู่ในเกณฑ์'));
   const ex = r.data.services.map((x) => x.expected);
   assert.deepEqual(ex, [...ex].sort((a, b) => b - a));
   assert.ok(!JSON.stringify(r.data).includes('reasons'));

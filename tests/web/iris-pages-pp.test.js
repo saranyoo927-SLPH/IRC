@@ -16,7 +16,7 @@ const D = {
   services: [{ service: 'ANC', price: 300, count: 3, rate: 66.7, expected: 900, paid: 700, topStatus: 'paid' }],
 };
 const DM = { ...D, cards: { expected: 600, paid: 500, atRisk: 0, matchRate: 90, critical: 0 }, funds: [{ ...D.funds[0], alert: null }] };
-const m = (d) => dashboardModel(d, 2570, []);
+const m = (d) => dashboardModel(d, 2570);
 const ALL = ppIrisReport(m(D), '');
 const ONE = ppIrisReport(m(DM), '2026-11');
 
@@ -59,6 +59,11 @@ test('tables: funds with the alert as text, services; strings only; no SMT PP', 
   ALL.tables.forEach((t) => assert.ok(t.rows.every((r) => r.length === t.columns.length && r.every((v) => typeof v === 'string'))));
   assert.doesNotMatch(JSON.stringify(ALL), /SMT PP/);
   assert.ok(readFileSync('web/js/iris/pages/pp.js', 'utf8').indexOf('SMT PP') === -1);
+  // a service paid for items outside the criteria says so beside its PP(AI), as the page does
+  const paidCol = ALL.tables[1].columns.indexOf('PP(AI) ที่ได้รับ');
+  assert.equal(ALL.tables[1].rows[0][paidCol], '฿700');
+  const pi = ppIrisReport(m({ ...D, services: [{ ...D.services[0], paidIneligible: 40 }] }), '');
+  assert.equal(pi.tables[1].rows[0][paidCol], '฿700 (ได้เงินแม้เกินเกณฑ์ ฿40)');
 });
 
 test('mount: params follow #pp-month and the report follows the month', async () => {

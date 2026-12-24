@@ -53,7 +53,7 @@ function ppImportTooManyText_(kind) {
 }
 
 // The refusal of a visits import with more than PP_IMPORT_RANGES_MAX date ranges (one per HOSxP file); the import hub
-// (ppTooManyFilesText in web/js/import/pp-import-run.js) says the same before it calls pp.import.begin.
+// (PP_TOO_MANY_FILES_TEXT in web/js/import/pp-import-run.js) says the same before it calls pp.import.begin.
 function ppImportTooManyFilesText_() {
   return 'ส่งไฟล์ HOSxP เข้า PP ได้ครั้งละไม่เกิน ' + PP_IMPORT_RANGES_MAX + ' ไฟล์ ให้แบ่งนำเข้าเป็นหลายรอบ';
 }

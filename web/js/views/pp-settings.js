@@ -130,11 +130,17 @@ function basketsHtml() {
         <td><button type="button" class="btn" data-act="revoke" data-i="${i}">ยกเลิก</button></td></tr>`)}</tbody></table></div>`}</div>`;
 }
 
+// pp.settings.get says setupNeeded while the import history or the KTB map sheet is missing (setup() not run since PP
+// moved to imported data): the page still works, with those parts empty.
+export const PP_SETUP_NEEDED_TEXT = 'ยังไม่ได้ตั้งค่าที่เก็บข้อมูลของ PP ครบ (ประวัติการนำเข้า / การจับคู่ KTB) ให้ผู้ดูแลระบบรัน setup() ใน Apps Script แล้วเปิดหน้านี้ใหม่';
+const setupHtml = () => (S.data.setupNeeded ? html`<div class="card warn-box" role="status"><p>${PP_SETUP_NEEDED_TEXT}</p></div>` : '');
+
 function render(root) {
-  root.querySelector('#pp-set-body').innerHTML = html`${importedHtml()}${countedHtml()}${pricesHtml()}${ktbHtml()}${healthHtml()}${syncHtml()}${refsHtml()}${basketsHtml()}`.toString();
+  root.querySelector('#pp-set-body').innerHTML = html`${setupHtml()}${importedHtml()}${countedHtml()}${pricesHtml()}${ktbHtml()}${healthHtml()}${syncHtml()}${refsHtml()}${basketsHtml()}`.toString();
 }
 
-// Refreshes the server data of this mount. Unsaved price rows / file lists stay unless the action replaced them.
+// Refreshes the server data of this mount. Unsaved edits (price rows, counted choices, KTB rows) stay unless the action
+// replaced them.
 // A response that is not the newest, or that belongs to an older mount, is dropped.
 async function reload(root, st, keep = { keepPrices: true, keepCounted: true, keepKtb: true }) {
   if (S !== st) return;
