@@ -145,3 +145,38 @@ test('the guard takes null and Thai-digit money; the scrub is idempotent and per
     assert.equal(G.helpbotHasPatientData_(once), false, s);
   }
 });
+
+// Fuzz review of the change: a name after นางสาว and a separator, split HN digits and spaced phones are caught;
+// a fiscal-year range of two d-m-yyyy dates joined by a dash passes; compact dates are recent years only;
+// the scrub repeats until nothing changes.
+test('a name after นางสาว and a separator is caught; a bare นางสาว still passes', () => {
+  for (const s of ['ชื่อ: นางสาว  มาลี  ใจดี', 'นางสาว - มาลี ใจดี', 'นางสาว: มาลี', 'นางสาว,มาลี', 'นางสาว.มาลี', 'นางสาว (มาลี)', 'นางสาว\r\nมาลี', 'นางสาว/มาลี', 'นางสาว/ กนกพร']) {
+    assert.equal(G.helpbotHasPatientData_(s), true, s);
+  }
+  for (const s of ['ใช้คำนำหน้านางสาว', 'นางสาว/นาง', 'นางสาว/นาย', 'คำนำหน้า "นางสาว" ใช้ยังไง', 'นางสาว 3 คน']) assert.equal(G.helpbotHasPatientData_(s), false, s);
+});
+test('HN or AN digits split by other separators are caught', () => {
+  for (const s of ['HN 1 - 2345', 'HN 1  2345', 'AN 8/12345', 'HN 1.2345', 'HN2\n745', 'HN1,2345', 'AN1:2345', 'hn 1_2345']) assert.equal(G.helpbotHasPatientData_(s), true, s);
+  for (const s of ['an 3', 'AN 5 ข้อ']) assert.equal(G.helpbotHasPatientData_(s), false, s);
+});
+test('a phone with " - " or two spaces between groups is caught', () => {
+  for (const s of ['081 - 234 - 5678', '081  234  5678', '02 - 123 - 4567', '+66 09-2552-7859', '+66 09 2588 0000']) assert.equal(G.helpbotHasPatientData_(s), true, s);
+  for (const s of ['01-10-2568 - 05-10-2568', '01-04-2566 - 02-10-2567', '07-08-2556 - 21-12-2557', 'เวลา 08.00 - 09.00 น.', '08:30 - 16:30']) assert.equal(G.helpbotHasPatientData_(s), false, s);
+});
+test('a fiscal-year range of d-m-yyyy dates passes with any dash; an ID next to a date is still caught', () => {
+  for (const s of ['ช่วง 1-10-2567 - 30-9-2568', '1-10-2568 - 3-10-2568', '1-10-2568-30-9-2569', 'บริการ 1-10-2568 ถึง 30-9-2569', '1-1-2568 - 30-9-2568', '15-1-2568 - 1-9-2568']) {
+    assert.equal(G.helpbotHasPatientData_(s), false, s);
+  }
+  for (const s of ['1-10-2568 ' + ID.join('-'), ID.join('-') + ' 30-9-2569', '3-' + ID.join(' ')]) assert.equal(G.helpbotHasPatientData_(s), true, s);
+});
+test('compact dates and year pairs pass for recent years only', () => {
+  for (const s of ['25681001', '20251001', '25682569', '20252026']) assert.equal(G.helpbotHasPatientData_(s), false, s);
+  for (const s of ['25080512', '20550512', '25082509', '20502051']) assert.equal(G.helpbotHasPatientData_(s), true, s);
+});
+test('the scrub repeats until nothing changes, so scrubbed bot text is never refused', () => {
+  for (const s of ['1102050101.103 - 01-10-2568 08:30', 'HN 12:08 1-10-2568', 'บัตร 06- 6923- 0174-2098-10-07-2099-05-06 ทำไง']) {
+    const once = G.helpbotScrubBotText_(s);
+    assert.equal(G.helpbotScrubBotText_(once), once, s);
+    assert.equal(G.helpbotHasPatientData_(once), false, s + ' -> ' + once);
+  }
+});
