@@ -433,8 +433,8 @@ test('TPS, Risk Score and Unit Cost sit in the การเงินการค
   const g = navFor(PUBLIC);
   const fin = allItems(g).filter((i) => i.parent === 'การเงินการคลัง');
   assert.deepEqual(fin.map((i) => [i.short, i.href, i.parentIcon]), [
-    ['แผนเงินบำรุง', '#/fin', 'wallet'], ['PlanFin', '#/fin/planfin', 'wallet'], ['TPS', '#/fkpi', 'wallet'],
-    ['Risk Score', '#/fkpi/risk', 'wallet'], ['Unit Cost', '#/fkpi/unitcost', 'wallet']]);
+    ['แผนเงินบำรุง', '#/fin', 'coins-sprout'], ['PlanFin', '#/fin/planfin', 'coins-sprout'], ['TPS', '#/fkpi', 'coins-sprout'],
+    ['Risk Score', '#/fkpi/risk', 'coins-sprout'], ['Unit Cost', '#/fkpi/unitcost', 'coins-sprout']]);
   assert.ok(!allItems(g).some((i) => i.parent === 'ตัวชี้วัดการเงิน'));
   assert.ok(!g.some((x) => x.group === 'ตัวชี้วัดการเงิน'));
   // the crumb names the group the pages now sit in
@@ -539,6 +539,9 @@ test('menu markup: the finance group reads Claim Center, Seamless For DMIS, PP C
   assert.ok(!groupsIn(s).includes('Seamless DMIS'));
   const fin = groupBlock(s, 'รายได้-การเงิน');
   assert.deepEqual([...fin.matchAll(/data-sub="([^"]+)"/g)].map((m) => m[1]), ['Claim Center', 'Seamless For DMIS', 'PP Claim', 'การเงินการคลัง']);
+  // each head has its own picture (owner's choice, 2026-12-24): coin + arrow, clipboard + shield, people + cross, coins + sprout
+  assert.deepEqual([...fin.matchAll(/data-sub="[^"]+"[^>]*><i class="ic" data-lucide="([^"]+)"/g)].map((m) => m[1]),
+    ['money-growth', 'insurance-clipboard', 'people-care', 'coins-sprout']);
   const dmis = fin.slice(fin.indexOf('data-sub="Seamless For DMIS"'), fin.indexOf('data-sub="PP Claim"'));
   assert.deepEqual([...dmis.matchAll(/href="(#\/[^"]*)"/g)].map((m) => m[1]), ['#/dmis', '#/dmis/OVERVIEW/summary', '#/dmis/OVERVIEW/items',
     '#/dmis/cases', '#/dmis/compare', '#/dmis/import', '#/dmis/guide', '#/dmis/settings']);

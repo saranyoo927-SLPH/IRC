@@ -172,7 +172,7 @@ test('fund cards: data-code, no inline handlers', () => {
 test('nav: BILL live with two extras under one submenu', () => {
   const b = MODULES.find((m) => m.code === 'BILL');
   assert.equal(b.live, true);
-  assert.deepEqual(b.sub, { label: 'Claim Center', icon: 'receipt' });
+  assert.deepEqual(b.sub, { label: 'Claim Center', icon: 'money-growth' });
   assert.deepEqual(b.routes, { dashboard: '#/bill' });
   assert.deepEqual(b.extra, [
     { label: 'ตารางรายกองทุน', href: '#/bill/detail', cap: 'view.summary', icon: 'list-checks' },

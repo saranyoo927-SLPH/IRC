@@ -50,7 +50,7 @@ test('nav: DMIS sits in the finance group between Claim Center and การเ�
     ['Seamless For DMIS', 'แดชบอร์ด'], ['Seamless For DMIS', 'สรุป'], ['Seamless For DMIS', 'รายชื่อผู้ป่วย'],
     ['Seamless For DMIS', 'ติดตามรายการไม่ชดเชย'], ['Seamless For DMIS', 'เปรียบเทียบปีงบ'], ['Seamless For DMIS', 'นำเข้าไฟล์ REP'],
     ['Seamless For DMIS', 'คู่มือ DMIS'], ['Seamless For DMIS', 'ตั้งค่า DMIS']]);
-  assert.ok(whole.items.slice(0, 8).every((i) => i.parentIcon === 'file-check'));
+  assert.ok(whole.items.slice(0, 8).every((i) => i.parentIcon === 'insurance-clipboard'));
   assert.ok(whole.items.slice(-3).every((i) => !i.parent));
   assert.deepEqual(whole.items.filter((i) => i.hidden).map((i) => i.href), ['#/tlm', '#/tlm/patients', '#/dmis/DTDT/dashboard']);
   const g = { items: whole.items.filter((i) => i.href.startsWith('#/dmis') && !i.href.includes('DTDT')) };
