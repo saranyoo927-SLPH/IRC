@@ -34,7 +34,11 @@ const calls = (dom, a) => dom.calls.filter((c) => c[0] === a);
 test('aiStatusText', () => {
   assert.equal(aiStatusText(NOKEY), 'ยังไม่ได้ตั้งค่า');
   assert.equal(aiStatusText(WITHKEY), 'ตั้งค่าแล้ว · ลงท้าย …WXYZ · ตั้งเมื่อ 23/12/2569 10:04 น. โดย admin1');
-  assert.equal(aiStatusText({ ...WITHKEY, setAt: '', setBy: '' }), 'ตั้งค่าแล้ว · ลงท้าย …WXYZ · ตั้งเมื่อ — น. โดย —');
+  // a key set in Script Properties has no time or name: no "ตั้งเมื่อ — น. โดย —"
+  assert.equal(aiStatusText({ ...WITHKEY, setAt: '', setBy: '' }), 'ตั้งค่าแล้ว · ลงท้าย …WXYZ');
+  assert.equal(aiStatusText({ ...WITHKEY, setBy: '' }), 'ตั้งค่าแล้ว · ลงท้าย …WXYZ · ตั้งเมื่อ 23/12/2569 10:04 น.');
+  assert.equal(aiStatusText({ ...WITHKEY, setAt: '' }), 'ตั้งค่าแล้ว · ลงท้าย …WXYZ · ตั้งโดย admin1');
+  assert.ok(!aiStatusText({ ...WITHKEY, setAt: '', setBy: '' }).includes('—'));
 });
 
 test('aiSaveParams', () => {
@@ -90,6 +94,8 @@ test('clear asks first: closing does not call, confirming does', async (t) => {
   dom.root.querySelector('#ai-clear').click();
   const modal = dom.document.querySelector('.modal');
   assert.ok(modal);
+  // the help chatbot falls back to GEMINI_API_KEY (HelpBotKb.js), so the confirm text warns it stops too
+  assert.ok(modal.textContent.includes('"ถาม IRIS"') && modal.textContent.includes('คีย์แยก'));
   modal.querySelector('[data-cancel]').click();
   await flush();
   assert.equal(dom.document.querySelector('.modal'), null);

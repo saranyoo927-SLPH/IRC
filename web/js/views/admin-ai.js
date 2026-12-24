@@ -5,13 +5,14 @@ import { pageHead } from '../ui/page.js';
 import { fmtDateTimeBE } from '../format.js';
 import { adminGate, skeletonRows } from '../auth-ui.js';
 
-const DASH = '—';
-
 // The status line under the title; the key itself never comes back from the server, only its last 4 characters.
+// A key put in Script Properties by hand has no time or name: those parts are left out, not shown as "—".
 export function aiStatusText(info) {
   if (!info || !info.hasKey) return 'ยังไม่ได้ตั้งค่า';
-  const when = info.setAt ? fmtDateTimeBE(info.setAt) : DASH;
-  return `ตั้งค่าแล้ว · ลงท้าย …${info.keyTail} · ตั้งเมื่อ ${when} น. โดย ${info.setBy || DASH}`;
+  const parts = ['ตั้งค่าแล้ว', `ลงท้าย …${info.keyTail}`];
+  if (info.setAt) parts.push(`ตั้งเมื่อ ${fmtDateTimeBE(info.setAt)} น.${info.setBy ? ` โดย ${info.setBy}` : ''}`);
+  else if (info.setBy) parts.push(`ตั้งโดย ${info.setBy}`);
+  return parts.join(' · ');
 }
 
 // admin.ai.save params. An empty key is left out so the server keeps the old key.
@@ -76,7 +77,7 @@ export async function mount(root) {
     }));
     bodyEl.querySelector('#ai-clear').addEventListener('click', () => openModal({
       title: 'ลบคีย์ AI',
-      bodyHtml: html`<p>ลบคีย์แล้ว IRIS, รายงาน AI ของ Claim Center และภาพรวมผู้บริหารจะใช้งานไม่ได้จนกว่าจะตั้งคีย์ใหม่ ต้องการลบหรือไม่</p>
+      bodyHtml: html`<p>ลบคีย์แล้ว IRIS, รายงาน AI ของ Claim Center และภาพรวมผู้บริหารจะใช้งานไม่ได้จนกว่าจะตั้งคีย์ใหม่ ปุ่ม "ถาม IRIS" ก็จะหยุดด้วย ถ้าไม่ได้ตั้งคีย์แยกไว้ให้ ต้องการลบหรือไม่</p>
         <div class="modal-actions"><button type="button" class="btn" data-cancel>ยกเลิก</button>
         <button type="button" class="btn btn-primary" data-confirm>ลบคีย์</button></div>`.toString(),
       onMount: (box, close) => {
