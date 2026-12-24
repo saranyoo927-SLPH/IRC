@@ -151,7 +151,11 @@ function irisDataInst_(svc, ctx, fy, month) {
 // aggregates of the PP Claim dashboard for the fiscal year or one month: totals, fund totals and the ten services with the
 // highest expected value. The sync trigger, the run log, alert reasons and every per-person field stay out.
 function irisDataPp_(svc, ctx, fy, month) {
-  const d = ppDashboard_({ fy: fy, month: month || '' }, Object.assign({}, ctx), svc);
+  return irisPpShape_(ppDashboard_({ fy: fy, month: month || '' }, Object.assign({}, ctx), svc));
+}
+
+// The cut of one pp.dashboard answer (pure, so tests can hand it any shape).
+function irisPpShape_(d) {
   if (!d || d.empty) return { usable: false, data: {}, asOf: null };
   const num = function (v) { return Number(v) || 0; };
   const funds = (Array.isArray(d.funds) ? d.funds : []).map(function (f) {
@@ -164,13 +168,20 @@ function irisDataPp_(svc, ctx, fy, month) {
     .slice(0, 10).map(function (s) {
       return { service: s.service, price: s.price === undefined ? null : s.price, count: s.count, rate: s.rate, expected: s.expected, paid: s.paid };
     });
+  // cards and month rows carry numbers only: a text field added to them later never rides along to the model
+  const nums = function (o) {
+    const out = {};
+    Object.keys(o || {}).forEach(function (k) { if (typeof o[k] === 'number' && isFinite(o[k])) out[k] = o[k]; });
+    return out;
+  };
   // months say their month in Thai ('พ.ย. 2568'), as the prompt's period does, not as CE 'yyyy-mm' keys
   const months = (Array.isArray(d.months) ? d.months : []).map(function (m) {
-    const o = {};
-    Object.keys(m || {}).forEach(function (k) { o[k] = k === 'month' ? irisMonthText_(m[k]) : m[k]; });
+    const o = { month: irisMonthText_(m && m.month) };
+    const n = nums(m);
+    Object.keys(n).forEach(function (k) { o[k] = n[k]; });
     return o;
   });
-  const data = { cards: d.cards || {}, months: months, funds: funds, services: services };
+  const data = { cards: nums(d.cards), months: months, funds: funds, services: services };
   return { usable: funds.length > 0 || services.length > 0, data: data, asOf: d.syncedAt || null };
 }
 

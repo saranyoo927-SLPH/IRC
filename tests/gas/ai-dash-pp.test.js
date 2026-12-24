@@ -88,13 +88,28 @@ test('payload months carry Thai labels (CE yyyy-mm keys never reach the prompt d
   });
 });
 
+test('cards and month rows send numbers only, whatever text the dashboard adds to them', () => {
+  const d = plain(G.ppDashboard_({ fy: 2569 }, { user: { username: 'viewer1' } }, f.svc));
+  assert.deepEqual(plain(G.irisPpShape_(d)), data('')); // irisDataPp_ is this cut of the real answer
+  const r = plain(G.irisPpShape_({ ...d, cards: { ...d.cards, note: 'สมชาย ทดสอบ', bad: NaN }, months: d.months.map((m) => ({ ...m, who: 'สมชาย ทดสอบ' })) }));
+  assert.ok(Object.values(r.data.cards).every((v) => typeof v === 'number' && Number.isFinite(v)));
+  assert.deepEqual(Object.keys(r.data.cards), ['expected', 'paid', 'atRisk', 'matchRate', 'critical']);
+  r.data.months.forEach((m) => {
+    assert.equal(typeof m.month, 'string');
+    assert.ok(Object.entries(m).every(([k, v]) => k === 'month' || typeof v === 'number'));
+  });
+  assert.ok(!JSON.stringify(r.data).includes('สมชาย'));
+});
+
 test('syncedBy and the run log never reach the prompt', () => {
-  const d = G.ppDashboard_;
-  G.ppDashboard_ = (p, c, s) => ({ ...d(p, c, s), syncedBy: 'สมชาย ทดสอบ', lastRun: { status: 'ok', finished_at: 'สมชาย ทดสอบ' } });
-  try {
-    assert.equal(call({}).ok, true);
-  } finally { G.ppDashboard_ = d; }
-  assert.ok(!promptOf(0).includes('สมชาย ทดสอบ'));
+  // the run log itself carries the name, so the real ppDashboard_ returns it (no stand-in for the function)
+  const NAME = 'สมชาย ทดสอบ';
+  f.sheets.pp.SYNC_LOG.forEach((r) => { r.trigger = NAME; r.finished_at = NAME; });
+  const d = plain(G.ppDashboard_({ fy: 2569 }, { user: { username: 'viewer1' } }, f.svc));
+  assert.equal(d.syncedBy, NAME);
+  assert.equal(d.lastRun.finished_at, NAME);
+  assert.equal(call({}).ok, true);
+  assert.ok(!promptOf(0).includes(NAME));
 });
 
 test('prompt has no PII', () => {

@@ -25,6 +25,8 @@ const alertHtml = (alert) => {
 };
 
 const monthName = (k) => { const l = monthLabelBE(k); return l === '—' ? String(k) : l; };
+// the scope a month choice names: 'เดือน พ.ย. 2569', or the rows with no readable month as they are (ไม่ทราบเดือน)
+const monthScope = (k) => { const l = monthLabelBE(k); return l === '—' ? String(k) : 'เดือน ' + l; };
 
 // The months a view shows: the picked one, or the whole FY.
 const shownMonths = (m, month) => (month ? m.months.filter((x) => x.month === month) : m.months);
@@ -137,7 +139,7 @@ export async function mount(root) {
   const monthNow = () => root.querySelector('#pp-month').value;
   st.iris = mountIris(root, {
     page: 'pp', href: '#/pp', params: () => (st.model ? (monthNow() ? { fy, month: monthNow() } : { fy }) : null),
-    scopeLabel: () => (monthNow() ? `ปีงบ ${fy} · เดือน ${monthLabelBE(monthNow())}` : `ปีงบ ${fy}`),
+    scopeLabel: () => (monthNow() ? `ปีงบ ${fy} · ${monthScope(monthNow())}` : `ปีงบ ${fy}`),
     asOfText: () => (st.model ? st.model.asOf : ''), filterNote: () => '',
     report: () => (st.model ? ppIrisReport(st.model, monthNow()) : null),
   });
