@@ -122,6 +122,8 @@ test('items: status, below_cost, zero_price, no_cost filters; q matches AN/VN or
   const it = (p) => call(f, G, token, 'ct.items', { fy: 'all', ...p });
   assert.deepEqual(it({ status: 'AR_PAID' }).data.rows.map((r) => r.ep), ['990000001']);
   assert.equal(it({ status: 'NOPE' }).error.code, 'INVALID_INPUT');
+  assert.equal(it({ status: 'WAITING ' }).error.code, 'INVALID_INPUT');
+  assert.equal(it({ status: 'waiting' }).error.code, 'INVALID_INPUT');
   assert.deepEqual(it({ zero_price: true }).data.rows.map((r) => r.ep), ['990000002']);
   assert.deepEqual(it({ no_cost: true }).data.rows.map((r) => r.ep), ['990000004']);
   assert.equal(it({ below_cost: true }).data.total, 0); // comp 5000 >= cost 2000
@@ -252,4 +254,39 @@ test('home cache key changes when CT_VER changes', () => {
     f.svc.props.set('CT_VER', '5');
     assert.equal(home().state, 'nodata');
   });
+});
+
+test('items: status WAITING returns exactly WAIT_REP + AMBIGUOUS + NOT_FOUND; the summary accepts it without a new cache key', () => {
+  const { f, token } = setup('AUDITOR');
+  const it = (p) => call(f, G, token, 'ct.items', { fy: 'all', ...p });
+  // 990000002 has no episode row -> NOT_FOUND (waiting); 990000001 AR_PAID; OP is SELF_PAY; 990000004 has no AR match either.
+  const all = it({}).data.rows;
+  const waiting = it({ status: 'WAITING' }).data.rows;
+  assert.ok(waiting.length > 0);
+  assert.deepEqual(waiting.map((r) => r.ep).sort(), all.filter((r) => ['WAIT_REP', 'AMBIGUOUS', 'NOT_FOUND'].includes(r.status)).map((r) => r.ep).sort());
+  assert.ok(waiting.every((r) => ['WAIT_REP', 'AMBIGUOUS', 'NOT_FOUND'].includes(r.status)));
+  assert.ok(!waiting.some((r) => r.status === 'AR_PAID' || r.status === 'SELF_PAY'));
+  assert.equal(sum(f, token, { status: 'WAITING' }).ok, true);
+});
+
+test('settings save names the table and row (or the CT / right) in each failure, never an ID', () => {
+  const { f, token } = setup('ADMIN');
+  const costs = [{ ct_order: 'CT Brain', cost: 1000, from_date: '' }];
+  const msg = (p, code = 'INVALID_INPUT') => {
+    const r = save(f, token, p);
+    assert.equal(r.error.code, code);
+    assertNoPii(r.error.message);
+    return r.error.message;
+  };
+  assert.match(msg({ rights: [R('สิทธิ ก'), R('สิทธิ  ก ')], costs }), /ชื่อสิทธิซ้ำ.*สิทธิ ก/);
+  assert.match(msg({ rights: [R('สิทธิ ก'), R('')], costs }), /ชื่อสิทธิว่าง.*แถวที่ 2/);
+  assert.match(msg({ rights: [R('สิทธิ ก'), R('x'.repeat(201))], costs }), /ชื่อสิทธิ.*แถวที่ 2/);
+  assert.match(msg({ rights: [R('สิทธิ ก'), R('สิทธิ ข', 'อื่นๆ')], costs }), /สิทธิหลัก.*แถวที่ 2/);
+  assert.match(msg({ rights: [R('สิทธิ ก', 'UC ในCUP', 'x')], costs }), /การเรียกเก็บ.*แถวที่ 1/);
+  assert.match(msg({ rights: [], costs: [costs[0], { ct_order: 'CT Chest', cost: 'abc', from_date: '' }] }), /ต้นทุนแถวที่ 2 ไม่ถูกต้อง/);
+  assert.match(msg({ rights: [], costs: [costs[0], { ct_order: 'CT Chest', cost: -1, from_date: '' }] }), /ต้นทุนแถวที่ 2 ไม่ถูกต้อง/);
+  assert.match(msg({ rights: [], costs: [{ ct_order: ' ', cost: 1, from_date: '' }] }), /ชนิด CT ว่าง.*แถวที่ 1/);
+  assert.match(msg({ rights: [], costs: [costs[0], { ct_order: 'CT Chest', cost: 1, from_date: '2026-02-30' }] }), /วันที่แถวที่ 2 ไม่ถูกต้อง/);
+  assert.match(msg({ rights: [], costs: [{ ct_order: 'CT Brain', cost: 1, from_date: '2026-10-01' }, { ct_order: 'CT  Brain', cost: 2, from_date: '2026-10-01' }] }), /ชนิด CT ซ้ำ: CT Brain \(ใช้ตั้งแต่ 2026-10-01\)/);
+  assert.match(msg({ rights: 'x', costs }), /ข้อมูลที่ส่งมาไม่ถูกต้อง/);
 });

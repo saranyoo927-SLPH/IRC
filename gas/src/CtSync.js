@@ -173,9 +173,11 @@ function ctSyncRun_(svc, now) {
   const syncRows = [{ key: 'last_sync_at', value: now }];
   Object.keys(ver).sort().forEach(function (reg) { syncRows.push({ key: 'AR_' + reg + '_VER', value: ver[reg] }); });
   const st = ctStore_(svc);
-  st.writeAll('EPISODES', rows);
-  st.writeAll('SYNC', syncRows);
-  ctBumpVersion_(svc);
+  svc.lock.withLock(function () {
+    st.writeAll('EPISODES', rows);
+    st.writeAll('SYNC', syncRows);
+    ctBumpVersion_(svc);
+  });
   return { episodes: rows.length, match: match };
 }
 

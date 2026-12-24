@@ -173,6 +173,23 @@ test('never holds the script lock while reading AR registers', () => {
   assert.ok(seen.every((v) => v === false));
 });
 
+test('EPISODES + SYNC writes and the CT_VER bump happen under the script lock', () => {
+  const { f, token } = setup();
+  seedCt(f, { orders: [ctOrder({ ep_key: '990000001' })] });
+  const seen = [];
+  const orig = f.svc.store;
+  f.svc.store = (db) => {
+    const s = orig(db);
+    if (db !== 'ct') return s;
+    return { ...s, writeAll: (name, rows) => { seen.push(['write ' + name, f.lockHeld]); return s.writeAll(name, rows); } };
+  };
+  const props = f.svc.props, origSet = props.set;
+  props.set = (k, v) => { if (k === 'CT_VER') seen.push(['bump', f.lockHeld]); return origSet.call(props, k, v); };
+  assert.equal(sync(f, token).ok, true);
+  assert.deepEqual(seen.map((x) => x[0]), ['write EPISODES', 'write SYNC', 'bump']);
+  assert.ok(seen.every((x) => x[1] === true), JSON.stringify(seen));
+});
+
 test('a second sync while one runs -> CONFLICT; the busy flag is cleared after a failing sync', () => {
   const { f, token } = setup();
   seedCt(f, { orders: [ctOrder({ ep_key: '990000001' })] });

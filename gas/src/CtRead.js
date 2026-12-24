@@ -20,7 +20,7 @@ function ctParseFilters_(p) {
   const mainRight = src.main_right === undefined || src.main_right === null ? '' : ctNorm_(src.main_right);
   if (mainRight !== '' && mainRight !== 'ไม่ระบุ' && CT_MAIN_RIGHTS.indexOf(mainRight) < 0) throw apiError_('INVALID_INPUT');
   const status = src.status === undefined || src.status === null ? '' : String(src.status);
-  if (status !== '' && CT_STATUSES.indexOf(status) < 0) throw apiError_('INVALID_INPUT');
+  if (status !== '' && status !== 'WAITING' && CT_STATUSES.indexOf(status) < 0) throw apiError_('INVALID_INPUT');
   return {
     fy: tlmParseFy_(src.fy), month: ctParseMonth_(src.month), type: type, main_right: mainRight, status: status,
     below_cost: ctFlag_(src.below_cost), zero_price: ctFlag_(src.zero_price), no_cost: ctFlag_(src.no_cost),
@@ -36,7 +36,7 @@ function ctFilterEpisodes_(episodes, f) {
     if (f.month && e.month !== f.month) return false;
     if (f.type && e.type !== f.type) return false;
     if (f.main_right && e.main_right !== f.main_right) return false;
-    if (f.status && e.status !== f.status) return false;
+    if (f.status === 'WAITING') { if (CT_WAITING.indexOf(e.status) < 0) return false; } else if (f.status && e.status !== f.status) return false;
     if (f.below_cost && !(e.comp_minus_cost !== null && e.comp_minus_cost < 0)) return false;
     if (f.zero_price && !e.zero_price) return false;
     if (f.no_cost && !e.cost_missing) return false;
@@ -146,26 +146,34 @@ function ctBadName_(v) {
 function ctValidateSettings_(params) {
   const p = params || {};
   if (!Array.isArray(p.rights) || !Array.isArray(p.costs)) throw apiError_('INVALID_INPUT');
-  if (p.rights.length > CONFIG.CT_MAX_ROWS || p.costs.length > CONFIG.CT_MAX_ROWS) throw apiError_('INVALID_INPUT');
+  if (p.rights.length > CONFIG.CT_MAX_ROWS || p.costs.length > CONFIG.CT_MAX_ROWS) throw apiError_('INVALID_INPUT', 'ตารางมีแถวมากเกินไป');
   const seenR = Object.create(null), seenC = Object.create(null);
-  const rights = p.rights.map(function (r) {
-    if (!r || typeof r !== 'object' || ctBadName_(r.right_name)) throw apiError_('INVALID_INPUT');
+  const bad = function (msg) { return apiError_('INVALID_INPUT', msg); };
+  const rights = p.rights.map(function (r, i) {
+    const n = i + 1;
+    if (!r || typeof r !== 'object') throw bad('ตารางสิทธิแถวที่ ' + n + ' ไม่ถูกต้อง');
+    if (ctNorm_(r.right_name) === '') throw bad('ชื่อสิทธิว่างที่แถวที่ ' + n);
+    if (ctBadName_(r.right_name)) throw bad('ชื่อสิทธิแถวที่ ' + n + ' ยาวเกินไป');
     const name = ctNorm_(r.right_name), main = ctNorm_(r.main_right), billing = ctNorm_(r.billing);
-    if (CT_MAIN_RIGHTS.indexOf(main) < 0 || CT_BILLINGS.indexOf(billing) < 0) throw apiError_('INVALID_INPUT');
-    if (seenR[name]) throw apiError_('INVALID_INPUT');
+    if (CT_MAIN_RIGHTS.indexOf(main) < 0) throw bad('สิทธิหลักของแถวที่ ' + n + ' ไม่ถูกต้อง (' + name + ')');
+    if (CT_BILLINGS.indexOf(billing) < 0) throw bad('การเรียกเก็บของแถวที่ ' + n + ' ไม่ถูกต้อง (' + name + ')');
+    if (seenR[name]) throw bad('ชื่อสิทธิซ้ำ: ' + name);
     seenR[name] = true;
     return { right_name: name, main_right: main, billing: billing };
   });
-  const costs = p.costs.map(function (r) {
-    if (!r || typeof r !== 'object' || ctBadName_(r.ct_order)) throw apiError_('INVALID_INPUT');
+  const costs = p.costs.map(function (r, i) {
+    const n = i + 1;
+    if (!r || typeof r !== 'object') throw bad('ต้นทุนแถวที่ ' + n + ' ไม่ถูกต้อง');
+    if (ctNorm_(r.ct_order) === '') throw bad('ชนิด CT ว่างที่แถวที่ ' + n);
+    if (ctBadName_(r.ct_order)) throw bad('ชนิด CT แถวที่ ' + n + ' ยาวเกินไป');
     const order = ctNorm_(r.ct_order);
     const raw = typeof r.cost === 'string' ? r.cost.trim() : r.cost;
     const cost = raw === '' || raw === null || raw === undefined || typeof raw === 'boolean' ? NaN : Number(raw);
-    if (!isFinite(cost) || cost < 0) throw apiError_('INVALID_INPUT');
+    if (!isFinite(cost) || cost < 0) throw bad('ต้นทุนแถวที่ ' + n + ' ไม่ถูกต้อง');
     const from = r.from_date === undefined || r.from_date === null ? '' : String(r.from_date).trim();
-    if (from !== '' && !dmisValidYmd_(from)) throw apiError_('INVALID_INPUT');
+    if (from !== '' && !dmisValidYmd_(from)) throw bad('วันที่แถวที่ ' + n + ' ไม่ถูกต้อง');
     const k = order + '|' + from;
-    if (seenC[k]) throw apiError_('INVALID_INPUT');
+    if (seenC[k]) throw bad('ชนิด CT ซ้ำ: ' + order + (from ? ' (ใช้ตั้งแต่ ' + from + ')' : ' (ไม่ระบุวันที่)'));
     seenC[k] = true;
     return { ct_order: order, cost: cost, from_date: from };
   });
