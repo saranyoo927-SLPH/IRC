@@ -314,12 +314,13 @@ export function sheetRowsOf(positions, rowNos) {
   return (positions || []).map((p) => nos[p - 1]).filter((n) => Number.isInteger(n));
 }
 
-// The ambiguous rows of the REP preview: { n, rows: sheet row numbers (sheetRowsOf of the backend's first 100) }.
+// The ambiguous rows of the REP preview: { n, rows: sheet row numbers (sheetRowsOf of the backend's first 100), where? }.
+// where, when given, is the text that names those rows (with their sheets, when they came from several).
 export function ambiguousHtml(amb) {
   if (!amb || !(Number(amb.n) > 0)) return '';
   const rows = amb.rows || [];
   return html`<div class="imp-warn" role="status">กำกวม ${fmtNum(amb.n)} แถว (HN เดียวหลายครั้งในวันเดียว ไฟล์ไม่มีเวลา) ไม่ลงผล
-    <div>แถวที่ ${rows.join(', ')}${amb.n > rows.length ? ` (แสดง ${fmtNum(rows.length)} แถวแรก)` : ''}</div></div>`.toString();
+    <div>${amb.where ?? `แถวที่ ${rows.join(', ')}`}${amb.n > rows.length ? ` (แสดง ${fmtNum(rows.length)} แถวแรก)` : ''}</div></div>`.toString();
 }
 
 // Plain-text warnings of combineOpdSetup: one per non-zero stat, and one per file whose visits replaced an older file's.
