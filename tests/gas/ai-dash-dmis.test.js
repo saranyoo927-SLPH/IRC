@@ -110,6 +110,9 @@ test('prompt has no PII', () => {
   f.sheets.dmis.FUNDS.forEach((row, i) => { row.description = 'สมชาย ทดสอบ HN 990000101 ' + i; });
   assert.equal(call().ok, true);
   const p = promptOf(0);
-  [...AR_PII, ...Object.values(PEOPLE).flatMap((x) => [x.pid, x.name]).filter(Boolean), 'ทดสอบ หนึ่ง', '1103700000011'].forEach((w) => assert.ok(!p.includes(w), w));
+  // the DMIS people (PEOPLE) and the TLM people (the records of the TLM fixture): IDs and names
+  const tlmPeople = tlmFx.data.filter((r) => typeof r.id === 'number').flatMap((r) => [r.cid, r.name]);
+  assert.ok(tlmPeople.length >= 10);
+  [...AR_PII, ...Object.values(PEOPLE).flatMap((x) => [x.pid, x.name]).filter(Boolean), ...tlmPeople].forEach((w) => assert.ok(!p.includes(w), w));
   assert.ok(p.includes('OVERVIEW') && p.includes('วัณโรค'));
 });

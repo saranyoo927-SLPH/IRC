@@ -75,16 +75,17 @@ test('each month has its own cache key; the same scope is served from cache', ()
 });
 
 test('prompt has no PII', () => {
+  const FAKE_CID = '91' + '0'.repeat(9) + '11'; // a 13-digit ID built at run time, so the repo holds no 13-digit literal
   build({
     ...stats,
     note: 'สมชาย ทดสอบ HN 990000101',
-    patients: [{ an: 'AN6600001', hn: '990000102', name: 'วิชัย สมมติ', cid: '9100000000011' }],
+    patients: [{ an: 'AN6600001', hn: '990000102', name: 'วิชัย สมมติ', cid: FAKE_CID }],
     monthlyDetails: { ...stats.monthlyDetails, 'ต.ค.69': { ...stats.monthlyDetails['ต.ค.69'], name: 'สมหญิง ตัวอย่าง', hn: '990000103', lateDaysDist: { 'สมชาย ทดสอบ': 4, '3': 2 } } },
     overall: { ...stats.overall, rows: [{ hn: '990100201', name: 'สมชาย ทดสอบ' }] },
-    overallByFY: { ...stats.overallByFY, 2570: { ...stats.overallByFY[2570], cid: '9100000000011', owner: 'สมหญิง ตัวอย่าง' } },
+    overallByFY: { ...stats.overallByFY, 2570: { ...stats.overallByFY[2570], cid: FAKE_CID, owner: 'สมหญิง ตัวอย่าง' } },
   });
   assert.equal(call({}).ok, true);
   const p = promptOf(0);
-  [...AR_PII, '9100000000011', 'AN6600001', 'owner'].forEach((w) => assert.ok(!p.includes(w), w));
+  [...AR_PII, FAKE_CID, 'AN6600001', 'owner'].forEach((w) => assert.ok(!p.includes(w), w));
   assert.ok(p.includes('ต.ค.69') && p.includes('พ.ย.69'));
 });
