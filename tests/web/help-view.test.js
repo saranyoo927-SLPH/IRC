@@ -142,3 +142,32 @@ test('mount: a card element without scrollIntoView still gets the class', async 
   await mount(root, { params: { topic: 'dmis' }, query: { card: '0' } }, { load: async () => T, caps: () => ['view.summary'] });
   assert.ok(root.cards[0].set.has('help-card-hit'));
 });
+
+// PR #53 deferred items
+test('mount: ?card takes a plain card number only ("007" and "01" are not card 7 or 1)', async () => {
+  for (const card of ['007', '01', '00']) {
+    const root = cardRoot(8);
+    await mount(root, { params: { topic: 'dmis' }, query: { card } }, { load: async () => ({ ...T, pages: Array.from({ length: 8 }, () => T.pages[0]) }), caps: () => ['view.summary'] });
+    assert.equal(root.cards.reduce((n, c) => n + c.set.size, 0), 0, card);
+  }
+  const root = cardRoot(8);
+  await mount(root, { params: { topic: 'dmis' }, query: { card: '0' } }, { load: async () => T, caps: () => ['view.summary'] });
+  assert.ok(root.cards[0].set.has('help-card-hit'));
+});
+test('mount: ?card is ignored when the topic fails to load, is locked, or a newer mount has started', async () => {
+  const failed = cardRoot();
+  await mount(failed, { params: { topic: 'dmis' }, query: { card: '1' } }, { load: async () => { throw new Error('x'); }, caps: () => ['view.summary'] });
+  assert.equal(failed.cards[1].set.size, 0);
+  assert.match(failed.innerHTML, /โหลดคู่มือไม่สำเร็จ/);
+  const locked = cardRoot();
+  await mount(locked, { params: { topic: 'admin' }, query: { card: '0' } }, { load: async () => T, caps: () => ['view.summary'], signedIn: () => true });
+  assert.equal(locked.cards[0].set.size, 0);
+  let release;
+  const slow = cardRoot();
+  const first = mount(slow, { params: { topic: 'dmis' }, query: { card: '1' } }, { load: () => new Promise((r) => { release = r; }), caps: () => ['view.summary'] });
+  const fresh = cardRoot();
+  await mount(fresh, { params: { topic: 'dmis' }, query: { card: '0' } }, { load: async () => T, caps: () => ['view.summary'] });
+  release(T); await first;
+  assert.equal(slow.cards[1].set.size, 0, 'the stale load paints nothing');
+  assert.ok(fresh.cards[0].set.has('help-card-hit'));
+});

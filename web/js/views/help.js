@@ -84,7 +84,8 @@ export async function mount(root, { params = {}, query = {} } = {}, deps = {}) {
   if (!topic) return paint(html`${pageHead({ eyebrow: EYEBROW, title: meta.title })}<div class="card" role="alert"><p>โหลดคู่มือไม่สำเร็จ</p></div>`);
   paint(renderTopic(meta, topic, caps(), signedIn()));
   const card = query && query.card;
-  if (typeof card === 'string' && /^\d+$/.test(card) && Number(card) < topic.pages.length) {
+  // a plain card number, as IRIS writes it: "0", "7" (never "007")
+  if (typeof card === 'string' && /^(?:0|[1-9]\d*)$/.test(card) && Number(card) < topic.pages.length) {
     const el = root.querySelector?.('#help-card-' + Number(card));
     if (el) { el.classList.add('help-card-hit'); if (typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'start' }); }
   }

@@ -70,3 +70,30 @@ test('the daily count is written under the lock', () => {
   th();
   assert.ok(fake.lockCalls > before);
 });
+
+// PR #53 deferred items: what each rejection leaves behind
+const hourKeys = () => Array.from(fake.cacheMap.keys()).filter((k) => k.startsWith('hb:hour:'));
+test('an hourly rejection leaves the day count as it was; the cooldown and the hourly cap are told apart', () => {
+  start({ HELPBOT_USER_HOURLY: '1' });
+  th('a');
+  assert.throws(() => th('a'), msg(OFTEN), 'cooldown');
+  const day = fake.propsMap.get('HELPBOT_DAY');
+  adv(6);
+  assert.equal(G.cacheGetJson_(svc, 'hb:cool:a'), null, 'the cooldown has passed');
+  assert.throws(() => th('a'), msg(OFTEN), 'hourly cap, not the cooldown');
+  assert.equal(fake.propsMap.get('HELPBOT_DAY'), day);
+});
+test('a full day leaves no cooldown and no hourly count for the one refused', () => {
+  start({ HELPBOT_DAILY_MAX: '1' });
+  th('a');
+  assert.throws(() => th('b'), msg(FULL));
+  assert.equal(G.cacheGetJson_(svc, 'hb:cool:b'), null);
+  assert.ok(!hourKeys().some((k) => k.startsWith('hb:hour:b:')));
+});
+test('a bad hourly setting falls back to 20; a missing user counts as "-"', () => {
+  start({ HELPBOT_USER_HOURLY: 'abc', HELPBOT_DAILY_MAX: '100' });
+  for (let i = 0; i < 20; i++) { th('a'); adv(6); }
+  assert.throws(() => th('a'), msg(OFTEN));
+  G.helpbotThrottle_(svc, {});
+  assert.ok(G.cacheGetJson_(svc, 'hb:cool:-'));
+});

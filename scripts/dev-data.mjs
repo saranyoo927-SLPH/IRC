@@ -544,7 +544,7 @@ export function makeKbFetch(base, inner, dir = KB_DIR_DEFAULT) {
     if (!u.startsWith(base)) return inner(url, init);
     const name = u.slice(base.length);
     if (!/^[a-z0-9-]+\.json$/.test(name)) return { status: 404, text: '' };
-    try { return { status: 200, text: fs.readFileSync(path.join(dir, name), 'utf8') }; } catch (e) { return { status: 404, text: '' }; }
+    try { return { status: 200, text: fs.readFileSync(path.join(dir, name), 'utf8') }; } catch { return { status: 404, text: '' }; }
   };
 }
 
