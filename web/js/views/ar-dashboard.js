@@ -5,6 +5,9 @@ import { getFy } from '../session.js';
 import { barChart, lineChart, gaugeChart, chartRegistry, CHART_COLORS } from '../ui/charts.js';
 import { pageHead } from '../ui/page.js';
 import { tlmKpiTileHtml } from './tlm-dashboard.js';
+import { mountIris } from '../iris/controller.js';
+import { IRIS_TEXT } from '../iris/card.js';
+import { arIrisReport } from '../iris/pages/ar-ipd.js';
 
 const NONE = 'ไม่ระบุ';
 export const AGE_ORDER = ['30 วัน', '90 วัน', 'ไม่เกิน 1 ปี', 'เกิน 1 ปี'];
@@ -214,13 +217,23 @@ export async function mount(root) {
   const body = root.querySelector('#ar-body');
   // The page opens on the topbar's year; changing the topbar re-mounts the page, so it follows.
   const topFy = getFy() ?? currentFyBE();
+  let loaded = null; // the prepared rows, once they are in
+  const fySel = () => root.querySelector('#a-fy');
+  const fyNow = () => (fySel().value === '' ? 'all' : Number(fySel().value));
+  const iris = mountIris(root, {
+    page: 'ar-ipd', href: '#/ar', params: () => (loaded ? { fy: fyNow() } : null),
+    scopeLabel: () => (fyNow() === 'all' ? 'ทุกปีงบ (สะสม)' : fyLabel(fyNow())),
+    asOfText: () => root.querySelector('#ar-asof')?.textContent || '',
+    filterNote: () => (FILTERS.some(([, , id]) => (root.querySelector('#' + id)?.value || '') !== '') ? IRIS_TEXT.filterNote : ''),
+    report: () => arIrisReport(arApplyFilters(loaded, { fy: fyNow() === 'all' ? '' : fyNow() })),
+  });
   try {
     const { data, meta } = await api('ar.data', {}, { withMeta: true });
     if (seq !== loadSeq) return;
     const rows = arPrepRows(Array.isArray(data?.rows) ? data.rows : []);
     const asOf = [data?.asOf ? `ข้อมูล ณ ${arAsOfBE(data.asOf)}` : '', meta?.cachedAt ? `แคชเมื่อ ${fmtDateTimeBE(meta.cachedAt)} น.` : ''].filter(Boolean).join(' · ');
     root.querySelector('#ar-asof').textContent = asOf;
-    if (!rows.length) { body.innerHTML = html`<div class="card"><p class="muted">ยังไม่มีข้อมูล</p></div>`.toString(); return; }
+    if (!rows.length) { iris.scopeChanged(); body.innerHTML = html`<div class="card"><p class="muted">ยังไม่มีข้อมูล</p></div>`.toString(); return; }
     const opts = arFilterOptions(rows);
     const fyEl = root.querySelector('#a-fy');
     fyEl.innerHTML = arFyOptionsHtml(arFyOptions(rows, topFy), topFy).toString();
@@ -238,6 +251,8 @@ export async function mount(root) {
     const clear = root.querySelector('#ar-clear');
     const countEl = root.querySelector('#ar-count');
     clear.disabled = false;
+    loaded = rows;
+    iris.scopeChanged();
     const draw = () => {
       const f = { fy: fyEl.value, ...Object.fromEntries(FILTERS.map(([key]) => [key, els[key].value])) };
       const shown = arApplyFilters(rows, f);
@@ -245,12 +260,13 @@ export async function mount(root) {
       if (!shown.length) { charts.destroyAll(); body.innerHTML = html`<div class="card"><p class="muted">ไม่พบข้อมูลตามตัวกรอง</p></div>`.toString(); return; }
       drawBody(body, shown);
     };
-    fyEl.addEventListener('change', () => { fillMonths(); draw(); });
-    for (const [key] of FILTERS) els[key].addEventListener('change', draw);
-    clear.addEventListener('click', () => { fyEl.value = ''; for (const [key] of FILTERS) els[key].value = ''; fillMonths(); draw(); });
+    fyEl.addEventListener('change', () => { fillMonths(); draw(); iris.scopeChanged(); });
+    for (const [key] of FILTERS) els[key].addEventListener('change', () => { draw(); iris.scopeChanged(); });
+    clear.addEventListener('click', () => { fyEl.value = ''; for (const [key] of FILTERS) els[key].value = ''; fillMonths(); draw(); iris.scopeChanged(); });
     draw();
   } catch (err) {
     if (seq !== loadSeq) return;
+    iris.scopeChanged();
     body.innerHTML = html`<div class="card error-box" role="alert"><h2>โหลดข้อมูลไม่สำเร็จ</h2><p class="muted">${(err && err.message) || ''}</p></div>`.toString();
   }
 }

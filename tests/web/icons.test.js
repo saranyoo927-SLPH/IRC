@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
 
 const { iconSvg, hasIcon, createIcons } = await import('../../web/js/icons.js');
 const { MODULES, navFor } = await import('../../web/js/nav.js');
@@ -18,7 +18,9 @@ test('every icon name used by the app is in the bundled set', () => {
     ...readdirSync(new URL('../../web/js/fin/', import.meta.url)).map((f) => 'web/js/fin/' + f),
     ...readdirSync(new URL('../../web/js/fkpi/', import.meta.url)).map((f) => 'web/js/fkpi/' + f),
     ...readdirSync(new URL('../../web/js/strat/', import.meta.url)).map((f) => 'web/js/strat/' + f),
-    ...readdirSync(new URL('../../web/js/exec/', import.meta.url)).map((f) => 'web/js/exec/' + f)];
+    ...readdirSync(new URL('../../web/js/exec/', import.meta.url)).map((f) => 'web/js/exec/' + f),
+    ...['iris', 'iris/pages'].flatMap((d) => (existsSync(new URL('../../web/js/' + d + '/', import.meta.url))
+      ? readdirSync(new URL('../../web/js/' + d + '/', import.meta.url)).filter((f) => f.endsWith('.js')).map((f) => 'web/js/' + d + '/' + f) : []))];
   for (const f of files) {
     const src = read(f);
     for (const m of src.matchAll(/data-lucide="([a-z0-9-]+)"/g)) names.add(m[1]);

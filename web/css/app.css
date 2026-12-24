@@ -526,6 +526,12 @@ tr.row-warn td { background:var(--amber-bg); }
 .ai-meta { margin:0 0 6px; font-size:.85em; }
 .ai-rec { color:var(--ink); }
 .ai-disclaimer { margin-top:14px; }
+.iris-card { position:relative; }
+.iris-card-head { display:flex; align-items:center; gap:10px; margin-bottom:8px; } /* not .iris-head: the help chatbot panel owns that name */
+.iris-card-logo { width:40px; height:40px; }
+.iris-mini { width:18px; height:18px; vertical-align:-3px; }
+.iris-report figure { margin:8px 0; }
+.iris-report img { max-width:100%; height:auto; }
 .ai-box { white-space:pre-wrap; margin-top:12px; padding:14px 16px; border:1px solid var(--line); border-radius:14px; background:var(--surface-2); line-height:1.6; }
 
 /* ลูกหนี้ IPD: หน้านำเข้าและทะเบียน */
@@ -564,6 +570,27 @@ td.cell-wrap { white-space:normal; min-width:14em; line-height:1.5; overflow-wra
 .bill-fit :is(th, td):last-child { padding-right:1em; }
 .bill-fit th { font-size:.93em; }
 
+/* ---------- น้อง IRIS: การ์ด หน้าต่างรายงาน พิมพ์ PDF ---------- */
+#iris-card { margin:0 0 16px; }
+#iris-card[hidden] { display:none; }
+#iris-status:empty { display:none; }
+#iris-card .iris-card { background:var(--surface); border:1px solid var(--line); border-radius:16px; padding:16px 20px; }
+.iris-report-overlay { position:fixed; inset:0; z-index:70; overflow:auto; background:rgba(18,51,91,.55); padding:0 12px 24px; }
+.iris-report-bar { position:sticky; top:0; z-index:1; display:flex; flex-wrap:wrap; align-items:center; gap:8px; max-width:900px; margin:0 auto 12px; padding:10px 12px; background:var(--ink); border-radius:0 0 12px 12px; }
+.iris-report-bar .muted, .iris-report-bar #iris-report-status { color:#fff; font-size:13px; }
+.iris-report-paper { max-width:900px; margin:0 auto; padding:32px 40px; background:#fff; color:#111; border:1px solid var(--line); border-radius:4px; box-shadow:0 8px 32px rgba(0,0,0,.25); }
+.iris-report-paper .iris-report h2 { margin-top:0; }
+.iris-report-paper .iris-report h2:focus { outline:none; }
+.iris-report-paper table { width:100%; border-collapse:collapse; }
+.iris-report-paper th, .iris-report-paper td { border:1px solid #bbb; padding:4px 8px; text-align:left; }
+@media print {
+  body.iris-printing > *:not(.iris-report-overlay) { display:none !important; }
+  body.iris-printing .iris-report-overlay { position:static; inset:auto; overflow:visible; background:#fff; padding:0; }
+  body.iris-printing .iris-report-bar { display:none !important; }
+  body.iris-printing .iris-report-paper { max-width:none; padding:0; border:0; box-shadow:none; border-radius:0; }
+  body.iris-printing img, body.iris-printing tr { break-inside:avoid; }
+}
+
 /* ---------- IRIS ผู้ช่วยตอบคำถาม (js/helpbot/panel.js) ----------
    ปุ่มลอยมุมขวาล่าง: เหนือเนื้อหา (แถบบน 30) ใต้เมนูมือถือ (44–45) กล่องโต้ตอบ (70) และแจ้งเตือน (80)
    แผงชิดขวากว้าง 400px เหนือเมนู ใต้กล่องโต้ตอบและแจ้งเตือน · จอไม่เกิน 640px แผงเต็มจอ */
@@ -571,7 +598,7 @@ td.cell-wrap { white-space:normal; min-width:14em; line-height:1.5; overflow-wra
 .iris-fab:hover { background:var(--brand-hover); transform:translateY(-1px); box-shadow:0 12px 30px rgba(20,119,111,.4); }
 .iris-fab img { width:34px; height:34px; padding:3px; border-radius:50%; background:#fff; flex-shrink:0; }
 .iris-fab[aria-expanded="true"] { visibility:hidden; } /* อยู่ใต้แผงที่เปิด: ไม่ให้ Tab ไปโดนปุ่มที่มองไม่เห็น */
-body:has(.iris-fab) .wrap { padding-bottom:96px; } /* แถวสุดท้ายของหน้าไม่จมใต้ปุ่มลอย */
+@media screen { body:has(.iris-fab) .wrap { padding-bottom:96px; } } /* แถวสุดท้ายของหน้าไม่จมใต้ปุ่มลอย */
 body:has(.iris-fab) #toasts { bottom:84px; }
 .iris-panel { position:fixed; top:14px; right:14px; bottom:14px; z-index:60; width:400px; max-width:calc(100vw - 28px); display:flex; flex-direction:column; background:var(--surface); border:1px solid var(--line); border-radius:24px; box-shadow:0 30px 80px rgba(29,35,64,.25); overflow:hidden; animation:irisin .22s var(--ease); }
 @keyframes irisin { from { opacity:0; transform:translateX(16px); } to { opacity:1; transform:none; } }
@@ -613,6 +640,7 @@ body:has(.iris-fab) #toasts { bottom:84px; }
 .iris-form { padding:12px 14px 14px; border-top:1px solid var(--line); background:var(--surface); }
 .iris-input { display:flex; align-items:flex-end; gap:8px; }
 .iris-q { flex:1; resize:none; max-height:140px; line-height:1.5; }
+.iris-q:disabled { opacity:.6; cursor:not-allowed; } /* while a question waits */
 .iris-send { padding:10px 12px; flex-shrink:0; }
 .iris-send svg { width:20px; height:20px; --icon-accent:rgba(255,255,255,.35); }
 .iris-warn, .iris-hint { display:flex; align-items:flex-start; gap:6px; margin:8px 0 0; font-size:12.5px; line-height:1.45; }

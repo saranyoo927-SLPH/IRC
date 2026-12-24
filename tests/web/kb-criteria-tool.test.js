@@ -35,3 +35,37 @@ test('checkCriteriaDoc flags duplicate ids, a leftover 13-digit number and a lef
   assert.ok(problems.some((p) => p.includes('d:a')));
   assert.ok(problems.length >= 3);
 });
+
+// PR #53 deferred items
+test('checkCriteriaDoc reports a bad section, a missing id, label or fy and a bad skipped list instead of throwing', () => {
+  const text = 'ข้อความหน้าหนึ่งที่ยาวพอสำหรับการทดสอบเครื่องมือนี้';
+  const ok = { id: 'x', label: 'L', fy: 2569, pages: [{ n: 1, text }], skipped: [], sections: [{ id: 'x:a', title: 't', keywords: ['k'], pages: [1, 1] }] };
+  assert.deepEqual(checkCriteriaDoc(ok), []);
+  const probs = (doc) => { let out; assert.doesNotThrow(() => { out = checkCriteriaDoc(doc); }); return out; };
+  assert.ok(probs({ ...ok, sections: [null, 5, ...ok.sections] }).some((p) => p.includes('ลำดับ 0') && p.includes('object')));
+  assert.ok(probs({ ...ok, id: undefined }).some((p) => p.includes('id ของเล่ม')));
+  assert.ok(probs({ ...ok, label: ' ' }).some((p) => p.includes('label')));
+  assert.ok(probs({ ...ok, fy: '2569' }).some((p) => p.includes('fy')));
+  assert.ok(probs({ ...ok, skipped: 5 }).some((p) => p.includes('skipped')));
+  assert.ok(probs({ ...ok, pages: undefined, sections: undefined }).length >= 0);
+});
+test('the CLI: no arguments exits 2 with the usage; a doc with problems exits 1 and writes nothing', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const { mkdtempSync, writeFileSync, existsSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const tool = new URL('../../scripts/kb/criteria.mjs', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
+  const none = spawnSync(process.execPath, [tool], { encoding: 'utf8' });
+  assert.equal(none.status, 2); assert.match(none.stderr, /usage/);
+  const dir = mkdtempSync(join(tmpdir(), 'kbcli-'));
+  try {
+    const raw = join(dir, 'raw.json'); const meta = join(dir, 'meta.json'); const out = join(dir, 'out.json');
+    writeFileSync(raw, JSON.stringify([{ n: 1, text: 'ข้อความหน้าหนึ่งที่ยาวพอสำหรับการทดสอบเครื่องมือนี้' }]));
+    writeFileSync(meta, JSON.stringify({ id: 'x', label: 'L', fy: 2569, source: 's.pdf', skipped: [], sections: [] }));
+    const bad = spawnSync(process.execPath, [tool, raw, meta, out], { encoding: 'utf8' });
+    assert.equal(bad.status, 1); assert.match(bad.stderr, /ไม่เขียนไฟล์/); assert.equal(existsSync(out), false);
+    writeFileSync(meta, JSON.stringify({ id: 'x', label: 'L', fy: 2569, source: 's.pdf', skipped: [], sections: [{ id: 'x:a', title: 't', keywords: ['k'], pages: [1, 1] }] }));
+    const good = spawnSync(process.execPath, [tool, raw, meta, out], { encoding: 'utf8' });
+    assert.equal(good.status, 0, good.stderr); assert.equal(existsSync(out), true);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

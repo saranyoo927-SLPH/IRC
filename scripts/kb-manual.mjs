@@ -22,7 +22,7 @@ export async function buildManualKb() {
     const cards = topic.pages.map((p, i) => ({
       i,
       title: p.title,
-      href: p.href ?? '',
+      href: p.href || null, // null: the card links to no page
       who: p.href ? whoCanOpen(capOf(p.href)) : '',
       what: p.what,
       steps: p.steps,

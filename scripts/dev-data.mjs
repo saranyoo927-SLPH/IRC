@@ -516,6 +516,15 @@ export function makeGeminiFake() {
     strengths: ['จุดแข็งตัวอย่างข้อ 1', 'จุดแข็งตัวอย่างข้อ 2'],
     risks: ['ความเสี่ยงตัวอย่างข้อ 1', 'ความเสี่ยงตัวอย่างข้อ 2', 'ความเสี่ยงตัวอย่างข้อ 3'],
     recommendations: ['ข้อเสนอแนะตัวอย่างข้อ 1', 'ข้อเสนอแนะตัวอย่างข้อ 2'],
+    // fields of the dashboard analysis (dashAnalysis)
+    summary: '[ตัวอย่างจากระบบทดลอง] สรุปภาพรวมของแดชบอร์ดจากข้อมูลสมมติ ไม่ใช่ตัวเลขจริง',
+    status: 'yellow',
+    statusText: 'ควรติดตาม (ข้อมูลทดลอง)',
+    findings: [
+      { level: 'medium', title: '[ตัวอย่างจากระบบทดลอง] ข้อสังเกตที่ 1', detail: 'ข้อความสังเคราะห์สำหรับทดสอบหน้าจอ', action: 'ตรวจเทียบกับข้อมูลจริงก่อนนำไปใช้' },
+      { level: 'info', title: '[ตัวอย่างจากระบบทดลอง] ข้อสังเกตที่ 2', detail: 'ข้อความสังเคราะห์สำหรับทดสอบหน้าจอ', action: 'ไม่ต้องดำเนินการ' },
+    ],
+    reportText: ['[ตัวอย่างจากระบบทดลอง] ย่อหน้าตัวอย่างของรายงานจากข้อมูลสมมติ', '[ตัวอย่างจากระบบทดลอง] ย่อหน้าที่สองของรายงานตัวอย่าง'],
   };
   const ok = (t) => ({ status: 200, text: JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(t) }] }, finishReason: 'STOP' }] }) });
   return (url, body) => {
@@ -544,7 +553,7 @@ export function makeKbFetch(base, inner, dir = KB_DIR_DEFAULT) {
     if (!u.startsWith(base)) return inner(url, init);
     const name = u.slice(base.length);
     if (!/^[a-z0-9-]+\.json$/.test(name)) return { status: 404, text: '' };
-    try { return { status: 200, text: fs.readFileSync(path.join(dir, name), 'utf8') }; } catch (e) { return { status: 404, text: '' }; }
+    try { return { status: 200, text: fs.readFileSync(path.join(dir, name), 'utf8') }; } catch { return { status: 404, text: '' }; }
   };
 }
 

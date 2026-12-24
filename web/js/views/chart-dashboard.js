@@ -6,6 +6,8 @@ import { currentFyBE } from './home.js';
 import { barChart, doughnutChart, chartRegistry, CHART_COLORS } from '../ui/charts.js';
 import { pageHead } from '../ui/page.js';
 import { tlmKpiTileHtml } from './tlm-dashboard.js';
+import { mountIris } from '../iris/controller.js';
+import { chartIrisReport } from '../iris/pages/chart.js';
 
 const n = (v) => Number(v) || 0;
 
@@ -99,16 +101,27 @@ export async function mount(root) {
     <div id="chart-body">${skeleton()}</div>`.toString();
   const body = root.querySelector('#chart-body');
   const monthEl = root.querySelector('#c-month');
+  let loaded = null; // the chart.summary body, once it is in
+  const monthNow = () => monthEl.value || 'all';
+  const iris = mountIris(root, {
+    page: 'chart', href: '#/chart', params: () => (loaded ? (monthNow() === 'all' ? { fy } : { fy, month: monthNow() }) : null),
+    scopeLabel: () => (monthNow() === 'all' ? `ปีงบ ${fy}` : `ปีงบ ${fy} · เดือน ${monthNow()}`),
+    asOfText: () => '', filterNote: () => '',
+    report: () => (loaded ? chartIrisReport(loaded, monthNow()) : null),
+  });
   try {
     const s = await api('chart.summary', { fy });
     if (seq !== loadSeq) return;
     const months = Array.isArray(s.months) ? s.months : [];
     monthEl.innerHTML = html`<option value="all">ทุกเดือน</option>${months.map((m) => html`<option value="${m}">${m}</option>`)}`.toString();
     monthEl.disabled = false;
-    monthEl.addEventListener('change', () => drawBody(body, s, monthEl.value || 'all'));
+    loaded = s;
+    monthEl.addEventListener('change', () => { drawBody(body, s, monthNow()); iris.scopeChanged(); });
     drawBody(body, s, 'all');
+    iris.scopeChanged();
   } catch (err) {
     if (seq !== loadSeq) return;
+    iris.scopeChanged();
     body.innerHTML = html`<div class="card error-box" role="alert"><h2>โหลดข้อมูลไม่สำเร็จ</h2><p class="muted">${(err && err.message) || ''}</p></div>`.toString();
   }
 }
