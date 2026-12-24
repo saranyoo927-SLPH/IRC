@@ -32,6 +32,21 @@ test('bill data', () => {
   assert.ok(!('quality' in r.data.smt) && !('pivotMap' in r.data));
 });
 
+test('opFixed rows reach IRIS as month, item and amount only; the free-text note stays out', () => {
+  const b = clone(billBody);
+  b.opFixed.items[0].note = 'โทรหา สมศรี ตัวอย่าง 0812345678';
+  bill = () => json(b);
+  const r = plain(G.irisDataBill_(svc, { user: { username: 'viewer1' } }, 2570));
+  assert.deepEqual(r.data.opFixed.items, [{ month: 'ต.ค. 69', item: 'เหมาจ่ายทดสอบ', amount: -100 }]);
+  assert.deepEqual([r.data.opFixed.totalIn, r.data.opFixed.totalOut, r.data.opFixed.net], [500, 100, 400]);
+  assert.equal(call().ok, true);
+  const p = promptOf(0);
+  assert.ok(!p.includes('สมศรี') && !p.includes('0812345678') && !p.includes('"note"'));
+  assert.ok(p.includes('เหมาจ่ายทดสอบ'));
+  const own = G.billAiData_(plain(G.billLoad_(svc, 2570)).data);
+  assert.equal(own.opFixed.items[0].note, 'โทรหา สมศรี ตัวอย่าง 0812345678', "billReport's own data is unchanged");
+});
+
 test('fy mismatch', () => {
   bill = () => json({ ...clone(billBody), fiscalYear: 2569 });
   const r = call();

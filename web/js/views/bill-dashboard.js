@@ -124,8 +124,9 @@ export async function mount(root) {
     <div id="bill-body">${skeleton()}</div>`.toString();
   const body = root.querySelector('#bill-body');
   let current = null;
+  let otherFy = ''; // billFyNote: the data belongs to another fiscal year, so IRIS stays off and the page note says why
   const iris = mountIris(root, {
-    page: 'bill', href: '#/bill', params: () => (current ? { fy } : null), scopeLabel: () => 'ปีงบ ' + fy,
+    page: 'bill', href: '#/bill', params: () => (current && !otherFy ? { fy } : null), scopeLabel: () => 'ปีงบ ' + fy,
     asOfText: () => root.querySelector('#bill-asof')?.textContent || '', filterNote: () => '', report: () => billIrisReport(current),
   });
   body.addEventListener('click', (e) => {
@@ -139,6 +140,7 @@ export async function mount(root) {
       if (mine !== loadSeq) return;
       const d = data && data.data;
       const fyNote = billFyNote(fy, data && data.fyReturned);
+      otherFy = fyNote;
       root.querySelector('#bill-asof').textContent = [d && d.timestamp ? `ข้อมูล ณ ${fmtDateTimeBE(d.timestamp)} น.` : '', meta && meta.cachedAt ? `แคชเมื่อ ${fmtDateTimeBE(meta.cachedAt)} น.` : ''].filter(Boolean).join(' · ');
       if (!d || !d.smt || !Array.isArray(d.smt.byMonth) || d.smt.byMonth.length === 0) {
         current = null;

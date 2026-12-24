@@ -49,6 +49,15 @@ function irisDataBill_(svc, ctx, fy) {
   const loaded = billLoad_(svc, fy);
   const d = loaded.data || {};
   const data = billAiData_(d);
+  // opFixed rows carry a free-text note typed into the sheet: IRIS gets month, item and amount only (billReport keeps its own prompt)
+  if (data.opFixed && typeof data.opFixed === 'object') {
+    const op = {};
+    Object.keys(data.opFixed).forEach(function (k) { if (k !== 'items') op[k] = data.opFixed[k]; });
+    op.items = (Array.isArray(data.opFixed.items) ? data.opFixed.items : []).map(function (r) {
+      return { month: r && r.month, item: r && r.item, amount: r && r.amount };
+    });
+    data.opFixed = op;
+  }
   const funds = d.pivot && Array.isArray(d.pivot.funds) ? d.pivot.funds : [];
   data.pivot = {
     totalAmount: d.pivot ? d.pivot.totalAmount : null,

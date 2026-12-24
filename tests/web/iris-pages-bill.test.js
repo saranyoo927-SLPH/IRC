@@ -80,6 +80,18 @@ test('mount: no data keeps the buttons disabled', async () => {
   assert.ok(env.root.querySelector('#iris-go').disabled);
 });
 
+test('mount: data of another fiscal year keeps the buttons disabled; the page note says why', async () => {
+  env = installDom({ api: reply({ fyReturned: 2560 }) });
+  await V.mount(env.root);
+  await flush();
+  assert.ok(env.root.querySelector('#bill-body').textContent.includes('ข้อมูลที่ได้เป็นของปีงบ 2560'));
+  assert.ok(env.root.querySelector('#iris-go').disabled && env.root.querySelector('#iris-report').disabled);
+  env.root.querySelector('#iris-report').click();
+  await flush();
+  assert.equal(overlay(), null);
+  assert.equal(env.calls.filter((c) => c[0] === 'erp.ai').length, 0);
+});
+
 test('signed out: login link, page still draws', async () => {
   env = installDom({ api: reply(), caps: null });
   await V.mount(env.root);
