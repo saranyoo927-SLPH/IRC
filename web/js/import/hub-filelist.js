@@ -7,11 +7,10 @@ import { MAX_FILE_BYTES } from '../dmis/import-run.js';
 import { readWorkbookModel } from '../ar/view-util.js';
 import { rowErrorsHtml, TYPE_TEXT } from '../ar/opd-forms.js';
 import { AR_REGS, OPD_REGS } from '../ar/registers.js';
-import { loadHubTemplates, classifyWorkbook, newFiles, priorImportText, destinationsOf, DESTINATIONS } from './hub-files.js';
+import { loadHubTemplates, classifyWorkbook, newFiles, priorImportText, destinationsOf, DESTINATIONS, SETUP_TYPES } from './hub-files.js';
 import { hasCap } from '../session.js';
 import { ppReadModel, ppTakes, ppFileNote } from './pp-import-run.js';
 
-const SETUP_TYPES = ['SETUP', 'CR'];
 const msgOf = (e, fallback) => (e && e.message) || fallback;
 const chosen = (f) => (f.pick === null ? null : f.options[f.pick] || null);
 const isSetup = (o) => !!o && SETUP_TYPES.includes(o.type);
@@ -22,6 +21,10 @@ const isUnknown = (f) => !f.error && !f.options.length;
 // dropping it again reads it again (in its row).
 const retryable = (f) => !f.error && f.failed.length > 0;
 const WAIT_DROP = 'รอให้งานที่ทำอยู่เสร็จก่อน แล้ววางไฟล์อีกครั้ง';
+// SheetJS reads a workbook in one go on the page's thread: a file this large keeps the page from answering for a few
+// seconds (about 20 s at 50 MB), so the reading line says so.
+const BIG_FILE_BYTES = 10 * 1024 * 1024;
+const BIG_FILE_NOTE = 'ไฟล์ใหญ่ หน้าจออาจไม่ตอบสนองสักครู่ระหว่างอ่าน';
 const tplWarnText = (regs) => (regs.length
   ? `โหลดแม่แบบของทะเบียน ${regs.map((reg) => AR_REGS[reg].short).join(', ')} ไม่สำเร็จ ไฟล์ที่อ่านตอนนั้นอาจเข้ากับแม่แบบของทะเบียนนั้นด้วย ระบบจึงไม่เลือกแม่แบบให้ — เลือกไฟล์อีกครั้ง`
   : '');
@@ -100,7 +103,7 @@ export function mountHubFiles(box, { api, msgEl, maxBytes = MAX_FILE_BYTES, regs
       <input id="h-file" type="file" accept=".xlsx,.xls" multiple class="sr-only">
       <p class="muted">${`ไฟล์ละไม่เกิน ${maxBytes / (1024 * 1024)} MB ระบบอ่านไฟล์ในเบราว์เซอร์ ไม่เก็บไฟล์ไว้ที่ไหน`}</p>
     </div>
-    <div id="h-read" hidden><progress id="h-read-bar" max="100" value="0"></progress></div>
+    <div id="h-read" hidden><progress id="h-read-bar" max="100" value="0" aria-label="ความคืบหน้าการอ่านไฟล์"></progress></div>
     <div id="h-warn"></div>
     <div id="h-table"></div>
     <div id="h-refs"></div>`.toString();
@@ -112,8 +115,11 @@ export function mountHubFiles(box, { api, msgEl, maxBytes = MAX_FILE_BYTES, regs
   // read) and, when it could not be read, `error`. refs: the period typed for each fixed-period option id.
   // busy: files are being read, or a change waits on beforeChange. drawn: the files as the table shows them (data-f).
   // tplWarn: the text #h-tpl-warn shows ('' none). refused: a drop came while the list could not take it.
+  // focusFile / focusRemove: where the focus goes once the list is drawn anew (the select of a file just picked, else its
+  // remove button; the remove button at a row index after a remove, else the drop box).
   const st = {
-    files: [], history: [], refs: {}, busy: false, locks: { list: false, setup: false }, drawn: [], focusFile: null, tplWarn: '', refused: false,
+    files: [], history: [], refs: {}, busy: false, locks: { list: false, setup: false }, drawn: [], focusFile: null, focusRemove: null,
+    tplWarn: '', refused: false,
   };
   const blocked = () => st.busy || st.locks.list || st.locks.setup;
 
@@ -123,13 +129,15 @@ export function mountHubFiles(box, { api, msgEl, maxBytes = MAX_FILE_BYTES, regs
     dropEl.setAttribute('aria-disabled', String(off));
     box.querySelectorAll('.h-remove, .h-pick, .h-ref').forEach((e) => { e.disabled = off; });
   };
-  // The select or period box that had the focus is found again once the list is drawn anew.
+  // The select or period box that had the focus is found again once the list is drawn anew; a file whose select is gone
+  // (its one template picked) keeps the focus on its remove button, and a remove moves it to a neighbour's.
   function render() {
     const a = globalThis.document?.activeElement;
     const inBox = a && box.contains(a);
     const file = st.focusFile || (inBox && a.classList.contains('h-pick') ? st.drawn[Number(a.dataset.f)] : null);
     const k = inBox && a.classList.contains('h-ref') ? a.dataset.k : null;
-    st.focusFile = null;
+    const removedAt = st.focusRemove;
+    st.focusFile = null; st.focusRemove = null;
     // the registers that failed when a file still listed was read; drawn anew only when the text changes, since a
     // live region is announced again each time it is drawn
     const warn = tplWarnText(OPD_REGS.filter((reg) => st.files.some((f) => f.failed.includes(reg))));
@@ -141,21 +149,26 @@ export function mountHubFiles(box, { api, msgEl, maxBytes = MAX_FILE_BYTES, regs
     refsEl.innerHTML = refsHtml(st.files, st.refs);
     st.drawn = [...st.files];
     sync();
-    const el = file ? [...tableEl.querySelectorAll('.h-pick')].find((e) => st.drawn[Number(e.dataset.f)] === file)
-      : k !== null ? [...refsEl.querySelectorAll('.h-ref')].find((e) => e.dataset.k === k) : null;
+    const ofFile = (sel) => [...tableEl.querySelectorAll(sel)].find((e) => st.drawn[Number(e.dataset.f)] === file);
+    const removes = () => [...tableEl.querySelectorAll('.h-remove')];
+    const el = file ? ofFile('.h-pick') || ofFile('.h-remove')
+      : k !== null ? [...refsEl.querySelectorAll('.h-ref')].find((e) => e.dataset.k === k)
+        : removedAt !== null ? removes()[Math.min(removedAt, removes().length - 1)] || dropEl : null;
     if (el) el.focus();
   }
-  const draw = () => { render(); onChange(); };
-  const setBusy = (on) => { st.busy = on; sync(); onChange(); };
+  // onChange is the page's: one that throws must not leave the list busy or half drawn
+  const tell = () => { try { onChange(); } catch { /* the page's own fault; the list goes on */ } };
+  const draw = () => { render(); tell(); };
+  const setBusy = (on) => { st.busy = on; sync(); tell(); };
   // beforeChange should never reject (the page's does not); if it does, the line says so and the caller changes nothing
   async function mayChange(kind) {
     try { await beforeChange(kind); return true; } catch { say('ทำรายการไม่สำเร็จ'); return false; }
   }
   // A change of the list: busy while beforeChange runs, so no second change starts; then the list is drawn again (with
   // the focus on the select of `focusFile`, if given).
-  async function change(kind, apply, focusFile = null) {
+  async function change(kind, apply, { focusFile = null, focusRemove = null } = {}) {
     setBusy(true);
-    try { if (await mayChange(kind)) apply(); } finally { st.busy = false; st.focusFile = focusFile; draw(); }
+    try { if (await mayChange(kind)) apply(); } finally { st.busy = false; st.focusFile = focusFile; st.focusRemove = focusRemove; draw(); }
   }
 
   async function installedRegs() {
@@ -199,21 +212,24 @@ export function mountHubFiles(box, { api, msgEl, maxBytes = MAX_FILE_BYTES, regs
       if (!(await mayChange('files'))) return;
       say('กำลังอ่านไฟล์...');
       const templates = await loadHubTemplates(api, await installedRegs()); // once per drop
-      barEl.value = 0; readEl.hidden = false;
+      readEl.hidden = false;
       for (let k = 0; k < add.length; k++) {
-        say(`กำลังอ่านไฟล์ ${k + 1}/${add.length}: ${add[k].name}`);
-        barEl.value = Math.round((k / add.length) * 100);
+        say(`กำลังอ่านไฟล์ ${k + 1}/${add.length}: ${add[k].name}${add[k].size > BIG_FILE_BYTES ? ` · ${BIG_FILE_NOTE}` : ''}`);
+        // the bar counts files; one file alone has nothing to count, so the bar runs without a value
+        if (add.length === 1) barEl.removeAttribute('value'); else barEl.value = Math.round((k / add.length) * 100);
         put(await readFile(add[k], templates));
         render();
       }
       say([dupText, st.refused ? WAIT_DROP : ''].filter(Boolean).join(' · '));
-    } finally { readEl.hidden = true; st.busy = false; draw(); }
+    } finally { readEl.hidden = true; barEl.value = 0; st.busy = false; draw(); }
   }
 
+  // returns the change's promise (the handler settles it)
   function removeFile(btn) {
     const f = st.drawn[Number(btn.dataset.f)];
     if (!f || blocked()) return;
-    change('files', () => { st.files = st.files.filter((g) => g !== f); });
+    const at = st.drawn.indexOf(f);
+    return change('files', () => { st.files = st.files.filter((g) => g !== f); }, { focusRemove: at });
   }
 
   // One pick serves every file with the same templates (choiceKey).
@@ -221,27 +237,29 @@ export function mountHubFiles(box, { api, msgEl, maxBytes = MAX_FILE_BYTES, regs
     const f = st.drawn[Number(sel.dataset.f)];
     const o = f && sel.value !== '' ? f.options[Number(sel.value)] : null;
     if (!o || blocked() || o === chosen(f)) { render(); return; }
-    change('template', () => {
+    return change('template', () => {
       for (const g of st.files) {
         if (g !== f && !(f.choiceKey && g.choiceKey === f.choiceKey)) continue;
         const j = g.options.findIndex((x) => x.id === o.id);
         if (j >= 0) g.pick = j;
       }
-    }, f);
+    }, { focusFile: f });
   }
 
-  tableEl.addEventListener('click', (e) => { const b = e.target.closest('.h-remove'); if (b) removeFile(b); });
-  tableEl.addEventListener('change', (e) => { const s = e.target.closest('.h-pick'); if (s) pickTemplate(s); });
+  // A handler's promise never rejects out of the page: anything that slips through reads as the fallback line.
+  const settle = (p) => { Promise.resolve(p).catch(() => say('ทำรายการไม่สำเร็จ')); };
+  tableEl.addEventListener('click', (e) => { const b = e.target.closest('.h-remove'); if (b) settle(removeFile(b)); });
+  tableEl.addEventListener('change', (e) => { const s = e.target.closest('.h-pick'); if (s) settle(pickTemplate(s)); });
   refsEl.addEventListener('input', (e) => {
     const r = e.target.closest('.h-ref');
     if (!r || blocked()) return;
     st.refs[r.dataset.k] = r.value;
-    onChange();
+    tell();
   });
-  fileEl.addEventListener('change', () => { handleFiles(fileEl.files); fileEl.value = ''; });
+  fileEl.addEventListener('change', () => { settle(handleFiles(fileEl.files)); fileEl.value = ''; });
   dropEl.addEventListener('dragover', (e) => { e.preventDefault(); dropEl.classList.add('over'); });
   dropEl.addEventListener('dragleave', () => dropEl.classList.remove('over'));
-  dropEl.addEventListener('drop', (e) => { e.preventDefault(); dropEl.classList.remove('over'); handleFiles(e.dataTransfer?.files || []); });
+  dropEl.addEventListener('drop', (e) => { e.preventDefault(); dropEl.classList.remove('over'); settle(handleFiles(e.dataTransfer?.files || [])); });
   dropEl.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileEl.click(); } });
 
   const pickedBy = (test) => st.files.filter((f) => test(chosen(f)));
@@ -255,8 +273,9 @@ export function mountHubFiles(box, { api, msgEl, maxBytes = MAX_FILE_BYTES, regs
       idle: () => st.files.filter((f) => f.pick === null && f.options.some(isSetup)).length,
       busy: () => st.busy,
       lock: (on) => { st.locks.setup = !!on; sync(); },
-      // step 1 imported every register: its files go, the STM files stay for step 2; nothing is cancelled
-      clear: () => { st.files = st.files.filter((f) => !isSetup(chosen(f))); draw(); },
+      // step 1 imported every register: its files go, the STM files stay for step 2; nothing is cancelled. Not while files
+      // are read (step 1 cannot commit then: busy() is part of its lock); the reading would put them back half done.
+      clear: () => { if (st.busy) return; st.files = st.files.filter((f) => !isSetup(chosen(f))); draw(); },
     },
     repFiles: () => pickedBy(isRep).map((f) => {
       const o = chosen(f);
@@ -264,13 +283,16 @@ export function mountHubFiles(box, { api, msgEl, maxBytes = MAX_FILE_BYTES, regs
     }),
     // the files that could go to REP but wait for a template pick (left out of repFiles until picked)
     idleRep: () => st.files.filter((f) => f.pick === null && f.options.some(isRep)).length,
+    // the files read as unknown while OPD_UC's templates (every setup template) failed: they may be setup files that
+    // step 1 cannot see until they are dropped again
+    setupUnread: () => st.files.filter((f) => isUnknown(f) && f.failed.includes('OPD_UC')).length,
     hasSetup: () => pickedBy(isSetup).length > 0,
     hasRep: () => pickedBy(isRep).length > 0,
     // the files with a chosen template and their PP columns ({ name, option, pp }), for the PP step
     ppFiles: () => st.files.filter((f) => f.pp && chosen(f)).map((f) => ({ name: f.name, option: chosen(f), pp: f.pp })),
     busy: () => st.busy,
     lock: (on) => { st.locks.list = !!on; sync(); },
-    clear: () => { st.files = []; st.refs = {}; draw(); },
+    clear: () => { if (st.busy) return; st.files = []; st.refs = {}; draw(); },
     setHistory: (list) => { st.history = list || []; render(); },
   };
 }

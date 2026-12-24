@@ -4,7 +4,7 @@
 // (import/hub-rep-step.js), open once step 1 imported a register, when there is no setup file, or after "ข้ามขั้นที่ 1".
 // One operation at a time: while one piece works, the others are locked. Leaving the page mid-way needs nothing: a stage
 // left behind is cancelled by the next ar.import.begin of its register, as on the other import pages.
-import { html } from '../html.js';
+import { html, raw } from '../html.js';
 import { api } from '../api.js';
 import { fmtNum } from '../format.js';
 import { getSession, hasCap } from '../session.js';
@@ -27,13 +27,19 @@ export const STEP1_HELD = 'นำเข้าหรือยกเลิกข�
 // ... and while step 2 holds, step 1 is shut and its card says so.
 export const REP_HELD = 'นำเข้าหรือยกเลิก REP ที่ตรวจไว้ก่อน';
 // A setup file waits for its template (it fits several, or none by itself): step 1 cannot use it yet, so step 2 waits.
-export const SETUP_PICK_GATE = 'เลือกแม่แบบของไฟล์ในตาราง "ไฟล์ที่เลือก" ก่อน หรือกด "ข้ามขั้นที่ 1"';
+// Importing step 1 opens step 2 all the same (with another setup file picked), so the line names that way first.
+export const SETUP_PICK_GATE = 'ตรวจ REP ได้หลังนำเข้าขั้นที่ 1 แล้ว หรือกด "ข้ามขั้นที่ 1" (ไฟล์ตั้งหนี้ที่ยังไม่ได้เลือกแม่แบบจะไม่ถูกนำเข้า: เลือกแม่แบบในตาราง "ไฟล์ที่เลือก" ก่อน)';
+// OPD_UC's templates (every setup template) failed to load: a file read then as unknown may be a setup file, so step 2
+// waits until it is dropped again (read in its row) or step 1 is skipped.
+export const SETUP_UNREAD_GATE = 'ตรวจ REP ได้หลังนำเข้าขั้นที่ 1 แล้ว หรือกด "ข้ามขั้นที่ 1" (โหลดแม่แบบตั้งหนี้ไม่สำเร็จ ไฟล์ที่ขึ้นว่า "ไม่รู้จัก" อาจเป็นไฟล์ตั้งหนี้: วางไฟล์นั้นอีกครั้ง)';
 // Only CR files are picked for step 1: it has nothing to check (CR rows are placed on the visits of a setup file).
 export const CR_ALONE = 'ไฟล์แถว CR ต้องใช้คู่กับไฟล์ตั้งหนี้';
 
 const HISTORY_MAX = 30;
 const HISTORY_FAILED = 'โหลดประวัติการนำเข้าไม่สำเร็จ';
 const HISTORY_KINDS = { SETUP: 'ตั้งหนี้', REP: 'REP' };
+// The history card's heading, drawn while it loads and when it fails too.
+const historyHead = () => html`<h2>ประวัติการนำเข้า (ทุกงาน)</h2>`;
 
 const startedMs = (r) => { const t = Date.parse(r.started_at); return Number.isFinite(t) ? t : -Infinity; };
 
@@ -43,7 +49,7 @@ export function hubHistoryHtml(list) {
   // the cells and result words of the per-register history (ar/view-util.js), with the register and kind after the date
   const rows = all.slice(0, HISTORY_MAX).map((r) => html`<tr>${importHistoryCells(r,
     html`<td>${Object.hasOwn(AR_REGS, r.reg) ? AR_REGS[r.reg].short : '-'}</td><td>${Object.hasOwn(HISTORY_KINDS, r.kind) ? HISTORY_KINDS[r.kind] : '-'}</td>`)}</tr>`);
-  return html`<h2>ประวัติการนำเข้า (ทุกงาน)</h2>${rows.length
+  return html`${historyHead()}${rows.length
     ? html`${all.length > HISTORY_MAX ? html`<p class="muted">แสดง ${fmtNum(HISTORY_MAX)} รายการล่าสุด</p>` : ''}
       <div class="table-wrap"><table><thead><tr><th>เมื่อ</th><th>ทะเบียน</th><th>ชนิด</th><th>ผู้นำเข้า</th><th>ไฟล์</th><th class="num">แถว</th><th>ผล</th></tr></thead>
       <tbody>${rows}</tbody></table></div>`
@@ -65,8 +71,8 @@ export async function mount(root) {
       <p id="s-msg" class="muted" aria-live="polite"></p>
       <div id="h-s1-cr" class="imp-warn" hidden>${CR_ALONE}</div>
       <p id="h-s1-wait" class="muted" hidden>${REP_HELD}</p>
-      <div id="s-step"></div>
       <div><button type="button" class="btn" id="h-skip" hidden>ข้ามขั้นที่ 1</button></div>
+      <div id="s-step"></div>
     </div>
     <div class="card" id="h-step2" hidden>
       <h2>ขั้นที่ 2 REP / Statement</h2>
@@ -78,7 +84,7 @@ export async function mount(root) {
       <p id="hp-msg" class="muted" aria-live="polite"></p>
       <div id="hp-step"></div>
     </div>` : ''}
-    <div class="card" id="h-hist" aria-busy="true"><p class="muted">กำลังโหลด...</p></div>`.toString();
+    <div class="card" id="h-hist" aria-busy="true">${historyHead()}<p class="muted">กำลังโหลด...</p></div>`.toString();
   const $ = (s) => root.querySelector(s);
   const step1El = $('#h-step1'), step2El = $('#h-step2'), crEl = $('#h-s1-cr'), waitEl = $('#h-s1-wait'), skipBtn = $('#h-skip'),
     histEl = $('#h-hist');
@@ -95,7 +101,8 @@ export async function mount(root) {
   // mappingRead settles once it answered or failed: a drop before that waits for it, as the templates asked follow it.
   let installed, histSeq = 0, mappingAnswered = () => {};
   const mappingRead = new Promise((resolve) => { mappingAnswered = resolve; });
-  const quiet = (fn) => { try { fn(); } catch { /* a piece not mounted yet, or its own fault: the page goes on */ } };
+  // A piece not mounted yet is skipped by the callers (?.); a piece's own fault is logged and the page goes on.
+  const quiet = (fn) => { try { fn(); } catch (e) { globalThis.console?.error?.(e); } };
   const filesBusy = () => !!files && files.busy();
   const setupWorking = () => !!setup && setup.working();
   const repWorking = () => !!rep && rep.working();
@@ -103,6 +110,8 @@ export async function mount(root) {
   const hasSetup = () => !!files && files.hasSetup();
   // a setup file in the list that waits for its template (step 1 does not use it until it is picked)
   const pendingSetup = () => !!files && files.setupSource.idle() > 0;
+  // a file read as unknown while the setup templates could not be loaded (it may be a setup file)
+  const unreadSetup = () => !!files && files.setupUnread() > 0;
   // the files picked for step 1 are CR files only
   const crAlone = () => {
     const picked = files ? files.setupSource.ready() : [];
@@ -121,7 +130,7 @@ export async function mount(root) {
   // step 1 is blocked or working, so it is off then.
   function refreshPage() {
     try {
-      const setupFiles = hasSetup() || pendingSetup();
+      const setupFiles = hasSetup() || pendingSetup() || unreadSetup();
       step1El.hidden = !(setupFiles || imported());
       step2El.hidden = !(files && (files.hasRep() || files.idleRep() > 0));
       crEl.hidden = !crAlone();
@@ -131,22 +140,24 @@ export async function mount(root) {
       if (pp) { pp.refresh(); $('#h-pp').hidden = !pp.shown(); } // every piece's change comes through here
     } catch { /* never throws */ }
   }
-  const refreshAll = () => { quiet(() => setup.refresh()); quiet(() => rep.refresh()); refreshPage(); };
+  const refreshAll = () => { quiet(() => setup?.refresh()); quiet(() => rep?.refresh()); refreshPage(); };
   const gate = () => {
     if (setupHolds()) return STEP1_HELD;
     if (!skipped && !imported() && pendingSetup()) return SETUP_PICK_GATE;
+    if (!skipped && !imported() && unreadSetup()) return SETUP_UNREAD_GATE;
     return !hasSetup() || imported() || skipped ? '' : STEP2_GATE;
   };
 
   // The SETUP and REP history of the registers installed, one register at a time; it feeds the file list's warnings too.
   // Never rejects; an older load that comes back after a newer one started is dropped.
+  const failedHtml = () => html`${historyHead()}${raw(note(HISTORY_FAILED))}`.toString();
   async function loadHistory() {
     const seq = ++histSeq;
     let out, list = null;
     try {
       histEl.setAttribute('aria-busy', 'true');
       const regs = installed;
-      if (!Array.isArray(regs)) out = note(HISTORY_FAILED);
+      if (!Array.isArray(regs)) out = failedHtml();
       else {
         const got = [];
         let answered = 0;
@@ -157,16 +168,16 @@ export async function mount(root) {
             for (const x of (r && r.imports) || []) if (Object.hasOwn(HISTORY_KINDS, x.kind)) got.push({ ...x, reg });
           } catch { /* a register that cannot answer is left out */ }
         }
-        if (regs.length && !answered) out = note(HISTORY_FAILED);
+        if (regs.length && !answered) out = failedHtml();
         else { out = hubHistoryHtml(got); list = got; }
       }
-    } catch { out = note(HISTORY_FAILED); list = null; }
+    } catch { out = failedHtml(); list = null; }
     if (seq !== histSeq) return; // a newer load is on its way
     try {
       histEl.innerHTML = out;
       histEl.removeAttribute('aria-busy');
     } catch { /* never rejects */ }
-    if (list) quiet(() => files.setHistory(list));
+    if (list) quiet(() => files?.setHistory(list));
   }
 
   files = mountHubFiles($('#h-files'), {
@@ -190,20 +201,20 @@ export async function mount(root) {
     // the PP step keeps the PP data of the HOSxP files step 1 takes out of the list
     clear: () => { quiet(() => { if (pp) pp.keep(); }); files.setupSource.clear(); },
     busy: setupBlocked,
-    lock: (on) => { quiet(() => files.setupSource.lock(on)); quiet(() => rep.refresh()); refreshPage(); },
+    lock: (on) => { quiet(() => files?.setupSource.lock(on)); quiet(() => rep?.refresh()); refreshPage(); },
   };
   setup = mountOpdSetupStep($('#s-step'), {
     api, source, msgEl: $('#s-msg'), loadEl: $('#s-load'), unmappedEl: $('#ar-unmapped'),
     // the history waits on MAPPING: null (it could not be read) says so in the history card
     onLoaded: (regs) => { installed = regs; mappingAnswered(); loadHistory(); },
     onCommitted: (regs) => { installed = regs; loadHistory(); },
-    onChange: () => { quiet(() => rep.refresh()); refreshPage(); },
+    onChange: () => { quiet(() => rep?.refresh()); refreshPage(); },
   });
   rep = mountRepStep($('#h2-step'), {
     api, msgEl: $('#h2-msg'), getFiles: () => files.repFiles(), idleFiles: () => files.idleRep(), gate,
     pageBusy: () => filesBusy() || setupWorking() || setupHolds() || ppWorking(),
-    lock: (on) => { quiet(() => files.lock(on)); quiet(() => setup.refresh()); refreshPage(); },
-    onChange: () => { quiet(() => setup.refresh()); refreshPage(); },
+    lock: (on) => { quiet(() => files?.lock(on)); quiet(() => setup?.refresh()); refreshPage(); },
+    onChange: () => { quiet(() => setup?.refresh()); refreshPage(); },
     // the registers last known; before MAPPING answers, its own load is still to come
     onCommitted: () => { if (installed !== undefined) loadHistory(); },
   });
@@ -213,7 +224,7 @@ export async function mount(root) {
     pp = mountPpStep($('#hp-step'), {
       api, msgEl: $('#hp-msg'), getFiles: () => files.ppFiles(),
       pageBusy: () => filesBusy() || setupWorking() || repWorking(),
-      lock: (on) => { quiet(() => files.lock(on)); quiet(() => setup.refresh()); quiet(() => rep.refresh()); refreshPage(); },
+      lock: (on) => { quiet(() => files?.lock(on)); quiet(() => setup?.refresh()); quiet(() => rep?.refresh()); refreshPage(); },
       onChange: refreshAll,
     });
   }

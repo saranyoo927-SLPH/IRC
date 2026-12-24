@@ -18,7 +18,8 @@ export const destinationsOf = (option, caps = []) => DESTINATIONS
   .filter((d) => d.types.includes(option.type) && (!d.regs || d.regs.includes(option.reg)))
   .map((d) => ({ ...d, skip: !caps.includes(d.cap) }));
 
-const SETUP_TYPES = ['SETUP', 'CR'];
+// The option types step 1 takes (setup files and the CR files placed on their visits).
+export const SETUP_TYPES = ['SETUP', 'CR'];
 const SEP = '\u0001';
 
 // The saved templates of the OPD registers installed (`regs`, in OPD_REGS order; every OPD register when it is not
@@ -94,13 +95,17 @@ export function newFiles(existing, picked) {
   return { add, dup };
 }
 
+// The backend keeps an import's file names joined with ", " (cut at 500 characters), and a file's own name may hold ", ":
+// a name is in the list when ", name, " is inside ", list, ".
+const namesHold = (joined, name) => `, ${String(joined || '')}, `.includes(`, ${name}, `);
+
 // A warning when the newest finished import of this option's destination already took a file of this name, else ''.
 export function priorImportText(option, history, fileName) {
   const isRep = option.type === 'REP';
   const label = isRep ? `REP ทะเบียน ${AR_REGS[option.reg].short}` : 'ตั้งหนี้ OPD';
   let best = null;
   for (const h of history || []) {
-    if (h.state !== 'done' || !String(h.file_names || '').split(', ').includes(fileName)) continue;
+    if (h.state !== 'done' || !namesHold(h.file_names, fileName)) continue;
     if (isRep ? !(h.kind === 'REP' && h.reg === option.reg) : h.kind !== 'SETUP') continue;
     if (!best || String(h.started_at) > String(best.started_at)) best = h;
   }

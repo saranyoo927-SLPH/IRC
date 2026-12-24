@@ -3,7 +3,6 @@
 // hub-rep-run.js stages, commits, cancels and retries them. Rows are named by file, sheet and row only: no HN, VN or
 // name is drawn.
 import { html, raw } from '../html.js';
-import { ApiError } from '../api.js';
 import { fmtNum, fmtBaht } from '../format.js';
 import { hasCap } from '../session.js';
 import { toast } from '../ui/toast.js';
@@ -11,22 +10,21 @@ import { exportXlsx } from '../ui/export.js';
 import { AR_REGS } from '../ar/registers.js';
 import { NO_ROWS_MSG } from '../ar/view-util.js';
 import { normText } from '../ar/util.js';
-import { repPreviewHtml } from '../views/ar-rep.js';
+import { repPreviewHtml } from '../ar/rep-preview.js';
 import { combineRepFiles, refsAt, refsText, HUB_NOT_FOUND_HEADER, hubNotFoundRows } from './hub-rep.js';
 import {
-  planRepEntries, stageRepEntries, commitRepEntries, cancelRepEntries, heldRepIds, retryRepIds, REP_STATE_TEXT,
+  planRepEntries, stageRepEntries, commitRepEntries, cancelRepEntries, heldRepIds, retryRepIds, REP_STATE_TEXT, msgOf, failedState,
 } from './hub-rep-run.js';
 
-// An API error carries the backend's words for the clerk; any other throw (an answer the page cannot read, a bug) would
-// show English, so it reads as the fallback.
-const msgOf = (e, fallback) => (e instanceof ApiError && e.message) || fallback;
+// msgOf (hub-rep-run.js): an API error carries the backend's words for the clerk; any other throw (an answer the page
+// cannot read, a bug) would show English, so it reads as the fallback.
 const short = (reg) => AR_REGS[reg].short;
 // An entry (register and payer) as the details, the result and the messages name it: the payer apart from the
 // register, since a payer often reads as its register does ("OPD UC · ผู้จ่าย UC").
 const entryLabel = (e) => `${short(e.reg)} · ผู้จ่าย ${e.payer}`;
 const isReady = (e) => e.state === 'ready';
 const isDone = (e) => e.state === 'done';
-const isFailed = (e) => e.state === 'failed' || e.state === 'commit-failed';
+const isFailed = failedState;
 // The export button of the entry at index i of the plan is EXPORT_PREFIX + i.
 const EXPORT_PREFIX = 'h2-export-';
 // A page callback that throws must not stop the step: it goes on as if the callback had returned.
@@ -64,7 +62,7 @@ function entryDetailsHtml(e, i, open) {
   if (!pv && !rep.n) return '';
   const ambRefs = amb?.n > 0 ? refsAt(amb.rows, e.sent?.refs) : [];
   return html`<details data-id="${e.id}"${open ? raw(' open') : ''}><summary>${entryLabel(e)}</summary>${
-    pv ? raw(repPreviewHtml(pv, { exportId: EXPORT_PREFIX + i })) : ''}${
+    pv ? raw(repPreviewHtml(pv, { exportId: EXPORT_PREFIX + i, heading: false })) : ''}${
     amb?.n > 0 ? html`<div class="imp-warn">${`กำกวม ${fmtNum(amb.n)} แถว ไม่ลงผล: ${refsText(ambRefs)}`}${
       amb.n > ambRefs.length ? ` (แสดง ${fmtNum(ambRefs.length)} แถวแรก)` : ''}</div>` : ''}${
     rep.n ? html`<div class="imp-warn">${`ซ้ำในรอบนี้ ${fmtNum(rep.n)} แถว (ไม่ส่ง): ${refsText(rep.refs)}`}</div>` : ''}</details>`.toString();
@@ -80,6 +78,11 @@ function repeatsOnlyHtml(list) {
 // After a commit, a register's next payer is staged and waits: the line says what to do, as a step on, not a failure.
 const nextPayerText = (list) => `ผู้จ่ายถัดไปของทะเบียนเดียวกันพร้อมนำเข้าแล้ว: ${list.map(entryLabel).join(', ')} กด "นำเข้า REP" อีกครั้ง (ทะเบียนหนึ่งนำเข้าได้ทีละผู้จ่าย)`;
 
+// A reset or a cancel after an import drops the stage of a register's next payer (or a payer still waiting): the result
+// drawn at the commit does not name it, so this line does. The way on is a new check, which plans it again.
+const leftText = (list) => `ยังไม่ได้นำเข้า: ${list.map(entryLabel).join(', ')} (ยกเลิกแล้ว) กด "ตรวจ REP" อีกครั้งเพื่อนำเข้า`;
+const leftHtml = (list) => html`<div id="h2-left" class="imp-warn" role="status">${leftText(list)}</div>`.toString();
+
 // The result of each entry imported, and the registers whose stage or commit failed (not imported without a retry; the
 // payers waiting behind such an entry go with it). A register's next payer staged and waiting for the next click is
 // not a failure: the message line asks for that click.
@@ -92,7 +95,7 @@ export function repResultHtml(entries) {
     return html`<li>${`${entryLabel(e)}: บันทึกผล ${fmtNum(r.results)} รายการ · ปรับยอดทะเบียน ${fmtNum(r.cases)} รายการ · ไม่พบใน IRIS ${fmtNum(r.notFound)} · กำกวม (ไม่ลง) ${fmtNum(r.ambiguous)} · ซ้ำ (ข้าม) ${fmtNum(r.dup)}`}</li>`;
   });
   const full = [...new Set(done.filter((e) => e.result?.capacityWarn).map((e) => short(e.reg)))]
-    .map((s) => html`<div class="imp-warn">พื้นที่เก็บข้อมูลของทะเบียน ${s} ใกล้เต็ม</div>`);
+    .map((s) => html`<div class="imp-warn">พื้นที่เก็บข้อมูลของทะเบียน ${s} ใกล้เต็ม ควรแยกข้อมูลไปไฟล์อื่น</div>`);
   return html`<h2>สรุปผลการนำเข้า REP</h2>${miss.length ? html`<div class="imp-warn" role="alert">นำเข้าไม่ครบ: ${miss.join(', ')}</div>` : ''}${
     lines.length ? html`<ul>${lines}</ul>` : ''}${full}`.toString();
 }
@@ -129,6 +132,9 @@ export function mountRepStep(box, { api, msgEl, getFiles, idleFiles = () => 0, g
   // repeatsOnly: its payers with nothing to send (every row a repeat). hint: the line that asks for the click of a
   // register's next payer ('' none), cleared with the plan.
   let checked = null, idle = 0, repeatsOnly = [], hint = '';
+  // resultDrawn: the result #h2-sum shows ('' none), so a line can be put under it
+  let resultDrawn = '';
+  const drawResult = (h) => { resultDrawn = h; sumEl.innerHTML = h; };
   // stepBusy: checking, importing, cancelling, retrying or resetting here (working()). running: the last operation of the
   // step started (a reset included); a reset waits for it.
   let stepBusy = false, running = Promise.resolve();
@@ -222,12 +228,15 @@ export function mountRepStep(box, { api, msgEl, getFiles, idleFiles = () => 0, g
     entries = planRepEntries(groups);
     checked = filesSignature(files);
     repeatsOnly = notSent;
-    msgEl.textContent = ''; sumEl.innerHTML = '';
+    msgEl.textContent = ''; drawResult('');
     await stage();
   }
 
-  // The plan and what goes with it are dropped; the line no longer asks for the next payer's click.
+  // The plan and what goes with it are dropped; the line no longer asks for the next payer's click. After an import, the
+  // payers dropped with it (neither imported nor failed: those the result names already) are named under the result.
   function forgetPlan() {
+    const left = entries.some(isDone) ? entries.filter((e) => !isDone(e) && !isFailed(e)) : [];
+    if (left.length) sumEl.innerHTML = resultDrawn + leftHtml(left);
     entries = []; checked = null; idle = 0; repeatsOnly = [];
     if (hint && msgEl.textContent === hint) msgEl.textContent = '';
     hint = '';
@@ -255,10 +264,10 @@ export function mountRepStep(box, { api, msgEl, getFiles, idleFiles = () => 0, g
     showProgress();
     let next;
     try { next = await commitRepEntries(api, entries, { onProgress: onCommitProgress }); } finally { hideProgress(); }
-    sumEl.innerHTML = repResultHtml(entries);
+    drawResult(repResultHtml(entries));
     if (next.length) {
       await stage(next.map((e) => e.id));
-      sumEl.innerHTML = repResultHtml(entries); // a next payer whose stage failed is not imported either
+      drawResult(repResultHtml(entries)); // a next payer whose stage failed is not imported either
     }
     const waiting = next.filter(isReady);
     if (waiting.length) { hint = nextPayerText(waiting); msgEl.textContent = hint; }
@@ -275,7 +284,8 @@ export function mountRepStep(box, { api, msgEl, getFiles, idleFiles = () => 0, g
     try {
       // audit first: no file without a record; the visit label shows the full HN only with view.hn
       await api('audit.export', { module: 'ar.rep', rowCount: rows.length, masked: !hasCap('view.hn') });
-      exportXlsx(`ar-opd-rep-not-found-${e.reg}.xlsx`, HUB_NOT_FOUND_HEADER, rows);
+      // one file per register and payer: two payers of one register would otherwise share a name
+      exportXlsx(`ar-opd-rep-not-found-${e.reg}-${String(e.payer).replace(/[^\p{L}\p{M}\p{N}]+/gu, '')}.xlsx`, HUB_NOT_FOUND_HEADER, rows);
     } catch (err) { toast(msgOf(err, 'ส่งออกไม่สำเร็จ'), 'error'); }
   }
 
