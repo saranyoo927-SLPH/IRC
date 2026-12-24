@@ -660,3 +660,9 @@ body:has(.iris-fab) #toasts { bottom:84px; }
 .ct-detail > td { background:var(--bg, #f4f8f7); padding:4px 12px 8px 32px; }
 .ct-sub { width:100%; font-size:13px; }
 .ct-sub td { padding:3px 8px; }
+.ct-warn { color:var(--amber-ink); font-weight:600; }
+.ct-pv { margin:8px 0; }
+.cs-main, .cs-billing, .cs-cost-order { min-width:12rem; }
+.cs-cost-amount { width:9rem; text-align:right; }
+.cs-cost-date { width:11rem; }
+.cs-cost-del { padding:4px 10px; }

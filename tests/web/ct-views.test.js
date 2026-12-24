@@ -1,9 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { installDom, fire, flush } from '../helpers/fake-dom.js';
+import { installDom, fire, flush, xlsxFile } from '../helpers/fake-dom.js';
 
 const dash = await import('../../web/js/views/ct-dashboard.js');
 const items = await import('../../web/js/views/ct-items.js');
+const imp = await import('../../web/js/views/ct-import.js');
+const settings = await import('../../web/js/views/ct-settings.js');
 
 // Synthetic data only: HN/AN start with 99, no 13-digit numbers.
 const SUMMARY = {
@@ -207,4 +209,204 @@ test('items: changing the fiscal year does not apply until ค้นหา; expo
   assert.equal(after.fy, 2569);
   assert.equal(after.month, '');
   assert.equal(after.page, 1);
+});
+
+// ---- import page ----
+const HEAD = ['ประเภท', 'วันที่', 'HN', 'AN/VN', 'CID', 'ชื่อ-สกุล', 'Age', 'CT order', 'จำนวน', 'ราคา', 'เรียกเก็บ', 'สิทธิ'];
+const CID = '1234567890', NAME = 'สมมุติ ทดสอบ', AGE = 77;
+const FILE_ROWS = [HEAD,
+  ['IP', '2026-11-05', '990001', '990000001', CID, NAME, AGE, 'CT Brain without contrast study', 1, 3000, 3000, 'UC ในCUP'],
+  ['OP', '2026-11-06', '990002', '690105103000', CID, NAME, AGE, 'CT Brain without contrast study', 1, 3000, 3000, 'UC ในCUP'],
+  ['IP', 'วันไม่ถูก', '990003', '990000003', CID, NAME, AGE, 'CT Brain without contrast study', 1, 3000, 3000, 'UC ในCUP']];
+const PREVIEW = {
+  byType: { IP: { n: 1, min: '2025-10-01', max: '2026-12-23', replaced: 4 }, OP: { n: 1, min: '2025-10-01', max: '2026-12-22', replaced: 0 } },
+  legacy: { n: 12 },
+  rights: { add: 2, conflicts: ['สิทธิซ้ำ'], unknown: [{ right_name: 'สิทธิใหม่ A', n: 3 }] },
+  costs: { add: 1, conflicts: [], missing: [{ ct_order: 'CT Chest', n: 4 }] },
+};
+
+async function mountImport(t, { rows = FILE_ROWS, handler = {} } = {}) {
+  const calls = [];
+  const api = async (action, p) => {
+    calls.push([action, p]);
+    if (handler[action]) return handler[action](p);
+    if (action === 'ct.import.preview') return PREVIEW;
+    if (action === 'ct.import.commit') return { ...PREVIEW, importId: 'i1', sync: { ok: true, episodes: 5 } };
+    if (action === 'ct.sync') return { ok: true, episodes: 5 };
+    throw new Error(`unexpected ${action}`);
+  };
+  const dom = installDom({ api, caps: ['ct.import'] });
+  t.after(() => dom.uninstall());
+  await imp.mount(dom.root);
+  const q = (s) => dom.root.querySelector(s);
+  const pick = async (file) => { const i = q('#ci-file'); i.files = [file]; fire(i, 'change'); await flush(); };
+  return { dom, calls, q, pick, text: () => dom.root.textContent, file: () => xlsxFile('CT.xlsx', { Sheet1: rows }) };
+}
+
+test('import: unknown file shows ไม่รู้จักไฟล์นี้ and the missing headers; no api call', async (t) => {
+  const p = await mountImport(t);
+  await p.pick(xlsxFile('x.xlsx', { Sheet1: [['HN', 'อะไรก็ไม่รู้']] }));
+  assert.match(p.text(), /ไม่รู้จักไฟล์นี้/);
+  assert.match(p.text(), /AN\/VN/);
+  assert.equal(p.calls.length, 0);
+  assert.equal(p.q('#ci-commit'), null);
+});
+
+test('import: preview lists per-type rows, ranges (B.E.), replaced rows, legacy count, unknown rights, missing costs, row errors (แถวที่ n)', async (t) => {
+  const p = await mountImport(t);
+  assert.match(p.text(), /ดึงรายงาน CT จาก HOSxP ตามวันที่ทำ CT/);
+  await p.pick(p.file());
+  const box = p.q('#ci-preview').textContent;
+  assert.match(box, /CT\.xlsx/);
+  assert.match(box, /Sheet1/);
+  assert.match(box, /IP\s*1 แถว\s*ช่วง 01\/10\/2568–23\/12\/2569\s*แทนที่แถวเดิม 4 แถว/);
+  assert.match(box, /OP\s*1 แถว\s*ช่วง 01\/10\/2568–22\/12\/2569\s*แทนที่แถวเดิม 0 แถว/);
+  assert.match(box, /ยอดชดเชยจากไฟล์เดิม 12 ราย/);
+  assert.match(box, /สิทธิใหม่ A/);
+  assert.match(box, /สิทธิซ้ำ/);
+  assert.match(box, /CT Chest/);
+  assert.match(box, /แถวที่ 4: วันที่อ่านไม่ได้/);
+  assert.match(box, /แถวที่อ่านไม่ได้ 1 แถว/);
+  assert.ok(p.q('#ci-commit'));
+});
+
+test('import: more than 20 row errors lists the first 20 and counts the rest', async (t) => {
+  const bad = Array.from({ length: 25 }, (_, i) => ['IP', 'ไม่ใช่วัน', '990001', `9900000${String(i).padStart(2, '0')}`, CID, NAME, AGE, 'CT Brain without contrast study', 1, 1, 1, 'UC']);
+  const p = await mountImport(t, { rows: [HEAD, FILE_ROWS[1], ...bad] });
+  await p.pick(p.file());
+  const items = p.dom.root.querySelectorAll('#ci-errors li');
+  assert.equal(items.length, 20);
+  assert.match(p.q('#ci-preview').textContent, /และอีก 5 แถว/);
+});
+
+test('import: the rows sent to ct.import.preview / commit carry no CID, name or age', async (t) => {
+  const p = await mountImport(t);
+  await p.pick(p.file());
+  p.q('#ci-commit').click(); await flush();
+  const sent = p.calls.filter((c) => c[0].startsWith('ct.import'));
+  assert.deepEqual(sent.map((c) => c[0]), ['ct.import.preview', 'ct.import.commit']);
+  assert.deepEqual(sent[0][1], sent[1][1], 'commit sends the same rows as preview');
+  assert.equal(sent[0][1].fileName, 'CT.xlsx');
+  assert.equal(sent[0][1].sheet, 'Sheet1');
+  assert.equal(sent[0][1].rows.length, 2);
+  const json = JSON.stringify(sent);
+  for (const v of [CID, NAME, String(AGE)]) assert.ok(!json.includes(v), `${v} must not be sent`);
+  for (const k of ['cid', 'name', 'age', 'pid']) assert.ok(sent[0][1].rows.every((r) => !(k in r)));
+});
+
+test('import: commit success with sync ok; sync failure shows นำเข้าแล้ว แต่ดึงเงินชดเชยไม่สำเร็จ and a sync button', async (t) => {
+  const a = await mountImport(t);
+  await a.pick(a.file());
+  a.q('#ci-commit').click(); await flush();
+  assert.match(a.q('#ci-result').textContent, /นำเข้าแล้ว/);
+  assert.doesNotMatch(a.q('#ci-result').textContent, /ไม่สำเร็จ/);
+  assert.equal(a.q('#ci-sync'), null);
+  assert.equal(a.q('#ci-preview').textContent.trim(), '', 'preview cleared after commit');
+  a.dom.uninstall();
+
+  const b = await mountImport(t, { handler: { 'ct.import.commit': () => ({ ...PREVIEW, importId: 'i2', sync: { ok: false, message: 'ระบบไม่ว่าง' } }) } });
+  await b.pick(b.file());
+  b.q('#ci-commit').click(); await flush();
+  assert.match(b.q('#ci-result').textContent, /นำเข้าแล้ว แต่ดึงเงินชดเชยไม่สำเร็จ/);
+  assert.match(b.q('#ci-result').textContent, /ระบบไม่ว่าง/);
+  b.q('#ci-sync').click(); await flush();
+  assert.ok(b.calls.some((c) => c[0] === 'ct.sync'));
+  assert.match(b.q('#ci-result').textContent, /ดึงเงินชดเชยแล้ว/);
+  assert.equal(b.q('#ci-sync'), null);
+});
+
+test('import: a commit backend error is shown and the preview stays', async (t) => {
+  const p = await mountImport(t, { handler: { 'ct.import.commit': () => { throw new Error('แถวที่ 3: สิทธิว่าง'); } } });
+  await p.pick(p.file());
+  p.q('#ci-commit').click(); await flush();
+  assert.match(p.q('#ci-msg').textContent, /แถวที่ 3: สิทธิว่าง/);
+  assert.ok(p.q('#ci-commit'));
+});
+
+test('import: cancel clears the preview; a file with no usable rows shows ไม่พบแถวข้อมูลที่นำเข้าได้', async (t) => {
+  const p = await mountImport(t);
+  await p.pick(p.file());
+  p.q('#ci-cancel').click(); await flush();
+  assert.equal(p.q('#ci-commit'), null);
+  assert.equal(p.q('#ci-preview').textContent.trim(), '');
+  const before = p.calls.length;
+  await p.pick(xlsxFile('e.xlsx', { Sheet1: [HEAD] }));
+  assert.match(p.text(), /ไม่พบแถวข้อมูลที่นำเข้าได้/);
+  assert.equal(p.calls.length, before, 'no api call');
+  assert.equal(p.q('#ci-commit'), null);
+});
+
+// ---- settings page ----
+const SETTINGS = {
+  rights: [{ right_name: 'สิทธิ ก', main_right: 'UC ในCUP', billing: 'เหมาจ่ายรายหัวใน CUP' }, { right_name: 'สิทธิ ข', main_right: 'จ่ายตรง', billing: 'เรียกเก็บได้' }],
+  costs: [{ ct_order: 'CT Brain', cost: 1980, from_date: '' }, { ct_order: 'CT Chest', cost: 2200, from_date: '2026-01-01' }],
+  missing_rights: [{ right_name: 'สิทธิใหม่', n: 6 }], missing_costs: [{ ct_order: 'CT Abdomen', n: 3 }], right_mixed_n: 0,
+  main_rights: ['UC ในCUP', 'UC นอกCUP', 'จ่ายตรง', 'ประกันสังคม', 'พรบ.', 'ชำระเงินเอง'],
+  billings: ['เหมาจ่ายรายหัวใน CUP', 'UC ในเครือข่ายจ.ร้อยเอ็ด', 'เรียกเก็บได้'],
+};
+
+async function mountSettings(t, { save } = {}) {
+  const calls = [];
+  const api = async (action, p) => {
+    calls.push([action, p]);
+    if (action === 'ct.settings.get') return SETTINGS;
+    if (action === 'ct.settings.save') return save ? save(p) : { rights: 3, costs: 2 };
+    throw new Error(`unexpected ${action}`);
+  };
+  const dom = installDom({ api, caps: ['admin'] });
+  t.after(() => dom.uninstall());
+  await settings.mount(dom.root);
+  await flush();
+  return { dom, calls, q: (s) => dom.root.querySelector(s), all: (s) => dom.root.querySelectorAll(s), text: () => dom.root.textContent };
+}
+
+test('settings: edit a right main/billing, add and delete a cost row, save sends the whole tables; missing bars show counts', async (t) => {
+  const p = await mountSettings(t);
+  assert.match(p.q('#cs-missing-rights').textContent, /1 ชื่อ/);
+  assert.match(p.q('#cs-missing-rights').textContent, /สิทธิใหม่ \(6 รายการ\)/);
+  assert.match(p.q('#cs-missing-costs').textContent, /1 ชนิด/);
+  assert.match(p.q('#cs-missing-costs').textContent, /CT Abdomen \(3 รายการ\)/);
+  assert.equal(p.all('#cs-rights tbody tr').length, 3, 'two saved + one missing');
+  const mains = p.all('.cs-main');
+  mains[0].value = 'พรบ.'; fire(mains[0], 'change');
+  // fill the missing right
+  mains[2].value = 'ชำระเงินเอง'; fire(mains[2], 'change');
+  const bills = p.all('.cs-billing');
+  bills[2].value = 'เรียกเก็บได้'; fire(bills[2], 'change');
+  // delete the first cost row, add a new one
+  p.all('.cs-cost-del')[0].click();
+  p.q('#cs-cost-add').click();
+  const orders = p.all('.cs-cost-order'), amounts = p.all('.cs-cost-amount'), dates = p.all('.cs-cost-date');
+  assert.equal(orders.length, 2);
+  orders[1].value = 'CT Abdomen'; fire(orders[1], 'input');
+  amounts[1].value = '2500.5'; fire(amounts[1], 'input');
+  dates[1].value = '2026-12-01'; fire(dates[1], 'input');
+  p.q('#cs-save').click(); await flush();
+  const save = p.calls.find((c) => c[0] === 'ct.settings.save')[1];
+  assert.deepEqual(save.rights, [
+    { right_name: 'สิทธิ ก', main_right: 'พรบ.', billing: 'เหมาจ่ายรายหัวใน CUP' },
+    { right_name: 'สิทธิ ข', main_right: 'จ่ายตรง', billing: 'เรียกเก็บได้' },
+    { right_name: 'สิทธิใหม่', main_right: 'ชำระเงินเอง', billing: 'เรียกเก็บได้' }]);
+  assert.deepEqual(save.costs, [{ ct_order: 'CT Chest', cost: 2200, from_date: '2026-01-01' }, { ct_order: 'CT Abdomen', cost: 2500.5, from_date: '2026-12-01' }]);
+  assert.match(p.q('#cs-msg').textContent, /บันทึกแล้ว/);
+});
+
+test('settings: a missing right with an unfilled select blocks the save with a Thai message', async (t) => {
+  const p = await mountSettings(t);
+  p.q('#cs-save').click(); await flush();
+  assert.equal(p.calls.filter((c) => c[0] === 'ct.settings.save').length, 0);
+  assert.match(p.q('#cs-msg').textContent, /สิทธิใหม่/);
+  assert.match(p.q('#cs-msg').textContent, /เลือกสิทธิหลักและการเรียกเก็บ/);
+});
+
+test('settings: a backend INVALID_INPUT message is shown and the edits stay on screen', async (t) => {
+  const p = await mountSettings(t, { save: () => { throw new Error('ต้นทุนของ CT Chest ต้องเป็นตัวเลข'); } });
+  const mains = p.all('.cs-main');
+  mains[2].value = 'ชำระเงินเอง'; fire(mains[2], 'change');
+  p.all('.cs-billing')[2].value = 'เรียกเก็บได้'; fire(p.all('.cs-billing')[2], 'change');
+  p.all('.cs-cost-amount')[0].value = '1234'; fire(p.all('.cs-cost-amount')[0], 'input');
+  p.q('#cs-save').click(); await flush();
+  assert.match(p.q('#cs-msg').textContent, /ต้นทุนของ CT Chest ต้องเป็นตัวเลข/);
+  assert.equal(p.all('.cs-cost-amount')[0].value, '1234');
+  assert.equal(p.all('.cs-main')[2].value, 'ชำระเงินเอง');
 });
