@@ -1,6 +1,7 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
-import { loadGas } from '../helpers/gas.js';
+import { loadGas, plain } from '../helpers/gas.js';
 import { makeFakeSvc } from '../helpers/fakes.js';
+import { loginAs, call } from '../helpers/dmis.js';
 const { ctx: G } = loadGas();
 
 // ScriptApp stub recording newTrigger(handler).timeBased().everyDays(1).atHour(h).create().
@@ -165,7 +166,7 @@ test('setup: IRC-PP provisioned, 30 prices for 2569, nightly triggers at 2 and 3
   assert.equal(sa.triggers.length, 3);
 });
 
-test('setup migrates PRICES of every FY and logs counts; a second run changes nothing', async () => {
+test('setup migrates PRICES of every FY once and logs counts; later runs change nothing and keep an official row re-added since', async () => {
   const { makeSheetsStub } = await import('../helpers/sheets-stub.js');
   const stub = makeSheetsStub();
   const logs = [];
@@ -190,7 +191,9 @@ test('setup migrates PRICES of every FY and logs counts; a second run changes no
     code: r.code, category: r.category, name: r.name, rate: String(r.rate), unit: r.unit, source: r.source, evidence: r.evidence,
     fy, updated_by: 'setup', ...(oldText[r.code] || {}),
   }));
+  // An installation set up before this version: the old seed rows, and no record that the removal ran.
   st.writeAll('PRICES', [...oldRows(2569), ...oldRows(2570)]);
+  delete store.PP_PRICES_MIGRATED_2569;
   logs.length = 0;
   GG.setup();
   const rows = st.read('PRICES');
@@ -204,4 +207,17 @@ test('setup migrates PRICES of every FY and logs counts; a second run changes no
   GG.setup();
   assert.equal(JSON.stringify(st.read('PRICES')), before);
   assert.ok(!logs.some((l) => l.includes('PP PRICES')));
+
+  // An admin switches BRCA back on through pp.prices.addOfficial (spec 8.3/10); the next setup() keeps the row.
+  const f = makeFakeSvc({ props: { PIN_PEPPER: 'pep' } });
+  const coreStore = f.svc.store;
+  f.svc.store = (db) => (db === 'pp' ? st : coreStore.call(f.svc, db));
+  const added = call(f, GG, loginAs(f, GG, 'ADMIN'), 'pp.prices.addOfficial', { fy: 2569, codes: ['PPFS-064'] });
+  assert.equal(added.ok, true, JSON.stringify(added.error));
+  const brca = () => st.read('PRICES').filter((r) => r.code === 'PPFS-064').map((r) => [r.fy, r.updated_by]);
+  assert.deepEqual(plain(brca()), [['2569', 'admin1']]);
+  logs.length = 0;
+  GG.setup();
+  assert.deepEqual(plain(brca()), [['2569', 'admin1']]);
+  assert.ok(!logs.some((l) => l.includes('PP PRICES')), logs.join('|'));
 });

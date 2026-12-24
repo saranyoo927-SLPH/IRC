@@ -48,4 +48,8 @@ test('migration deletes removed codes, fixes untouched seed text only, and is id
   assert.equal(a.rows.find((r) => r.code === 'PPFS-027').unit, 'ไม่เกิน 3 ครั้งต่อการคลอด');
   const b = plain(G.ppMigratePriceRows_(a.rows));
   assert.deepEqual([b.removed, b.fixed], [0, 0]); assert.deepEqual(b.rows, a.rows);
+  // keepRemoved: the removed codes stay (setup() drops them only once); the text is still fixed.
+  const c = plain(G.ppMigratePriceRows_(oldRows(2569), { keepRemoved: true }));
+  assert.deepEqual([c.removed, c.rows.length], [0, 81]);
+  assert.equal(c.rows.find((r) => r.code === 'PPFS-027').unit, 'ไม่เกิน 3 ครั้งต่อการคลอด');
 });

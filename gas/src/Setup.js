@@ -42,14 +42,21 @@ function seedIfEmpty_(ss, name, rows, log, schema) {
   log.push('ใส่ค่าตั้งต้นในชีต ' + name);
 }
 
-// Brings the PRICES sheet of every fiscal year in line with the current official table (removed codes dropped,
-// untouched seed text fixed). Repeatable: a clean sheet is not written.
-function ppMigratePrices_(ppId, log) {
+// Script property set once the codes taken out of the official table have been removed from PRICES.
+const PP_PRICES_MIGRATED_PROP_ = 'PP_PRICES_MIGRATED_2569';
+
+// Brings the PRICES sheet of every fiscal year in line with the current official table: untouched seed text is fixed
+// on every run (a clean sheet is not written), the removed codes are dropped once per installation. An admin may add
+// such a code back (pp.prices.addOfficial, e.g. BRCA), and a later run keeps that row.
+function ppMigratePrices_(props, ppId, log) {
   const st = makeSheetStore_(ppId);
-  const m = ppMigratePriceRows_(st.read('PRICES'));
-  if (m.removed + m.fixed === 0) return;
-  st.writeAll('PRICES', m.rows);
-  log.push('PP PRICES: removed ' + m.removed + ', fixed ' + m.fixed);
+  const removeCodes = !props.getProperty(PP_PRICES_MIGRATED_PROP_);
+  const m = ppMigratePriceRows_(st.read('PRICES'), { keepRemoved: !removeCodes });
+  if (m.removed + m.fixed > 0) {
+    st.writeAll('PRICES', m.rows);
+    log.push('PP PRICES: removed ' + m.removed + ', fixed ' + m.fixed);
+  }
+  if (removeCodes) props.setProperty(PP_PRICES_MIGRATED_PROP_, '1');
 }
 
 // Opens the spreadsheet saved under propKey, or creates it: a new file gets its schema sheets and loses its
@@ -96,7 +103,7 @@ function setup() {
   const pp = provisionSpreadsheet_(props, 'PP_SPREADSHEET_ID', 'IRC-PP', SCHEMA.pp, log);
   seedIfEmpty_(pp.ss, 'PRICES', ppSeedPriceRows_(2569), log, SCHEMA.pp);
   seedIfEmpty_(pp.ss, 'KTB_MAP', ppKtbSeedRows_(), log, SCHEMA.pp);
-  ppMigratePrices_(props.getProperty('PP_SPREADSHEET_ID'), log);
+  ppMigratePrices_(props, props.getProperty('PP_SPREADSHEET_ID'), log);
   provisionSpreadsheet_(props, 'PP_DATA_SPREADSHEET_ID', 'IRC-PP-DATA', SCHEMA.ppdata, log);
   ppEnsureNightlyTriggers_(log);
 

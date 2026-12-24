@@ -122,15 +122,17 @@ function ppOfficialPriceRow_(code, fy) {
   return r ? ppPriceRowOf_(r, fy) : null;
 }
 
-// Pure and repeatable: drops removed codes and fixes a field only while it still holds the old seed text.
-function ppMigratePriceRows_(rows) {
+// Pure and repeatable: drops removed codes (unless opts.keepRemoved) and fixes a field only while it still holds the
+// old seed text.
+function ppMigratePriceRows_(rows, opts) {
+  const keepRemoved = !!(opts && opts.keepRemoved);
   const official = {};
   PP_PPFS_2569_.forEach(function (r) { official[r.code] = r; });
   let removed = 0, fixed = 0;
   const out = [];
   (rows || []).forEach(function (row) {
     const code = String(row.code || '').trim();
-    if (PP_PRICE_REMOVED_CODES_.indexOf(code) >= 0) { removed++; return; }
+    if (!keepRemoved && PP_PRICE_REMOVED_CODES_.indexOf(code) >= 0) { removed++; return; }
     const old = PP_PPFS_2569_OLD_TEXT_[code];
     if (!old) { out.push(row); return; }
     const next = {};
