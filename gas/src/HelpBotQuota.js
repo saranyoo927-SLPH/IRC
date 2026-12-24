@@ -1,5 +1,5 @@
 // IRIS question quotas: a cooldown and an hourly cap per user, and a daily cap for everyone.
-// Separate from aiThrottle_ (BILL/EXEC). Nothing is recorded unless all three checks pass.
+// Separate from aiThrottle_ (EXEC's analysis) and irisThrottle_ (IRIS on the dashboards). Nothing is recorded unless all three checks pass.
 
 const HELPBOT_COOLDOWN_SEC = 5;
 const HELPBOT_HOURLY_DEFAULT = 20;

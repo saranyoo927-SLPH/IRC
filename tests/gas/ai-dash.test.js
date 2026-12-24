@@ -132,11 +132,34 @@ test('own counter', () => {
   // execAnalysis keeps its own counter
   const ex = G.handle_({ action: 'erp.ai', kind: 'execAnalysis', fy: 2570, token: tok }, svc);
   assert.notEqual(ex.error && ex.error.message, OFTEN);
-  ['abc', '0', '-3', '1001', '2.5', ''].forEach((v) => {
+  ['abc', '0', '-3', '1001', '2.5', '', '20abc', '1e3', '0x10', '５'].forEach((v) => {
     setup({ IRIS_HOURLY_MAX: v });
     for (let i = 0; i < 20; i++) { vary(i); assert.equal(call().ok, true, v + ' #' + i); }
     vary(99); err(call(), 'CONFLICT', OFTEN);
   });
+});
+
+test('own counter: a cache hit is not counted; only a call to the model is', () => {
+  const hourKey = () => 'iris:hour:' + svc.clock.nowIso().slice(0, 13);
+  assert.equal(call().ok, true);
+  assert.equal(G.cacheGetJson_(svc, hourKey()).n, 1);
+  adv(11);
+  assert.equal(call().ok, true); // same data: the cached answer
+  assert.equal(aiCalls.length, 1);
+  assert.equal(G.cacheGetJson_(svc, hourKey()).n, 1);
+});
+
+test('own counter: a counter that cannot be saved does not stop the call, and says so in the log', () => {
+  const put = G.cachePutJson_;
+  const logged = [];
+  const err0 = console.error;
+  G.cachePutJson_ = (s, key, ...rest) => { if (key.startsWith('iris:')) throw new Error('full'); return put(s, key, ...rest); };
+  console.error = (...a) => logged.push(a.join(' '));
+  try {
+    assert.equal(call().ok, true);
+  } finally { G.cachePutJson_ = put; console.error = err0; }
+  assert.equal(aiCalls.length, 1);
+  assert.deepEqual(logged, ['iris throttle not saved: Error']);
 });
 
 test('cooldown', () => {
@@ -161,6 +184,19 @@ test('audit', () => {
   assert.equal(a[0].detail, '{"kind":"dashAnalysis","page":"bill","fy":2570}');
   assert.ok(!JSON.stringify(sheets.core.AUDIT).includes('ภาพรวมทดสอบ'));
   assert.ok(!JSON.stringify(sheets.core.AUDIT).includes('test-key'));
+});
+
+test('irisMonthText_ has its own month table: every month of a year, January first', () => {
+  const want = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+  want.forEach((m, i) => assert.equal(G.irisMonthText_('2026-' + String(i + 1).padStart(2, '0')), m + ' 2569'));
+  assert.ok(!/DMIS_FY_MONTHS/.test(G.irisMonthText_.toString()));
+});
+
+test('the period line: the whole year, a month, and PP rows with no readable month', () => {
+  assert.equal(G.irisPeriodText_({ fy: 2569, month: '' }), 'ทั้งปีงบประมาณ 2569');
+  assert.equal(G.irisPeriodText_({ fy: 2569, month: '2025-11' }), 'เดือน พ.ย. 2568 ของปีงบประมาณ 2569');
+  assert.equal(G.irisPeriodText_({ fy: 2570, month: 'พ.ย.69' }), 'เดือน พ.ย.69 ของปีงบประมาณ 2570');
+  assert.equal(G.irisPeriodText_({ fy: 2569, month: ev('PP_NO_MONTH') }), 'รายการที่ไม่ทราบเดือนรับบริการ ของปีงบประมาณ 2569');
 });
 
 test('irisMonthText_: a CE yyyy-mm key becomes the Thai month and BE year; anything else passes through', () => {

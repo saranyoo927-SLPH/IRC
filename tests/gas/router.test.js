@@ -44,10 +44,11 @@ test('unexpected error → INTERNAL without leaking message or logging it', () =
   const orig = G.console;
   G.console = { error: (...a) => calls.push(a) };
   try {
-    const table = { ...G.actionTable_(), 'test.boom': { cap: 'view.summary', fn: () => { throw new Error('นาย ก 1103700012345'); } } };
+    const cid = '1103700' + '012345'; // synthetic, built so the file holds no 13-digit run
+    const table = { ...G.actionTable_(), 'test.boom': { cap: 'view.summary', fn: () => { throw new Error('นาย ก ' + cid); } } };
     const r = G.handle_({ action: 'test.boom' }, svc, table);
     assert.equal(r.error.code, 'INTERNAL'); assert.equal(r.error.message, 'เกิดข้อผิดพลาดในระบบ');
-    assert.ok(!JSON.stringify(r).includes('1103700012345'));
+    assert.ok(!JSON.stringify(r).includes(cid));
     assert.deepEqual(plain(calls), [['INTERNAL', 'test.boom', 'Error']]);
   } finally { G.console = orig; }
 });

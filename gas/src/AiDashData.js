@@ -21,7 +21,7 @@ const IRIS_PAGE_INFO_ = {
   chart: {
     name: 'ติดตามชาร์ต IP',
     about: 'การติดตามการส่งชาร์ตผู้ป่วยในที่จำหน่ายแล้วให้ประกัน: ส่งแล้ว รอส่ง ค้างส่งเกินกำหนด ส่งทันเวลาเทียบชาร์ตช้า และจำนวนวันที่เกินกำหนด ทั้งปีงบประมาณ (stat คือยอดรวมของช่วงที่เลือก, monthly คือยอดรายเดือน)',
-    units: 'จำนวนเป็นราย (ชาร์ต); patients คือผู้ป่วยจำหน่าย, due คือถึงกำหนดส่ง, notDue คือยังไม่ถึงกำหนด, insSent คือส่งแล้ว, dueNotSent คือค้างส่ง (เกินกำหนดแต่ยังไม่ส่ง), onTime คือส่งทันเวลา, late คือส่งช้า; lateDaysDist คือจำนวนชาร์ตตามจำนวนวันที่เกินกำหนด (คีย์คือจำนวนวัน)',
+    units: 'จำนวนเป็นราย (ชาร์ต); patients คือผู้ป่วยจำหน่าย, due คือถึงกำหนดส่ง, notDue คือยังไม่ถึงกำหนด, insSent คือส่งแล้ว, dueNotSent คือค้างส่ง (เกินกำหนดแต่ยังไม่ส่ง), onTime คือส่งทันเวลา, late คือส่งช้า; lateDaysDist คือจำนวนชาร์ตตามจำนวนวันที่เกินกำหนด (คีย์คือจำนวนวัน); lateDaysOther คือจำนวนชาร์ตที่จำนวนวันไม่ใช่จำนวนเต็ม (ไม่มีช่องนี้ถ้าไม่มี)',
   },
   inst: {
     name: 'อุปกรณ์/อวัยวะเทียม',
@@ -86,7 +86,8 @@ function irisDmisOverviewShown_(cards, tlm) {
 // aggregates of the DMIS fund overview: per-fund totals plus the numeric TLM totals; no REP rows, cases or people
 function irisDataDmis_(svc, ctx, fy) {
   const keep = ['code', 'name', 'hasData', 'repCount', 'itemCount', 'claim', 'pay', 'deny', 'pct', 'openCount', 'openAmount', 'recovered'];
-  const funds = dmisFunds_({ fy: fy }, Object.assign({}, ctx), svc);
+  const c = Object.assign({}, ctx);
+  const funds = dmisFunds_({ fy: fy }, c, svc); // a cached answer sets c.cachedAt; a fresh one is as of now
   const cards = (funds && Array.isArray(funds.cards) ? funds.cards : []).map(function (c) {
     const o = {};
     keep.forEach(function (k) { o[k] = c[k]; });
@@ -104,23 +105,28 @@ function irisDataDmis_(svc, ctx, fy) {
   if (tlm === null) data.tlmMissing = true;
   const shown = irisDmisOverviewShown_(cards, tlm);
   if (shown) data.overviewShown = shown;
-  return { usable: cards.some(function (c) { return c.hasData === true; }) || shown !== null, data: data, asOf: null };
+  return { usable: cards.some(function (x) { return x.hasData === true; }) || shown !== null, data: data, asOf: c.cachedAt || svc.clock.nowIso() };
 }
 
 // aggregates of the IP chart tracking: counts of one stat (the selected month, else the fiscal year) and the month stats.
-// Counts only: no patient rows, and a histogram key that is not a whole number of days is dropped.
+// Counts only: no patient rows. A histogram key that is not a whole number of days never goes in as text (it is the
+// upstream's free text), but its count does, summed in lateDaysOther, so the counts still add up to the page's.
 function irisChartStat_(s) {
   const o = {};
   ['patients', 'due', 'notDue', 'insSent', 'dueNotSent', 'onTime', 'late'].forEach(function (k) { o[k] = Number(s[k]) || 0; });
   o.lateDaysDist = {};
+  let other = 0;
   Object.keys(s.lateDaysDist || {}).forEach(function (k) {
-    if (/^\d{1,4}$/.test(k)) o.lateDaysDist[k] = Number(s.lateDaysDist[k]) || 0;
+    const n = Number(s.lateDaysDist[k]) || 0;
+    if (/^\d{1,4}$/.test(k)) o.lateDaysDist[k] = n; else other += n;
   });
+  if (other) o.lateDaysOther = other;
   return o;
 }
 
 function irisDataChart_(svc, ctx, fy, month) {
-  const s = chartSummary_({ fy: fy }, Object.assign({}, ctx), svc);
+  const c = Object.assign({}, ctx);
+  const s = chartSummary_({ fy: fy }, c, svc); // sets c.cachedAt, the time the hub fetched the stats
   if (month && s.months.indexOf(month) === -1) throw apiError_('INVALID_INPUT');
   const months = month ? [month] : s.months.slice();
   const monthly = {};
@@ -129,7 +135,7 @@ function irisDataChart_(svc, ctx, fy, month) {
   });
   const src = month ? (Object.prototype.hasOwnProperty.call(s.monthly, month) ? s.monthly[month] : null) : s.overall;
   const stat = src ? irisChartStat_(src) : null;
-  return { usable: !!stat && stat.patients > 0, data: { stat: stat, months: months, monthly: monthly }, asOf: null };
+  return { usable: !!stat && stat.patients > 0, data: { stat: stat, months: months, monthly: monthly }, asOf: c.cachedAt || null };
 }
 
 // aggregates of the equipment dashboard: the reduced summary only (item names and numbers); no fiscal year, no month
@@ -252,7 +258,10 @@ function irisDataAr_(svc, ctx, fy) {
   const data = {
     totals: irisArTotals_(rows),
     byGroup: irisArAgg_(rows, 'fn', 10),
-    byAge: irisArAgg_(rows, 'ag', 0).sort(function (a, b) { return irisArAgeRank_(a.name) - irisArAgeRank_(b.name); }),
+    // ages outside IRIS_AR_AGE_ORDER go last, in Thai order among themselves (the page's ageCompare)
+    byAge: irisArAgg_(rows, 'ag', 0).sort(function (a, b) {
+      return irisArAgeRank_(a.name) - irisArAgeRank_(b.name) || String(a.name).localeCompare(String(b.name), 'th');
+    }),
     byClaim: irisArAgg_(rows, 'cl', 10),
     byMonth: irisArAgg_(rows, 'md', 0).sort(function (a, b) { return irisArMonthRank_(a.name) - irisArMonthRank_(b.name); }),
   };
