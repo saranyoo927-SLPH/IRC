@@ -18,6 +18,7 @@ export function makeFakeSvc({ now = '2026-12-15T10:00:00+07:00', props = {}, fet
   const sheets = {
     core: { USERS: [], AUDIT: [], SETTINGS: [] },
     pp: Object.fromEntries(Object.keys(SCHEMA.pp).map((n) => [n, []])),
+    ct: Object.fromEntries(Object.keys(SCHEMA.ct).map((n) => [n, []])),
     'pp:data': Object.fromEntries(Object.keys(SCHEMA.ppdata).map((n) => [n, []])),
     dmis: { REPS: [], CASES: [], CASE_LOG: [], DENY_CODES: [], FUNDS: [], AGG: [], IMPORTS: [] },
     ...Object.fromEntries(Object.keys(gasEv('AR_REGISTERS')).map((reg) => ['ar:' + reg, Object.fromEntries(Object.keys(SCHEMA.ar).map((n) => [n, []]))])),

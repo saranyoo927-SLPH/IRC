@@ -62,12 +62,12 @@ test('nav: DMIS sits in the finance group between Claim Center and การเ�
   assert.ok(all.items.filter((i) => i.href.startsWith('#/dmis') || i.href.startsWith('#/tlm')).every((i) => i.locked === false));
 });
 
-test('searchIndex: extras present and locked by cap; only BILL, DMIS, PP, FIN, FKPI, STRAT, AR, CHART, TLM and INST have extra', () => {
+test('searchIndex: extras present and locked by cap; only BILL, DMIS, PP, FIN, FKPI, STRAT, AR, CHART, CT, TLM and INST have extra', () => {
   const idx = searchIndex(['view.summary']);
   const imp = idx.find((i) => i.label === 'นำเข้าไฟล์ REP');
   assert.equal(imp.href, '#/dmis/import'); assert.equal(imp.locked, true);
   assert.equal(idx.find((i) => i.label === 'คู่มือ DMIS').locked, false);
-  assert.deepEqual(MODULES.filter((m) => m.extra).map((m) => m.code), ['BILL', 'DMIS', 'PP', 'FIN', 'FKPI', 'STRAT', 'AR', 'CHART', 'TLM', 'INST']);
+  assert.deepEqual(MODULES.filter((m) => m.extra).map((m) => m.code), ['BILL', 'DMIS', 'PP', 'FIN', 'FKPI', 'STRAT', 'AR', 'CHART', 'CT', 'TLM', 'INST']);
 });
 
 test('buildFundCards: filters, DNAP lock, no fake numbers', () => {

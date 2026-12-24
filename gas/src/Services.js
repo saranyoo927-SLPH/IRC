@@ -80,6 +80,14 @@ function makeServices_() {
         }
         return stores[db];
       }
+      if (db === 'ct') {
+        if (!stores[db]) {
+          const ctId = props.getProperty('CT_SPREADSHEET_ID');
+          if (!ctId) throw apiError_('INTERNAL', 'ยังไม่ได้ติดตั้งส่วน CT Scan กรุณารัน setup อีกครั้ง');
+          stores[db] = lockedStore_(makeSheetStore_(ctId), lock);
+        }
+        return stores[db];
+      }
       if (db === 'pp:data') {
         if (!stores[db]) {
           const dataId = props.getProperty('PP_DATA_SPREADSHEET_ID');

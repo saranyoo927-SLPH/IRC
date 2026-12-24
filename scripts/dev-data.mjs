@@ -1249,3 +1249,55 @@ export function seedPpDev(f, G, rows = ppDevRows()) {
   }
   return out;
 }
+
+// CT Scan tracking: synthetic CT report rows (about 150) over the previous and the current fiscal year, shaped like web/js/ct/parse.js rows.
+// IP rows reuse part of the IPD register's ANs (so some are found, some are not); OP rows carry a 12-digit VN that decodes
+// to the row's own B.E. date and time. Legacy columns appear on some rows only.
+const CT_DEV_ORDERS = [['CT Brain', 3100, 2000], ['CT Chest', 2800, 1800], ['CT Abdomen', 4200, 2600], ['CT Spine', 3900, null]];
+const CT_DEV_RIGHTS = [ // [right name, main right, billing]
+  ['UC ทดลอง ในเครือข่าย', 'UC ในCUP', 'เหมาจ่ายรายหัวใน CUP'],
+  ['UC ทดลอง นอกเครือข่าย', 'UC นอกCUP', 'UC ในเครือข่ายจ.ร้อยเอ็ด'],
+  ['จ่ายตรง ทดลอง', 'จ่ายตรง', 'เรียกเก็บได้'],
+  ['ประกันสังคม ทดลอง', 'ประกันสังคม', 'เรียกเก็บได้'],
+  ['ชำระเงินเอง ทดลอง', 'ชำระเงินเอง', 'เรียกเก็บได้'],
+];
+
+export function makeCtDev({ ipdAns = [], today = '2026-12-15', seed = 61, n = 150 } = {}) {
+  const rnd = mulberry32(seed);
+  const pick = (a) => a[Math.floor(rnd() * a.length)];
+  const two = (v) => String(v).padStart(2, '0');
+  const rows = [];
+  let ipSeq = 0;
+  let opSeq = 0;
+  while (rows.length < n) {
+    const age = Math.floor(rnd() * 420); // days back: about 14 months, so both fiscal years
+    const date = addDays(today, -age);
+    const time = `${two(8 + Math.floor(rnd() * 10))}:${two(Math.floor(rnd() * 12) * 5)}`;
+    const right = pick(CT_DEV_RIGHTS);
+    const hn = String(990000 + 1 + Math.floor(rnd() * 400));
+    const isIp = rnd() < 0.45;
+    let ep;
+    if (isIp) {
+      ipSeq++;
+      ep = ipdAns.length && rnd() < 0.6 ? pick(ipdAns) : String(9980000 + ipSeq); // the rest are not in the register
+    } else {
+      opSeq++;
+      const yy = two((Number(date.slice(0, 4)) + 543) % 100);
+      ep = `${yy}${date.slice(5, 7)}${date.slice(8, 10)}${time.slice(0, 2)}${time.slice(3, 5)}${two(opSeq % 60)}`;
+    }
+    const legacy = rnd() < 0.3;
+    const items = rnd() < 0.2 ? 2 : 1;
+    for (let k = 0; k < items && rows.length < n; k++) {
+      const [order, price, cost] = pick(CT_DEV_ORDERS);
+      const billed = right[2] === 'เรียกเก็บได้' ? price : 0;
+      const row = { n: rows.length + 2, type: isIp ? 'IP' : 'OP', ep, hn, date, time, order, qty: 1, price, billed, right: right[0] };
+      row.cost = cost === null ? '' : cost; // CT Spine has no cost on purpose: the settings page lists it as missing
+      if (legacy) {
+        const comp = billed ? Math.round(billed * (0.6 + rnd() * 0.4)) : 0;
+        Object.assign(row, { main_right: right[1], billing: right[2], comp, total: (cost || 0) + comp });
+      }
+      rows.push(row);
+    }
+  }
+  return { rows, fileName: 'dev-ct-report.xlsx' };
+}

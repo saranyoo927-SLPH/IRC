@@ -11,7 +11,7 @@ const PUBLIC = ['view.summary'];
 const ADMIN = ['view.summary','account','view.reports','view.individual','unmask','view.hn','dmis.cases.edit','dmis.import','inst.price.edit','dmis.dnap.individual','ar.import','ar.edit','admin'];
 const items = (g) => g.flatMap((x) => x.items);
 
-test('help group sits just above the admin group and holds the hub then 12 topics under one parent', () => {
+test('help group sits just above the admin group and holds the hub then 14 topics under one parent', () => {
   for (const caps of [PUBLIC, ADMIN]) {
     const g = navFor(caps);
     // Admin is the bottom group; accounts without it see the manual last.
@@ -21,7 +21,7 @@ test('help group sits just above the admin group and holds the hub then 12 topic
     assert.ok(help.items.every((i) => i.parent === 'คู่มือการใช้งาน' && i.parentIcon === 'book-open'));
   }
   assert.deepEqual(NAV_GROUPS.slice(-2), ['คู่มือการใช้งาน', 'ผู้ดูแลระบบ']);
-  assert.deepEqual(HELP_TOPICS.map((t) => t.key), ['start','exec','bill','dmis','pp','fin','ar-ipd','ar-opd','ar-settings','chart','inst','strat','admin']);
+  assert.deepEqual(HELP_TOPICS.map((t) => t.key), ['start','exec','bill','dmis','pp','fin','ar-ipd','ar-opd','ar-settings','chart','ct','inst','strat','admin']);
 });
 test('help items: full label for crumb and search, short title in the menu', () => {
   const dmis = items(navFor(PUBLIC)).find((i) => i.href === '#/help/dmis');

@@ -43,7 +43,7 @@ export const HOME_SECTIONS = [
   { key: 'overview', title: 'ภาพรวมและยุทธศาสตร์', codes: ['EXEC', 'STRAT'] },
   { key: 'claim', title: 'การเรียกเก็บและเงินชดเชย', codes: ['BILL', 'DMIS', 'PP', 'TLM'] },
   { key: 'finance', title: 'การเงินการคลัง', codes: ['FIN', 'FKPI'] },
-  { key: 'ar', title: 'ลูกหนี้และชาร์ตผู้ป่วยใน', codes: ['AR', 'CHART'] },
+  { key: 'ar', title: 'ลูกหนี้และชาร์ตผู้ป่วยใน', codes: ['AR', 'CHART', 'CT'] },
   { key: 'inst', title: 'อุปกรณ์และอวัยวะเทียม', codes: ['INST'] },
 ];
 const OTHER_SECTION = { key: 'other', title: 'อื่น ๆ' };

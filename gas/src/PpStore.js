@@ -82,22 +82,6 @@ function ppActiveSlot_(svc, fy) {
   return ppActiveOf_(ppSettings_(svc), fy);
 }
 
-// Daily triggers of ppNightlySync at CONFIG.PP_NIGHTLY_HOURS, one per hour. A trigger does not expose its hour,
-// so the installed hours are kept in a script property; if the trigger count disagrees, all are rebuilt.
 function ppEnsureNightlyTriggers_(log) {
-  const props = PropertiesService.getScriptProperties();
-  const existing = ScriptApp.getProjectTriggers().filter(function (t) { return t.getHandlerFunction() === 'ppNightlySync'; });
-  let done = [];
-  try { done = JSON.parse(props.getProperty('PP_NIGHTLY_HOURS_INSTALLED') || '[]'); } catch (e) { done = []; }
-  if (existing.length !== done.length) {
-    existing.forEach(function (t) { ScriptApp.deleteTrigger(t); });
-    done = [];
-  }
-  CONFIG.PP_NIGHTLY_HOURS.forEach(function (h) {
-    if (done.indexOf(h) !== -1) return;
-    ScriptApp.newTrigger('ppNightlySync').timeBased().everyDays(1).atHour(h).create();
-    done.push(h);
-    log.push('ติดตั้งตัวตั้งเวลาซิงก์ PP ตอน ' + h + ':00');
-  });
-  props.setProperty('PP_NIGHTLY_HOURS_INSTALLED', JSON.stringify(done));
+  ensureDailyTriggers_('ppNightlySync', CONFIG.PP_NIGHTLY_HOURS, 'PP_NIGHTLY_HOURS_INSTALLED', 'ซิงก์ PP', log);
 }
