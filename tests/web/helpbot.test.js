@@ -360,9 +360,9 @@ test('model: historyFor trims bot text and keeps the last 6; greetingText', () =
   assert.deepEqual(historyFor([{ role: 'user', text: 'q' }]), [], 'a question without its answer is not history');
   assert.deepEqual(historyFor(null), []);
 
-  assert.equal(greetingText(['หลักเกณฑ์ สปสช. ปี 2569']), 'สวัสดีค่ะ ไอริสเองค่ะ 👋 ถามวิธีใช้ระบบ IRC หรือหลักเกณฑ์ สปสช. ปี 2569 ได้เลยนะคะ');
-  assert.equal(greetingText(['ก', 'ข']), 'สวัสดีค่ะ ไอริสเองค่ะ 👋 ถามวิธีใช้ระบบ IRC หรือก และ ข ได้เลยนะคะ');
-  assert.equal(greetingText(null), 'สวัสดีค่ะ ไอริสเองค่ะ 👋 ถามวิธีใช้ระบบ IRC หรือหลักเกณฑ์การเบิกจ่าย สปสช. ได้เลยนะคะ');
+  assert.equal(greetingText(['หลักเกณฑ์ สปสช. ปี 2569']), 'สวัสดีค่ะ ไอริสเองค่ะ 👋 ถามวิธีใช้ระบบ IRIS หรือหลักเกณฑ์ สปสช. ปี 2569 ได้เลยนะคะ');
+  assert.equal(greetingText(['ก', 'ข']), 'สวัสดีค่ะ ไอริสเองค่ะ 👋 ถามวิธีใช้ระบบ IRIS หรือก และ ข ได้เลยนะคะ');
+  assert.equal(greetingText(null), 'สวัสดีค่ะ ไอริสเองค่ะ 👋 ถามวิธีใช้ระบบ IRIS หรือหลักเกณฑ์การเบิกจ่าย สปสช. ได้เลยนะคะ');
 
   assert.deepEqual(labelsOf(INDEX), [LABEL]);
   assert.deepEqual(labelsOf({ docs: [{ label: 'ก' }, { label: '' }, {}, { label: 'ข' }] }), ['ก', 'ข']);
@@ -389,7 +389,7 @@ test('empty panel shows the greeting with the IRIS avatar and three example ques
 
   const greet = p.$('.iris-greet');
   assert.equal(greet.hidden, false);
-  assert.equal(greet.querySelector('.iris-text').textContent, 'สวัสดีค่ะ ไอริสเองค่ะ 👋 ถามวิธีใช้ระบบ IRC หรือหลักเกณฑ์ สปสช. ปี 2569 ได้เลยนะคะ');
+  assert.equal(greet.querySelector('.iris-text').textContent, 'สวัสดีค่ะ ไอริสเองค่ะ 👋 ถามวิธีใช้ระบบ IRIS หรือหลักเกณฑ์ สปสช. ปี 2569 ได้เลยนะคะ');
   assert.equal(greet.querySelector('img').getAttribute('src'), 'img/iris/iris-small.svg');
   assert.deepEqual(p.$$('.iris-example').map((b) => b.textContent), EXAMPLES);
   const ta = p.$('.iris-q');

@@ -1,6 +1,6 @@
 // IRIS help chatbot: settings (Script Properties) and the knowledge base loaded from HELPBOT_KB_URL.
 
-const HELPBOT_OFF_TOPIC = 'IRIS ตอบได้เฉพาะวิธีใช้ระบบ IRC และหลักเกณฑ์การเบิกจ่าย สปสช. ค่ะ';
+const HELPBOT_OFF_TOPIC = 'IRIS ตอบได้เฉพาะวิธีใช้ระบบ IRIS และหลักเกณฑ์การเบิกจ่าย สปสช. ค่ะ';
 const HELPBOT_NOT_READY = 'IRIS ยังไม่พร้อมค่ะ กรุณาลองใหม่ภายหลัง';
 const HELPBOT_ROLE_OFF = 'IRIS ยังไม่เปิดให้บทบาทนี้ค่ะ';
 const HELPBOT_PATIENT = 'พบข้อความที่อาจเป็นข้อมูลผู้ป่วย (เช่น HN, AN, เลขบัตร, เบอร์โทร หรือชื่อ) กรุณาลบออกก่อนถาม';

@@ -40,7 +40,7 @@ export function labelsOf(index) {
 
 export function greetingText(labels) {
   const list = Array.isArray(labels) && labels.length ? labels : FALLBACK_LABELS;
-  return 'สวัสดีค่ะ ไอริสเองค่ะ 👋 ถามวิธีใช้ระบบ IRC หรือ' + list.join(' และ ') + ' ได้เลยนะคะ';
+  return 'สวัสดีค่ะ ไอริสเองค่ะ 👋 ถามวิธีใช้ระบบ IRIS หรือ' + list.join(' และ ') + ' ได้เลยนะคะ';
 }
 
 // The admin's line under an answer: the manual topics and criteria sections step 1 picked.
