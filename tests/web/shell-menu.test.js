@@ -110,3 +110,23 @@ test('a click on a locked menu item shows one "no permission" toast', () => {
   assert.deepEqual(shown, ['บัญชีนี้ไม่มีสิทธิ์เข้าหน้านี้']);
   assert.equal(location.hash, '#/chart');
 });
+
+test('a page asking for a fiscal year the filter offers (bus fy-select) stores it, shows it in the filter and remounts unless told not to', async () => {
+  const { bus, selectFy } = await import('../../web/js/bus.js');
+  const changed = [];
+  const onChange = (e) => changed.push(e.detail.fy);
+  bus.addEventListener('fy-changed', onChange);
+  try {
+    // no meta.config here: the filter offers the years of the device's date, back to 2569
+    const sel = document.getElementById('fy');
+    selectFy(2569);
+    assert.deepEqual([sessionStorage.getItem('irc.fy'), sel.value, changed], ['2569', '2569', [2569]]);
+    // the caller is leaving for another page: no remount here
+    selectFy(2569, { remount: false });
+    assert.deepEqual(changed, [2569]);
+    // a year the filter does not offer changes nothing
+    selectFy(2500);
+    selectFy('x');
+    assert.deepEqual([sessionStorage.getItem('irc.fy'), sel.value, changed], ['2569', '2569', [2569]]);
+  } finally { bus.removeEventListener('fy-changed', onChange); }
+});

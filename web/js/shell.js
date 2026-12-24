@@ -314,6 +314,15 @@ function initOnce() {
     if (el) { el.textContent = online ? '● ออนไลน์' : '● ออฟไลน์'; el.className = 'badge ' + (online ? 'badge-ok' : 'badge-error'); }
   });
   bus.addEventListener('unmask-changed', () => renderPdpa());
+  // A page asks for another fiscal year (bus.js selectFy): only one the filter offers, stored and shown as if picked there.
+  bus.addEventListener('fy-select', (e) => {
+    const fy = Number(e.detail?.fy);
+    if (!fyOptions().includes(fy)) return;
+    setFy(fy);
+    const sel = document.getElementById('fy');
+    if (sel) sel.value = String(fy);
+    if (e.detail?.remount !== false) emit('fy-changed', { fy });
+  });
   bus.addEventListener('auth-required', (e) => {
     clearSession(); // api.js has already cleared it; repeated so the order below never depends on the emitter
     emit('unmask-changed', { unmaskUntil: null });

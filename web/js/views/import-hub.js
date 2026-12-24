@@ -39,18 +39,34 @@ export const CR_ALONE = 'ไฟล์แถว CR ต้องใช้คู่
 const HISTORY_MAX = 30;
 const HISTORY_FAILED = 'โหลดประวัติการนำเข้าไม่สำเร็จ';
 const HISTORY_KINDS = { SETUP: 'ตั้งหนี้', REP: 'REP' };
+// The PP imports (pp.imports.list, committed ones only) in the same table: their kinds, and the line when they could not be read.
+const PP_HISTORY_KINDS = { visits: 'ทะเบียนบริการ', statement: 'Statement' };
+export const PP_HISTORY_FAILED = 'โหลดประวัติ PP Claim ไม่สำเร็จ';
 // The history card's heading, drawn while it loads and when it fails too.
 const historyHead = () => html`<h2>ประวัติการนำเข้า (ทุกงาน)</h2>`;
 
 const startedMs = (r) => { const t = Date.parse(r.started_at); return Number.isFinite(t) ? t : -Infinity; };
 
-// The SETUP and REP imports of every OPD register ([{ reg, ...ar.imports.list row }]), newest first, the first 30.
-export function hubHistoryHtml(list) {
+// A pp.imports.list row as a row of this history: reg 'PP' with its FYs, at its commit time, always done.
+export function ppHistoryRow(r) {
+  const fys = Array.isArray(r?.fys) ? r.fys : [];
+  return { reg: 'PP', fys, kind: r?.kind, started_at: r?.at, username: r?.by, file_names: Array.isArray(r?.fileNames) ? r.fileNames.join(', ') : '',
+    row_count: r?.added, state: 'done' };
+}
+
+const regCell = (r) => (r.reg === 'PP' ? `PP Claim${r.fys.length ? ` · ปีงบ ${r.fys.join(', ')}` : ''}` : Object.hasOwn(AR_REGS, r.reg) ? AR_REGS[r.reg].short : '-');
+const kindCell = (r) => {
+  const kinds = r.reg === 'PP' ? PP_HISTORY_KINDS : HISTORY_KINDS;
+  return Object.hasOwn(kinds, r.kind) ? kinds[r.kind] : '-';
+};
+
+// The SETUP and REP imports of every OPD register ([{ reg, ...ar.imports.list row }]) and the PP imports (ppHistoryRow),
+// newest first, the first 30. ppFailed: the PP imports were asked and could not be read.
+export function hubHistoryHtml(list, { ppFailed = false } = {}) {
   const all = [...(list || [])].sort((a, b) => (startedMs(b) - startedMs(a)) || 0);
   // the cells and result words of the per-register history (ar/view-util.js), with the register and kind after the date
-  const rows = all.slice(0, HISTORY_MAX).map((r) => html`<tr>${importHistoryCells(r,
-    html`<td>${Object.hasOwn(AR_REGS, r.reg) ? AR_REGS[r.reg].short : '-'}</td><td>${Object.hasOwn(HISTORY_KINDS, r.kind) ? HISTORY_KINDS[r.kind] : '-'}</td>`)}</tr>`);
-  return html`${historyHead()}${rows.length
+  const rows = all.slice(0, HISTORY_MAX).map((r) => html`<tr>${importHistoryCells(r, html`<td>${regCell(r)}</td><td>${kindCell(r)}</td>`)}</tr>`);
+  return html`${historyHead()}${ppFailed ? html`<p class="muted">${PP_HISTORY_FAILED}</p>` : ''}${rows.length
     ? html`${all.length > HISTORY_MAX ? html`<p class="muted">แสดง ${fmtNum(HISTORY_MAX)} รายการล่าสุด</p>` : ''}
       <div class="table-wrap"><table><thead><tr><th>เมื่อ</th><th>ทะเบียน</th><th>ชนิด</th><th>ผู้นำเข้า</th><th>ไฟล์</th><th class="num">แถว</th><th>ผล</th></tr></thead>
       <tbody>${rows}</tbody></table></div>`
@@ -150,7 +166,8 @@ export async function mount(root) {
   };
 
   // The SETUP and REP history of the registers installed, one register at a time; it feeds the file list's warnings too.
-  // Never rejects; an older load that comes back after a newer one started is dropped.
+  // Then, for an account with pp.import, the PP imports, shown with them (not in the file list's warnings, which name a
+  // register). Never rejects; an older load that comes back after a newer one started is dropped.
   const failedHtml = () => html`${historyHead()}${raw(note(HISTORY_FAILED))}`.toString();
   async function loadHistory() {
     const seq = ++histSeq;
@@ -170,7 +187,14 @@ export async function mount(root) {
           } catch { /* a register that cannot answer is left out */ }
         }
         if (regs.length && !answered) out = failedHtml();
-        else { out = hubHistoryHtml(got); list = got; }
+        else {
+          let ppRows = [], ppFailed = false;
+          if (hasCap('pp.import')) {
+            try { ppRows = ((await api('pp.imports.list', { limit: HISTORY_MAX }))?.rows || []).map(ppHistoryRow); } catch { ppFailed = true; }
+          }
+          out = hubHistoryHtml([...got, ...ppRows], { ppFailed });
+          list = got;
+        }
       }
     } catch { out = failedHtml(); list = null; }
     if (seq !== histSeq) return; // a newer load is on its way
@@ -227,6 +251,8 @@ export async function mount(root) {
       pageBusy: () => filesBusy() || setupWorking() || repWorking(),
       lock: (on) => { quiet(() => files?.lock(on)); quiet(() => setup?.refresh()); quiet(() => rep?.refresh()); refreshPage(); },
       onChange: refreshAll,
+      // as step 2's: the registers last known; before MAPPING answers, its own load is still to come
+      onCommitted: () => { if (installed !== undefined) loadHistory(); },
     });
   }
 

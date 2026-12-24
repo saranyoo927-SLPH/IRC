@@ -227,3 +227,56 @@ test('pp dashboard page: picking a month shows that month in the month table', a
     assert.ok(monthTable().includes('พ.ย. 2568') && !monthTable().includes('ต.ค. 2568'));
   });
 });
+
+const { ppNoStatementText } = await import('../../web/js/pp/model.js');
+
+test('pp dashboard model: an FY with no Statement row says why PP(AI) is 0; an empty FY keeps the FYs that hold data', () => {
+  assert.equal(ppNoStatementText(2570), 'ปีงบ 2570 ยังไม่มีแถว Statement ใน PP Claim ยอด PP(AI) ที่ได้รับจึงเป็น 0 นำเข้าไฟล์ STM ที่การ์ด PP Claim ในศูนย์นำเข้าไฟล์ (กด "ตรวจ PP" แล้ว "นำเข้า PP")');
+  assert.equal(dashboardModel(data({ stmN: 0 }), 2570).noStatementText, ppNoStatementText(2570));
+  // rows held, an older backend (no stmN), or no visits left (the stale banner says so): no such banner
+  for (const over of [{ stmN: 4 }, {}, { stmN: '0' }, { stmN: 0, staleSource: true }]) {
+    assert.equal(dashboardModel(data(over), 2570).noStatementText, '', JSON.stringify(over));
+  }
+  assert.deepEqual(dashboardModel({ fy: 2569, empty: 'no-data', dataFys: [2570] }, 2569).dataFys, [2570]);
+  assert.deepEqual(dashboardModel({ fy: 2569, empty: 'no-data' }, 2569).dataFys, []);
+  assert.deepEqual(dashboardModel({ fy: 2569, empty: 'no-data' }, 2569).noStatementText, '');
+});
+
+test('pp dashboard view: the no-Statement banner, with the import hub link for pp.import only', async () => {
+  const V = await import('../../web/js/views/pp-dashboard.js');
+  const m = dashboardModel(full({ stmN: 0, staleSource: undefined }), 2570);
+  const out = V.bodyHtml(m).toString();
+  // the page escapes the quotes of the text
+  const shown = ppNoStatementText(2570).replace(/"/g, '&quot;');
+  assert.ok(out.includes(shown));
+  assert.ok(!out.includes('href="#/import"'));
+  const imp = V.bodyHtml(m, '', { caps: ['pp.import'] }).toString();
+  const box = imp.split('class="card warn-box" role="status"').find((b) => b.includes(shown));
+  assert.ok(box.includes('<a href="#/import">ไปศูนย์นำเข้าไฟล์</a>'));
+  assert.ok(!V.bodyHtml(dashboardModel(full({ stmN: 3 }), 2570), '', { caps: ['pp.import'] }).toString().includes('ยังไม่มีแถว Statement'));
+});
+
+test('pp dashboard page: an empty FY offers the FYs that hold data, its button asks the shell for one; a synced FY without Statement rows shows the banner', async () => {
+  const { bus } = await import('../../web/js/bus.js');
+  const asked = [];
+  const onAsk = (e) => asked.push(e.detail);
+  bus.addEventListener('fy-select', onAsk);
+  try {
+    await withDash(['view.summary', 'pp.import'], (p) => ({ fy: p.fy, empty: 'no-data', dataFys: [p.fy - 1] }), async (dom) => {
+      const body = dom.root.querySelector('#pp-body');
+      const btn = body.querySelector('button[data-pp-fy]');
+      assert.ok(body.innerHTML.includes('มีข้อมูลนำเข้าในปีงบ ' + btn.dataset.ppFy) && btn.textContent === 'ดูปีงบ ' + btn.dataset.ppFy);
+      btn.click();
+      await flush();
+      assert.deepEqual(asked, [{ fy: Number(btn.dataset.ppFy), remount: true }]);
+      // a month pick reloads the body: still one listener, one ask per press
+      fire(dom.root.querySelector('#pp-month'), 'change');
+      await flush();
+      dom.root.querySelector('#pp-body button[data-pp-fy]').click();
+      await flush();
+      assert.equal(asked.length, 2);
+    });
+  } finally { bus.removeEventListener('fy-select', onAsk); }
+  const out = await withDash(['view.summary', 'pp.import'], () => full({ stmN: 0, staleSource: undefined }), (dom) => dom.root.querySelector('#pp-body').innerHTML);
+  assert.ok(out.includes('ยังไม่มีแถว Statement ใน PP Claim') && out.includes('<a href="#/import">ไปศูนย์นำเข้าไฟล์</a>'));
+});
