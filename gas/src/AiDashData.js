@@ -12,11 +12,17 @@ const IRIS_PAGE_INFO_ = {
     about: 'ยอดเรียกเก็บเทียบยอดชดเชยจากไฟล์ REP ของแต่ละกองทุน DMIS (cards; OVERVIEW คือยอดรวมทุกกองทุน) พร้อมรายการค้างแก้และยอดที่ได้คืน และข้อมูลการรักษาธาลัสซีเมียจากระบบ TLM (tlm; ถ้ามี tlmMissing แปลว่าโหลดไม่ได้)',
     units: 'ยอดเงินเป็นบาท; claim คือยอดเรียกเก็บ, pay คือยอดชดเชย, deny คือยอดไม่ชดเชย, pct คืออัตราชดเชยเป็นร้อยละ; repCount คือจำนวน REP, itemCount คือจำนวนรายการ; openCount และ openAmount คือรายการค้างแก้; recovered คือยอดที่ได้คืน',
   },
+  'ar-ipd': {
+    name: 'ลูกหนี้ค่ารักษาพยาบาลผู้ป่วยใน (IPD)',
+    about: 'ทะเบียนลูกหนี้ผู้ป่วยใน (IPD): ยอดเรียกเก็บ ประมาณการชดเชย รับชำระแล้ว และลูกหนี้คงเหลือ แยกตามกลุ่มสิทธิ ช่วงอายุหนี้ และสถานะการเคลม ปีงบนับจากเดือนตั้งหนี้ (ต.ค.–ก.ย.) ถ้าช่วงข้อมูลเป็น all คือสะสมทุกปีงบ',
+    units: 'ยอดเงินเป็นบาท; db คือภาระหนี้ (เรียกเก็บ), cp คือประมาณการชดเชย, pd คือรับชำระแล้ว, ou คือลูกหนี้คงเหลือ; count คือจำนวนราย; pComp, pPaid, pOut คือร้อยละ',
+  },
 };
 
 const IRIS_FY_ = {
   bill: function (svc, v) { return billParseFy_(svc, v); },
   dmis: function (svc, v) { return dmisParseFy_(v); },
+  'ar-ipd': function (svc, v) { return v === 'all' || v === '' ? 'all' : tlmParseFy_(v); },
 };
 
 // aggregates of the Claim Center: the sections of billAiData_ plus the fund pivot as names and amounts only
@@ -60,4 +66,87 @@ function irisDataDmis_(svc, ctx, fy) {
 const IRIS_DATA_ = {
   bill: irisDataBill_,
   dmis: irisDataDmis_,
+  'ar-ipd': irisDataAr_,
 };
+
+// Ports of the AR dashboard's helpers (web/js/views/ar-dashboard.js); tests/gas/ai-dash-ar.test.js holds both to the same answers.
+const IRIS_AR_AGE_ORDER = ['30 วัน', '90 วัน', 'ไม่เกิน 1 ปี', 'เกิน 1 ปี'];
+
+function irisArMonthNorm_(s) {
+  const m = /^\s*(\d{1,2})\/(\d{4})\s*$/.exec(String(s === null || s === undefined ? '' : s));
+  if (!m) return s;
+  const mo = Number(m[1]);
+  const y = Number(m[2]);
+  if (mo < 1 || mo > 12) return s;
+  if (y <= 1900) return 'ไม่ระบุ';
+  return (mo < 10 ? '0' : '') + mo + '/' + (y < 2400 ? y + 543 : y);
+}
+
+function irisArFyOf_(md) {
+  const m = /^(\d{1,2})\/(\d{4})$/.exec(String(md === null || md === undefined ? '' : md));
+  if (!m) return null;
+  const mo = Number(m[1]);
+  if (mo < 1 || mo > 12) return null;
+  return Number(m[2]) + (mo >= 10 ? 1 : 0);
+}
+
+function irisArNum_(v) { return Number(v) || 0; }
+
+function irisArPct1_(a, b) { return b > 0 ? Number(((a / b) * 100).toFixed(1)) : null; }
+
+function irisArTotals_(rows) {
+  const t = { db: 0, cp: 0, pd: 0, ou: 0, count: 0 };
+  (rows || []).forEach(function (r) {
+    t.db += irisArNum_(r.db); t.cp += irisArNum_(r.cp); t.pd += irisArNum_(r.pd); t.ou += irisArNum_(r.ou); t.count++;
+  });
+  return { db: t.db, cp: t.cp, pd: t.pd, ou: t.ou, count: t.count, pComp: irisArPct1_(t.cp, t.db), pPaid: irisArPct1_(t.pd, t.cp), pOut: irisArPct1_(t.ou, t.db) };
+}
+
+function irisArAgg_(rows, key, limit) {
+  const order = [];
+  const map = {};
+  (rows || []).forEach(function (r) {
+    const k = r[key];
+    const mk = typeof k + ':' + String(k);
+    if (!Object.prototype.hasOwnProperty.call(map, mk)) { map[mk] = { name: k, db: 0, cp: 0, pd: 0, ou: 0, count: 0 }; order.push(mk); }
+    const m = map[mk];
+    m.db += irisArNum_(r.db); m.cp += irisArNum_(r.cp); m.pd += irisArNum_(r.pd); m.ou += irisArNum_(r.ou); m.count++;
+  });
+  const arr = order.map(function (mk) { return map[mk]; }).sort(function (a, b) { return b.ou - a.ou; });
+  return limit > 0 ? arr.slice(0, limit) : arr;
+}
+
+function irisArMonthRank_(s) {
+  const parts = String(s === null || s === undefined ? '' : s).split('/');
+  if (parts.length !== 2) return 0;
+  const m = parseInt(parts[0], 10);
+  const y = parseInt(parts[1], 10);
+  return isNaN(m) || isNaN(y) ? 0 : y * 100 + m;
+}
+
+function irisArAgeRank_(v) {
+  const i = IRIS_AR_AGE_ORDER.indexOf(String(v === null || v === undefined ? '' : v).replace(/\s+/g, ' ').trim());
+  return i >= 0 ? i : IRIS_AR_AGE_ORDER.length;
+}
+
+// aggregates of the IPD receivables register by fiscal year of the month the debt was set up ('all' = every row)
+function irisDataAr_(svc, ctx, fy) {
+  const src = arData_({}, Object.assign({}, ctx), svc);
+  const prepared = (src && Array.isArray(src.rows) ? src.rows : []).map(function (r) {
+    const md = irisArMonthNorm_(r.md);
+    const o = {};
+    Object.keys(r).forEach(function (k) { o[k] = r[k]; });
+    o.md = md;
+    o.fy = irisArFyOf_(md);
+    return o;
+  });
+  const rows = fy === 'all' ? prepared : prepared.filter(function (r) { return r.fy === fy; });
+  const data = {
+    totals: irisArTotals_(rows),
+    byGroup: irisArAgg_(rows, 'fn', 10),
+    byAge: irisArAgg_(rows, 'ag', 0).sort(function (a, b) { return irisArAgeRank_(a.name) - irisArAgeRank_(b.name); }),
+    byClaim: irisArAgg_(rows, 'cl', 10),
+    byMonth: irisArAgg_(rows, 'md', 0).sort(function (a, b) { return irisArMonthRank_(a.name) - irisArMonthRank_(b.name); }),
+  };
+  return { usable: rows.length > 0, data: data, asOf: src && src.asOf !== undefined ? src.asOf : null };
+}
