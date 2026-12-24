@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadGas } from '../tests/helpers/gas.js';
 import { makeFakeSvc } from '../tests/helpers/fakes.js';
-import { makeDmisReps, makeLegacyFetch, makeKbFetch, makeGeminiFake, makePpDevSources, seedPpDev, makeArIpdDev, arIpdDevModel, makeArOpdDev, arOpdDevMapping, arOpdDevModel, arOpdDevSpec, AR_DEV_CR_RIGHT, AR_OPD_OTHER_DEV_RIGHTS, CHART_DEV_USER, CHART_DEV_PIN, BILL_DEV_GEMINI_KEY } from './dev-data.mjs';
+import { makeDmisReps, makeLegacyFetch, makeKbFetch, makeGeminiFake, makePpDevSources, seedPpDev, makeArIpdDev, makeCtDev, arIpdDevModel, makeArOpdDev, arOpdDevMapping, arOpdDevModel, arOpdDevSpec, AR_DEV_CR_RIGHT, AR_OPD_OTHER_DEV_RIGHTS, CHART_DEV_USER, CHART_DEV_PIN, BILL_DEV_GEMINI_KEY } from './dev-data.mjs';
 import { importRep, loginAs, call } from '../tests/helpers/dmis.js';
 import { parseMapping, parseRegister } from '../web/js/ar/migrate-parse.js';
 import { chunkRows } from '../web/js/dmis/import-run.js';
@@ -120,6 +120,18 @@ for (const [username, role] of USERS) {
   if (r.ok) r = api('ar.import.commit', { importId });
   if (r.ok) console.log(`AR OPD OFC dev data: ${r.data.cases} visits`);
   else console.log(`AR OPD OFC dev data failed (${r.error.code})`);
+}
+
+// CT Scan: mark the CT spreadsheet installed, then import synthetic CT rows through the real action (it syncs with the registers above).
+{
+  const token = loginAs(fake, ctx, 'ADMIN');
+  if (!fake.propsMap.get('CT_SPREADSHEET_ID')) fake.propsMap.set('CT_SPREADSHEET_ID', 'dev');
+  const today = new Date().toISOString().slice(0, 10);
+  const ipdAns = makeArIpdDev({ today }).registerRows.slice(3).map((r) => String(r[0]).trim()).filter((k) => /^99\d+$/.test(k));
+  const dev = makeCtDev({ ipdAns, today });
+  const r = call(fake, ctx, token, 'ct.import.commit', { fileName: dev.fileName, sheet: 'dev', rows: dev.rows });
+  if (r.ok) console.log(`CT dev data: ${dev.rows.length} rows, sync ${r.data.sync && r.data.sync.ok ? 'ok' : 'failed'}`);
+  else console.log(`CT dev data failed (${r.error.code})`);
 }
 
 // PP Claim: prices (2569 seed, 2570 copied), both years' files through pp.settings.saveFiles, then one sync per year.
