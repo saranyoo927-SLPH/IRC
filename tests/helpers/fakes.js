@@ -29,6 +29,7 @@ export function makeFakeSvc({ now = '2026-12-15T10:00:00+07:00', props = {}, fet
   const propsMap = new Map(Object.entries(props));
   const fetchCalls = [];
   const aiCalls = []; // { url, body, headerNames } — header values are never stored
+  const aiHeaderValues = []; // headers object per ai call, kept apart from aiCalls so key strings never land in aiCalls dumps
   const postCalls = []; // { url, body } with the PIN replaced by '***'
   const failAppend = new Set();
   const failUpdate = new Set(); // sheets whose update reports "no row matched" (returns false)
@@ -137,6 +138,7 @@ export function makeFakeSvc({ now = '2026-12-15T10:00:00+07:00', props = {}, fet
         return fetch(url, { method: 'POST', body });
       },
       postJson: (url, bodyObj, headers) => {
+        aiHeaderValues.push({ ...(headers || {}) });
         aiCalls.push({ url, body: JSON.parse(JSON.stringify(bodyObj)), headerNames: Object.keys(headers || {}) });
         return ai ? ai(url, bodyObj) : { status: 200, text: JSON.stringify({ candidates: [{ content: { parts: [{ text: 'ข้อความทดสอบ AI' }] } }] }) };
       },
@@ -153,7 +155,7 @@ export function makeFakeSvc({ now = '2026-12-15T10:00:00+07:00', props = {}, fet
   };
 
   return {
-    svc, sheets, cacheMap, propsMap, fetchCalls, postCalls, aiCalls, failAppend, failUpdate, appendLog,
+    svc, sheets, cacheMap, propsMap, fetchCalls, postCalls, aiCalls, aiHeaderValues, failAppend, failUpdate, appendLog,
     get lockCalls() { return lockCalls; },
     get lockAcquires() { return lockAcquires; },
     get lockHeld() { return lockHeld; },

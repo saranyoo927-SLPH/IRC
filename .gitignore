@@ -11,3 +11,6 @@ gas/.clasp.json
 scripts/vendor/
 *.xls
 *.csv
+
+# NHSO source PDFs stay local (the KB is extracted from them; scripts/kb/README.md)
+reference/

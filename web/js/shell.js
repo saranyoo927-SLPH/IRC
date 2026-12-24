@@ -8,6 +8,7 @@ import { dmisPaletteItems, dmisRemoteResults } from './dmis/palette.js';
 import { openModal } from './ui/modal.js';
 import { toast } from './ui/toast.js';
 import { fyLabel, fyList, currentFyBE } from './format.js';
+import { syncHelpbot } from './helpbot/panel.js';
 import {
   getSession, clearSession, hasCap, getFy, setFy, getUnmaskUntil, setUnmaskUntil, unmaskRemainingSec,
 } from './session.js';
@@ -68,12 +69,12 @@ function bindPdpa() {
   if (el?.tagName === 'BUTTON') el.addEventListener('click', () => { if (unmaskRemainingSec() === 0 && hasCap('unmask')) openUnmaskModal(); });
 }
 
-const APP_TITLE = 'Intelligence Revenue Center · รพ.เสลภูมิ';
+const APP_TITLE = 'Intelligent Revenue Insight System · รพ.เสลภูมิ';
 const pageTitle = () => pageTitleFor(menuHashFor(globalThis.location?.hash), navFor(caps())).title;
 
 function crumbHtml() {
   const title = pageTitle();
-  return html`<span class="muted">IRC</span>${title ? html`<span class="sep">/</span><b id="crumb-title">${title}</b>` : ''}`;
+  return html`<span class="muted">IRIS</span>${title ? html`<span class="sep">/</span><b id="crumb-title">${title}</b>` : ''}`;
 }
 
 function topbarHtml() {
@@ -175,7 +176,7 @@ function syncLocation() {
   const crumb = document.getElementById('crumb');
   if (crumb) crumb.innerHTML = crumbHtml().toString();
   const title = pageTitle();
-  document.title = title ? title + ' · IRC' : APP_TITLE;
+  document.title = title ? title + ' · IRIS' : APP_TITLE;
 }
 
 function lockedClick(href) {
@@ -293,6 +294,7 @@ export function refreshShell() {
   renderTopbar();
   renderMenu();
   syncLocation();
+  syncHelpbot(cfg); // IRIS: the button for the roles meta.config enables; another user or logout clears the chat
 }
 
 function updatePdpa() {
@@ -340,13 +342,13 @@ export function renderShell(root) {
   rootEl = root;
   root.innerHTML = html`<a class="skip-link" href="#content">ข้ามไปยังเนื้อหาหลัก</a>
     <aside id="side" class="side">
-      <a class="side-brand" href="#/" title="Intelligence Revenue Center · รพ.เสลภูมิ"><img class="brand-logo" src="img/logo-mark.png" alt="" width="42" height="42">
-        <div class="side-txt"><b>Intelligence Revenue Center</b><small>รพ.เสลภูมิ</small></div></a>
+      <a class="side-brand" href="#/" title="Intelligent Revenue Insight System · รพ.เสลภูมิ"><img class="brand-logo" src="img/logo-mark.png" alt="" width="42" height="42">
+        <div class="side-txt"><b>Intelligent Revenue Insight System</b><small>รพ.เสลภูมิ</small></div></a>
       <nav id="menu" class="side-nav" aria-label="เมนูหลัก"></nav>
       <div class="side-foot"><button type="button" id="side-collapse" class="side-collapse" title="ย่อ/ขยายเมนู (Ctrl+B)" aria-label="ย่อหรือขยายเมนู"><i data-lucide="chevrons-left"></i><span class="side-txt">ย่อเมนู</span></button><a class="side-credit side-txt" href="https://iconsaga.com" target="_blank" rel="noopener">Icons by IconSaga · iconsaga.com</a></div>
     </aside>
     <div id="side-scrim" class="side-scrim"></div>
-    <main class="main"><header id="topbar" class="topbar"></header><div id="content" class="wrap" tabindex="-1"></div></main>`.toString();
+    <main class="main"><header id="topbar" class="topbar"></header><div id="content" class="wrap" tabindex="-1"></div></main><div id="iris"></div>`.toString();
   document.body.classList.toggle('no-icons', !hasIcons());
   document.body.classList.toggle('collapsed', shouldCollapse(readCollapsed(safeStorage()), hasIcons()));
   document.getElementById('menu').addEventListener('click', onMenuClick);

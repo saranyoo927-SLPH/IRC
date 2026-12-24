@@ -12,6 +12,7 @@ test('no private or legacy files are tracked', { skip: !fs.existsSync(path.join(
   const files = out.split('\n').filter(Boolean);
   for (const f of files) {
     assert.ok(!f.toLowerCase().endsWith('.xlsx'), `xlsx tracked: ${f}`);
+    assert.ok(!f.toLowerCase().endsWith('.pdf'), `pdf tracked: ${f}`);
     assert.ok(!f.startsWith('data-private/'), `data-private tracked: ${f}`);
     for (const l of LEGACY) assert.ok(!f.startsWith(l), `legacy folder tracked: ${f}`);
   }

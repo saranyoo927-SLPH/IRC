@@ -26,6 +26,7 @@ const SHAPES = {
   'bank-building': '<path %a d="M3 8.5 12 3l9 5.5z"/><path d="M5.5 12v5.5M12 12v5.5M18.5 12v5.5M3 21h18"/>',
   'clipboard-check': '<path %n d="M6.5 4.5h2v0.7a1 1 0 0 0 1 1h5a1 1 0 0 0 1-1v-0.7h2a2 2 0 0 1 2 2V19a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2V6.5a2 2 0 0 1 2-2Z"/><path d="M8.5 4.5h-2a2 2 0 0 0-2 2V19a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V6.5a2 2 0 0 0-2-2h-2"/><rect x="8.5" y="2.8" width="7" height="3.4" rx="1"/><path d="M8 13.5l2.5 2.5L16 10.5"/>',
   'chat-bubble': '<path %a d="M5 4.5h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8l-4.5 3.5v-3.5H5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2z"/><path d="M8.5 11h.01M12 11h.01M15.5 11h.01"/>',
+  'paper-plane': '<path %a d="M21 3L14 20.5Q13.5 21.5 13 20.5L10 14L3.5 11Q2.5 10.5 3.5 10Z"/><path d="M10 14L21 3"/>',
   stethoscope: '<path d="M3.5 3.5v6a4 4 0 0 0 8 0v-6"/><circle %f cx="3.5" cy="3.5" r="0.9"/><circle %f cx="11.5" cy="3.5" r="0.9"/><path d="M7.5 13.5V17c0 5.5 10.5 5.5 10.5 0v-4.5"/><circle %a cx="18" cy="9" r="3.5"/>',
   spanner: '<path %a d="M15.5 3.5C11 2.5 8 6.5 10 10.5l-6.2 6.2C2.3 18.2 3.5 21 5.5 21c0.8 0 1.2-0.4 1.8-1l6.2-6.2C17 15 21 12.5 20.5 8.5L17 11l-4-4z"/>',
   home: '<path %n fill-rule="evenodd" d="M6 9.6 12 4.8l6 4.8V20H6zM10 20v-5h4v5z"/><path d="M6 9.4V20h12V9.4"/><path d="M10 20v-5h4v5"/><path d="M3.5 11 12 4.2l8.5 6.8"/>',
@@ -92,7 +93,7 @@ const ALIAS = {
   'message-square': 'chat-bubble', wrench: 'spanner', users: 'team', history: 'log-file',
   'chevrons-left': 'chevron-double-left', 'file-text': 'document', 'check-circle': 'success',
   'calendar-check': 'availability-booked', clock: 'wall-clock', 'alert-triangle': 'warning', 'x-circle': 'close-circle',
-  'rotate-ccw': 'undo', user: 'person', droplet: 'water-drop', monitor: 'desktop-monitor', activity: 'ecg-monitor',
+  'rotate-ccw': 'undo', send: 'paper-plane', user: 'person', droplet: 'water-drop', monitor: 'desktop-monitor', activity: 'ecg-monitor',
   'heart-pulse': 'heart',
   table: 'data-table', 'file-search': 'search-in-page', 'bar-chart-3': 'bar-chart', 'refresh-cw': 'refresh',
 };

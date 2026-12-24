@@ -60,7 +60,7 @@ export function opdNotFoundRows(sent, notFound) {
 
 function summaryHtml(r) {
   return html`<h2>สรุปผลการนำเข้า</h2><ul><li>บันทึกผล ${fmtNum(r.results)} รายการ · ปรับยอดทะเบียน ${fmtNum(r.cases)} รายการ</li>
-    <li>ไม่พบใน IRC ${fmtNum(r.notFound)} · กำกวม (ไม่ลง) ${fmtNum(r.ambiguous)} · ซ้ำ (ข้าม) ${fmtNum(r.dup)} · ไม่มีแถว CR ${fmtNum(r.crMissing)}</li></ul>
+    <li>ไม่พบใน IRIS ${fmtNum(r.notFound)} · กำกวม (ไม่ลง) ${fmtNum(r.ambiguous)} · ซ้ำ (ข้าม) ${fmtNum(r.dup)} · ไม่มีแถว CR ${fmtNum(r.crMissing)}</li></ul>
     ${r.capacityWarn ? html`<div class="imp-warn">พื้นที่เก็บข้อมูลใกล้เต็ม ควรแยกข้อมูลไปไฟล์อื่น</div>` : ''}`.toString();
 }
 

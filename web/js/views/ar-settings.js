@@ -39,7 +39,7 @@ export function compareTotals(sheetTotals, byGroup, fields = FIELDS) {
 export function compareHtml(rows, fields = FIELDS) {
   const body = rows.map((r) => html`<tr class="${r.mismatch ? 'cmp-bad' : ''}"><th scope="row">${r.group || '(ไม่ระบุกลุ่ม)'}${r.mismatch ? html` <span class="badge badge-error">ไม่ตรง</span>` : ''}</th>
     ${fields.map((f) => html`<td class="num">${fmtBaht(r.sheet[f])}<br>${fmtBaht(r.irc[f])}${r.diff[f] ? html`<br><span class="imp-warn">${r.diff[f] > 0 ? '+' : ''}${fmtNum(r.diff[f])}</span>` : ''}</td>`)}</tr>`);
-  return html`<p class="muted">แต่ละช่อง: บรรทัดบน = ยอดในชีต · บรรทัดกลาง = ยอดที่ IRC คิด · บรรทัดล่าง = ผลต่าง</p><div class="table-wrap"><table><thead><tr><th>กลุ่ม</th>
+  return html`<p class="muted">แต่ละช่อง: บรรทัดบน = ยอดในชีต · บรรทัดกลาง = ยอดที่ IRIS คิด · บรรทัดล่าง = ผลต่าง</p><div class="table-wrap"><table><thead><tr><th>กลุ่ม</th>
     ${fields.map((f) => html`<th class="num">${FIELD_LABEL[f]}</th>`)}</tr></thead><tbody>${body}</tbody></table></div>`.toString();
 }
 
@@ -87,7 +87,7 @@ export async function mount(root, { params = {} } = {}) {
   const s = meta.settings || {};
   body.innerHTML = html`
     <h2>1. จับคู่สิทธิ (MAPPING)</h2>
-    <p class="muted">ต้องนำเข้า MAPPING (ขั้นที่ 1) ก่อนย้ายทะเบียนเดิม (ขั้นที่ 2) เพราะกลุ่มลูกหนี้ของ IRC มาจากการจับคู่นี้</p>
+    <p class="muted">ต้องนำเข้า MAPPING (ขั้นที่ 1) ก่อนย้ายทะเบียนเดิม (ขั้นที่ 2) เพราะกลุ่มลูกหนี้ของ IRIS มาจากการจับคู่นี้</p>
     <div class="filters"><label class="btn" for="mp-file">นำเข้าจากไฟล์ทะเบียนเดิม</label><input id="mp-file" type="file" accept=".xlsx,.xls" class="sr-only">
       <button type="button" class="btn" id="mp-add">เพิ่มแถว</button><button type="button" class="btn btn-primary" id="mp-save">บันทึกการจับคู่</button></div>
     <p id="mp-msg" class="muted" aria-live="polite"></p>
@@ -108,7 +108,7 @@ export async function mount(root, { params = {} } = {}) {
       ${rights.includes('prb_right') ? field('rt-prb', 'สิทธิ พ.ร.บ.', html`<input id="rt-prb" value="${s.prb_right || ''}" maxlength="120" required>`) : ''}<button type="submit" class="btn btn-primary">บันทึก</button></form>
     ${sections.includes('source') ? html`<h2>4. แหล่งข้อมูลหน้า "ลูกหนี้ IPD"</h2>
     <form id="src-form" class="filters"><label class="ar-check"><input type="radio" name="src" value="legacy" ${meta.source === 'irc' ? '' : raw('checked')}> ชีตเดิม (legacy)</label>
-      <label class="ar-check"><input type="radio" name="src" value="irc" ${meta.source === 'irc' ? raw('checked') : ''}> ทะเบียนใน IRC</label><button type="submit" class="btn btn-primary">บันทึก</button></form>` : ''}`.toString();
+      <label class="ar-check"><input type="radio" name="src" value="irc" ${meta.source === 'irc' ? raw('checked') : ''}> ทะเบียนใน IRIS</label><button type="submit" class="btn btn-primary">บันทึก</button></form>` : ''}`.toString();
   const $ = (q) => body.querySelector(q);
 
   // ---- 1. mapping ----
