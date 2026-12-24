@@ -2,7 +2,7 @@ import { LEGACY_URLS } from './config.js';
 import { HELP_PARENT, HELP_GROUP, HELP_HUB, HELP_TOPICS, helpTopic } from './help/menu.js';
 
 // Admin is the bottom group (admins only), below the manual.
-export const NAV_GROUPS = ['หน้าหลัก', 'ภาพรวม', 'รายได้-การเงิน', 'ทะเบียนลูกหนี้ค่ารักษาพยาบาล', 'ระบบติดตาม Chart IP',
+export const NAV_GROUPS = ['หน้าหลัก', 'ภาพรวม', 'รายได้-การเงิน', 'ทะเบียนลูกหนี้ค่ารักษาพยาบาล', 'ระบบติดตาม Chart IP', 'ระบบติดตาม CT Scan',
   'ระบบงานอุปกรณ์และอวัยวะเทียม', 'ยุทธศาสตร์', HELP_GROUP, 'ผู้ดูแลระบบ'];
 
 // The AR group: three parent rows (IPD, one OPD block shared by all five OPD registers, settings).
@@ -82,6 +82,13 @@ export const MODULES = [
   { code: 'CHART', title: 'ติดตามชาร์ต IP', desc: 'ติดตามการส่งชาร์ตผู้ป่วยในให้ทันเวลา', icon: 'clipboard-list', group: 'ระบบติดตาม Chart IP', live: true,
     routes: { dashboard: '#/chart', individual: '#/chart/patients' }, sub: { label: 'ติดตามชาร์ต IP', icon: 'clipboard-list' },
     extra: [{ label: 'รายงานส่งกลุ่ม LINE', href: '#/chart/report', cap: 'view.individual', icon: 'message-square' }] },
+  { code: 'CT', title: 'ติดตาม CT Scan', desc: 'ต้นทุน CT เทียบเงินชดเชย และรายที่ยังรอเงิน', icon: 'activity', group: 'ระบบติดตาม CT Scan', live: true,
+    routes: { summary: '#/ct', individual: '#/ct/items' }, short: { summary: 'แดชบอร์ด', individual: 'รายการ CT' },
+    sub: { label: 'ติดตาม CT Scan', icon: 'activity' },
+    extra: [
+      { label: 'นำเข้าข้อมูล CT', href: '#/ct/import', cap: 'ct.import', icon: 'upload' },
+      { label: 'ตั้งค่า CT', href: '#/ct/settings', cap: 'admin', icon: 'settings' },
+    ] },
   { code: 'TLM', title: 'รักษาธาลัสซีเมีย', desc: 'ติดตามการเบิกและเงินชดเชยการรักษาผู้ป่วยธาลัสซีเมีย', icon: 'stethoscope', group: 'รายได้-การเงิน', live: true,
     routes: { dashboard: '#/tlm', individual: '#/tlm/patients' }, cardOn: '#/dmis',
     // Screening is paid through the DMIS thalassemia fund, so it opens that fund's REP dashboard.

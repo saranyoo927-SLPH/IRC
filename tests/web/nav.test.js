@@ -44,9 +44,9 @@ test('matchRoute params and no match', () => {
   assert.equal(matchRoute(routes, ['tlm', 'x']), null);
 });
 
-test('modules', () => assert.deepEqual(MODULES.map(m => m.code), ['EXEC','BILL','DMIS','PP','FIN','FKPI','STRAT','AR','CHART','TLM','INST']));
+test('modules', () => assert.deepEqual(MODULES.map(m => m.code), ['EXEC','BILL','DMIS','PP','FIN','FKPI','STRAT','AR','CHART','CT','TLM','INST']));
 test('only EXEC, BILL, DMIS, PP, FIN, FKPI, STRAT, AR, CHART, TLM and INST are live', () => {
-  assert.deepEqual(MODULES.filter((m) => m.live).map((m) => m.code), ['EXEC', 'BILL', 'DMIS', 'PP', 'FIN', 'FKPI', 'STRAT', 'AR', 'CHART', 'TLM', 'INST']);
+  assert.deepEqual(MODULES.filter((m) => m.live).map((m) => m.code), ['EXEC', 'BILL', 'DMIS', 'PP', 'FIN', 'FKPI', 'STRAT', 'AR', 'CHART', 'CT', 'TLM', 'INST']);
   assert.deepEqual(MODULES.find((m) => m.code === 'EXEC').routes, { dashboard: '#/exec' });
   assert.deepEqual(MODULES.find((m) => m.code === 'TLM').routes, { dashboard: '#/tlm', individual: '#/tlm/patients' });
 });
@@ -138,11 +138,12 @@ test('MODULES exact code/title/group/icon/live', () => {
     ['STRAT', 'แผนยุทธศาสตร์', 'ยุทธศาสตร์', 'target', true],
     ['AR', 'ลูกหนี้ค่ารักษาพยาบาล', 'ทะเบียนลูกหนี้ค่ารักษาพยาบาล', 'landmark', true],
     ['CHART', 'ติดตามชาร์ต IP', 'ระบบติดตาม Chart IP', 'clipboard-list', true],
+    ['CT', 'ติดตาม CT Scan', 'ระบบติดตาม CT Scan', 'activity', true],
     ['TLM', 'รักษาธาลัสซีเมีย', 'รายได้-การเงิน', 'stethoscope', true],
     ['INST', 'อุปกรณ์/อวัยวะเทียม', 'ระบบงานอุปกรณ์และอวัยวะเทียม', 'wrench', true],
   ];
   assert.deepEqual(MODULES.map((m) => [m.code, m.title, m.group, m.icon, m.live]), want);
-  assert.ok(MODULES.every((m) => m.desc && (m.live || Object.keys(m.routes).length === 0) && (['DMIS', 'PP', 'AR', 'CHART', 'TLM', 'INST', 'BILL', 'FIN', 'FKPI', 'STRAT'].includes(m.code) || !m.extra)));
+  assert.ok(MODULES.every((m) => m.desc && (m.live || Object.keys(m.routes).length === 0) && (['DMIS', 'PP', 'AR', 'CHART', 'CT', 'TLM', 'INST', 'BILL', 'FIN', 'FKPI', 'STRAT'].includes(m.code) || !m.extra)));
 });
 
 test('navFor and searchIndex cover dashboard, summary and individual routes', () => {
@@ -300,7 +301,7 @@ test('menu markup: submenus open around the current page, follow the user choice
   assert.deepEqual(headOf(s, 'อุปกรณ์/อวัยวะเทียม').slice(1), [undefined, undefined, 'false']);
   assert.deepEqual(headOf(s, 'Seamless For DMIS').slice(1), [undefined, undefined, 'false']);
   assert.deepEqual(headOf(s, 'Claim Center').slice(1), [undefined, undefined, 'false']);
-  assert.equal((s.match(/class="tab sub-head/g) || []).length, 11);
+  assert.equal((s.match(/class="tab sub-head/g) || []).length, 12);
   // children show the short label, keep the full one as tooltip; one page is current
   assert.match(s, /<a class="tab active "[^>]*href="#\/chart\/patients" title="ติดตามชาร์ต IP · รายชื่อผู้ป่วย"[^>]*aria-current="page"[^>]*>.*?<span class="lbl">รายชื่อผู้ป่วย<\/span>/);
   assert.equal((s.match(/aria-current="page"/g) || []).length, 1);
@@ -314,9 +315,21 @@ test('menu markup: submenus open around the current page, follow the user choice
   assert.doesNotMatch(found, /sub-head/);
   assert.match(found, /<span class="lbl">ติดตามชาร์ต IP · รายชื่อผู้ป่วย<\/span>/);
 });
+test('CT menu rows and caps', () => {
+  const ct = navFor(ADMIN).find((x) => x.group === 'ระบบติดตาม CT Scan').items;
+  assert.deepEqual([...new Set(ct.map((i) => i.parent))], ['ติดตาม CT Scan']);
+  assert.deepEqual(ct.map((i) => i.short), ['แดชบอร์ด', 'รายการ CT', 'นำเข้าข้อมูล CT', 'ตั้งค่า CT']);
+  assert.equal(capOf('#/ct'), 'view.reports');
+  assert.equal(capOf('#/ct/items'), 'view.individual');
+  assert.equal(capOf('#/ct/import'), 'ct.import');
+  assert.equal(capOf('#/ct/settings'), 'admin');
+  const pub = navFor(['view.summary']).find((x) => x.group === 'ระบบติดตาม CT Scan').items;
+  assert.equal(pub.length, 4);
+  assert.ok(pub.every((i) => i.locked));
+});
 test('navFor: AR, CHART and INST each have a group of their own; AR splits into IPD, OPD and settings rows', () => {
   const g = navFor(ADMIN);
-  assert.deepEqual(g.map((x) => x.group), ['หน้าหลัก', 'ภาพรวม', 'รายได้-การเงิน', 'ทะเบียนลูกหนี้ค่ารักษาพยาบาล', 'ระบบติดตาม Chart IP',
+  assert.deepEqual(g.map((x) => x.group), ['หน้าหลัก', 'ภาพรวม', 'รายได้-การเงิน', 'ทะเบียนลูกหนี้ค่ารักษาพยาบาล', 'ระบบติดตาม Chart IP', 'ระบบติดตาม CT Scan',
     'ระบบงานอุปกรณ์และอวัยวะเทียม', 'ยุทธศาสตร์', 'คู่มือการใช้งาน', 'ผู้ดูแลระบบ']);
   assert.ok(!NAV_GROUPS.includes('เรียกเก็บ/ลูกหนี้'));
   assert.ok(!NAV_GROUPS.includes('Seamless DMIS'));
