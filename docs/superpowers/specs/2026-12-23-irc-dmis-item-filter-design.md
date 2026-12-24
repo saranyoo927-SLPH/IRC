@@ -43,7 +43,8 @@
   `state.f.item`, `FILTER_KEYS` เพิ่ม `item` เพื่อให้การส่งออกใช้ตัวกรองเดียวกัน
 - **Tests:** gas (กรองแบบมีคำ ไม่สนตัวพิมพ์/ช่องว่าง, ใช้ร่วมกับตัวกรองอื่น, input ผิด, `dmis.itemNames` ตามกองทุนและ DNAP, รายการ action ใน router test)
   และ web (`collectDmisItems` ส่ง `item` ทุกหน้า)
-- เป็นการแก้ backend หลัง merge เจ้าของต้อง `clasp push` และ deploy New version
+- เป็นการแก้ backend: เจ้าของต้อง `clasp push` และ deploy New version **ก่อน merge**
+  (หน้าเว็บขึ้นทันทีที่ merge; backend เก่าไม่รู้จัก `item` จะคืนทุกแถวโดยไม่มี error ส่วน backend ใหม่ใช้กับหน้าเว็บเดิมได้)
 
 ## Left to the builder
 

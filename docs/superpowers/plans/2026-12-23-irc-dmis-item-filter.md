@@ -195,5 +195,7 @@ git commit -m "feat(dmis): รายการ filter with name suggestions on th
 
 ## After the plan
 
-- เป็นการแก้ backend: หลัง merge เจ้าของต้อง `clasp push` และ deploy New version (ใส่ไว้ใน PR body)
+- เป็นการแก้ backend: เจ้าของต้อง `clasp push` และ deploy New version **ก่อน merge** (ใส่ไว้ใน PR body)
+  เพราะ Pages deploy หน้าเว็บทันทีที่ merge ถ้า backend ยังเก่า มันไม่รู้จัก `item` จึงคืนและส่งออกทุกแถวโดยไม่มี error
+  ส่วน backend ใหม่ใช้กับหน้าเว็บเดิมได้ (param ใหม่ไม่บังคับ action ใหม่เป็นของเพิ่ม)
 - push / เปิด PR เมื่อผู้ใช้ขอเท่านั้น
