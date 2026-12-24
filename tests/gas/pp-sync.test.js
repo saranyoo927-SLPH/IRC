@@ -186,7 +186,9 @@ test('pp sync: writes slot A from the store, flips pointer, logs ok, rows only i
   assert.deepEqual([log[0].run_id, log[0].fy, log[0].trigger, log[0].by, log[0].status, log[0].slot, log[0].svc_rows, log[0].stm_rows],
     [r.runId, '2569', 'manual', 'admin1', 'ok', 'A', String(r.svcRows), String(r.stmRows)]);
   // FYs read: the visits of 2568, 2569 and 2570, the Statement rows of 2569 and 2570.
-  assert.deepEqual([log[0].tabs_read, log[0].tabs_skipped], ['3', '[]']);
+  // tabs_read holds the FYs read; tabs_skipped (a column of the Sheets source) is left blank
+  assert.equal(log[0].tabs_read, '3');
+  assert.ok(!log[0].tabs_skipped);
   assert.ok(Array.isArray(warningsOf(log[0])));
   assert.equal(f.propsMap.has('PP_SYNC_LEASE'), false);
 
@@ -459,6 +461,8 @@ test('criteria AGG groups "นับไปแล้วเมื่อ …" reaso
     fpg(C, '2025-11-11'), fpg(C, '2026-06-06'), // the second: นับไปแล้วเมื่อ 11 พ.ย. 2568 (1 ครั้งต่อปีงบ)
     visit({ ...A, date: '2026-03-03', time: '1000', bh: ['PPFS-99_ไม่รู้จัก (ZZZ)', BH.anc] }),
     visit({ ...B, date: '2026-03-04', time: '1000', bh: ['PPFS-99_ไม่รู้จัก (ZZZ)'] }),
+    // an unknown label of another FY's visit is that FY's, not this sync's
+    visit({ ...B, date: '2026-11-04', time: '1000', bh: ['PPFS-99_ไม่รู้จัก (ZZZ)', 'PPFS-98_ปีหน้า (YYY)'] }),
   ];
   const f = setup({ visits });
   sync(f);

@@ -29,7 +29,10 @@ test('BH labels map to price codes; unknown label counted, not an item', () => {
   }
   const r = build([w({ bh: ['PPFS-99_อะไรก็ไม่รู้ (77777)', 'PPFS-99_อะไรก็ไม่รู้ (77777)', 'PPFS-98_อีกอัน (88888)'] })]);
   assert.deepEqual(r.items, []);
-  assert.deepEqual(r.unknownLabels, [{ label: 'PPFS-99_อะไรก็ไม่รู้ (77777)', count: 2 }, { label: 'PPFS-98_อีกอัน (88888)', count: 1 }]);
+  assert.deepEqual(plain(r.unknownByFy), { 2570: [{ label: 'PPFS-99_อะไรก็ไม่รู้ (77777)', count: 2 }, { label: 'PPFS-98_อีกอัน (88888)', count: 1 }] });
+  // each FY counts its own visits' labels
+  const two = build([w({ bh: ['PPFS-99_อะไรก็ไม่รู้ (77777)'] }), w({ date: '2026-08-01', bh: ['PPFS-99_อะไรก็ไม่รู้ (77777)'] })]);
+  assert.deepEqual(plain(two.unknownByFy), { 2569: [{ label: 'PPFS-99_อะไรก็ไม่รู้ (77777)', count: 1 }], 2570: [{ label: 'PPFS-99_อะไรก็ไม่รู้ (77777)', count: 1 }] });
 });
 
 test('BRCA, 90004 and cervical are excluded by default; BRCA counts when switched on and PPFS-064 is priced', () => {

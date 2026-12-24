@@ -21,18 +21,38 @@ function ppVersion_(svc) {
   }
 }
 
+// Rows as the cache keeps them, { c: [column], r: [[value]] }: the column names once instead of on every row, so a
+// result sheet with many rows (SVC also lists the items outside the criteria and the Krungthai route) still fits.
+function ppPackRows_(rows) {
+  const cols = [], seen = {};
+  rows.forEach(function (r) {
+    Object.keys(r).forEach(function (k) { if (!seen[k]) { seen[k] = true; cols.push(k); } });
+  });
+  return { c: cols, r: rows.map(function (r) { return cols.map(function (k) { return r[k] === undefined ? null : r[k]; }); }) };
+}
+
+function ppUnpackRows_(p) {
+  return p.r.map(function (v) {
+    const o = {};
+    p.c.forEach(function (k, i) { if (v[i] !== null && v[i] !== undefined) o[k] = v[i]; });
+    return o;
+  });
+}
+
 // Rows of one result sheet kind ('SVC' | 'STM' | 'EXC' | 'AGG') of the live slot of a FY, cached under the run id.
-// The script cache is shared with every module: a sheet whose JSON is over CONFIG.PP_CACHE_MAX_CHARS is read from the
-// sheet on each request instead, and a put that fails only costs the next request a read.
+// The script cache is shared with every module: a sheet whose packed JSON (ppPackRows_) is over
+// CONFIG.PP_CACHE_MAX_CHARS is read from the sheet on each request instead, and a put that fails only costs the next
+// request a read.
 function ppReadSlot_(svc, fy, kind) {
   const active = ppActiveSlot_(svc, fy);
   if (!active) return [];
   const key = 'pp:' + kind + ':' + fy + ':' + active.runId;
   const hit = cacheGetJson_(svc, key);
-  if (hit) return hit;
+  if (hit && Array.isArray(hit.c) && Array.isArray(hit.r)) return ppUnpackRows_(hit);
   const rows = svc.store('pp:raw').read(kind + '_' + fy + '_' + active.slot);
   try {
-    if (JSON.stringify(rows).length <= CONFIG.PP_CACHE_MAX_CHARS) cachePutJson_(svc, key, rows, PP_READ_TTL_SEC);
+    const packed = ppPackRows_(rows);
+    if (JSON.stringify(packed).length <= CONFIG.PP_CACHE_MAX_CHARS) cachePutJson_(svc, key, packed, PP_READ_TTL_SEC);
   } catch (e) { /* caching is best effort */ }
   return rows;
 }

@@ -143,7 +143,7 @@ function ppBuildRegistry_(args) {
     return !!(k && k.defaultOn);
   };
 
-  const unknown = new Map();
+  const unknown = new Map(); // FY of the visit → Map(label → count)
   const candidates = [];
   let items = [];
 
@@ -178,7 +178,12 @@ function ppBuildRegistry_(args) {
     const pillItems = {};
     labels.forEach(function (label) {
       const kind = ppBhKind_(label);
-      if (!kind) { unknown.set(label, (unknown.get(label) || 0) + 1); return; }
+      if (!kind) {
+        const fyMap = unknown.get(Number(v.fy)) || new Map();
+        fyMap.set(label, (fyMap.get(label) || 0) + 1);
+        unknown.set(Number(v.fy), fyMap);
+        return;
+      }
       kinds[kind] = true;
       if (kind === 'pill-comb' || kind === 'pill-prog') {
         if (pillItems[kind]) return;
@@ -347,8 +352,13 @@ function ppBuildRegistry_(args) {
     it.key = n > 1 ? k + '#' + n : k;
   });
 
-  const unknownLabels = [];
-  unknown.forEach(function (count, label) { unknownLabels.push({ label: label, count: count }); });
-  unknownLabels.sort(function (a, b) { return b.count - a.count; });
-  return { items: items, candidates: candidates, unknownLabels: unknownLabels };
+  // Unknown BH labels by the FY of their visits, the most frequent first: a sync shows only its own FY's.
+  const unknownByFy = {};
+  unknown.forEach(function (fyMap, fy) {
+    const list = [];
+    fyMap.forEach(function (count, label) { list.push({ label: label, count: count }); });
+    list.sort(function (a, b) { return b.count - a.count; });
+    unknownByFy[fy] = list;
+  });
+  return { items: items, candidates: candidates, unknownByFy: unknownByFy };
 }

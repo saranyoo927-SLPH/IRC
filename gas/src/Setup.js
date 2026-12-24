@@ -44,6 +44,9 @@ function seedIfEmpty_(ss, name, rows, log, schema) {
 
 // Script property set once the codes taken out of the official table have been removed from PRICES.
 const PP_PRICES_MIGRATED_PROP_ = 'PP_PRICES_MIGRATED_2569';
+// Script property set by the run that makes KTB_MAP and removed once its seed rows are in: a rerun after a run that
+// stopped in between still seeds it.
+const PP_KTB_MAP_SEED_PROP_ = 'PP_KTB_MAP_SEED_PENDING';
 
 // Brings the PRICES sheet of every fiscal year in line with the current official table: untouched seed text is fixed
 // on every run (a clean sheet is not written), the removed codes are dropped once per installation. An admin may add
@@ -101,10 +104,18 @@ function setup() {
   });
 
   const pp = provisionSpreadsheet_(props, 'PP_SPREADSHEET_ID', 'IRC-PP', SCHEMA.pp, log);
-  seedIfEmpty_(pp.ss, 'PRICES', ppSeedPriceRows_(2569), log, SCHEMA.pp);
-  // Seeded only by the run that makes the sheet: an admin may empty the map on purpose.
-  if (pp.made.indexOf('KTB_MAP') >= 0) seedIfEmpty_(pp.ss, 'KTB_MAP', ppKtbSeedRows_(), log, SCHEMA.pp);
-  ppMigratePrices_(props, props.getProperty('PP_SPREADSHEET_ID'), log);
+  // KTB_MAP is seeded by the run that makes it (or the rerun after that run stopped first), never later: an admin may
+  // empty the map on purpose.
+  if (pp.made.indexOf('KTB_MAP') >= 0) props.setProperty(PP_KTB_MAP_SEED_PROP_, '1');
+  // Under the script lock, which the settings page's price and map saves take too, so neither overwrites the other.
+  makeReentrantLock_(LockService.getScriptLock(), 30000).withLock(function () {
+    if (props.getProperty(PP_KTB_MAP_SEED_PROP_)) {
+      seedIfEmpty_(pp.ss, 'KTB_MAP', ppKtbSeedRows_(), log, SCHEMA.pp);
+      props.deleteProperty(PP_KTB_MAP_SEED_PROP_);
+    }
+    seedIfEmpty_(pp.ss, 'PRICES', ppSeedPriceRows_(2569), log, SCHEMA.pp);
+    ppMigratePrices_(props, props.getProperty('PP_SPREADSHEET_ID'), log);
+  });
   provisionSpreadsheet_(props, 'PP_DATA_SPREADSHEET_ID', 'IRC-PP-DATA', SCHEMA.ppdata, log);
   ppEnsureNightlyTriggers_(log);
 

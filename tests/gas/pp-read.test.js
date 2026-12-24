@@ -405,6 +405,33 @@ test('pp read: the slot cache is best effort, lives 600 s and skips a sheet over
   assert.ok(h.cacheMap.size >= before);
 });
 
+test('pp read: the cache keeps rows packed (column names once), so a sheet over the cap as objects still caches', () => {
+  const h = synced();
+  const u = loginAs(h, G, 'EXECUTIVE');
+  const rows = slotRows(h, 'SVC');
+  const cols = Object.keys(rows[0]);
+  // copies of real rows until the objects' JSON passes the cap while the packed JSON stays under it
+  const one = JSON.stringify(rows[0]).length;
+  const packedOne = JSON.stringify(cols.map((k) => rows[0][k])).length;
+  const n = Math.ceil(1000001 / one);
+  assert.ok(n * packedOne + JSON.stringify(cols).length < 1000000, 'the test rows must fit when packed');
+  for (let i = rows.length; i < n; i++) rows.push({ ...rows[0], svc_id: 's' + String(i).padStart(15, '0') });
+  assert.ok(JSON.stringify(rows).length > 1000000);
+  let reads = 0;
+  const store = h.svc.store;
+  h.svc.store = (db) => {
+    const s = store.call(h.svc, db);
+    return db === 'pp:raw' ? { ...s, read: (name) => { if (name.startsWith('SVC_')) reads++; return s.read(name); } } : s;
+  };
+  const first = plain(G.ppReadSlot_(h.svc, 2569, 'SVC'));
+  const second = plain(G.ppReadSlot_(h.svc, 2569, 'SVC'));
+  h.svc.store = store;
+  assert.equal(reads, 1);
+  assert.deepEqual(second, first);
+  assert.deepEqual(second, plain(slotRows(h, 'SVC')));
+  assert.equal(call(h, G, u, 'pp.services.list', { fy: 2569 }).data.total, rows.length);
+});
+
 test('pp read: no PII reaches the audit trail', () => {
   const f = synced();
   const exec = loginAs(f, G, 'EXECUTIVE');

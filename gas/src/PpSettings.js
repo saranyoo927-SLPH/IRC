@@ -1,5 +1,5 @@
 // PP Claim settings actions (admin only): price table, rule health, sync log, patterns and stale verifications.
-// Sheet IDs, names, CIDs and HNs never reach AUDIT or an error message.
+// Names, CIDs and HNs never reach AUDIT or an error message.
 
 function ppSetFy_(v) {
   const n = typeof v === 'string' && /^\d{4}$/.test(v) ? Number(v) : v;
@@ -45,20 +45,25 @@ function ppSettingsGet_(params, ctx, svc) {
     .filter(function (c) { return c.count >= CONFIG.PP_PATTERN_MIN_CASES && !promoted[c.patternId]; })
     .map(function (c) { return { patternId: c.patternId, count: c.count }; });
   const prevHas = ppPricesOf_(svc, fy - 1).length > 0;
+  // IMPORTS and KTB_MAP came with the HOSxP import (PR #61): until setup() has made them the page still opens, says so,
+  // and lists neither.
+  const importsSheet = ppSheetRowsOrNone_(svc, 'IMPORTS');
+  const ktbSheet = ppSheetRowsOrNone_(svc, 'KTB_MAP');
   return {
+    setupNeeded: importsSheet.missing || ktbSheet.missing,
     fy: fy,
     data: {
       visitsN: data.visitsN, stmN: data.stmN,
       months: Object.keys(data.months).sort().map(function (m) { return { month: m, visits: Number(data.months[m]) || 0 }; }),
       missingMonths: ppDataMissingMonths_(data, fy, svc.clock.today()),
-      imports: ppImportsList_({ fy: fy, limit: 10 }, ctx, svc).rows,
+      imports: ppImportsRows_(importsSheet.rows, fy, 10),
     },
     counted: PP_BH_KINDS_.map(function (k) { return { kind: k.kind, label: k.label, code: k.code, on: counted[k.kind], hasPrice: !!have[k.code] }; }),
     unknownLabels: unknownLabels,
     prices: prices.map(function (p) { return Object.assign({}, p, { limit: ppLimitText_(p.code) }); }),
     officialMissing: PP_PPFS_2569_.filter(function (r) { return !have[r.code]; }).map(function (r) { return { code: r.code, name: r.name, rate: r.rate }; }),
     ktbMap: {
-      rows: svc.store('pp').read('KTB_MAP').map(function (r) { return { item: r.item, code: r.ppfs_code, active: r.active !== 'N', inPrices: !!have[r.ppfs_code] }; }),
+      rows: ktbSheet.rows.map(function (r) { return { item: r.item, code: r.ppfs_code, active: r.active !== 'N', inPrices: !!have[r.ppfs_code] }; }),
       unmapped: ktbUnmapped,
     },
     canCopyFrom: !prices.length && prevHas ? fy - 1 : null,
@@ -85,7 +90,7 @@ function ppPricesSave_(params, ctx, svc) {
   const p = params || {};
   const fy = ppSetFy_(p.fy);
   if (!Array.isArray(p.rows) || p.rows.length > 500) throw apiError_('INVALID_INPUT', 'รายการราคาไม่ถูกต้อง');
-  const seen = {};
+  const seen = new Set();
   const username = ctx.user.username;
   const rows = p.rows.map(function (r) {
     if (!r || typeof r !== 'object') throw apiError_('INVALID_INPUT', 'รายการราคาไม่ถูกต้อง');
@@ -96,8 +101,8 @@ function ppPricesSave_(params, ctx, svc) {
     let code = typeof r.code === 'string' ? r.code.trim() : '';
     if (!code) code = 'P-' + svc.crypto.uuid().replace(/-/g, '').toLowerCase().slice(0, 8);
     if (!/^[A-Za-z0-9._-]{1,40}$/.test(code)) throw apiError_('INVALID_INPUT', 'รหัสราคาไม่ถูกต้อง');
-    if (seen[code]) throw apiError_('INVALID_INPUT', 'รหัสราคาซ้ำ');
-    seen[code] = true;
+    if (seen.has(code)) throw apiError_('INVALID_INPUT', 'รหัสราคาซ้ำ');
+    seen.add(code);
     const text = function (v) { return typeof v === 'string' ? v.trim().slice(0, 300) : ''; };
     return { code: code, category: text(r.category), name: name.slice(0, 200), rate: rate, unit: text(r.unit), source: text(r.source), evidence: text(r.evidence) };
   });
@@ -140,9 +145,13 @@ function ppCountedSave_(params, ctx, svc) {
     if (!Object.prototype.hasOwnProperty.call(known, k)) throw apiError_('INVALID_INPUT', 'ไม่รู้จักชนิดรายการ');
     if (typeof p.counted[k] !== 'boolean') throw apiError_('INVALID_INPUT', 'ค่าที่นับไม่ถูกต้อง');
   });
-  const next = ppCountedOf_(ppSettings_(svc), fy);
-  Object.keys(p.counted).forEach(function (k) { next[k] = p.counted[k]; });
-  ppSetSettings_(svc, { ['fy.' + fy + '.counted']: JSON.stringify(next) }, ctx.user.username);
+  // Read and written under one lock: two saves at once each keep the other's switches.
+  const next = svc.lock.withLock(function () {
+    const n = ppCountedOf_(ppSettings_(svc), fy);
+    Object.keys(p.counted).forEach(function (k) { n[k] = p.counted[k]; });
+    ppSetSettings_(svc, { ['fy.' + fy + '.counted']: JSON.stringify(n) }, ctx.user.username);
+    return n;
+  });
   const kinds = PP_BH_KINDS_.map(function (k) { return k.kind; });
   audit_(svc, ctx, 'pp.counted', 'pp', String(fy), {
     fy: fy,
@@ -157,10 +166,10 @@ function ppPricesAddOfficial_(params, ctx, svc) {
   const p = params || {};
   const fy = ppSetFy_(p.fy);
   if (!Array.isArray(p.codes) || p.codes.length < 1 || p.codes.length > 20) throw apiError_('INVALID_INPUT', 'รายการรหัสไม่ถูกต้อง');
-  const seen = {};
+  const seen = new Set();
   p.codes.forEach(function (c) {
-    if (typeof c !== 'string' || seen[c]) throw apiError_('INVALID_INPUT', 'รายการรหัสไม่ถูกต้อง');
-    seen[c] = true;
+    if (typeof c !== 'string' || seen.has(c)) throw apiError_('INVALID_INPUT', 'รายการรหัสไม่ถูกต้อง');
+    seen.add(c);
     if (!ppOfficialPriceRow_(c, fy)) throw apiError_('INVALID_INPUT', 'ไม่มีรหัสนี้ในตารางราคาทางการ');
   });
   const username = ctx.user.username;

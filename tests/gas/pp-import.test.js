@@ -436,3 +436,172 @@ test('a commit retried after success returns the stored result and writes nothin
   assert.equal(JSON.stringify(f.sheets['pp:data']), data);
   assert.equal(commit(f, a, importId).error.message, 'การนำเข้านี้เป็นของผู้ใช้อื่น');
 });
+
+// --- PR #61 deferred items ---
+
+const R = [{ from: '2026-10-01', to: '2026-10-31' }];
+const importRow = (f, id) => f.sheets.pp.IMPORTS.find((r) => r.import_id === id);
+// Swaps f.svc.store for one whose stores pass through hook(db, store); returns the undo.
+const wrapStore = (f, hook) => {
+  const store = f.svc.store;
+  f.svc.store = (db) => hook(db, store.call(f.svc, db));
+  return () => { f.svc.store = store; };
+};
+
+test('chunks never read STAGE: the count of staged rows rides on the IMPORTS row', () => {
+  const f = fake(); const t = staff(f);
+  const id = begin(f, t, { kind: 'visits', rowCount: 3, ranges: R }).data.importId;
+  assert.equal(importRow(f, id).rows_added, '0');
+  let reads = 0;
+  const undo = wrapStore(f, (db, s) => (db === 'pp:data' ? { ...s, read: (n) => { if (n === 'STAGE') reads++; return s.read(n); } } : s));
+  try {
+    ['0900', '1000', '1100'].forEach((time, seq) => assert.equal(chunk(f, t, id, seq, [raw({ time })]).ok, true));
+  } finally { undo(); }
+  assert.equal(reads, 0);
+  assert.equal(importRow(f, id).rows_added, '3');
+  assert.deepEqual(f.sheets['pp:data'].STAGE.map((r) => r.i), ['0', '1', '2']);
+  assert.equal(preview(f, t, id).data.rows, 3);
+});
+
+test('a chunk whose counters were not saved is sent again: its rows count once', () => {
+  const f = fake(); const t = staff(f);
+  const id = begin(f, t, { kind: 'visits', rowCount: 2, ranges: R }).data.importId;
+  const rows = [raw(), raw({ time: '1000' })];
+  f.failUpdate.add('IMPORTS');
+  const c = chunk(f, t, id, 0, rows);
+  f.failUpdate.delete('IMPORTS');
+  assert.equal(c.ok, false);
+  assert.equal(c.error.code, 'INTERNAL');
+  assert.deepEqual(chunk(f, t, id, 0, rows).data, { received: 1 });
+  assert.equal(f.sheets['pp:data'].STAGE.length, 4); // the first copy is still in the sheet
+  const pv = preview(f, t, id);
+  assert.equal(pv.ok, true, JSON.stringify(pv));
+  assert.equal(pv.data.rows, 2);
+  assert.deepEqual(commit(f, t, id).data.fys, [{ fy: 2570, rows: 2, added: 2, replaced: 0, dup: 0, pp: 0 }]);
+});
+
+test('an import begun before the staged count was kept is counted from STAGE', () => {
+  const f = fake(); const t = staff(f);
+  const id = begin(f, t, { kind: 'visits', rowCount: 2, ranges: R }).data.importId;
+  chunk(f, t, id, 0, [raw()]);
+  importRow(f, id).rows_added = '';
+  assert.equal(chunk(f, t, id, 1, [raw({ time: '1000' })]).ok, true);
+  assert.deepEqual(f.sheets['pp:data'].STAGE.map((r) => r.i), ['0', '1']);
+  assert.equal(preview(f, t, id).data.rows, 2);
+});
+
+test('finishing one import while another stages leaves STAGE alone; the last one to finish empties it', () => {
+  const f = fake(); const t = staff(f); const a = loginAs(f, G, 'ADMIN');
+  const A = begin(f, a, { kind: 'visits', rowCount: 1, ranges: R }).data.importId;
+  chunk(f, a, A, 0, [raw({ hn: '990000302' })]);
+  const B = begin(f, t, { kind: 'visits', rowCount: 1, ranges: R }).data.importId;
+  chunk(f, t, B, 0, [raw()]);
+  const from = f.appendLog.length;
+  assert.equal(call(f, G, a, 'pp.import.cancel', { importId: A }).ok, true);
+  assert.equal(f.appendLog.slice(from).filter((e) => e.sheet === 'STAGE').length, 0);
+  assert.equal(f.sheets['pp:data'].STAGE.length, 2);
+  // a begin while B stages keeps the rows too
+  const C = begin(f, a, { kind: 'statement', rowCount: 1 }).data.importId;
+  assert.equal(f.sheets['pp:data'].STAGE.length, 2);
+  assert.equal(call(f, G, a, 'pp.import.cancel', { importId: C }).ok, true);
+  assert.equal(commit(f, t, B).ok, true);
+  assert.equal(f.sheets['pp:data'].STAGE.length, 0);
+  assert.equal(f.appendLog.filter((e) => e.sheet === 'STAGE' && !e.held).length, 0); // every STAGE write under the lock
+});
+
+test('a preview with more rows staged than announced says so (not "ยังไม่ครบ")', () => {
+  const f = fake(); const t = staff(f);
+  const { importId } = stageVisits(f, t, [raw()], R);
+  f.sheets['pp:data'].STAGE.push({ import_id: importId, i: '1', data: JSON.stringify(G.ppVisitIn_(raw({ time: '1000' }), 2)) });
+  const p = preview(f, t, importId);
+  assert.equal(p.ok, false);
+  assert.equal(p.error.message, 'จำนวนแถวที่ส่งมาเกินจำนวนที่แจ้งไว้ กรุณานำเข้าใหม่');
+});
+
+// The IMPORTS update that marks the import committed reports "no row matched" once: a failure after the data flipped.
+const failCommitMarkOnce = (f) => {
+  let failed = false;
+  return wrapStore(f, (db, s) => (db !== 'pp' ? s : {
+    ...s,
+    update: (sheet, keyCol, key, patch) => {
+      if (!failed && sheet === 'IMPORTS' && patch.state === 'committed') { failed = true; return false; }
+      return s.update(sheet, keyCol, key, patch);
+    },
+  }));
+};
+
+test('a visits commit that failed after its data flipped finishes on retry with the counts of the first try', () => {
+  const f = fake(); const t = staff(f);
+  seedPpData(f, G, { visits: [visit({ hn: '990000399', time: '0800' })] });
+  const { importId } = stageVisits(f, t, [raw(), raw({ time: '1000' })], R);
+  const undo = failCommitMarkOnce(f);
+  let first;
+  try { first = commit(f, t, importId); } finally { undo(); }
+  assert.equal(first.ok, false);
+  assert.equal(first.error.code, 'INTERNAL');
+  assert.equal(importRow(f, importId).state, 'staging');
+  assert.equal(stored(f, 'VISITS', 2570).length, 2); // flipped: the import's rows replaced the stored one
+  const again = commit(f, t, importId);
+  assert.equal(again.ok, true, JSON.stringify(again));
+  assert.deepEqual(again.data.fys, [{ fy: 2570, rows: 2, added: 2, replaced: 1, dup: 0, pp: 0 }]);
+  assert.equal(stored(f, 'VISITS', 2570).length, 2);
+  const imp = importRow(f, importId);
+  assert.deepEqual([imp.state, imp.rows_added, imp.rows_replaced], ['committed', '2', '1']);
+});
+
+test('a Statement commit that failed after its data flipped finishes on retry: its rows are added, not repeats', () => {
+  const f = fake(); const t = staff(f);
+  const { importId } = stageStm(f, t, [sraw(), sraw({ tran: 1002.0 })]);
+  const undo = failCommitMarkOnce(f);
+  try { assert.equal(commit(f, t, importId).ok, false); } finally { undo(); }
+  const again = commit(f, t, importId);
+  assert.equal(again.ok, true, JSON.stringify(again));
+  assert.deepEqual(again.data.fys, [{ fy: 2570, rows: 2, added: 2, replaced: 0, dup: 0, pp: 720 }]);
+  assert.equal(stored(f, 'STMROWS', 2570).length, 2);
+});
+
+test('a commit that failed before the flip plans again on retry', () => {
+  const f = fake(); const t = staff(f);
+  const { importId } = stageVisits(f, t, [raw()], R);
+  f.failUpdate.add('IMPORTS'); // the result saved before the flip cannot be written
+  const first = commit(f, t, importId);
+  f.failUpdate.delete('IMPORTS');
+  assert.equal(first.ok, false);
+  assert.equal(stored(f, 'VISITS', 2570).length, 0); // nothing flipped
+  assert.deepEqual(commit(f, t, importId).data.fys, [{ fy: 2570, rows: 1, added: 1, replaced: 0, dup: 0, pp: 0 }]);
+});
+
+test('cancel while a commit of the same import holds the lease is refused; the import stays', () => {
+  const f = fake(); const t = staff(f);
+  const { importId } = stageVisits(f, t, [raw()], R);
+  assert.equal(G.ppSyncTakeLease_(f.svc, 0, importId), true);
+  const c = call(f, G, t, 'pp.import.cancel', { importId });
+  assert.equal(c.ok, false);
+  assert.equal(c.error.code, 'CONFLICT');
+  assert.equal(importRow(f, importId).state, 'staging');
+  G.ppSyncReleaseLease_(f.svc, importId);
+  assert.equal(call(f, G, t, 'pp.import.cancel', { importId }).ok, true);
+  assert.equal(importRow(f, importId).state, 'cancelled');
+});
+
+test('Statement text cells are cut: the name to 200 characters, the others to 100', () => {
+  const E = G.ppEngineBuild_({ fy: 2569, nowMs: 0, prices: [] });
+  const reps = Array.from({ length: 20 }, (_, i) => '6900000000' + String(10 + i)).join(',');
+  const long = { name: 'ก'.repeat(300), maininscl: 'U'.repeat(300), source: 'S'.repeat(300), ppCol: 'P'.repeat(300), rep: reps, tran: '7'.repeat(300), seq: '8'.repeat(300) };
+  const s = plain(G.ppStmIn_(E, sraw(long), 1));
+  assert.equal(s.name.length, 200);
+  ['maininscl', 'source', 'pp_col', 'tran', 'seq'].forEach((k) => assert.equal(s[k].length, 100, k));
+  // a long REP list keeps whole numbers: 7 of 12 digits and their commas fit in 100
+  assert.equal(s.rep, reps.split(',').slice(0, 7).join(','));
+  assert.equal(s.stm_key, E.statementNaturalKey(s));
+});
+
+test('a visits import of more than 20 files (date ranges) says how to split it', () => {
+  const f = fake(); const t = staff(f);
+  const day = (i) => '2026-10-' + String(i + 1).padStart(2, '0');
+  const ranges = Array.from({ length: 21 }, (_, i) => ({ from: day(i), to: day(i) }));
+  const b = begin(f, t, { kind: 'visits', rowCount: 1, ranges });
+  assert.equal(b.ok, false);
+  assert.equal(b.error.message, 'ส่งไฟล์ HOSxP เข้า PP ได้ครั้งละไม่เกิน 20 ไฟล์ ให้แบ่งนำเข้าเป็นหลายรอบ');
+  assert.equal(begin(f, t, { kind: 'visits', rowCount: 1, ranges: ranges.slice(0, 20) }).ok, true);
+});
