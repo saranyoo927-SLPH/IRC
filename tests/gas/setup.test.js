@@ -26,6 +26,20 @@ export function makeScriptAppStub() {
   };
 }
 
+// LockService stub: one script lock; state.held says whether it is taken now.
+export function makeLockStub() {
+  const state = { held: false, acquires: 0 };
+  return {
+    state,
+    LockService: {
+      getScriptLock: () => ({
+        tryLock: () => { if (state.held) return false; state.held = true; state.acquires++; return true; },
+        releaseLock: () => { state.held = false; },
+      }),
+    },
+  };
+}
+
 test('ensureAdmin_ creates an ADMIN once, then reports exists', () => {
   const { svc } = makeFakeSvc({ props: { PIN_PEPPER: 'pep' } });
   assert.equal(G.ensureAdmin_(svc, 'admin', '123456'), 'created');
@@ -71,6 +85,7 @@ test('setup() provisions all six AR registers with 9 sheets each, seeds once, an
     }) },
     Logger: { log: () => {} },
     Utilities: { getUuid: () => 'u' },
+    LockService: makeLockStub().LockService,
   });
   store.ADMIN_PIN = '123456';
   GG.makeServices_ = () => makeFakeSvc({ props: { PIN_PEPPER: 'pep' } }).svc;
@@ -131,6 +146,7 @@ test('setup: IRC-PP provisioned, 30 prices for 2569, nightly triggers at 2 and 3
     }) },
     Logger: { log: () => {} },
     Utilities: { getUuid: () => 'u' },
+    LockService: makeLockStub().LockService,
   });
   GG.makeServices_ = () => makeFakeSvc({ props: { PIN_PEPPER: 'pep' } }).svc;
   GG.setup();
@@ -181,6 +197,7 @@ test('setup: IRC-CT provisioned with SCHEMA.ct sheets, empty RIGHTS/COSTS, one c
     }) },
     Logger: { log: () => {} },
     Utilities: { getUuid: () => 'u' },
+    LockService: makeLockStub().LockService,
   });
   GG.makeServices_ = () => makeFakeSvc({ props: { PIN_PEPPER: 'pep' } }).svc;
   GG.setup();
@@ -217,6 +234,7 @@ test('setup migrates PRICES of every FY once and logs counts; later runs change 
     }) },
     Logger: { log: (m) => logs.push(String(m)) },
     Utilities: { getUuid: () => 'u' },
+    LockService: makeLockStub().LockService,
   });
   GG.makeServices_ = () => makeFakeSvc({ props: { PIN_PEPPER: 'pep' } }).svc;
   GG.setup();
@@ -271,6 +289,7 @@ test('setup seeds KTB_MAP only when it makes the sheet: a map the admin emptied 
     }) },
     Logger: { log: () => {} },
     Utilities: { getUuid: () => 'u' },
+    LockService: makeLockStub().LockService,
   });
   GG.makeServices_ = () => makeFakeSvc({ props: { PIN_PEPPER: 'pep' } }).svc;
   GG.setup();
@@ -285,4 +304,54 @@ test('setup seeds KTB_MAP only when it makes the sheet: a map the admin emptied 
   assert.deepEqual(plain(st.read('KTB_MAP')), []);
   GG.setup();
   assert.deepEqual(plain(st.read('KTB_MAP')), []);
+});
+
+// A setup() world with its own lock stub: { GG, ev, store, lock }.
+async function ppSetupWorld() {
+  const { makeSheetsStub } = await import('../helpers/sheets-stub.js');
+  const stub = makeSheetsStub();
+  const lock = makeLockStub();
+  const store = { ADMIN_USERNAME: 'admin', PIN_PEPPER: 'pep', ADMIN_PIN: '123456' };
+  const { ctx: GG, ev } = loadGas({
+    SpreadsheetApp: stub.SpreadsheetApp,
+    ScriptApp: makeScriptAppStub().ScriptApp,
+    PropertiesService: { getScriptProperties: () => ({
+      getProperty: (k) => (k in store ? store[k] : null),
+      setProperty: (k, v) => { store[k] = String(v); },
+      deleteProperty: (k) => { delete store[k]; },
+    }) },
+    Logger: { log: () => {} },
+    Utilities: { getUuid: () => 'u' },
+    LockService: lock.LockService,
+  });
+  GG.makeServices_ = () => makeFakeSvc({ props: { PIN_PEPPER: 'pep' } }).svc;
+  return { GG, ev, store, lock };
+}
+
+test('setup seeds KTB_MAP on the rerun after a run that made the sheet and stopped before the seed', async () => {
+  const { GG, ev, store } = await ppSetupWorld();
+  const real = GG.ppKtbSeedRows_;
+  GG.ppKtbSeedRows_ = () => { throw new Error('quota'); };
+  assert.throws(() => GG.setup(), /quota/);
+  GG.ppKtbSeedRows_ = real;
+  const st = GG.makeSheetStore_(store.PP_SPREADSHEET_ID);
+  assert.deepEqual(plain(st.read('KTB_MAP')), []);
+  assert.equal(store.PP_KTB_MAP_SEED_PENDING, '1');
+  GG.setup();
+  const seed = plain(ev('PP_KTB_MAP_SEED_')).map((r) => r.ppfs_code);
+  assert.deepEqual(plain(st.read('KTB_MAP')).map((r) => r.ppfs_code), seed);
+  assert.equal('PP_KTB_MAP_SEED_PENDING' in store, false);
+});
+
+test('setup writes PRICES and KTB_MAP under the script lock and releases it', async () => {
+  const { GG, store, lock } = await ppSetupWorld();
+  const seen = [];
+  const realSeed = GG.seedIfEmpty_;
+  GG.seedIfEmpty_ = (ss, name, rows, log, schema) => { if (name === 'PRICES' || name === 'KTB_MAP') seen.push([name, lock.state.held]); return realSeed(ss, name, rows, log, schema); };
+  const realMigrate = GG.ppMigratePrices_;
+  GG.ppMigratePrices_ = (props, id, log) => { seen.push(['migrate', lock.state.held]); return realMigrate(props, id, log); };
+  GG.setup();
+  assert.deepEqual(seen, [['KTB_MAP', true], ['PRICES', true], ['migrate', true]]);
+  assert.equal(lock.state.held, false);
+  assert.ok(store.PP_SPREADSHEET_ID);
 });

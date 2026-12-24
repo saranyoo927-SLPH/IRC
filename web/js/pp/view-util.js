@@ -1,10 +1,9 @@
 import { html } from '../html.js';
-import { monthLabelBE } from '../format.js';
 import { hasCap } from '../session.js';
-import { ppEmptyText, emptyHref } from './model.js';
+import { ppEmptyText, emptyHref, monthName } from './model.js';
 
+export { monthName };
 export const dash = (v) => (v === null || v === undefined || v === '' ? '—' : v);
-export const monthName = (k) => { const l = monthLabelBE(k); return l === '—' ? String(k || '—') : l; };
 
 // The capabilities of the signed-in user that decide the empty state's link (emptyHref).
 export const emptyCaps = () => ['admin', 'pp.import'].filter((c) => hasCap(c));

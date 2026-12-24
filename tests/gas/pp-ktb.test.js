@@ -250,3 +250,27 @@ test('pp.ktbMap.save validates, dedupes after whitespace collapse, admin only, n
   assert.equal(call(f, G, admin, 'pp.ktbMap.save', { rows: [] }).ok, true);
   assert.equal(f.sheets.pp.KTB_MAP.length, 0);
 });
+
+test('days count in Bangkok dates: at 00:00 Bangkok time the new day has begun', () => {
+  const bkkMidnight = Date.UTC(2026, 11, 14, 17); // 15 Dec 2026 00:00 in Bangkok
+  // 181 days after 17 Jun: missing at the 02:00 nightly run of that day, not one run later
+  const r = resolve([item({ date: '2026-06-17' }), item({ date: '2026-06-18' })], { nowMs: bkkMidnight });
+  assert.deepEqual(r.rows.map((x) => x.status), ['ktb-missing', 'ktb-waiting']);
+  assert.deepEqual(resolve([item({ date: '2026-06-17' })], { nowMs: bkkMidnight - 60000 }).rows.map((x) => x.status), ['ktb-waiting']);
+  // the stale REP check counts the same days
+  const f = setup({ reps: [dmisRep({ rep_date: '2026-11-13' })] });
+  assert.equal(read(f, bkkMidnight).stale, true);
+  assert.equal(read(f, bkkMidnight - 60000).stale, false);
+  assert.equal(G.ppKtbDaysSince_('2026-12-15', bkkMidnight), 0);
+  assert.equal(G.ppKtbDaysSince_('bad', bkkMidnight), null);
+});
+
+test('pp.ktbMap.save: item names like object members (constructor, toString, __proto__) are ordinary names', () => {
+  const f = setup({ map: false });
+  const admin = loginAs(f, G, 'ADMIN');
+  const rows = ['constructor', 'toString', '__proto__'].map((item) => ({ item, code: 'PPFS-062', active: 'Y' }));
+  const ok = call(f, G, admin, 'pp.ktbMap.save', { rows });
+  assert.equal(ok.ok, true, JSON.stringify(ok.error));
+  assert.deepEqual(ok.data.rows.map((r) => r.item), ['constructor', 'toString', '__proto__']);
+  assert.equal(call(f, G, admin, 'pp.ktbMap.save', { rows: [rows[0], rows[0]] }).error.message, 'ชื่อรายการ KTB ซ้ำ');
+});

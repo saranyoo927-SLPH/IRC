@@ -155,6 +155,7 @@ kbd { font:inherit; font-size:11.5px; padding:0 6px; border:1px solid var(--line
 /* ---------- การ์ด ---------- */
 .card { background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); box-shadow:var(--shadow); padding:20px 22px; min-width:0; }
 .error-box { border-color:#f6c9d3; background:var(--coral-bg); color:var(--coral-ink); }
+.warn-box { border-color:#f3d9a6; background:var(--amber-bg); color:var(--amber-ink); }
 .kpi-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); gap:16px; margin-bottom:16px; }
 .kpi-grid .card + .card { margin-top:0; }
 [data-st=ok] { --st-c:var(--mint); --st-ink:var(--mint-ink); --st-bg:var(--mint-bg); }

@@ -112,7 +112,21 @@ function ppSummarize_(E, exceptions, fy) {
       matchRate: counted.length ? matched / counted.length * 100 : 0,
       critical: jobs.filter(function (e) { return e.priority === 'critical'; }).length
     };
-    const months = E.monthSummary().map((o) => ({ month: o.key, expected: o.expected, paid: o.paid, count: o.count, matched: o.matched }));
+    // Money paid for an item outside the criteria (paid-ineligible, PP doc 8.6) expects nothing, so it is not "ได้รับ" of
+    // its month or service, which would then look paid over what it should get: it is shown apart, as paidIneligible.
+    const piMonth = new Map(), piService = new Map();
+    rows.forEach(function (r) {
+      if (r.matchStatus !== 'paid-ineligible') return;
+      const p = E.num(r.paid);
+      const mk = E.monthKey(r.date), sk = r.service_type || r.source_sheet || r.fund_sub || (r.items && r.items[0]) || 'ไม่ระบุรายการ';
+      piMonth.set(mk, (piMonth.get(mk) || 0) + p);
+      piService.set(sk, (piService.get(sk) || 0) + p);
+    });
+    const less = function (paid, pi) { return pi ? Math.round((paid - pi) * 100) / 100 : paid; };
+    const months = E.monthSummary().map((o) => ({
+      month: o.key, expected: o.expected, paid: less(o.paid, piMonth.get(o.key)), count: o.count, matched: o.matched,
+      paidIneligible: Math.round((piMonth.get(o.key) || 0) * 100) / 100
+    }));
     const fundRows = E.aggregateFundPortfolio('');
     const alertOf = new Map();
     E.executiveAlertData(fundRows).alerts.forEach(function (a) {
@@ -144,8 +158,8 @@ function ppSummarize_(E, exceptions, fy) {
       return best;
     };
     const services = E.aggregateServices().map((o) => ({
-      service: o.key, rate: o.matchRate, count: o.count, expected: o.expected, paid: o.paid, topStatus: topStatus(o.key),
-      price: priceOf(o.key), ineligible: ineligibleOf.get(o.key) || 0
+      service: o.key, rate: o.matchRate, count: o.count, expected: o.expected, paid: less(o.paid, piService.get(o.key)), topStatus: topStatus(o.key),
+      price: priceOf(o.key), ineligible: ineligibleOf.get(o.key) || 0, paidIneligible: Math.round((piService.get(o.key) || 0) * 100) / 100
     }));
     const summary = { cards: cards, months: months, funds: funds, services: services, refs: refSummary(E, rows) };
     return summary;

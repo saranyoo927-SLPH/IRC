@@ -11,11 +11,11 @@ export function chunkRows(rows, size = CHUNK_SIZE) {
   return out;
 }
 
-const defaultSleep = (ms) => new Promise((r) => setTimeout(r, ms));
+export const defaultSleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Runs one request with up to `retries` retries (waits 1, 2, 4 s) while the error code is retryable.
-// onFail(e, attempt) sees every failure; the last error is thrown.
-async function withRetry(fn, { retries, sleep, onFail }) {
+// onFail(e, attempt) sees every failure; the last error is thrown. The AR and PP import runners use it too.
+export async function withRetry(fn, { retries, sleep, onFail }) {
   for (let attempt = 0; ; attempt++) {
     try {
       return await fn();

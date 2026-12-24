@@ -67,7 +67,10 @@ export function makeFakeSvc({ now = '2026-12-15T10:00:00+07:00', props = {}, fet
       if (!db_) throw new Error('unknown db: ' + db);
       const wrap = (inner) => (raw || db === 'pp:data' ? inner : GAS.lockedStore_(inner, lock));
       return wrap({
-        read: (sheet) => db_[sheet].map((r) => ({ ...r })),
+        read: (sheet) => {
+          if (!db_[sheet]) throw new Error('missing sheet: ' + sheet); // the words of Store.js
+          return db_[sheet].map((r) => ({ ...r }));
+        },
         append: (sheet, rows) => {
           appendLog.push({ sheet, depth: lock.depth(), held: lockHeld });
           if (failAppend.has(sheet)) throw new Error('append failed: ' + sheet);

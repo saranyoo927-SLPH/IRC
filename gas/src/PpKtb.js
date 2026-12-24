@@ -69,11 +69,14 @@ function ppKtbGroupResult_(rows, repDates) {
   return { result: code === 'KT099' ? 'sso' : 'denied', amount: 0, rep: last || '', denyCode: code };
 }
 
-// Whole days from an ISO date (taken as UTC midnight, like the engine's job ages) to nowMs; null for a bad date.
+// Whole calendar days from an ISO date to the Bangkok date of nowMs (UTC+7, no daylight saving); null for a bad date.
+// The nightly sync runs at 02:00 and 03:00 Bangkok time, so a day counted from UTC midnight (07:00 Bangkok) would
+// reach a limit one run late.
 function ppKtbDaysSince_(iso, nowMs) {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso == null ? '' : iso));
   if (!m) return null;
-  return Math.floor((nowMs - Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))) / 86400000);
+  const today = Math.floor((nowMs + 7 * 3600000) / 86400000);
+  return today - Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) / 86400000;
 }
 
 function ppKtbAddDays_(iso, days) {
@@ -173,28 +176,42 @@ function ppKtbResolve_(items, opts) {
   return { rows: rows, jobs: jobs };
 }
 
-// "Through KTB" numbers of one fiscal year. registryMonths = Set of 'yyyy-mm' that hold at least one registry service.
-function ppKtbAgg_(rows, fy, registryMonths, read) {
-  const a = {
+// The "through KTB" counters, empty: ppKtbAgg_ fills them for a FY, ppMonthKtb_ (PpRead.js) for one month.
+function ppKtbBlank_() {
+  return {
     paid: { count: 0, amount: 0 }, denied: { count: 0 }, sso: { count: 0 }, waiting: { count: 0, amount: 0 }, missing: { count: 0, amount: 0 },
     hosxpMissed: 0, noRegistryMonth: 0
   };
-  rows.forEach(function (r) {
-    const it = r.item;
-    if (ppFyOfDate_(it.date) !== fy) return;
-    const money = it.rate * it.qty;
-    if (r.status === 'ktb-paid') { a.paid.count += 1; a.paid.amount += r.paid; }
-    else if (r.status === 'ktb-denied') a.denied.count += 1;
-    else if (r.status === 'ktb-sso') a.sso.count += 1;
-    else if (r.status === 'ktb-waiting') { a.waiting.count += 1; a.waiting.amount += money; }
-    else if (r.status === 'ktb-missing') { a.missing.count += 1; a.missing.amount += money; }
-    if (it.src === 'KTB') {
-      if (registryMonths && registryMonths.has(String(it.date).slice(0, 7))) a.hosxpMissed += 1; else a.noRegistryMonth += 1;
-    }
-  });
+}
+
+// Counts one KTB row into a = ppKtbBlank_(): paid = the money KTB paid, money = its PPFS money (what waits or is missing).
+// ktbOnly: a KTB group with no HOSxP visit, counted as missed by HOSxP when its month holds a registry service.
+function ppKtbCount_(a, status, paid, money, ktbOnly, registryMonth) {
+  if (status === 'ktb-paid') { a.paid.count += 1; a.paid.amount += paid; }
+  else if (status === 'ktb-denied') a.denied.count += 1;
+  else if (status === 'ktb-sso') a.sso.count += 1;
+  else if (status === 'ktb-waiting') { a.waiting.count += 1; a.waiting.amount += money; }
+  else if (status === 'ktb-missing') { a.missing.count += 1; a.missing.amount += money; }
+  if (ktbOnly) { if (registryMonth) a.hosxpMissed += 1; else a.noRegistryMonth += 1; }
+}
+
+function ppKtbRoundAgg_(a) {
   a.paid.amount = dmisRound2_(a.paid.amount);
   a.waiting.amount = dmisRound2_(a.waiting.amount);
   a.missing.amount = dmisRound2_(a.missing.amount);
+  return a;
+}
+
+// "Through KTB" numbers of one fiscal year. registryMonths = Set of 'yyyy-mm' that hold at least one registry service.
+function ppKtbAgg_(rows, fy, registryMonths, read) {
+  const a = ppKtbBlank_();
+  rows.forEach(function (r) {
+    const it = r.item;
+    if (ppFyOfDate_(it.date) !== fy) return;
+    const month = !!(registryMonths && registryMonths.has(String(it.date).slice(0, 7)));
+    ppKtbCount_(a, r.status, r.paid, it.rate * it.qty, it.src === 'KTB', month);
+  });
+  ppKtbRoundAgg_(a);
   const rd = read || {};
   a.latestRepDate = rd.latestRepDate || '';
   a.stale = !!rd.stale;
@@ -208,7 +225,7 @@ function ppKtbAgg_(rows, fy, registryMonths, read) {
 function ppKtbMapSave_(params, ctx, svc) {
   const p = params || {};
   if (!Array.isArray(p.rows) || p.rows.length > 500) throw apiError_('INVALID_INPUT', 'รายการจับคู่ KTB ไม่ถูกต้อง');
-  const seen = {};
+  const seen = new Set();
   const username = ctx.user.username;
   const rows = p.rows.map(function (r) {
     if (!r || typeof r !== 'object') throw apiError_('INVALID_INPUT', 'รายการจับคู่ KTB ไม่ถูกต้อง');
@@ -216,8 +233,8 @@ function ppKtbMapSave_(params, ctx, svc) {
     if (!item || item.length > 500) throw apiError_('INVALID_INPUT', 'ชื่อรายการ KTB ต้องยาว 1–500 ตัวอักษร');
     const code = typeof r.code === 'string' ? r.code.trim() : '';
     if (!/^PPFS-\d{3}$/.test(code)) throw apiError_('INVALID_INPUT', 'รหัส PPFS ไม่ถูกต้อง');
-    if (seen[item]) throw apiError_('INVALID_INPUT', 'ชื่อรายการ KTB ซ้ำ');
-    seen[item] = true;
+    if (seen.has(item)) throw apiError_('INVALID_INPUT', 'ชื่อรายการ KTB ซ้ำ');
+    seen.add(item);
     return { item: item, ppfs_code: code, active: (r.active === 'N' || r.active === false) ? 'N' : 'Y' };
   });
   return svc.lock.withLock(function () {

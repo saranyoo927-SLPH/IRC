@@ -1,10 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadGas, plain } from '../helpers/gas.js';
-import { makeFakeSvc } from '../helpers/fakes.js';
 import { loginAs, call } from '../helpers/dmis.js';
 import { PP_PII, assertNoPpPii } from '../helpers/pp.js';
-import { BH, visit as visitRow, seedPpData } from '../helpers/pp-data.js';
+import { BH, visit as visitRow, ppFake, ppSlotReaders } from '../helpers/pp-data.js';
 import { PP_VISIT, PP_STM, PP_PEOPLE, stmOf as stmRowOf } from '../fixtures/pp/visits.js';
 
 const { ctx: G } = loadGas();
@@ -24,14 +23,8 @@ function visit(n, extra = {}) {
   };
 }
 
-function setup({ visits = [AMB.visit], stm = [AMB.stm] } = {}) {
-  const f = makeFakeSvc({ props: { PIN_PEPPER: 'pep' } });
-  f.svc.store('pp').append('PRICES', G.ppSeedPriceRows_(2569));
-  seedPpData(f, G, { visits, stm });
-  return f;
-}
-const sync = (f) => plain(G.ppSync_(f.svc, 2569, { trigger: 'manual', username: 'admin1' }));
-const slot = (f, kind) => f.sheets.pp[kind + '_2569_' + G.ppActiveSlot_(f.svc, 2569).slot];
+const setup = ({ visits = [AMB.visit], stm = [AMB.stm] } = {}) => ppFake(G, { visits, stm });
+const { sync, live: slot } = ppSlotReaders(G);
 const stmOf = (f, tran) => slot(f, 'STM').find((r) => r.stm_key.includes('|' + tran + '|'));
 const svcIdOf = (f, pred) => slot(f, 'SVC').find(pred).svc_id;
 const pncId = (f, hn = AMB.who.hn) => svcIdOf(f, (r) => r.hn === hn && r.svc_key.endsWith('|' + PNC_CODE));

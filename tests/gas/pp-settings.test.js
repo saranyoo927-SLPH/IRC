@@ -249,3 +249,53 @@ test('pp settings: the new actions are admin only; no PII in payloads or AUDIT',
   assertNoPpPii([a.data, b.data, g.data]);
   assertNoPpPii(f.sheets.core.AUDIT);
 });
+
+test('pp settings: before setup() has made IMPORTS and KTB_MAP the page still opens and says setup is needed', () => {
+  const { f, admin } = setup();
+  assert.equal(call(f, G, admin, 'pp.settings.get', { fy: 2570 }).data.setupNeeded, false);
+  delete f.sheets.pp.IMPORTS;
+  delete f.sheets.pp.KTB_MAP;
+  const r = call(f, G, admin, 'pp.settings.get', { fy: 2570 });
+  assert.equal(r.ok, true, JSON.stringify(r.error));
+  assert.equal(r.data.setupNeeded, true);
+  assert.deepEqual([r.data.data.imports, r.data.ktbMap.rows], [[], []]);
+  assert.deepEqual(call(f, G, admin, 'pp.imports.list', {}).data, { rows: [] });
+});
+
+test('pp settings: a sheet that fails for another reason is not taken for a missing one', () => {
+  const { f, admin } = setup();
+  const store = f.svc.store;
+  f.svc.store = (db) => {
+    const s = store.call(f.svc, db);
+    return db === 'pp' ? { ...s, read: (n) => { if (n === 'KTB_MAP') throw new Error('Service unavailable'); return s.read(n); } } : s;
+  };
+  const r = call(f, G, admin, 'pp.settings.get', { fy: 2570 });
+  f.svc.store = store;
+  assert.equal(r.ok, false);
+  assert.equal(r.error.code, 'INTERNAL');
+});
+
+test('pp counted save reads the switches it changes under the lock', () => {
+  const { f, admin } = setup();
+  const store = f.svc.store;
+  const held = [];
+  f.svc.store = (db) => {
+    const s = store.call(f.svc, db);
+    return db === 'pp' ? { ...s, read: (n) => { if (n === 'SETTINGS') held.push(f.lockHeld); return s.read(n); } } : s;
+  };
+  const r = call(f, G, admin, 'pp.counted.save', { fy: 2570, counted: { [KINDS[0].kind]: true } });
+  f.svc.store = store;
+  assert.equal(r.ok, true, JSON.stringify(r.error));
+  assert.ok(held.length > 0);
+  assert.ok(held.every(Boolean), JSON.stringify(held));
+});
+
+test('pp prices: codes named like object members (constructor, toString, __proto__) are ordinary codes', () => {
+  const { f, admin } = setup();
+  const rows = ['constructor', 'toString', '__proto__'].map((code) => ({ code, name: 'รายการ ' + code, rate: 10 }));
+  const r = call(f, G, admin, 'pp.prices.save', { fy: 2570, rows });
+  assert.equal(r.ok, true, JSON.stringify(r.error));
+  assert.deepEqual(r.data.prices.map((p) => p.code).sort(), ['__proto__', 'constructor', 'toString']);
+  const dup = call(f, G, admin, 'pp.prices.save', { fy: 2570, rows: [rows[0], rows[0]] });
+  assert.equal(dup.error.message, 'รหัสราคาซ้ำ');
+});

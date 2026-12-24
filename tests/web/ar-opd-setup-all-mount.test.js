@@ -2,7 +2,7 @@
 // backend: the page driven as a clerk drives it, read back from what it draws and what it sends.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { installDom, fire, flush, xlsxFile } from '../helpers/fake-dom.js';
+import { installDom, fire, flush, xlsxFile, later } from '../helpers/fake-dom.js';
 
 globalThis.location = { hash: '#/', hostname: 'example.org' };
 
@@ -25,7 +25,6 @@ const previewOf = (n, conflicts) => ({
     old: { setup: 100, cr: 0, right: 'UC' }, new: { setup: 120, cr: 0, right: 'UC' } })),
 });
 // A promise the test settles when it wants: an answer of the fake backend waits on it.
-const later = () => { let release; const p = new Promise((r) => { release = r; }); return { p, release }; };
 // An API error the backend sends for a call it turns down; its code is not one the stage retries.
 const refused = (message) => new ApiError('INVALID_INPUT', message);
 // No text form: drawing it throws a TypeError (an answer the page cannot use, not an API error).

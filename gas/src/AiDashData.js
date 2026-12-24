@@ -31,7 +31,7 @@ const IRIS_PAGE_INFO_ = {
   pp: {
     name: 'PP Claim — แดชบอร์ดเงินชดเชยบริการส่งเสริมสุขภาพและป้องกันโรค',
     about: 'การเบิกชดเชยบริการ PP Fee Schedule: มูลค่าตามสิทธิ (expected) เทียบกับ PP(AI) ที่ได้รับจริง (paid) แยกตามกองทุนและตามบริการ รายเดือนในปีงบประมาณ และ Revenue at Risk, อัตราจับคู่ (matchRate), งานวิกฤต (critical) ใน cards ใช้ตามเดือนที่เลือก ถ้าไม่ระบุเดือนคือทั้งปีงบ',
-    units: 'ยอดเงินเป็นบาท; expected คือมูลค่าตามสิทธิ, paid คือ PP(AI) ที่ได้รับ, outstanding คือยอดค้างรับ, recovery คือร้อยละที่ได้รับ; count คือจำนวนรายการ, people คือจำนวนคน; rate คืออัตราจับคู่เป็นร้อยละ; alertLevel คือระดับ Executive Alert ของกองทุน (critical, high, watch, normal; ว่างคือไม่มี); price คือราคา PPFS ต่อรายการ (null คือไม่มีราคาเดียว); months[].month คือเดือน (ชื่อเดือนย่อและปี พ.ศ.)',
+    units: 'ยอดเงินเป็นบาท; expected คือมูลค่าตามสิทธิ, paid คือ PP(AI) ที่ได้รับ, outstanding คือยอดค้างรับ, recovery คือร้อยละที่ได้รับ; paidIneligible คือ PP(AI) ที่ได้รับของรายการที่ไม่อยู่ในเกณฑ์ (ไม่นับรวมใน paid เพราะไม่มีมูลค่าตามสิทธิ); count คือจำนวนรายการ, people คือจำนวนคน; rate คืออัตราจับคู่เป็นร้อยละ; alertLevel คือระดับ Executive Alert ของกองทุน (critical, high, watch, normal; ว่างคือไม่มี); price คือราคา PPFS ต่อรายการ (null คือไม่มีราคาเดียว); months[].month คือเดือน (ชื่อเดือนย่อและปี พ.ศ.)',
   },
 };
 
@@ -166,7 +166,10 @@ function irisPpShape_(d) {
   });
   const services = (Array.isArray(d.services) ? d.services : []).slice().sort(function (a, b) { return num(b.expected) - num(a.expected); })
     .slice(0, 10).map(function (s) {
-      return { service: s.service, price: s.price === undefined ? null : s.price, count: s.count, rate: s.rate, expected: s.expected, paid: s.paid };
+      return {
+        service: s.service, price: s.price === undefined ? null : s.price, count: s.count, rate: s.rate, expected: s.expected, paid: s.paid,
+        paidIneligible: num(s.paidIneligible),
+      };
     });
   // cards and month rows carry numbers only: a text field added to them later never rides along to the model
   const nums = function (o) {

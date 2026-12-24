@@ -3,7 +3,7 @@
 // the step beside other pieces drives it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { installDom, fire, flush, xlsxFile } from '../helpers/fake-dom.js';
+import { installDom, fire, flush, xlsxFile, later } from '../helpers/fake-dom.js';
 
 globalThis.location = { hash: '#/', hostname: 'example.org' };
 
@@ -26,7 +26,6 @@ const MAPPINGS = { regs: { OPD_UC: ['UC ใน จังหวัด'], OPD_OFC:
 const cases = (n, unmapped = 0) => ({ counts: { cases: n, unmapped } });
 const previewOf = (n) => ({ total: n, counts: { new: n, same: 0, conflict: 0 }, byAccount: [], unmapped: [], conflictTotal: 0, conflicts: [] });
 // A promise the test settles when it wants: an answer of the fake backend waits on it.
-const later = () => { let release; const p = new Promise((r) => { release = r; }); return { p, release }; };
 const refused = (message) => new ApiError('INVALID_INPUT', message);
 // No text form: drawing it throws a TypeError (an answer the step cannot use, not an API error).
 const NO_TEXT = { toString: 0, valueOf: 0 };

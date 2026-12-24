@@ -1,24 +1,10 @@
 // Sends parsed AR rows through the staged import: begin -> chunks -> preview, then commit on request.
-import { chunkRows, RETRYABLE } from '../dmis/import-run.js';
+import { chunkRows, withRetry, defaultSleep } from '../dmis/import-run.js';
 
 // The most rows one AR import takes (the backend's limit); past it the message tells the user to split by month.
 export const AR_MAX_ROWS = 30000;
 export const SPLIT_MONTH_HINT = 'แบ่งไฟล์เป็นรายเดือนแล้วนำเข้าทีละเดือน';
 export const withRowCapHint = (message, rowCount) => (rowCount > AR_MAX_ROWS ? `${message} — ${SPLIT_MONTH_HINT}` : message);
-
-const defaultSleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-// Up to `retries` retries (waits 1, 2, 4 s) while the error code is retryable.
-async function withRetry(fn, { retries, sleep }) {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      return await fn();
-    } catch (e) {
-      if (!RETRYABLE.includes(e?.code) || attempt >= retries) throw e;
-      await sleep(1000 * 2 ** attempt);
-    }
-  }
-}
 
 // begin is not retried (a CONFLICT there means someone else is importing and the user should see it);
 // resending a chunk seq or asking for the preview again is safe on the backend.

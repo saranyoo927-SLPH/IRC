@@ -150,13 +150,6 @@ const PP_ALIAS_RULE_DEFS_ = [
   canonicalService:'ตรวจและทำความสะอาดฟัน'
  },
  {
-  id:'DENTAL_ANC_500',
-  fundPatterns:[],itemPatterns:[],
-  officialName:/^ตรวจและทำความสะอาดฟัน$/i,
-  priceCode:'PPFS-005',requireItemMatch:true,
-  canonicalFund:'บริการ 1 บริการฝากครรภ์',canonicalService:'ตรวจและทำความสะอาดฟัน'
- },
- {
   id:'FPG_40',
   fundPatterns:[],itemPatterns:[],
   officialName:/^ผู้มีอายุ 35 – 59 ปี-Fasting Plasma Glucose: FPG$/i,

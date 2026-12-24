@@ -21,18 +21,38 @@ function ppVersion_(svc) {
   }
 }
 
+// Rows as the cache keeps them, { c: [column], r: [[value]] }: the column names once instead of on every row, so a
+// result sheet with many rows (SVC also lists the items outside the criteria and the Krungthai route) still fits.
+function ppPackRows_(rows) {
+  const cols = [], seen = {};
+  rows.forEach(function (r) {
+    Object.keys(r).forEach(function (k) { if (!seen[k]) { seen[k] = true; cols.push(k); } });
+  });
+  return { c: cols, r: rows.map(function (r) { return cols.map(function (k) { return r[k] === undefined ? null : r[k]; }); }) };
+}
+
+function ppUnpackRows_(p) {
+  return p.r.map(function (v) {
+    const o = {};
+    p.c.forEach(function (k, i) { if (v[i] !== null && v[i] !== undefined) o[k] = v[i]; });
+    return o;
+  });
+}
+
 // Rows of one result sheet kind ('SVC' | 'STM' | 'EXC' | 'AGG') of the live slot of a FY, cached under the run id.
-// The script cache is shared with every module: a sheet whose JSON is over CONFIG.PP_CACHE_MAX_CHARS is read from the
-// sheet on each request instead, and a put that fails only costs the next request a read.
+// The script cache is shared with every module: a sheet whose packed JSON (ppPackRows_) is over
+// CONFIG.PP_CACHE_MAX_CHARS is read from the sheet on each request instead, and a put that fails only costs the next
+// request a read.
 function ppReadSlot_(svc, fy, kind) {
   const active = ppActiveSlot_(svc, fy);
   if (!active) return [];
   const key = 'pp:' + kind + ':' + fy + ':' + active.runId;
   const hit = cacheGetJson_(svc, key);
-  if (hit) return hit;
+  if (hit && Array.isArray(hit.c) && Array.isArray(hit.r)) return ppUnpackRows_(hit);
   const rows = svc.store('pp:raw').read(kind + '_' + fy + '_' + active.slot);
   try {
-    if (JSON.stringify(rows).length <= CONFIG.PP_CACHE_MAX_CHARS) cachePutJson_(svc, key, rows, PP_READ_TTL_SEC);
+    const packed = ppPackRows_(rows);
+    if (JSON.stringify(packed).length <= CONFIG.PP_CACHE_MAX_CHARS) cachePutJson_(svc, key, packed, PP_READ_TTL_SEC);
   } catch (e) { /* caching is best effort */ }
   return rows;
 }
@@ -140,7 +160,7 @@ function ppMonthDashboard_(svcRows, stmRows, excRows, fyServices) {
   };
   svcRows.forEach(function (r) {
     const key = r.service || 'ไม่ระบุรายการ';
-    if (!services.has(key)) services.set(key, { service: key, count: 0, counted: 0, matched: 0, expected: 0, paid: 0, ineligible: 0, ktb: 0, status: new Map(), ktbStatus: new Map() });
+    if (!services.has(key)) services.set(key, { service: key, count: 0, counted: 0, matched: 0, expected: 0, paid: 0, paidIneligible: 0, ineligible: 0, ktb: 0, status: new Map(), ktbStatus: new Map() });
     const o = services.get(key);
     const notCounted = PP_NOT_COUNTED_STATUSES.indexOf(r.status) !== -1;
     if (notCounted) o.ineligible++;
@@ -150,7 +170,8 @@ function ppMonthDashboard_(svcRows, stmRows, excRows, fyServices) {
     if (!notCounted) o.counted++;
     if (PP_MATCHED_STATUSES.indexOf(r.status) !== -1) o.matched++;
     if (r.expected !== '') o.expected += ppNum_(r.expected);
-    o.paid += ppNum_(r.paid);
+    // paid for an item outside the criteria: shown apart, as the FY's services AGG does (ppSummarize_)
+    if (r.status === 'paid-ineligible') o.paidIneligible += ppNum_(r.paid); else o.paid += ppNum_(r.paid);
     tally(o.status, r.status);
   });
   const priceOf = new Map();
@@ -160,7 +181,7 @@ function ppMonthDashboard_(svcRows, stmRows, excRows, fyServices) {
     serviceOut.push({
       service: o.service, rate: o.counted ? o.matched / o.counted * 100 : 0, count: o.count || o.ktb, expected: ppRound2_(o.expected), paid: ppRound2_(o.paid),
       topStatus: o.count ? topOf(o.status) : o.ktb ? topOf(o.ktbStatus) : 'ineligible', price: priceOf.has(o.service) ? priceOf.get(o.service) : null,
-      ineligible: o.ineligible, ktb: o.ktb,
+      ineligible: o.ineligible, ktb: o.ktb, paidIneligible: ppRound2_(o.paidIneligible),
     });
   });
   return { cards: cards, funds: fundOut, services: serviceOut, ktb: ppMonthKtb_(svcRows) };
@@ -174,26 +195,14 @@ const PP_KTB_ONLY_KEY_RE_ = /^C\d{13}\|\d{4}-\d{2}-\d{2}\|\|KTB\|/;
 // and missing amounts are the rows' PPFS money (expected). A KTB-only row counts as missed by HOSxP when the month
 // holds a registry row, else as a month without a registry (the FY's registryMonths, seen from one month).
 function ppMonthKtb_(svcRows) {
-  const a = {
-    paid: { count: 0, amount: 0 }, denied: { count: 0 }, sso: { count: 0 }, waiting: { count: 0, amount: 0 }, missing: { count: 0, amount: 0 },
-    hosxpMissed: 0, noRegistryMonth: 0,
-  };
+  const a = ppKtbBlank_();
   const ktbOnly = function (r) { return r.route === 'ktb' && PP_KTB_ONLY_KEY_RE_.test(String(r.svc_key || '')); };
   const registry = svcRows.some(function (r) { return !ktbOnly(r); });
   svcRows.forEach(function (r) {
     if (r.route !== 'ktb') return;
-    const money = r.expected === '' ? 0 : ppNum_(r.expected);
-    if (r.status === 'ktb-paid') { a.paid.count++; a.paid.amount += ppNum_(r.paid); }
-    else if (r.status === 'ktb-denied') a.denied.count++;
-    else if (r.status === 'ktb-sso') a.sso.count++;
-    else if (r.status === 'ktb-waiting') { a.waiting.count++; a.waiting.amount += money; }
-    else if (r.status === 'ktb-missing') { a.missing.count++; a.missing.amount += money; }
-    if (ktbOnly(r)) { if (registry) a.hosxpMissed++; else a.noRegistryMonth++; }
+    ppKtbCount_(a, r.status, ppNum_(r.paid), r.expected === '' ? 0 : ppNum_(r.expected), ktbOnly(r), registry);
   });
-  a.paid.amount = ppRound2_(a.paid.amount);
-  a.waiting.amount = ppRound2_(a.waiting.amount);
-  a.missing.amount = ppRound2_(a.missing.amount);
-  return a;
+  return ppKtbRoundAgg_(a);
 }
 
 // Why an FY without a live slot shows nothing: 'not-synced' when it holds imported visits, else 'no-data'.

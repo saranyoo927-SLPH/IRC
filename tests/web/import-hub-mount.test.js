@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { installDom, fire, flush, xlsxFile } from '../helpers/fake-dom.js';
+import { installDom, fire, flush, xlsxFile, later, visible } from '../helpers/fake-dom.js';
 
 globalThis.location = { hash: '#/', hostname: 'example.org' };
 
@@ -33,13 +33,11 @@ const STM_T = { name: 'STM UC OP', payer: 'UC', spec: { type: 'REP', key: { hn: 
 const cases = (n) => ({ counts: { cases: n, unmapped: 0 } });
 const refused = (message) => new ApiError('INVALID_INPUT', message);
 // A promise the test settles when it wants: an answer of the fake backend waits on it.
-const later = () => { let release; const p = new Promise((r) => { release = r; }); return { p, release }; };
 // One ar.imports.list row.
 const H = (kind, day, file, state = 'done') => ({ kind, started_at: `2026-12-${day}T03:00:00Z`, username: 'ผู้ทดสอบ', file_names: file, row_count: 4, state });
 const HISTORY_FAILED = 'โหลดประวัติการนำเข้าไม่สำเร็จ';
 const HIST_HEAD = 'ประวัติการนำเข้า (ทุกงาน)';
 // Shown: neither it nor an ancestor is hidden.
-const visible = (el) => { for (let n = el; n; n = n.parentElement) if (n.hidden) return false; return true; };
 
 // The fake backend `back` may change between steps: mappings (the ar.mappings answer, or an Error), metas ({ [reg]:
 // ar.meta answer }), templates ({ [reg]: saved templates }), history ({ [reg]: imports | Error }), listHolds (promises

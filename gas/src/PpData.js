@@ -6,7 +6,7 @@ const PP_DATA_KINDS_ = { VISITS: { field: 'visits', count: 'visitsN', columns: P
 
 // The pointer of one FY from the SETTINGS map. A missing or unreadable key is an empty FY.
 function ppDataOf_(settings, fy) {
-  const out = { visits: '', stm: '', visitsN: 0, stmN: 0, months: {}, at: '' };
+  const out = { visits: '', stm: '', visitsN: 0, stmN: 0, months: {}, at: '', import: '' };
   let p = null;
   try { p = JSON.parse(settings['data.' + fy] || 'null'); } catch (e) { p = null; }
   if (!p || typeof p !== 'object') return out;
@@ -17,6 +17,7 @@ function ppDataOf_(settings, fy) {
   out.stmN = Number(p.stmN) || 0;
   out.months = p.months && typeof p.months === 'object' ? p.months : {};
   out.at = p.at ? String(p.at) : '';
+  out.import = typeof p.import === 'string' ? p.import : '';
   return out;
 }
 
@@ -63,7 +64,9 @@ function ppReadData_(svc, kind, fy, settings) {
 // Writes whole kinds of whole FYs: each goes to the slot that is not live, then one SETTINGS write flips every
 // pointer, then the old slots are emptied. A failure before the flip leaves the old data live.
 // writes = [{ kind, fy, rows }]. Returns [{ kind, fy, slot, rows }] (rows = how many were written).
-function ppDataCommitWrites_(svc, writes, username) {
+// importId: the import that wrote it, kept in each written FY's pointer (`import`), so a retry of a commit that failed
+// after the flip can tell which FYs already hold its rows.
+function ppDataCommitWrites_(svc, writes, username, importId) {
   const store = svc.store('pp:data');
   const settings = ppSettings_(svc);
   const plan = writes.map(function (w) {
@@ -99,6 +102,7 @@ function ppDataCommitWrites_(svc, writes, username) {
       d.months = months;
     }
     d.at = svc.clock.nowIso();
+    d.import = importId || '';
   });
   const map = {};
   Object.keys(pointers).forEach(function (fy) { map['data.' + fy] = JSON.stringify(pointers[fy]); });

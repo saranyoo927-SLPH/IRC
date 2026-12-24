@@ -42,7 +42,25 @@ test('writes for two FYs set both pointers; unwritten FY reads as empty', () => 
   assert.equal(G.ppDataOf_(G.ppSettings_(f.svc), 2570).visitsN, 1);
   assert.equal(G.ppDataOf_(G.ppSettings_(f.svc), 2569).visitsN, 1);
   assert.deepEqual(plain(G.ppReadData_(f.svc, 'VISITS', 2571)), []);
-  assert.deepEqual(plain(G.ppDataOf_({}, 2571)), { visits: '', stm: '', visitsN: 0, stmN: 0, months: {}, at: '' });
+  assert.deepEqual(plain(G.ppDataOf_({}, 2571)), { visits: '', stm: '', visitsN: 0, stmN: 0, months: {}, at: '', import: '' });
+});
+test('one commit of several FYs and kinds saves SETTINGS once, every pointer naming the import', () => {
+  const f = fake();
+  const real = G.ppSetSettings_;
+  const calls = [];
+  G.ppSetSettings_ = (svc, map, user) => { calls.push(Object.keys(map).sort()); return real(svc, map, user); };
+  try {
+    G.ppDataCommitWrites_(f.svc, [
+      { kind: 'VISITS', fy: 2569, rows: [visit({ date: '2026-08-01' })] },
+      { kind: 'VISITS', fy: 2570, rows: [visit({})] },
+      { kind: 'STMROWS', fy: 2570, rows: [stmRow({})] },
+    ], 'claim1', 'imp-1');
+  } finally { G.ppSetSettings_ = real; }
+  assert.deepEqual(calls, [['data.2569', 'data.2570']]);
+  assert.deepEqual([2569, 2570].map((fy) => G.ppDataOf_(G.ppSettings_(f.svc), fy).import), ['imp-1', 'imp-1']);
+  // a write without an import id (a test seed) names none
+  G.ppDataCommitWrites_(f.svc, [{ kind: 'VISITS', fy: 2570, rows: [visit({})] }], 'claim1');
+  assert.equal(G.ppDataOf_(G.ppSettings_(f.svc), 2570).import, '');
 });
 test('cell limit refuses before any write', () => {
   const f = fake({ cellCountOverride: 9999990 });

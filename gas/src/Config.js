@@ -84,6 +84,8 @@ const SCHEMA = {
     VERIFY: ['verify_id', 'fy', 'stm_key', 'alloc_json', 'note', 'status', 'by', 'at', 'revoked_by', 'revoked_at', 'revoke_note'],
     KTB_MAP: ['item', 'ppfs_code', 'active', 'updated_at', 'updated_by'],
     PATTERNS: ['pattern_id', 'fy', 'components_json', 'total', 'cases_n', 'active', 'promoted_by', 'promoted_at'],
+    // tabs_read: how many FYs of IRC-PP-DATA the run read; tabs_skipped stays blank. Both are named after the Sheets tabs
+    // the sync read before PR #61; a sheet keeps its header, so the names stay.
     SYNC_LOG: ['run_id', 'fy', 'trigger', 'by', 'started_at', 'finished_at', 'status', 'slot', 'svc_rows', 'stm_rows', 'tabs_read', 'tabs_skipped', 'warnings', 'ms'],
     IMPORTS: ['import_id', 'kind', 'state', 'fys', 'file_names', 'ranges', 'date_from', 'date_to', 'rows_in', 'rows_added', 'rows_replaced', 'rows_dup', 'pp_sum', 'chunks', 'by', 'began_at', 'committed_at', 'result'],
   },
