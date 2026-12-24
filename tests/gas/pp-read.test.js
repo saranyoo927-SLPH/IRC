@@ -24,13 +24,14 @@ const NOT_COUNTED = ['ineligible', 'paid-ineligible'];
 
 test('pp dashboard: no-data, not-synced, then numbers from AGG', () => {
   const bare = makeFakeSvc({ props: { PIN_PEPPER: 'pep' } });
-  assert.deepEqual(call(bare, G, null, 'pp.dashboard', { fy: 2569 }).data, { fy: 2569, empty: 'no-data' });
+  assert.deepEqual(call(bare, G, null, 'pp.dashboard', { fy: 2569 }).data, { fy: 2569, empty: 'no-data', dataFys: [] });
   // Statement rows alone are no data to show.
   const stmOnly = seeded({ visits: [] });
-  assert.deepEqual(call(stmOnly, G, null, 'pp.dashboard', { fy: 2569 }).data, { fy: 2569, empty: 'no-data' });
+  assert.deepEqual(call(stmOnly, G, null, 'pp.dashboard', { fy: 2569 }).data, { fy: 2569, empty: 'no-data', dataFys: [] });
 
+  // the fixture's visits of FY 2570 are named; its one visit of FY 2568 is before the year filter's first FY
   const f = seeded();
-  assert.deepEqual(call(f, G, null, 'pp.dashboard', { fy: 2569 }).data, { fy: 2569, empty: 'not-synced' });
+  assert.deepEqual(call(f, G, null, 'pp.dashboard', { fy: 2569 }).data, { fy: 2569, empty: 'not-synced', dataFys: [2570] });
 
   const r = sync(f);
   assert.equal(r.status, 'ok');
@@ -66,6 +67,38 @@ test('pp dashboard: missingMonths are the finished FY months (up to last month, 
   G.ppDataCommitWrites_(f.svc, [{ kind: 'VISITS', fy: 2570, rows: [] }], 'seed');
   const d = call(f, G, null, 'pp.dashboard', { fy: 2570 }).data;
   assert.deepEqual([d.missingMonths, d.staleSource], [[], true]);
+});
+
+test('pp dashboard and lists: an empty FY names the other FYs of the year filter that hold imported visits, newest first', () => {
+  // Today is 2026-12-15, so the year filter offers 2570 and 2569 (CONFIG.FIRST_FY). The fixture holds visits in 2568, 2569, 2570.
+  const f = seeded({ fys: [2569, 2570] });
+  G.ppDataCommitWrites_(f.svc, [{ kind: 'VISITS', fy: 2570, rows: [] }], 'seed');
+  const d = call(f, G, null, 'pp.dashboard', { fy: 2570 }).data;
+  assert.deepEqual(d, { fy: 2570, empty: 'no-data', dataFys: [2569] });
+  // 2568 is outside the year filter, and Statement rows alone are no imported data
+  G.ppDataCommitWrites_(f.svc, [{ kind: 'STMROWS', fy: 2570, rows: PP_STMROWS.filter((r) => Number(r.fy) === 2569).map((r) => ({ ...r, fy: 2570 })) }], 'seed');
+  assert.deepEqual(call(f, G, null, 'pp.dashboard', { fy: 2569 }).data, { fy: 2569, empty: 'not-synced', dataFys: [] });
+  const t = loginAs(f, G, 'EXECUTIVE');
+  for (const a of ['pp.services.list', 'pp.work.list']) {
+    assert.deepEqual(call(f, G, t, a, { fy: 2570 }).data.dataFys, [2569], a);
+    assert.deepEqual(call(f, G, t, a, { fy: 2569 }).data.dataFys, [], a);
+  }
+  // several FYs come newest first
+  const late = ppFake(G, { visits: PP_VISITS, stm: [], fys: [2569, 2570], now: '2027-11-02T03:00:00Z' });
+  assert.deepEqual(call(late, G, null, 'pp.dashboard', { fy: 2571 }).data.dataFys, [2570, 2569]);
+  // a synced FY carries no dataFys
+  const s = synced();
+  assert.ok(!('dataFys' in call(s, G, null, 'pp.dashboard', { fy: 2569 }).data));
+});
+
+test('pp dashboard: stmN is the Statement rows the FY holds now (0 when none was imported)', () => {
+  const f = synced();
+  const held = G.ppDataOf_(G.ppSettings_(f.svc), 2569).stmN;
+  assert.ok(held > 0);
+  assert.equal(call(f, G, null, 'pp.dashboard', { fy: 2569 }).data.stmN, held);
+  assert.equal(call(f, G, null, 'pp.dashboard', { fy: 2569, month: '2025-11' }).data.stmN, held);
+  const none = synced({ stm: [] });
+  assert.equal(call(none, G, null, 'pp.dashboard', { fy: 2569 }).data.stmN, 0);
 });
 
 test('ppDataMissingMonths_ leaves out the current month, by the Bangkok date', () => {
@@ -145,7 +178,7 @@ test('pp dashboard: month filter recomputes from the active slot rows of that mo
     assert.equal(d.cards.matchRate, counted.length ? matched / counted.length * 100 : 0, m);
     assert.equal(d.cards.atRisk, Math.round(sum(excM, 'risk') * 100) / 100, m);
     assert.equal(d.cards.critical, excM.filter((r) => r.level === 'critical').length, m);
-    assert.deepEqual(Object.keys(d).sort(), ['cards', 'criteria', 'funds', 'fy', 'ktb', 'lastRun', 'missingMonths', 'months', 'services', 'syncedAt', 'syncedBy', 'warnings'], m);
+    assert.deepEqual(Object.keys(d).sort(), ['cards', 'criteria', 'funds', 'fy', 'ktb', 'lastRun', 'missingMonths', 'months', 'services', 'stmN', 'syncedAt', 'syncedBy', 'warnings'], m);
     assert.equal(d.funds.reduce((a, x) => a + x.count, 0), counted.filter((r) => r.status !== 'evidence-only').length, m);
     assert.ok(d.funds.every((x) => x.alert === null), m);
     assert.equal(d.services.reduce((a, x) => a + x.count, 0), svcM.length, m);
@@ -246,7 +279,7 @@ test('pp services: EXECUTIVE gets masked name/cid/hn; CLAIM_STAFF sees HN (view.
   // Before a sync there is nothing to list.
   const bare = seeded();
   const tok = loginAs(bare, G, 'EXECUTIVE');
-  assert.deepEqual(call(bare, G, tok, 'pp.services.list', { fy: 2569 }).data, { rows: [], total: 0, page: 1, pages: 1, funds: [], months: [], pageSize: 100, empty: 'not-synced' });
+  assert.deepEqual(call(bare, G, tok, 'pp.services.list', { fy: 2569 }).data, { rows: [], total: 0, page: 1, pages: 1, funds: [], months: [], pageSize: 100, empty: 'not-synced', dataFys: [2570] });
 });
 
 test('pp services: search by HN works for EXECUTIVE but rows stay masked', () => {

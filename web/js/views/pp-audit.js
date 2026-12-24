@@ -9,7 +9,7 @@ import { collectAllPages, loginBox, noteBox as note, pagerHtml } from '../dmis/v
 import { pageHead } from '../ui/page.js';
 import { currentFyBE } from './home.js';
 import { toCsv, downloadCsv } from '../pp/csv.js';
-import { dash, monthName, setFacet, emptyStateHtml, emptyCaps } from '../pp/view-util.js';
+import { dash, monthName, setFacet, emptyStateHtml, emptyCaps, bindFyHints } from '../pp/view-util.js';
 import { asOfText } from '../pp/model.js';
 import { STATUS_LABEL, REF_SOURCE_LABEL, QUERY_HINT, normalizeQuery, listParams, CSV_HEADERS, csvRows, csvFilename } from '../pp/audit-model.js';
 
@@ -70,6 +70,7 @@ export async function mount(root) {
       <div id="a-list" aria-busy="true">${skeletonRows(5)}</div>
       <div id="a-pager"></div>
     </div>`.toString();
+  bindFyHints(root); // the empty state's other-FY buttons
   const $ = (s) => root.querySelector(s);
   const listEl = $('#a-list'), pagerEl = $('#a-pager'), totalEl = $('#a-total'), exportBtn = $('#a-export'), hintEl = $('#a-hint'), asOfEl = $('#a-asof');
   const form = $('#a-form'), submitBtn = form.querySelector('button[type=submit]');
@@ -90,7 +91,7 @@ export async function mount(root) {
       asOfEl.textContent = asOfText(data.syncedAt, data.syncedBy);
       if (data.empty) {
         totalEl.textContent = ''; pagerEl.innerHTML = '';
-        listEl.innerHTML = emptyStateHtml(data.empty, fy, emptyCaps());
+        listEl.innerHTML = emptyStateHtml(data.empty, fy, emptyCaps(), data.dataFys);
         loading = false; updateButtons(); listEl.removeAttribute('aria-busy');
         return;
       }

@@ -55,7 +55,7 @@ function openPage(t, b = {}) {
   const back = {
     mappings: { regs: { OPD_UC: ['UCS'], OPD_OFC: ['OFC'] } }, metas: { OPD_UC: cases(5), OPD_OFC: cases(3) },
     templates: { OPD_UC: [SETUP_T, STM_T], OPD_OFC: [STM_OFC] }, caps: PP, wait: {}, answers: {},
-    previews: { visits: PV_VISITS, statement: PV_STM }, commits: { visits: C_VISITS, statement: C_STM }, ...b,
+    previews: { visits: PV_VISITS, statement: PV_STM }, commits: { visits: C_VISITS, statement: C_STM }, ppImports: { rows: [] }, ...b,
   };
   const staged = new Map();
   let begun = 0;
@@ -85,6 +85,7 @@ function openPage(t, b = {}) {
         case 'pp.import.commit': return back.commits[staged.get(p.importId).kind];
         case 'pp.import.cancel': return { cancelled: true };
         case 'pp.sync.run': return { runId: 'r', status: 'ok', svcRows: 1, stmRows: 1, ms: 5 };
+        case 'pp.imports.list': return answer(back.ppImports);
         default: throw new Error(`unexpected ${action}`);
       }
     },
@@ -105,8 +106,9 @@ function openPage(t, b = {}) {
       const next = rowOf(name)?.nextElementSibling;
       return next && !next.classList.contains('h-row') ? next.textContent.replace(/\s+/g, ' ') : '';
     },
-    // the PP calls from call `from` on, short: "begin visits 3", "chunk 0 500", "preview", "commit visits", "sync 2569"
-    pp: (from = 0) => dom.calls.slice(from).filter(([a]) => a.startsWith('pp.')).map(([a, p]) => {
+    // the PP import calls from call `from` on, short: "begin visits 3", "chunk 0 500", "preview", "commit visits", "sync 2569"
+    // (the history's pp.imports.list is not one of them)
+    pp: (from = 0) => dom.calls.slice(from).filter(([a]) => a.startsWith('pp.') && a !== 'pp.imports.list').map(([a, p]) => {
       if (a === 'pp.import.begin') return `begin ${p.kind} ${p.rowCount}`;
       if (a === 'pp.import.chunk') return `chunk ${p.seq} ${p.rows.length}`;
       if (a === 'pp.import.preview') return 'preview';
@@ -713,4 +715,79 @@ test('commitPpImport sends one commit; cancelPpImport swallows a refusal', async
   assert.deepEqual(calls, [['pp.import.commit', { importId: 'P1' }]]);
   await assert.rejects(commitPpImport(async () => { throw new ApiError('CONFLICT', 'z'); }, 'P1'), /z/);
   await cancelPpImport(async () => { throw new ApiError('INVALID_INPUT', 'gone'); }, 'P1');
+});
+
+const { bus } = await import('../../web/js/bus.js');
+const { fmtDateTimeBE } = await import('../../web/js/format.js');
+
+// The result's dashboard links: [fy, text, href] of each.
+const dashLinks = (pg) => pg.dom.root.querySelectorAll('#hp-res a[data-pp-fy]').map((a) => [a.dataset.ppFy, a.textContent.trim(), a.getAttribute('href')]);
+
+test('after the import, each FY synced has a link to its PP dashboard that sets the year filter without a remount', async (t) => {
+  const pg = openPage(t, { commits: { visits: { fys: [{ fy: 2569, rows: 1, added: 1, replaced: 0, dup: 0, pp: 0 }, { fy: 2570, rows: 1, added: 1, replaced: 0, dup: 0, pp: 0 }] }, statement: C_STM } });
+  // 2569 synced; 2570 fails, so it has no link until it syncs
+  pg.back.answers['pp.sync.run'] = [{ runId: 'a', status: 'ok', svcRows: 1, stmRows: 1, ms: 1 }, new ApiError('INVALID_INPUT', 'ยังไม่มีตารางราคาของปีงบนี้')];
+  await pg.open();
+  await pg.drop(hos());
+  await pg.click('#hp-check');
+  await pg.click('#hp-go');
+  assert.deepEqual(dashLinks(pg), [['2569', 'เปิดแดชบอร์ด PP ปีงบ 2569', '#/pp']]);
+  // the sync lines stay as they were (the links are not list items)
+  assert.deepEqual(pg.lines('#hp-res').slice(-2), ['ซิงก์ปีงบ 2569: สำเร็จ', 'ซิงก์ปีงบ 2570: ล้ม — ยังไม่มีตารางราคาของปีงบนี้']);
+  await pg.click('#hp-again');
+  assert.deepEqual(dashLinks(pg).map((l) => l[0]), ['2569', '2570']);
+  const asked = [];
+  const onAsk = (e) => asked.push(e.detail);
+  bus.addEventListener('fy-select', onAsk);
+  try {
+    pg.dom.root.querySelector('#hp-res a[data-pp-fy="2570"]').click();
+    await flush();
+    assert.deepEqual(asked, [{ fy: 2570, remount: false }]);
+  } finally { bus.removeEventListener('fy-select', onAsk); }
+});
+
+test('a FY waiting for its visits has no dashboard link', async (t) => {
+  const pg = openPage(t, { commits: { visits: { fys: [] }, statement: { fys: [{ fy: 2569, rows: 1, added: 1, replaced: 0, dup: 0, pp: 360 }] } } });
+  pg.back.answers['pp.sync.run'] = [new ApiError('INVALID_INPUT', 'ยังไม่มีข้อมูลรับบริการของปีงบ 2569')];
+  await pg.open();
+  await pg.drop(stm());
+  await pg.click('#hp-check');
+  await pg.click('#hp-go');
+  assert.deepEqual(dashLinks(pg), []);
+});
+
+// pp.imports.list rows (gas/src/PpImport.js ppImportsRows_).
+const PPI = (kind, at, files, added, fys = [2570]) => ({ importId: 'P' + at, kind, fys, fileNames: files, from: '', to: '', added, replaced: 0, pp: 0, by: 'clerk', at });
+
+test('the history lists the PP imports with the AR ones, newest first, naming the FYs; it is read again after a PP import', async (t) => {
+  const pg = openPage(t, { ppImports: { rows: [PPI('statement', '2026-12-24T07:20:00Z', ['stm.xls'], 594), PPI('visits', '2026-12-24T07:13:00Z', ['a.xls', 'b.xls'], 5947, [2569, 2570])] } });
+  pg.back.answers['ar.imports.list'] = [{ imports: [{ import_id: 'A1', kind: 'REP', username: 'ผู้ทดสอบ', started_at: '2026-12-24T07:15:00Z', file_names: 'stm.xls', row_count: 4, state: 'done' }] }];
+  await pg.open();
+  assert.deepEqual(pg.params('pp.imports.list'), [{ limit: 30 }]);
+  const hist = pg.dom.root.querySelectorAll('#h-hist table tbody tr').map((tr) => tr.querySelectorAll('td').map((td) => td.textContent.trim()));
+  assert.deepEqual(hist, [
+    [fmtDateTimeBE('2026-12-24T07:20:00Z'), 'PP Claim · ปีงบ 2570', 'Statement', 'clerk', 'stm.xls', '594', 'สำเร็จ'],
+    [fmtDateTimeBE('2026-12-24T07:15:00Z'), 'OPD UC', 'REP', 'ผู้ทดสอบ', 'stm.xls', '4', 'สำเร็จ'],
+    [fmtDateTimeBE('2026-12-24T07:13:00Z'), 'PP Claim · ปีงบ 2569, 2570', 'ทะเบียนบริการ', 'clerk', 'a.xls, b.xls', '5,947', 'สำเร็จ'],
+  ]);
+  // the file list warns only from the AR history: a file PP took before is not "imported before" into a register
+  await pg.drop(xlsxFile('a.xls', [HOS_HEAD, hosRow(1)]));
+  assert.ok(!pg.under('a.xls').includes('เคยนำเข้า'));
+  await pg.drop(hos());
+  await pg.click('#hp-check');
+  const from = pg.dom.calls.length;
+  await pg.click('#hp-go');
+  assert.equal(pg.params('pp.imports.list', from).length, 1, 'read again after the PP commit');
+});
+
+test('a PP history that cannot be read leaves the AR history and says so; an account without pp.import never asks', async (t) => {
+  const pg = openPage(t, { ppImports: new Error('x') });
+  pg.back.answers['ar.imports.list'] = [{ imports: [{ import_id: 'A1', kind: 'SETUP', username: 'ผู้ทดสอบ', started_at: '2026-12-24T07:15:00Z', file_names: 'hos.xls', row_count: 4, state: 'done' }] }];
+  await pg.open();
+  assert.equal(pg.dom.root.querySelectorAll('#h-hist table tbody tr').length, 1);
+  assert.ok(pg.text('#h-hist').includes('โหลดประวัติ PP Claim ไม่สำเร็จ'));
+  const ar = openPage(t, { caps: ['ar.import'] });
+  await ar.open();
+  assert.deepEqual(ar.params('pp.imports.list'), []);
+  assert.ok(!ar.text('#h-hist').includes('PP Claim'));
 });
