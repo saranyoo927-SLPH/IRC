@@ -148,6 +148,8 @@ test('report reuses the result of the same params', async () => {
   assert.equal(env.calls.length, 1);
   const o = overlay();
   assert.ok(o && o.getAttribute('role') === 'dialog' && o.getAttribute('aria-modal') === 'true');
+  assert.equal(o.getAttribute('aria-label'), 'หน้าทดสอบ · ปีงบ 2570');
+  assert.equal(o.querySelector('.iris-report h2').textContent, 'หน้าทดสอบ · ปีงบ 2570');
   assert.equal(o.parentNode, document.body);
   assert.ok(o.textContent.includes('ย่อหน้า 1') && o.textContent.includes('บันทึกเป็น PDF'));
   for (const id of ['iris-word', 'iris-pdf', 'iris-copy', 'iris-close']) assert.ok(o.querySelector('#' + id), id);
@@ -257,6 +259,7 @@ test('copy: writes the plain text; no clipboard gives copyFail; card button shar
   const rm = buildIrisReport({ page: a.report(), scopeLabel: a.scopeLabel(), asOfText: a.asOfText(), nowIso: '2026-12-23T00:00:00.000Z', filterNote: '', iris: result(), irisError: '' });
   assert.equal(written.length, 1);
   assert.ok(written[0].includes('ย่อหน้า 1') && written[0].includes(rm.title) && !written[0].includes('<'));
+  assert.equal(written[0].split('\n')[0], 'หน้าทดสอบ · ปีงบ 2570');
   assert.equal(written[0].split('\n').length, reportPlainText(rm).split('\n').length);
   assert.equal(env.root.querySelector('#iris-status').textContent, IRIS_TEXT.copyOk);
   env.root.querySelector('#iris-report').click();

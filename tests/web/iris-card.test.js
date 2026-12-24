@@ -25,6 +25,8 @@ test('unknown status falls back to yellow, unknown level to info', () => {
 test('card has header, action prefix, ordered list, meta and the two buttons', () => {
   const s = irisCardHtml(evil(), { at: '2026-12-18T03:00:00.000Z', scopeLabel: 'ปีงบ 2570' }).toString();
   assert.ok(s.includes('img/iris/iris.svg') && s.includes(IRIS_TEXT.done));
+  assert.ok(s.includes('<strong>' + IRIS_TEXT.done + ' · ปีงบ 2570</strong>'), 'the header names the period');
+  assert.ok(irisCardHtml(evil(), {}).toString().includes('<strong>' + IRIS_TEXT.done + '</strong>'));
   assert.ok(s.includes('แนะนำ: ') && s.includes('<ol>') && s.includes('🔴 ความเสี่ยงสูง'));
   assert.ok(s.includes('รุ่น ') && s.includes('วิเคราะห์เมื่อ ') && s.includes('ข้อมูล ณ ') && s.includes('ปีงบ 2570'));
   assert.ok(s.includes('data-iris-copy') && s.includes('data-iris-close') && s.includes(IRIS_TEXT.disclaimer));

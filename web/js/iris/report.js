@@ -40,7 +40,9 @@ export function buildIrisReport({ page, scopeLabel, asOfText, nowIso, filterNote
       note: cut ? `แสดง ${IRIS_TABLE_MAX} จาก ${total} แถว ดูทั้งหมดในหน้า ${t.moreHref}` : '' };
   });
   const fileName = ('รายงาน_' + page.shortName + '_' + scopeLabel).replace(/[\s·/\\:*?"<>|]/g, '') + '.docx';
-  return { title: page.title, subtitle, summary, irisMissing, tiles: page.tiles || [], charts: page.charts || [], tables, findings, recommendations, disclaimer: IRIS_TEXT.disclaimer, fileName };
+  // The title names the period, so the Word heading, the preview, the dialog label and the copied text all carry it.
+  const title = [page.title, str(scopeLabel)].filter(Boolean).join(' · ');
+  return { title, subtitle, summary, irisMissing, tiles: page.tiles || [], charts: page.charts || [], tables, findings, recommendations, disclaimer: IRIS_TEXT.disclaimer, fileName };
 }
 
 const findingLine = (f) => `[${f.level}] ${f.title} — ${f.detail}${f.action ? ' แนะนำ: ' + f.action : ''}`;

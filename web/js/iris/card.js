@@ -44,7 +44,7 @@ export function irisCardHtml(res, { at, scopeLabel, asOfText, filterNote } = {})
   const asOf = asOfText || (res && res.asOf ? 'ข้อมูล ณ ' + fmtDateTimeBE(res.asOf) : '');
   const meta = ['รุ่น ' + (str(res && res.model) || '—'), 'วิเคราะห์เมื่อ ' + (at ? fmtDateTimeBE(at) : '—'), asOf, str(scopeLabel)].filter(Boolean).join(' · ');
   return html`<div class="ai-result iris-card">
-    <div class="iris-card-head"><img class="iris-card-logo" src="img/iris/iris.svg" alt=""> <strong>${IRIS_TEXT.done}</strong></div>
+    <div class="iris-card-head"><img class="iris-card-logo" src="img/iris/iris.svg" alt=""> <strong>${[IRIS_TEXT.done, str(scopeLabel)].filter(Boolean).join(' · ')}</strong></div>
     <div class="ai-status" data-st="${stat.st}"><span aria-hidden="true">${stat.icon}</span> <strong>${statText}</strong></div>
     <p>${str(r.summary)}</p>
     ${findings.map(findingHtml)}

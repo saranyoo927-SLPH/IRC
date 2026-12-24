@@ -34,6 +34,9 @@ test('subtitle, file name and filterNote', () => {
   assert.equal(rm.subtitle[2], 'ตัวกรองบางอย่าง');
   assert.equal(base().subtitle.length, 2);
   assert.equal(base().fileName, 'รายงาน_ClaimCenter_ปีงบ2570.docx');
+  assert.equal(rm.title, 'รายงาน Claim Center · ปีงบ 2570');
+  assert.equal(base({ scopeLabel: 'ปีงบ 2570 · เดือน พ.ย. 2568' }).title, 'รายงาน Claim Center · ปีงบ 2570 · เดือน พ.ย. 2568');
+  assert.equal(base({ scopeLabel: '' }).title, 'รายงาน Claim Center');
   assert.ok(!/[/\\:*?"<>|]/.test(base({ scopeLabel: 'a/b\\c:d*e?f"g<h>i|j · k' }).fileName.replace('.docx', '')));
 });
 
@@ -68,6 +71,7 @@ test('plain text: header, bullets, no tables, charts, markup or emoji', () => {
   const t = reportPlainText(rm);
   const lines = t.split('\n');
   assert.deepEqual(lines.slice(0, 4), [rm.title, ...rm.subtitle]);
+  assert.equal(lines[0], 'รายงาน Claim Center · ปีงบ 2570');
   assert.equal(lines[4], '');
   assert.ok(t.includes('บทสรุป\n') && t.includes('ตัวชี้วัดหลัก\n') && t.includes('ข้อสังเกต\n') && t.includes('ข้อเสนอแนะ\n'));
   assert.ok(t.includes('• ยอดเรียกเก็บ: 1,000 บาท (ปีงบ 2570)') && t.includes('• อัตราจ่าย: 90%\n'));
@@ -89,6 +93,8 @@ test('preview escapes everything and shows images or the missing-chart note', ()
   const none = reportPreviewHtml(rm, []).toString();
   assert.ok(none.includes('ไม่มีกราฟ (โหลดตัววาดกราฟไม่สำเร็จ)') && !none.includes('<img src=x'));
   for (const h of ['1. บทสรุป', '2. ตัวชี้วัดหลัก', '3. กราฟ', '5. ข้อสังเกตและข้อเสนอแนะ']) assert.ok(none.includes(h), h);
+  assert.ok(reportPreviewHtml(base(), []).toString().includes('<h2>รายงาน Claim Center · ปีงบ 2570</h2>'));
+  assert.equal(reportDocxModel(base()).title, 'รายงาน Claim Center · ปีงบ 2570');
   assert.ok(!reportPreviewHtml(base(), []).toString().includes('<img'));
 });
 
