@@ -53,6 +53,8 @@ test('monthly chart follows the month shown', () => {
 
 test('tables: funds with the alert as text, services; strings only; no SMT PP', () => {
   assert.deepEqual(ALL.tables.map((t) => t.title), ['รายกองทุน', 'PP(AI) รายบริการ']);
+  // the fund rows are PPFS price categories (บริการ 1 บริการฝากครรภ์…), not insurance funds: the column says so, as the page does
+  assert.equal(ALL.tables[0].columns[0], 'หมวดบริการ');
   assert.equal(ALL.tables[0].columns.at(-1), 'Executive Alert');
   assert.equal(ALL.tables[0].rows[0].at(-1), 'วิกฤต');
   assert.equal(ONE.tables[0].rows[0].at(-1), '—');
