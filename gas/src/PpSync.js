@@ -691,7 +691,9 @@ function ppSyncSlotRows_(svc, E, run, svcRows, stmRows, cases, summary, ruleHeal
       date: s.date || '', month: E.monthKey(s.date), fund: E.normText(s.fund_sub) || 'ไม่ระบุ', service: ppSyncExtraService_(it),
       hn: s.hn || '', cid: s.cid || '', name: s.name || '',
       rep: (viaKtb && it.ktb ? String(it.ktb.rep || '') : s.rep_ref) || '', seq: s.seq || '', ref_source: ppSyncRefSource_(E, s),
-      expected: viaKtb ? money(E.num(it.rate) * E.num(it.qty)) : 0, paid: money(e.x.paid), status: e.x.status, rule: '', stm_ids: '',
+      // an ineligible KTB item (no 13-digit ID, out of criteria) cannot be claimed: it expects nothing
+      expected: viaKtb && e.x.status !== 'ineligible' ? money(E.num(it.rate) * E.num(it.qty)) : 0,
+      paid: money(e.x.paid), status: e.x.status, rule: '', stm_ids: '',
       reason: e.x.reason || '', route: e.x.route,
     });
   });

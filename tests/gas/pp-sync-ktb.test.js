@@ -136,6 +136,17 @@ test('age-out FPG with no group: ineligible, no ktb-missing; age-out FPG paid by
   assert.deepEqual([s.count, s.ktb, s.ineligible, s.topStatus], [1, 1, 1, 'ktb-paid']);
 });
 
+test('KTB-route FPG with no 13-digit ID: ineligible with expected 0 (it cannot be claimed), not counted as KTB money', () => {
+  const p = { ...P(30), cid: '' };
+  const v = fpgVisit(p, '2026-01-05');
+  const f = setup({ visits: [v] });
+  sync(f);
+  const row = svcRow(f, keyOf(v, 'PPFS-062'));
+  assert.deepEqual([row.status, row.route, row.reason, row.expected, row.paid], ['ineligible', 'ktb', 'ไม่มีเลขบัตร จับคู่ KTB ไม่ได้', '0', '0']);
+  assert.deepEqual([live(f, 'EXC').length, agg(f, 'cards').atRisk], [0, 0]);
+  assert.deepEqual(counts(agg(f, 'ktb')), ZERO_KTB);
+});
+
 test('KTB-only group in the FY becomes an SVC row; a group outside the FY is not added; hosxpMissed vs noRegistryMonth', () => {
   const [p7, p8, p9, p10, p11] = [P(7), P(8), P(9), P(10), P(11)];
   const anc = ancVisit(p7, '2026-03-12');
