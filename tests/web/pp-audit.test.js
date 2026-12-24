@@ -104,6 +104,22 @@ test('pp audit: audit row shows reason; ktb-denied links #/dmis/cases', () => {
   assert.ok(!plainDet.includes('KTB จ่าย') && plainDet.includes('ไม่ใช่&lt;คนไทย&gt;') && plainDet.includes('PP(AI) ที่ได้รับ ฿0'));
 });
 
+test('pp audit: the KTB money line shows only for money KTB paid', () => {
+  const detail = (o) => AV.detailHtml({ ...arow({ service: 'FPG', expected: 40, route: 'ktb', ...o }), statements: [], rule: '', refSource: 'none' });
+  const paid = detail({ status: 'ktb-paid', paid: 52.5 });
+  assert.ok(paid.includes('KTB จ่าย ฿52.50 (นับใน DMIS)') && paid.includes('PP(AI) ที่ได้รับ —'));
+  // a ktb-paid item outside the criteria still got KTB money
+  assert.ok(detail({ status: 'ktb-paid', paid: 40, reason: 'อายุไม่อยู่ในเกณฑ์ (35–59 ปี)' }).includes('KTB จ่าย ฿40 (นับใน DMIS)'));
+  // no money, or SSO money (KT099 is collected from the SSO, not paid by KTB): the status says what happened
+  for (const o of [{ status: 'ktb-waiting', paid: 0 }, { status: 'ktb-missing', paid: 0 }, { status: 'ktb-denied', paid: 0, reason: 'KTB ไม่ชดเชย · C01 x' },
+    { status: 'ktb-sso', paid: 0 }, { status: 'ktb-sso', paid: 40 }, { status: 'ineligible', paid: 0, reason: 'ไม่มีเลขบัตร จับคู่ KTB ไม่ได้' },
+    { status: 'ktb-paid', paid: 0 }]) {
+    const d = detail(o);
+    assert.ok(!d.includes('KTB จ่าย'), JSON.stringify(o));
+    assert.ok(d.includes('PP(AI) ที่ได้รับ —'), JSON.stringify(o));
+  }
+});
+
 const { installDom, flush } = await import('../helpers/fake-dom.js');
 
 // Mounts the audit page signed in with caps, the API answered by api; runs fn(dom), then puts the globals back.

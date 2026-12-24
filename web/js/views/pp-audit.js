@@ -18,6 +18,9 @@ const statusName = (s) => STATUS_LABEL[s] || dash(s);
 const refName = (s) => REF_SOURCE_LABEL[s] || dash(s);
 // A Krungthai-route row's paid amount is KTB money, counted in DMIS: it never shows as PP(AI).
 const ppPaid = (r) => (r.route === 'ktb' ? '—' : money(r.paid));
+// Only money KTB paid gets a line of its own: a KT099 (ktb-sso) row's money is collected from the SSO, and a row with
+// none (waiting, missing, denied, outside the criteria) is told by its status.
+const ktbPaidLine = (d) => d.route === 'ktb' && d.status !== 'ktb-sso' && Number(d.paid) > 0;
 
 // The reason of a row; a KTB denial is followed up on the DMIS page, so its row links there.
 const reasonHtml = (r) => {
@@ -38,7 +41,7 @@ export function detailHtml(d) {
   const stms = (d.statements || []).map((s) => html`<tr><td>${dash(s.rep)}</td><td>${s.date ? fmtDateBE(s.date) : '—'}</td><td class="num">${money(s.pp)}</td><td class="num">${money(s.amount)}</td></tr>`);
   return html`<p><strong>${dash(d.service)}</strong> · ${dash(d.fund)} · ${d.date ? fmtDateBE(d.date) : '—'} · ${dash(d.name)} · HN ${dash(d.hn)}</p>
     <p>ตามสิทธิ ${money(d.expected)} · PP(AI) ที่ได้รับ ${ppPaid(d)} · ${statusName(d.status)}</p>
-    ${d.route === 'ktb' ? html`<p>KTB จ่าย ${money(d.paid)} (นับใน DMIS)</p>` : ''}
+    ${ktbPaidLine(d) ? html`<p>KTB จ่าย ${money(d.paid)} (นับใน DMIS)</p>` : ''}
     ${d.reason ? html`<p>เหตุผล: ${d.reason}</p>` : ''}
     <h3>แถว Statement ที่จัดสรรให้</h3>${stms.length ? html`<div class="table-wrap"><table><thead><tr><th>REP</th><th>วันที่</th><th class="num">PP(AI)</th><th class="num">ยอดที่บริการนี้ได้รับ</th></tr></thead><tbody>${stms}</tbody></table></div>` : html`<p class="muted">ไม่มีแถว Statement</p>`}
     <h3>กฎที่ใช้</h3><p>${dash(d.rule)}</p>
