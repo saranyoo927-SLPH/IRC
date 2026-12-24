@@ -32,8 +32,9 @@ function ppDataFys_(settings) {
   return out.sort(function (a, b) { return a - b; });
 }
 
-// Months ('yyyy-mm') from the FY's first month to today's month or the FY's last, whichever is earlier, that hold no
-// imported visit. data = ppDataOf_(...); [] when the FY holds no visits at all. today = 'yyyy-mm-dd'.
+// Months ('yyyy-mm') from the FY's first month to last month or the FY's last, whichever is earlier, that hold no
+// imported visit: today's month is not over, so it is never "missing". data = ppDataOf_(...); [] when the FY holds no
+// visits at all. today = 'yyyy-mm-dd', the Bangkok date of the run's clock (svc.clock.today()).
 function ppDataMissingMonths_(data, fy, today) {
   if (!data.visitsN) return [];
   const out = [];
@@ -41,7 +42,7 @@ function ppDataMissingMonths_(data, fy, today) {
   const last = String(today || '').slice(0, 7);
   for (let i = 0; i < 12; i++) {
     const key = y + '-' + (m < 10 ? '0' : '') + m;
-    if (key > last) break;
+    if (key >= last) break;
     if (!data.months[key]) out.push(key);
     m++;
     if (m > 12) { m = 1; y++; }

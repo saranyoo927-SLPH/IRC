@@ -10,8 +10,8 @@ import { PP_VISITS, PP_STMROWS, PP_STM, stmOf } from '../fixtures/pp/visits.js';
 const { ctx: G, ev } = loadGas();
 
 // The fixture's visits and Statement rows in IRC-PP-DATA, with the FY 2569 seed prices (and those of `fys`).
-function seeded({ visits = PP_VISITS, stm = PP_STMROWS, fys = [2569] } = {}) {
-  const f = makeFakeSvc({ props: { PIN_PEPPER: 'pep' } });
+function seeded({ visits = PP_VISITS, stm = PP_STMROWS, fys = [2569], now } = {}) {
+  const f = makeFakeSvc({ props: { PIN_PEPPER: 'pep' }, ...(now ? { now } : {}) });
   fys.forEach((fy) => f.svc.store('pp').append('PRICES', G.ppSeedPriceRows_(fy)));
   seedPpData(f, G, { visits, stm });
   return f;
@@ -58,19 +58,37 @@ test('pp dashboard: no-data, not-synced, then numbers from AGG', () => {
   assert.equal(call(f, G, null, 'pp.dashboard', { fy: 2569, month: 'nope' }).ok, false);
 });
 
-test('pp dashboard: missingMonths are the FY months up to now (or the FY end) without imported visits', () => {
-  // Today is 2026-12-15: FY 2569 is over, FY 2570 runs October to December so far.
+test('pp dashboard: missingMonths are the finished FY months (up to last month, or the FY end) without imported visits', () => {
+  // Today is 2026-12-15: FY 2569 is over, FY 2570 has run October to December so far; December is not over, so it
+  // is not "missing" yet.
   const f = synced({ fys: [2569, 2570] });
   sync(f, 2570);
   const months = (fy) => call(f, G, null, 'pp.dashboard', { fy }).data.missingMonths;
   assert.deepEqual(months(2569), ['2025-10', '2026-06', '2026-08', '2026-09']);
-  assert.deepEqual(months(2570), ['2026-11', '2026-12']);
+  assert.deepEqual(months(2570), ['2026-11']);
   // A month view carries the same list.
   assert.deepEqual(call(f, G, null, 'pp.dashboard', { fy: 2569, month: '2025-11' }).data.missingMonths, months(2569));
   // No visits left: nothing is "missing", the slot is shown as stale.
   G.ppDataCommitWrites_(f.svc, [{ kind: 'VISITS', fy: 2570, rows: [] }], 'seed');
   const d = call(f, G, null, 'pp.dashboard', { fy: 2570 }).data;
   assert.deepEqual([d.missingMonths, d.staleSource], [[], true]);
+});
+
+test('ppDataMissingMonths_ leaves out the current month, by the Bangkok date', () => {
+  const data = { visitsN: 3, months: { '2026-10': 3 } };
+  assert.deepEqual(plain(G.ppDataMissingMonths_(data, 2570, '2026-12-15')), ['2026-11']);
+  assert.deepEqual(plain(G.ppDataMissingMonths_(data, 2570, '2026-12-01')), ['2026-11']);
+  assert.deepEqual(plain(G.ppDataMissingMonths_(data, 2570, '2026-11-30')), []);
+  assert.deepEqual(plain(G.ppDataMissingMonths_(data, 2570, '2026-10-01')), []);
+  // a finished FY: every month without visits, September included
+  assert.deepEqual(plain(G.ppDataMissingMonths_({ visitsN: 1, months: { '2025-10': 1 } }, 2569, '2026-12-15')).slice(-2), ['2026-08', '2026-09']);
+  // The run's clock: 00:30 on 1 December in Bangkok is still 30 November in UTC; December is the current month.
+  const dec1 = seeded({ fys: [2570], now: '2026-12-01T00:30:00+07:00' });
+  sync(dec1, 2570);
+  assert.deepEqual(call(dec1, G, null, 'pp.dashboard', { fy: 2570 }).data.missingMonths, ['2026-11']);
+  const nov30 = seeded({ fys: [2570], now: '2026-11-30T23:30:00+07:00' });
+  sync(nov30, 2570);
+  assert.deepEqual(call(nov30, G, null, 'pp.dashboard', { fy: 2570 }).data.missingMonths, []);
 });
 
 test('pp dashboard: a service\'s rate leaves its over-limit rows out (FY services and month view): rate 100, ineligible 1', () => {
