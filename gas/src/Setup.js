@@ -87,6 +87,9 @@ function setup() {
   seedIfEmpty_(pp.ss, 'PRICES', ppSeedPriceRows_(2569), log, SCHEMA.pp);
   ppEnsureNightlyTriggers_(log);
 
+  provisionSpreadsheet_(props, 'CT_SPREADSHEET_ID', 'IRC-CT', SCHEMA.ct, log);
+  ctEnsureNightlyTriggers_(log);
+
   if (!props.getProperty('PIN_PEPPER')) {
     props.setProperty('PIN_PEPPER', Utilities.getUuid() + Utilities.getUuid());
     log.push('สร้าง PIN_PEPPER');
@@ -196,4 +199,24 @@ function shareUpstreamKeyKpiWithBill() {
   const svcYears = [fyOfYmd_(svc.clock.today()), fyOfYmd_(svc.clock.today()) - 1];
   svcYears.forEach(function (y) { clearUpstreamCache_(svc, 'KPI:' + y); });
   Logger.log('ตั้งรหัส KPI ให้ตรงกับรหัสของระบบเรียกเก็บแล้ว');
+}
+
+// Daily triggers of `handler` at `hours`, one per hour. A trigger does not expose its hour, so the installed hours are
+// kept in script property `propKey`; if the trigger count disagrees, all of the handler's triggers are rebuilt.
+function ensureDailyTriggers_(handler, hours, propKey, label, log) {
+  const props = PropertiesService.getScriptProperties();
+  const existing = ScriptApp.getProjectTriggers().filter(function (t) { return t.getHandlerFunction() === handler; });
+  let done = [];
+  try { done = JSON.parse(props.getProperty(propKey) || '[]'); } catch (e) { done = []; }
+  if (existing.length !== done.length) {
+    existing.forEach(function (t) { ScriptApp.deleteTrigger(t); });
+    done = [];
+  }
+  hours.forEach(function (h) {
+    if (done.indexOf(h) !== -1) return;
+    ScriptApp.newTrigger(handler).timeBased().everyDays(1).atHour(h).create();
+    done.push(h);
+    log.push('ติดตั้งตัวตั้งเวลา' + label + ' ตอน ' + h + ':00');
+  });
+  props.setProperty(propKey, JSON.stringify(done));
 }

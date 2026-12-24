@@ -38,6 +38,9 @@ const CONFIG = {
   PP_PATTERN_MIN_CASES: 3,
   PP_PREV_FY_UNTIL_MMDD: '03-31',
   PP_NIGHTLY_HOURS: [2, 3],
+  CT_NIGHTLY_HOURS: [4],
+  CT_PAGE_SIZE: 100,
+  CT_MAX_ROWS: 20000,
 };
 
 const SCHEMA = {
@@ -75,7 +78,24 @@ const SCHEMA = {
     PATTERNS: ['pattern_id', 'fy', 'components_json', 'total', 'cases_n', 'active', 'promoted_by', 'promoted_at'],
     SYNC_LOG: ['run_id', 'fy', 'trigger', 'by', 'started_at', 'finished_at', 'status', 'slot', 'svc_rows', 'stm_rows', 'tabs_read', 'tabs_skipped', 'warnings', 'ms'],
   },
+  ct: {
+    ORDERS: ['type', 'ep_key', 'hn', 'ct_date', 'ct_time', 'ct_order', 'qty', 'price', 'billed', 'right_name', 'import_id'],
+    LEGACY: ['ep_key', 'comp', 'total', 'import_id'],
+    EPISODES: ['ep_key', 'type', 'ar_reg', 'ar_found', 'has_rep', 'comp', 'total', 'match', 'synced_at'],
+    RIGHTS: ['right_name', 'main_right', 'billing', 'updated_at', 'updated_by'],
+    COSTS: ['ct_order', 'cost', 'from_date', 'updated_at', 'updated_by'],
+    IMPORTS: ['import_id', 'username', 'started_at', 'finished_at', 'file_names', 'kind', 'row_count', 'range', 'result'],
+    SYNC: ['key', 'value'],
+  },
 };
+
+// CT Scan tracking: the six main rights, the three billing kinds, the compensation statuses (spec 6.6) and the keys an
+// import row may carry (spec 6.11). Right names, CT names and costs have no defaults in code.
+const CT_MAIN_RIGHTS = ['UC ในCUP', 'UC นอกCUP', 'จ่ายตรง', 'ประกันสังคม', 'พรบ.', 'ชำระเงินเอง'];
+const CT_BILLINGS = ['เหมาจ่ายรายหัวใน CUP', 'UC ในเครือข่ายจ.ร้อยเอ็ด', 'เรียกเก็บได้'];
+const CT_STATUSES = ['AR_PAID', 'LEGACY', 'CAPITATION', 'SELF_PAY', 'WAIT_REP', 'AMBIGUOUS', 'NOT_FOUND'];
+const CT_WAITING = ['WAIT_REP', 'AMBIGUOUS', 'NOT_FOUND'];
+const CT_ROW_KEYS = ['n', 'type', 'ep', 'hn', 'date', 'time', 'order', 'qty', 'price', 'billed', 'right', 'main_right', 'billing', 'cost', 'comp', 'total'];
 
 // Result sheets written per sync run (slot A/B); the columns of each kind. STM hn/cid are for the backend's patient
 // check (pp.verify.save) only: no response maps them.

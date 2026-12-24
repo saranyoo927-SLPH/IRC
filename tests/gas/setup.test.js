@@ -157,5 +157,40 @@ test('setup: IRC-PP provisioned, 81 prices for 2569, nightly triggers at 2 and 3
   // other projects' triggers are left alone
   sa.triggers.push({ handler: 'other', hour: 5 });
   GG.setup();
-  assert.equal(sa.triggers.length, 3);
+  assert.equal(sa.triggers.length, 4); // ppNightlySync x2, ctNightlySync, other
+});
+
+test('setup: IRC-CT provisioned with SCHEMA.ct sheets, empty RIGHTS/COSTS, one ctNightlySync trigger at 4, idempotent', async () => {
+  const { makeSheetsStub } = await import('../helpers/sheets-stub.js');
+  const stub = makeSheetsStub();
+  const sa = makeScriptAppStub();
+  const store = { ADMIN_USERNAME: 'admin', PIN_PEPPER: 'pep', ADMIN_PIN: '123456' };
+  const { ctx: GG, ev } = loadGas({
+    SpreadsheetApp: stub.SpreadsheetApp,
+    ScriptApp: sa.ScriptApp,
+    PropertiesService: { getScriptProperties: () => ({
+      getProperty: (k) => (k in store ? store[k] : null),
+      setProperty: (k, v) => { store[k] = String(v); },
+      deleteProperty: (k) => { delete store[k]; },
+    }) },
+    Logger: { log: () => {} },
+    Utilities: { getUuid: () => 'u' },
+  });
+  GG.makeServices_ = () => makeFakeSvc({ props: { PIN_PEPPER: 'pep' } }).svc;
+  GG.setup();
+  const id = store.CT_SPREADSHEET_ID;
+  assert.ok(id);
+  const book = stub.books.get(id);
+  assert.equal(book.title, 'IRC-CT');
+  const schema = JSON.parse(JSON.stringify(ev('SCHEMA.ct')));
+  assert.deepEqual(book.api.getSheets().map((s) => s.getName()), Object.keys(schema));
+  const st = GG.makeSheetStore_(id);
+  assert.equal(st.read('RIGHTS').length, 0);
+  assert.equal(st.read('COSTS').length, 0);
+  const mine = () => sa.triggers.filter((t) => t.handler === 'ctNightlySync');
+  assert.deepEqual(mine().map((t) => [t.kind, t.days, t.hour]), [['time', 1, 4]]);
+  GG.setup();
+  assert.equal(store.CT_SPREADSHEET_ID, id);
+  assert.deepEqual(mine().map((t) => [t.kind, t.days, t.hour]), [['time', 1, 4]]);
+  assert.deepEqual(sa.triggers.filter((t) => t.handler === 'ppNightlySync').map((t) => t.hour), [2, 3]);
 });
