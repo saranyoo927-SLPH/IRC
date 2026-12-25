@@ -1,6 +1,7 @@
 // PP Claim: reads the fields of one HOSxP OPD visit (BH labels, age, sex, Thai ID, disease codes). Pure functions.
 
-// Kinds in the order of the price-code table (spec 8.1), then inject and fit (8.2).
+// Kinds in the order of the price-code table (spec 8.1), then inject and fit (8.2), then the two child anemia services
+// new in 2569 (criteria p.94), which HOSxP gives no label of their own (see PP_CHILD_MONTHS_).
 const PP_BH_KINDS_ = [
   { kind: 'anc', label: 'ฝากครรภ์', code: 'PPFS-001', defaultOn: true, group: 'pregnancy' },
   { kind: 'lab1', label: 'Lab 1', code: 'PPFS-002', defaultOn: true, group: 'pregnancy' },
@@ -24,7 +25,9 @@ const PP_BH_KINDS_ = [
   { kind: 'risk90004', label: 'คัดกรองปัจจัยเสี่ยง', code: null, defaultOn: false },
   { kind: 'cervical', label: 'มะเร็งปากมดลูก', code: null, defaultOn: false },
   { kind: 'inject', label: 'ยาฉีดคุมกำเนิด', code: 'PPFS-032', defaultOn: true },
-  { kind: 'fit', label: 'FIT', code: 'PPFS-070', defaultOn: true }
+  { kind: 'fit', label: 'FIT', code: 'PPFS-070', defaultOn: true },
+  { kind: 'child-hb', label: 'ตรวจ Hb/Hct เด็ก', code: 'PPFS-080', defaultOn: true },
+  { kind: 'child-iron', label: 'ยาน้ำเสริมธาตุเหล็กเด็ก', code: 'PPFS-081', defaultOn: true }
 ];
 
 // Token in the last parenthesis group of a BH label -> kind. A trailing * on the token is a wildcard.
@@ -44,6 +47,12 @@ const PP_BH_TOKEN_KIND_ = [
 const PP_BILL_ITEMS_ = [{ kind: 'anc', re: /ฝากครรภ์/ }, { kind: 'preg-test', re: /ทดสอบการตั้งครรภ์/ }, { kind: 'iron', re: /ยาเม็ดเสริมธาตุเหล็ก/ }];
 const PP_CBC_KINDS_ = ['lab1', 'us'];
 const PP_CBC_LAB_RE_ = /\bCBC\b/i;
+// A child's 14001 label (HOSxP tags it from dx Z13.0, as for an adult) is not service 18: with a CBC lab it is the
+// Hb/Hct screening (child-hb), with an iron drug dispensed the iron syrup (child-iron), with neither no item (owner
+// 2026-12-25). Child: an age under PP_CHILD_MONTHS_ months. The import keeps the drugs PP_IRON_DRUG_RE_ matches in
+// fp_drugs (web/js/import/pp-extract.js PP_IRON_DRUG_PATTERN; a test pins it).
+const PP_CHILD_MONTHS_ = 156;
+const PP_IRON_DRUG_RE_ = /ferr|iron|fer[- ]?in[- ]?sol|ธาตุเหล็ก/i;
 
 const PP_FP_DRUGS_ = [{ kind: 'inject', re: /\bDMPA\b/i }, { kind: 'pill-comb', re: /\bANNA\b/i }, { kind: 'pill-prog', re: /\bEXLUTON\b/i }];
 const PP_FP_CHARGE_RE_ = /ค่าฉีดคุมกำเนิด/;
@@ -116,6 +125,12 @@ function ppKindOfCode_(code) {
 function ppAgeYears_(text) {
   const m = /^\s*(\d+)\s*-/.exec(String(text == null ? '' : text));
   return m ? Number(m[1]) : null;
+}
+
+// Months of "yy-mm-dd" (years * 12 + months); null when the text does not start that way.
+function ppAgeMonths_(text) {
+  const m = /^\s*(\d+)\s*-\s*(\d+)/.exec(String(text == null ? '' : text));
+  return m ? Number(m[1]) * 12 + Number(m[2]) : null;
 }
 
 function ppSexOf_(name) {

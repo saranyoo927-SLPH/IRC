@@ -64,3 +64,14 @@ test('charge names → the kinds they confirm (PP_BILL_ITEMS_)', () => {
   assert.equal(G.ppHasCbc_('Pregnancy Test | CBC.'), true); assert.equal(G.ppHasCbc_('cbc'), true);
   assert.equal(G.ppHasCbc_('HbA1C | CBCX'), false); assert.equal(G.ppHasCbc_(''), false);
 });
+test('child age in months, iron-drug names, the two child kinds', () => {
+  assert.equal(G.ppAgeMonths_('01-02-10'), 14); assert.equal(G.ppAgeMonths_('00-06-00'), 6); assert.equal(G.ppAgeMonths_(' 12-11-00'), 155);
+  assert.equal(G.ppAgeMonths_(''), null); assert.equal(G.ppAgeMonths_('1 ปี'), null); assert.equal(G.ppAgeMonths_(null), null);
+  assert.equal(ev('PP_CHILD_MONTHS_'), 156);
+  const re = ev('PP_IRON_DRUG_RE_');
+  for (const n of ['EUROFER-IRON 60 ML  (ferric hydroxide polymaltose', 'Fer in sol.(elemental iron 15mg/0.6ml) 15 mg/0.6ml', 'Ferrofolic', 'ยาน้ำเสริมธาตุเหล็ก']) assert.ok(re.test(n), n);
+  for (const n of ['DMPA 150 mg/ml inj', 'Paracetamol syrup', 'ANNA tab']) assert.ok(!re.test(n), n);
+  assert.deepEqual(plain(ev('PP_BH_KINDS_')).slice(-2), [
+    { kind: 'child-hb', label: 'ตรวจ Hb/Hct เด็ก', code: 'PPFS-080', defaultOn: true },
+    { kind: 'child-iron', label: 'ยาน้ำเสริมธาตุเหล็กเด็ก', code: 'PPFS-081', defaultOn: true }]);
+});

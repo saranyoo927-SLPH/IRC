@@ -411,6 +411,8 @@ test('limit text for the settings page', () => {
   assert.equal(t('PPFS-063'), 'อายุ 45–70 ปี · 1 ทุก 5 ปี');
   assert.equal(t('PPFS-067'), 'หญิง · อายุ 13–24 ปี · 1 ต่อคน');
   assert.equal(t('PPFS-070'), 'อายุ 50–70 ปี · 1 ทุก 2 ปี');
+  assert.equal(t('PPFS-080'), 'อายุ 6–12 เดือน หรือ 3–6 ปี · 1 ต่อช่วงอายุ');
+  assert.equal(t('PPFS-081'), 'อายุ 2 เดือน–12 ปี · 1 ต่อปีงบ');
   assert.equal(t('PPFS-033'), '');
 });
 
@@ -494,4 +496,64 @@ test('a hidden label still names its kind for the staff list; a charge counts as
   ]);
   assert.deepEqual(r.candidates.map((c) => c.hn), ['990000503']);
   assert.deepEqual(r.items.map((i) => [i.hn, i.code, i.src]), [['990000502', 'PPFS-029', 'BILL']]);
+});
+
+// A child's visit with the 14001 label (HOSxP's anemia-screening label, Z13.0) and no charge; o overrides anything.
+const KID = cid13('1', 7);
+const kid = (o = {}) => visit({ name: 'ด.ญ. ทดสอบ', cid: KID, bh: [BH.iron], pp_bill: '[]', ...o });
+const IRON = JSON.stringify([{ name: 'Fer in sol.(elemental iron 15mg/0.6ml)', qty: 1 }]);
+
+test("a child's 14001 label: with CBC Hb/Hct (PPFS-080), with an iron drug iron syrup (PPFS-081), with neither nothing", () => {
+  let r = build([kid({ labs: 'CBC.', age: '00-08-00' })]);
+  const hb = only(r, 'PPFS-080');
+  assert.deepEqual([hb.status, hb.rate, hb.src, hb.label, hb.kind, hb.qty, hb.reason], ['counted', 30, 'BH', BH.iron, 'child-hb', 1, '']);
+  assert.equal(r.items.length, 1);
+  r = build([kid({ fp_drugs: IRON, age: '02-00-00' })]);
+  const fe = only(r, 'PPFS-081');
+  assert.deepEqual([fe.status, fe.rate, fe.kind, fe.qty], ['counted', 50, 'child-iron', 1]);
+  assert.equal(r.items.length, 1);
+  r = build([kid({ labs: 'CBC.', fp_drugs: IRON, age: '00-10-00' })]);
+  assert.deepEqual(r.items.map((i) => i.code).sort(), ['PPFS-080', 'PPFS-081']);
+  assert.deepEqual(build([kid({ age: '00-10-00' })]).items, []);
+  // CBC and an iron drug without the label make no item
+  assert.deepEqual(build([kid({ bh: [], labs: 'CBC.', fp_drugs: IRON, age: '00-10-00' })]).items, []);
+  // a child's label is not service 18, so a visit imported before charges were read is not counted as missing them
+  assert.deepEqual(plain(build([kid({ labs: 'CBC.', age: '00-08-00', pp_bill: '' })]).billUnknownByFy), {});
+});
+
+test('child ages in months: the Hb/Hct bands, the iron-syrup range; 13 years or an unknown age is the adult rule', () => {
+  const st = (code, age, o = {}) => byCode(build([kid({ labs: 'CBC.', fp_drugs: IRON, age, ...o })]), code).map((i) => [i.status, i.reason]);
+  for (const a of ['00-06-00', '01-00-00', '03-00-00', '06-11-00']) assert.deepEqual(st('PPFS-080', a), [['counted', '']], a);
+  for (const a of ['00-05-29', '01-01-00', '02-11-00', '07-00-00']) assert.deepEqual(st('PPFS-080', a), [['ineligible', 'อายุไม่อยู่ในเกณฑ์ (6–12 เดือน หรือ 3–6 ปี)']], a);
+  assert.deepEqual(st('PPFS-081', '00-01-29'), [['ineligible', 'อายุไม่อยู่ในเกณฑ์ (2 เดือน–12 ปี)']]);
+  for (const a of ['00-02-00', '12-11-00']) assert.deepEqual(st('PPFS-081', a), [['counted', '']], a);
+  // 13 years: service 18, which needs its Ferrofolic charge
+  assert.deepEqual(build([kid({ labs: 'CBC.', fp_drugs: IRON, age: '13-00-00' })]).items, []);
+  const adult = build([kid({ labs: 'CBC.', age: '13-00-00', pp_bill: JSON.stringify([BILL.iron]) })]);
+  assert.deepEqual(adult.items.map((i) => [i.code, i.status]), [['PPFS-068', 'counted']]);
+  // an age that does not read as yy-mm-dd cannot say child: the adult rule too
+  assert.deepEqual(build([kid({ labs: 'CBC.', fp_drugs: IRON, age: '' })]).items, []);
+});
+
+test('child quotas: Hb/Hct once per age band, iron syrup once per fiscal year', () => {
+  const hb = (date, age) => kid({ date, age, labs: 'CBC.' });
+  let r = build([hb('2026-10-05', '00-07-00'), hb('2026-12-05', '00-09-00')]);
+  let a = byCode(r, 'PPFS-080');
+  assert.deepEqual(a.map((i) => i.status), ['counted', 'ineligible']);
+  assert.equal(a[1].reason, 'นับไปแล้วเมื่อ 5 ต.ค. 2569 (1 ครั้งต่อช่วงอายุ)');
+  r = build([hb('2026-10-05', '00-07-00'), hb('2029-01-05', '03-02-00')]);
+  assert.deepEqual(byCode(r, 'PPFS-080').map((i) => i.status), ['counted', 'counted']);
+  const fe = (date) => kid({ date, age: '02-00-00', fp_drugs: IRON });
+  r = build([fe('2026-10-05'), fe('2027-03-05'), fe('2027-10-05')]);
+  a = byCode(r, 'PPFS-081');
+  assert.deepEqual(a.map((i) => i.status), ['counted', 'ineligible', 'counted']);
+  assert.equal(a[1].reason, 'นับไปแล้วเมื่อ 5 ต.ค. 2569 (1 ครั้งต่อปีงบ)');
+});
+
+test("an adult's iron tablet in the drug list changes nothing: service 18 and the pill packs stand", () => {
+  const r = build([w({ bh: [BH.iron, BH.pillComb], pp_bill: JSON.stringify([BILL.iron]), age: '25-00-00',
+    fp_drugs: JSON.stringify([{ name: 'Ferrofolic', qty: 30 }, { name: 'ANNA tab', qty: 2 }]) })]);
+  assert.equal(only(r, 'PPFS-068').status, 'counted');
+  assert.equal(only(r, 'PPFS-030').qty, 2);
+  assert.equal(byCode(r, 'PPFS-081').length, 0);
 });

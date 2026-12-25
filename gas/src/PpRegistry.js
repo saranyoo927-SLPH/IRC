@@ -1,6 +1,7 @@
 // PP Claim: builds the PP registry from stored HOSxP visits (and Krungthai payment groups) under the NHSO 2569 criteria. Pure: no store, no clock.
 
-// Limits per price code (spec 8.4). Ages are whole years, inclusive.
+// Limits per price code (spec 8.4). Ages are whole years, inclusive; months: bands of the age in months, inclusive
+// (ppAgeMonths_), with monthsText their words; perBand: once per band per person (criteria 2569 p.94).
 const PP_LIMITS_ = {
   'PPFS-001': { sex: 'F', perVisit: 1 },
   'PPFS-002': { sex: 'F', perPregnancy: 1 },
@@ -20,7 +21,9 @@ const PP_LIMITS_ = {
   'PPFS-063': { age: [45, 70], everyDays: 1825, everyText: 'ทุก 5 ปี' },
   'PPFS-067': { sex: 'F', age: [13, 24], lifetime: 1 },
   'PPFS-068': { sex: 'F', age: [13, 45], perFy: 1 },
-  'PPFS-070': { age: [50, 70], everyDays: 730, everyText: 'ทุก 2 ปี' }
+  'PPFS-070': { age: [50, 70], everyDays: 730, everyText: 'ทุก 2 ปี' },
+  'PPFS-080': { months: [[6, 12], [36, 83]], monthsText: 'อายุ 6–12 เดือน หรือ 3–6 ปี', perBand: 1 },
+  'PPFS-081': { months: [[2, 155]], monthsText: 'อายุ 2 เดือน–12 ปี', perFy: 1 }
 };
 
 // Read-only text of a code's limits for the settings page; '' when the code has none.
@@ -30,6 +33,7 @@ function ppLimitText_(code) {
   const parts = [];
   if (l.sex === 'F') parts.push('หญิง');
   if (l.age) parts.push('อายุ ' + l.age[0] + '–' + l.age[1] + ' ปี');
+  if (l.months) parts.push(l.monthsText);
   if (l.perVisit) parts.push(l.perVisit + ' ต่อครั้งบริการ');
   if (l.perPregnancy) parts.push(l.perPregnancy + ' ต่อการตั้งครรภ์');
   if (l.perDelivery) parts.push('ไม่เกิน ' + l.perDelivery + ' ต่อการคลอด');
@@ -37,6 +41,7 @@ function ppLimitText_(code) {
   if (l.packsPerVisit) parts.push('ไม่เกิน ' + l.packsPerVisit + ' แผงต่อครั้ง รวมสองชนิดไม่เกิน ' + l.packsPerFy + ' แผงต่อปีงบ');
   if (l.everyDays) parts.push('1 ' + l.everyText);
   if (l.lifetime) parts.push('1 ต่อคน');
+  if (l.perBand) parts.push('1 ต่อช่วงอายุ');
   if (l.pair) parts.push('ต้องมีทั้งตรวจฟันและขัดฟัน');
   if (parts.length === 1 && l.sex === 'F') parts.push('ต่อครั้ง');
   return parts.join(' · ');
@@ -47,6 +52,13 @@ const PP_REG_SRC_RANK_ = { BH: 0, BILL: 1, DRUG: 2, DX: 3, KTB: 4 };
 function ppRegDay_(iso) {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso == null ? '' : iso));
   return m ? Math.round(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) / 86400000) : null;
+}
+
+// Index of the months band of a limit that holds an age in months: -1 outside every band, '?' for an unknown age.
+function ppRegBand_(lim, months) {
+  if (months === null || months === undefined) return '?';
+  for (let i = 0; i < lim.months.length; i++) if (months >= lim.months[i][0] && months <= lim.months[i][1]) return i;
+  return -1;
 }
 
 function ppRegPatient_(cid, hn) {
@@ -184,7 +196,7 @@ function ppBuildRegistry_(args) {
       hn: v.hn, cid: v.cid, name: v.name, right: v.right_main, rep: v.rep, seq: v.seq, qty: 0, qtyIn: qtyIn, rate: 0, category: '', priceName: '',
       status: 'counted', reason: '', ktb: null
     };
-    facts.set(it, { lmp: v.lmp || '', gravida: ppRegGravida_(v.gravida), age: ppAgeYears_(v.age) });
+    facts.set(it, { lmp: v.lmp || '', gravida: ppRegGravida_(v.gravida), age: ppAgeYears_(v.age), months: ppAgeMonths_(v.age) });
     const p = priceOf(it.fy, it.code);
     if (p) { it.rate = ppRegRate_(p.rate); it.category = p.category; it.priceName = p.name; }
     return it;
@@ -211,6 +223,9 @@ function ppBuildRegistry_(args) {
     const pillItems = {};
     const bill = ppRegBill_(v.pp_bill);
     const cbc = ppHasCbc_(v.labs);
+    const months = ppAgeMonths_(v.age);
+    const child = months !== null && months < PP_CHILD_MONTHS_;
+    const ironDrug = drugs.some(function (d) { return PP_IRON_DRUG_RE_.test(String(d && d.name != null ? d.name : '')); });
     let billMissing = false;
     labels.forEach(function (label) {
       const kind = ppBhKind_(label);
@@ -221,6 +236,11 @@ function ppBuildRegistry_(args) {
         return;
       }
       kinds[kind] = true;
+      if (kind === 'iron' && child) {
+        if (cbc) items.push(mk(v, 'BH', 'child-hb', label, 1));
+        if (ironDrug) items.push(mk(v, 'BH', 'child-iron', label, 1));
+        return;
+      }
       // A label without the visit's evidence is not a service: no item at all (owner 2026-12-24: hide, do not list).
       if (ppBillKind_(kind)) {
         if (!bill) billMissing = true;
@@ -279,6 +299,7 @@ function ppBuildRegistry_(args) {
       const v = factsOf(it).age;
       if (v !== null && v !== undefined && (v < lim.age[0] || v > lim.age[1])) return fail(it, 'ineligible', 'อายุไม่อยู่ในเกณฑ์ (' + lim.age[0] + '–' + lim.age[1] + ' ปี)');
     }
+    if (lim.months && ppRegBand_(lim, factsOf(it).months) === -1) return fail(it, 'ineligible', 'อายุไม่อยู่ในเกณฑ์ (' + lim.monthsText.replace(/^อายุ /, '') + ')');
     return undefined;
   });
 
@@ -366,6 +387,10 @@ function ppBuildRegistry_(args) {
         s = get(pat + '|E|' + it.code);
         if (s.n && ppRegDay_(it.date) - ppRegDay_(s.last) <= lim.everyDays) reason = 'นับไปแล้วเมื่อ ' + ppThaiDate_(s.last) + ' (' + lim.everyText + ')';
       }
+      if (!reason && lim.perBand) {
+        s = get(pat + '|B' + ppRegBand_(lim, factsOf(it).months) + '|' + it.code);
+        if (s.n >= lim.perBand) reason = 'นับไปแล้วเมื่อ ' + ppThaiDate_(s.first) + ' (1 ครั้งต่อช่วงอายุ)';
+      }
       if (!reason && lim.lifetime) {
         s = get(pat + '|L|' + it.code);
         if (s.n >= lim.lifetime) reason = 'นับไปแล้วเมื่อ ' + ppThaiDate_(s.first) + ' (คนละ 1 ครั้ง)';
@@ -395,6 +420,7 @@ function ppBuildRegistry_(args) {
       if (lim.perFy) use(pat + '|F' + it.fy + '|' + it.code);
       if (lim.everyDays) use(pat + '|E|' + it.code);
       if (lim.lifetime) use(pat + '|L|' + it.code);
+      if (lim.perBand) use(pat + '|B' + ppRegBand_(lim, factsOf(it).months) + '|' + it.code);
       if (packs) { get(pat + '|PV|' + it.visit_key).packs += it.qty; get(pat + '|PF' + it.fy).packs += it.qty; }
     }
     const base = isKtb ? ['C' + ppCid13_(it.cid), it.date, '', 'KTB', it.code] : [it.hn || 'C' + it.cid, it.date, it.time, it.vn, it.code];
