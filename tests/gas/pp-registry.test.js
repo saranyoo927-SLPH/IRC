@@ -557,3 +557,10 @@ test("an adult's iron tablet in the drug list changes nothing: service 18 and th
   assert.equal(only(r, 'PPFS-030').qty, 2);
   assert.equal(byCode(r, 'PPFS-081').length, 0);
 });
+
+test('registry: a child 14001 label with a non-iron drug whose name holds "iron" or "ferr" makes no iron syrup', () => {
+  for (const name of ['Spironolactone 25 mg', 'Desferrioxamine 500 mg inj', 'Ferriprox 500 mg']) {
+    const v = kid({ age: '05-00-00', fp_drugs: JSON.stringify([{ name, qty: 1 }]) });
+    assert.deepEqual(build([v]).items.map((x) => [x.code, x.status]), [], name);
+  }
+});

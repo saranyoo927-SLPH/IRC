@@ -69,8 +69,9 @@ test('child age in months, iron-drug names, the two child kinds', () => {
   assert.equal(G.ppAgeMonths_(''), null); assert.equal(G.ppAgeMonths_('1 ปี'), null); assert.equal(G.ppAgeMonths_(null), null);
   assert.equal(ev('PP_CHILD_MONTHS_'), 156);
   const re = ev('PP_IRON_DRUG_RE_');
-  for (const n of ['EUROFER-IRON 60 ML  (ferric hydroxide polymaltose', 'Fer in sol.(elemental iron 15mg/0.6ml) 15 mg/0.6ml', 'Ferrofolic', 'ยาน้ำเสริมธาตุเหล็ก']) assert.ok(re.test(n), n);
-  for (const n of ['DMPA 150 mg/ml inj', 'Paracetamol syrup', 'ANNA tab']) assert.ok(!re.test(n), n);
+  for (const n of ['EUROFER-IRON 60 ML  (ferric hydroxide polymaltose', 'Fer in sol.(elemental iron 15mg/0.6ml) 15 mg/0.6ml', 'Ferrofolic', 'ยาน้ำเสริมธาตุเหล็ก', 'Ferrous sulfate 200 mg', 'Iron-folic tab']) assert.ok(re.test(n), n);
+  // Not iron supplements: 'iron' inside a word, and the iron chelators.
+  for (const n of ['DMPA 150 mg/ml inj', 'Paracetamol syrup', 'ANNA tab', 'Spironolactone 25 mg', 'Desferrioxamine 500 mg inj', 'Ferriprox 500 mg']) assert.ok(!re.test(n), n);
   assert.deepEqual(plain(ev('PP_BH_KINDS_')).slice(-2), [
     { kind: 'child-hb', label: 'ตรวจ Hb/Hct เด็ก', code: 'PPFS-080', defaultOn: true },
     { kind: 'child-iron', label: 'ยาน้ำเสริมธาตุเหล็กเด็ก', code: 'PPFS-081', defaultOn: true }]);

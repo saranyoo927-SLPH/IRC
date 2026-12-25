@@ -46,7 +46,7 @@ Child = age under 13 whole years. The age comes from the visit's "yy-mm-dd" text
    - `child-iron`: age 2–155 months (2 months to 12 years 11 months), once per FY.
    - A visit with no usable age is not failed, as for the year-based limits.
 4. **Iron drugs:**
-   - The import keeps iron-drug entries in the visit's `fp_drugs` list, next to the FP drugs: names matching /ferr|iron|fer[- ]?in[- ]?sol|ธาตุเหล็ก/i, still capped at 30 entries. The column keeps its name; the backend reads it.
+   - The import keeps iron-drug entries in the visit's `fp_drugs` list, next to the FP drugs: names matching /ferr(?!iox|iprox)|\biron|fer[- ]?in[- ]?sol|ธาตุเหล็ก/i (tightened after review: not Spironolactone, Desferrioxamine or Ferriprox), still capped at 30 entries. The column keeps its name; the backend reads it.
    - The pattern lives in PpVisit.js and is mirrored in pp-extract.js, and a test pins the two together.
    - Visits imported before this change have no iron entries, so iron syrup appears only after a HOSxP re-import. Hb/Hct appears at the next sync, because labs are already stored.
 5. **Kinds:** both are `defaultOn: true` and come last in PP_BH_KINDS_, so the settings page lists them and can switch them off. The settings limit text says the age in months or years.

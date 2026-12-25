@@ -18,7 +18,7 @@ const REQUIRED = ['vn', 'hn', 'date', 'time', 'bh'];
 export const PP_FP_DRUG_PATTERNS = ['\\bDMPA\\b', '\\bANNA\\b', '\\bEXLUTON\\b'];
 export const PP_PREG_LAB_PATTERN = 'pregnancy\\s*test';
 // Mirror PP_IRON_DRUG_RE_ in gas/src/PpVisit.js (a test pins it): the iron drugs a child's iron syrup item needs.
-export const PP_IRON_DRUG_PATTERN = 'ferr|iron|fer[- ]?in[- ]?sol|ธาตุเหล็ก';
+export const PP_IRON_DRUG_PATTERN = 'ferr(?!iox|iprox)|\\biron|fer[- ]?in[- ]?sol|ธาตุเหล็ก';
 
 // Mirror PP_BILL_ITEMS_ in gas/src/PpVisit.js (a test pins them): the charge names that confirm an ANC, pregnancy-test
 // or iron label. HOSxP tags those labels from diagnosis codes, so the backend counts one only with its charge.

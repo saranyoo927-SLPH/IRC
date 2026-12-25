@@ -20,7 +20,7 @@
 - Child = age under 13 whole years, i.e. under 156 months, read from the visit's "yy-mm-dd" age text.
 - PPFS-080: months 6–12 or 36–83, once per band per person. PPFS-081: months 2–155, once per FY.
 - Both kinds are `defaultOn: true` and come after `fit` in PP_BH_KINDS_.
-- Iron-drug pattern: `/ferr|iron|fer[- ]?in[- ]?sol|ธาตุเหล็ก/i`. It lives in gas/src/PpVisit.js and is mirrored in web/js/import/pp-extract.js, and a test pins the two together.
+- Iron-drug pattern: `/ferr(?!iox|iprox)|\biron|fer[- ]?in[- ]?sol|ธาตุเหล็ก/i` (tightened after review). It lives in gas/src/PpVisit.js and is mirrored in web/js/import/pp-extract.js, and a test pins the two together.
 - Fixtures are synthetic only: HN 99…, no 13-digit numbers except `cid13()`. Never read data-private/ in tests.
 - An edit to web/js/help/topics/*.js needs `npm run kb:manual`, with web/kb/manual.json committed.
 
@@ -89,7 +89,7 @@
 
 **Interfaces:**
 - Consumes: `PP_IRON_DRUG_RE_` from Task 1.
-- Produces: `export const PP_IRON_DRUG_PATTERN = 'ferr|iron|fer[- ]?in[- ]?sol|ธาตุเหล็ก'`. `fp_drugs` now also holds the iron entries `{ name, qty }`, in the file's order, with the 30 cap shared.
+- Produces: `export const PP_IRON_DRUG_PATTERN = 'ferr(?!iox|iprox)|\\biron|fer[- ]?in[- ]?sol|ธาตุเหล็ก'`. `fp_drugs` now also holds the iron entries `{ name, qty }`, in the file's order, with the 30 cap shared.
 
 - [ ] **Step 1: Write the failing tests.**
   - The pinning test asserts `PP_IRON_DRUG_PATTERN === g.ev('PP_IRON_DRUG_RE_.source')` and flags 'i'.

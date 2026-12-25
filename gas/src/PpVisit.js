@@ -52,7 +52,8 @@ const PP_CBC_LAB_RE_ = /\bCBC\b/i;
 // 2026-12-25). Child: an age under PP_CHILD_MONTHS_ months. The import keeps the drugs PP_IRON_DRUG_RE_ matches in
 // fp_drugs (web/js/import/pp-extract.js PP_IRON_DRUG_PATTERN; a test pins it).
 const PP_CHILD_MONTHS_ = 156;
-const PP_IRON_DRUG_RE_ = /ferr|iron|fer[- ]?in[- ]?sol|ธาตุเหล็ก/i;
+// 'iron' starts a word (not Spironolactone); 'ferr' is not the chelators Desferrioxamine / Ferriprox.
+const PP_IRON_DRUG_RE_ = /ferr(?!iox|iprox)|\biron|fer[- ]?in[- ]?sol|ธาตุเหล็ก/i;
 
 const PP_FP_DRUGS_ = [{ kind: 'inject', re: /\bDMPA\b/i }, { kind: 'pill-comb', re: /\bANNA\b/i }, { kind: 'pill-prog', re: /\bEXLUTON\b/i }];
 const PP_FP_CHARGE_RE_ = /ค่าฉีดคุมกำเนิด/;
