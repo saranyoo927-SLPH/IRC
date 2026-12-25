@@ -3,10 +3,17 @@ import { normText, toYmd, toAmount, amountError, round2, findHeaderRow } from '.
 
 const BAD_FILE = 'ไม่ใช่ไฟล์ตั้งหนี้ที่รู้จัก';
 const OPD_FILE = 'ไฟล์นี้เป็นทะเบียนตั้งหนี้ผู้ป่วยนอก (OPD) — หน้านี้รับเฉพาะไฟล์ผู้ป่วยใน';
+const IPD_SERVICE_FILE = 'ไฟล์นี้เป็นรายงาน "ข้อมูลรับบริการผู้ป่วยใน" ไม่ใช่ไฟล์ตั้งหนี้ — ใช้รายงาน HOSxP 3 ฉบับ คือ '
+  + '"2.1.2.3 รายชื่อผู้ป่วยใน จำหน่าย(ทะเบียนตั้งหนี้)" "11.29 INSTRUMENT IPD" และ "11.12 ตรวจสอบบันทึกการใช้รถ REFER ของ IPD"';
+
+// HOSxP's "ข้อมูลรับบริการผู้ป่วยใน" export: admission dates as รับไว้รักษา/จำหน่าย and a รวมค่ารักษา, but no ชื่อสิทธิ
+// (every setup report has one). It also carries AN and an Instrument column, so it must be caught before INST.
+const isIpdServiceExport = (h) => ['AN', 'รับไว้รักษา', 'จำหน่าย', 'รวมค่ารักษา'].every((x) => h.has(x)) && !h.has('ชื่อสิทธิ');
 
 export function detectSetupKind(headers) {
   const h = new Set(headers.map(normText));
   const has = (...n) => n.every((x) => h.has(x));
+  if (isIpdServiceExport(h)) return null;
   // INSTRUMENT and REFER files also carry the right name and burden columns, so they are tested before MAIN.
   if (has('AN', 'Instrument')) return 'INST';
   if (has('AN', '50 กม.แรก', 'เกิน 50 กม.')) return 'REFER';
@@ -30,6 +37,7 @@ export function parseSetupFile(model) {
     const headers = (rows[hr] || []).map(normText);
     const kind = detectSetupKind(headers);
     if (!kind) {
+      if (isIpdServiceExport(new Set(headers))) return { error: IPD_SERVICE_FILE };
       if (headers.includes('AN') && headers.includes('ชื่อสิทธิ') && headers.includes('ภาระหนี้') && !headers.includes('วันจำหน่าย')) return { error: OPD_FILE };
       continue;
     }
