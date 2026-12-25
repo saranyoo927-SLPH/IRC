@@ -3,16 +3,34 @@ import { normText, toYmd, toAmount, amountError, round2, findHeaderRow } from '.
 
 const BAD_FILE = 'ไม่ใช่ไฟล์ตั้งหนี้ที่รู้จัก';
 const OPD_FILE = 'ไฟล์นี้เป็นทะเบียนตั้งหนี้ผู้ป่วยนอก (OPD) — หน้านี้รับเฉพาะไฟล์ผู้ป่วยใน';
+const IPD_SERVICE_FILE = 'ไฟล์นี้เป็นรายงาน "ข้อมูลรับบริการผู้ป่วยใน" ไม่ใช่ไฟล์ตั้งหนี้ — ใช้รายงาน HOSxP 3 ฉบับ คือ '
+  + '"2.1.2.3 รายชื่อผู้ป่วยใน จำหน่าย(ทะเบียนตั้งหนี้)" "11.29 INSTRUMENT IPD" และ "11.12 ตรวจสอบบันทึกการใช้รถ REFER ของ IPD"';
+
+// HOSxP's "ข้อมูลรับบริการผู้ป่วยใน" export: admission dates as รับไว้รักษา/จำหน่าย and a รวมค่ารักษา, but no ชื่อสิทธิ
+// (every setup report has one). It also carries AN and an Instrument column, so it must be caught before INST.
+const isIpdServiceExport = (h) => ['AN', 'รับไว้รักษา', 'จำหน่าย', 'รวมค่ารักษา'].every((x) => h.has(x)) && !h.has('ชื่อสิทธิ');
 
 export function detectSetupKind(headers) {
   const h = new Set(headers.map(normText));
   const has = (...n) => n.every((x) => h.has(x));
+  if (isIpdServiceExport(h)) return null;
   // INSTRUMENT and REFER files also carry the right name and burden columns, so they are tested before MAIN.
   if (has('AN', 'Instrument')) return 'INST';
   if (has('AN', '50 กม.แรก', 'เกิน 50 กม.')) return 'REFER';
   // the OPD setup export has the same columns but no discharge date; it must not be read as IPD MAIN
   if (has('AN', 'วันจำหน่าย', 'ชื่อสิทธิ', 'ภาระหนี้')) return 'MAIN';
   return null;
+}
+
+// The REFER pairs. Some REFER exports put HOSxP / EClaim2008 as merged group labels on the AN row and these pairs on
+// the row below it; the header is then that row's label wherever it has one, and the data starts a row later.
+const REFER_PAIR = ['50 กม.แรก', 'เกิน 50 กม.'];
+function headerOf(rows, hr) {
+  const top = (rows[hr] || []).map(normText);
+  const sub = (rows[hr + 1] || []).map(normText);
+  if (REFER_PAIR.some((x) => top.includes(x)) || !REFER_PAIR.every((x) => sub.includes(x))) return { headers: top, dataRow: hr + 1 };
+  const width = Math.max(top.length, sub.length);
+  return { headers: Array.from({ length: width }, (_, c) => (REFER_PAIR.includes(sub[c]) ? sub[c] : top[c] ?? '')), dataRow: hr + 2 };
 }
 
 // first column index per header text (the first of repeated headers is HOSxP's own)
@@ -27,9 +45,10 @@ export function parseSetupFile(model) {
     const rows = model.sheets[name].rows || [];
     const hr = findHeaderRow(rows, ['AN']);
     if (hr < 0) continue;
-    const headers = (rows[hr] || []).map(normText);
+    const { headers, dataRow } = headerOf(rows, hr);
     const kind = detectSetupKind(headers);
     if (!kind) {
+      if (isIpdServiceExport(new Set(headers))) return { error: IPD_SERVICE_FILE };
       if (headers.includes('AN') && headers.includes('ชื่อสิทธิ') && headers.includes('ภาระหนี้') && !headers.includes('วันจำหน่าย')) return { error: OPD_FILE };
       continue;
     }
@@ -38,7 +57,7 @@ export function parseSetupFile(model) {
     const out = [];
     const errors = [];
     let skipped = 0;
-    for (let r = hr + 1; r < rows.length; r++) {
+    for (let r = dataRow; r < rows.length; r++) {
       const row = rows[r] || [];
       if (!row.some((v) => normText(v) !== '')) continue;
       const an = normText(cell(row, 'AN'));

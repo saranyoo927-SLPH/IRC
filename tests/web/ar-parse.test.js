@@ -63,6 +63,25 @@ test('parseSetupFile INST and REFER (first pair of repeated headers)', () => {
   assert.deepEqual(ref.rows, [{ an: '9900001', amount: 780 }]);
 });
 
+// Some REFER exports (the Oct and Dec 2569 ones among them) put HOSxP / EClaim2008 as merged group labels on the AN row
+// and the "50 กม.แรก" / "เกิน 50 กม." pairs on the row below it; the data starts after that row.
+test('parseSetupFile REFER with a two-row header (pairs on the row under the AN row)', () => {
+  const ref = parseSetupFile(model({ S: [
+    ['รายงานตรวจสอบบันทึกการใช้รถ REFER'],
+    ['ที่', 'HN', 'AN', 'ชื่อผู้ป่วย', 'ชื่อสิทธิ', 'ค่าใช้จ่าย', 'HOSxP', null, 'EClaim2008', null, 'Staff'],
+    [null, null, null, null, null, null, '50 กม.แรก', 'เกิน 50 กม.', '50 กม.แรก', 'เกิน 50 กม.', null],
+    [1, '990001', '9900001', 'ผู้ป่วยทดสอบ', 'UC', 1200, 500, 280, 1, 2, 'x'],
+    [2, '990002', '9900002', 'ผู้ป่วยทดสอบ', 'UC', 900, 500, null, null, null, 'x'],
+  ] }));
+  assert.equal(ref.kind, 'REFER');
+  assert.deepEqual(ref.rows, [{ an: '9900001', amount: 780 }, { an: '9900002', amount: 500 }]);
+  assert.deepEqual(ref.errors, []);
+  assert.equal(ref.skipped, 0, 'the label row is not a data row');
+  // the row under an ordinary one-row header is data, never labels
+  const one = parseSetupFile(model({ S: [['ที่', 'AN', 'ชื่อสิทธิ', '50 กม.แรก', 'เกิน 50 กม.'], [1, '9900001', 'x', 500, 280]] }));
+  assert.deepEqual(one.rows, [{ an: '9900001', amount: 780 }]);
+});
+
 test('parseSetupFile: file without AN is an error', () => {
   const r = parseSetupFile(model({ S: [['a', 'b'], [1, 2]] }));
   assert.equal(r.error, 'ไม่ใช่ไฟล์ตั้งหนี้ที่รู้จัก');
@@ -297,6 +316,25 @@ test('R14: an OPD setup file is not read as IPD MAIN', () => {
   const r = parseSetupFile(model({ S: [['t'], OPD_HEAD, ['99', '9900001', '990001', 'x', '01/11/2569', 'R', 10, 10]] }));
   assert.equal(r.error, 'ไฟล์นี้เป็นทะเบียนตั้งหนี้ผู้ป่วยนอก (OPD) — หน้านี้รับเฉพาะไฟล์ผู้ป่วยใน');
   assert.equal(detectSetupKind(MAIN_HEAD), 'MAIN');
+});
+
+// HOSxP's "ข้อมูลรับบริการผู้ป่วยใน" export, headers as in the real file (shortened; synthetic row). It carries AN and an
+// Instrument column, so it used to be read as an INSTRUMENT file; it is not a setup file at all.
+const IPD_SERVICE_HEAD = ['FDH Online', 'สถานะ | REP No.', 'เลือก', 'AN', 'HN', 'ชื่อ-สกุล', 'รับไว้รักษา', 'เวลารับไว้รักษา', 'จำหน่าย',
+  'เวลาจำหน่าย', 'สิทธิหลัก', 'สิทธิย่อย', 'รวมค่ารักษา', 'ต้องชำระ', 'ค้างชำระ', 'ชำระเงินแล้ว', 'ค่ารักษา พรบ.', 'Instrument', 'DRG'];
+const IPD_SERVICE_ROW = ['', '', 'Y', '990000001', '990001', 'ผู้ป่วยทดสอบ', '25691001', '0900', '25691003', '1000', 'UCS', 'UC', 5000, 0, 0, 0, 0, 300, '00000'];
+const IPD_SERVICE_TEXT = 'ไฟล์นี้เป็นรายงาน "ข้อมูลรับบริการผู้ป่วยใน" ไม่ใช่ไฟล์ตั้งหนี้ — ใช้รายงาน HOSxP 3 ฉบับ คือ '
+  + '"2.1.2.3 รายชื่อผู้ป่วยใน จำหน่าย(ทะเบียนตั้งหนี้)" "11.29 INSTRUMENT IPD" และ "11.12 ตรวจสอบบันทึกการใช้รถ REFER ของ IPD"';
+test('the IPD service export ("ข้อมูลรับบริการผู้ป่วยใน") is not read as an INSTRUMENT file and names the setup reports', () => {
+  assert.equal(detectSetupKind(IPD_SERVICE_HEAD), null);
+  const r = parseSetupFile(model({ Sheet: [['ข้อมูลรับบริการผู้ป่วยใน'], IPD_SERVICE_HEAD, IPD_SERVICE_ROW], Sheet2: [['x']] }));
+  assert.equal(r.error, IPD_SERVICE_TEXT);
+  assert.equal(r.rows, undefined);
+  // the setup reports themselves still read as before
+  assert.equal(detectSetupKind(['ที่', 'AN', 'ชื่อสิทธิ', 'ภาระหนี้', 'Instrument']), 'INST');
+  assert.equal(detectSetupKind(MAIN_HEAD), 'MAIN');
+  // a setup report that happens to carry the export's column names is still that report
+  assert.equal(detectSetupKind([...MAIN_HEAD, 'รับไว้รักษา', 'จำหน่าย', 'รวมค่ารักษา']), 'MAIN');
 });
 
 test('combineSetup R15: an identical copy of a file is skipped, partial overlaps are not skipped', () => {
