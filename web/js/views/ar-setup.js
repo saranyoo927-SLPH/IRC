@@ -20,6 +20,12 @@ const EMPTY_TEXT = 'ทะเบียนนี้ยังไม่มีข้
 const COUNT_UNKNOWN = 'อ่านจำนวนรายในทะเบียนไม่สำเร็จ จึงถือเป็นทะเบียนว่าง';
 const AFTER_IMPORT = 'หลังนำเข้าตั้งหนี้ จะย้ายทะเบียนเดิมเข้าทะเบียนนี้ไม่ได้อีก';
 
+// The case count of an ar.meta answer, null when there is none (the call failed or the answer lacks it).
+export const casesOf = (meta) => (typeof meta?.counts?.cases === 'number' ? meta.counts.cases : null);
+
+// The tick an empty register needs before its setup import; both setup pages draw it inside #s-commit.
+export const emptyTickHtml = () => html`<label class="ar-check" id="s-empty-l" hidden><input type="checkbox" id="s-empty-ok"> นำเข้าตั้งหนี้ทั้งที่ทะเบียนยังว่าง (${AFTER_IMPORT})</label>`;
+
 // cases: the register's case count (null: it could not be read). '' when the register holds cases.
 export function emptyNoticeHtml(cases, { reg, admin }) {
   if (cases !== null && cases !== 0) return '';
@@ -119,7 +125,7 @@ export async function mount(root, { params = {} } = {}) {
       <div id="s-prog" hidden><progress id="s-bar" max="100" value="0"></progress> <span id="s-prog-t" aria-live="polite"></span></div>
       <div id="s-preview"></div>
       <div id="s-commit" hidden>
-        <label class="ar-check" id="s-empty-l" hidden><input type="checkbox" id="s-empty-ok"> นำเข้าตั้งหนี้ทั้งที่ทะเบียนยังว่าง (${AFTER_IMPORT})</label>
+        ${emptyTickHtml()}
         <button type="button" class="btn btn-primary" id="s-go">นำเข้า</button> <button type="button" class="btn" id="s-cancel">ยกเลิก</button></div>
       <div id="s-sum"></div>
     </div>
@@ -155,8 +161,7 @@ export async function mount(root, { params = {} } = {}) {
   // Reads the register's case count (at open, at each check and after an import) and redraws the warning.
   async function loadCount() {
     try {
-      const n = (await api('ar.meta', { reg }))?.counts?.cases;
-      st.cases = typeof n === 'number' ? n : null;
+      st.cases = casesOf(await api('ar.meta', { reg }));
     } catch {
       st.cases = null;
     }

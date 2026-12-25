@@ -13,7 +13,7 @@ import { runArImport, commitArImport } from '../ar/import-run.js';
 import { combineOpdSetup } from '../ar/opd-map.js';
 import { previewHtml, opdConflictTableHtml } from '../ar/opd-setup-preview.js';
 import { skippedRightsHtml, opdSetupWarnings, crUnplacedHtml } from '../ar/opd-forms.js';
-import { commitPayload } from './ar-setup.js';
+import { commitPayload, casesOf, emptyNoticeHtml, emptyTickHtml } from './ar-setup.js';
 import { mountSetupFiles, packSetupFiles } from '../ar/setup-files.js';
 
 export { setupFilesHtml, refreshAdopted, crTemplateOf } from '../ar/setup-files.js';
@@ -38,22 +38,29 @@ export async function mount(root, { params = {} } = {}) {
   root.innerHTML = html`${pageHead({ eyebrow: 'ทะเบียนลูกหนี้ค่ารักษาพยาบาล', title: `นำเข้าข้อมูลตั้งหนี้ ${AR_REGS[reg].short}` })}${regTabsHtml(reg, 'setup')}
     <div id="ar-unmapped"></div>
     <div class="card">
+      <div id="s-empty" hidden></div>
       <div id="s-box"></div>
       <p id="s-msg" class="muted" aria-live="polite"></p>
       <div id="s-act" hidden><button type="button" class="btn btn-primary" id="s-check">ตรวจสอบไฟล์</button></div>
       <div id="s-combine"></div>
       <div id="s-prog" hidden><progress id="s-bar" max="100" value="0"></progress> <span id="s-prog-t" aria-live="polite"></span></div>
       <div id="s-preview"></div>
-      <div id="s-commit" hidden><button type="button" class="btn btn-primary" id="s-go">นำเข้า</button> <button type="button" class="btn" id="s-cancel">ยกเลิก</button></div>
+      <div id="s-commit" hidden>${emptyTickHtml()}
+        <button type="button" class="btn btn-primary" id="s-go">นำเข้า</button> <button type="button" class="btn" id="s-cancel">ยกเลิก</button></div>
       <div id="s-sum"></div>
     </div>
     <div class="card" id="s-hist" aria-busy="true"><p class="muted">กำลังโหลด...</p></div>`.toString();
   const $ = (s) => root.querySelector(s);
   const msgEl = $('#s-msg'), actEl = $('#s-act'), checkBtn = $('#s-check'), combineEl = $('#s-combine'),
     progEl = $('#s-prog'), barEl = $('#s-bar'), progT = $('#s-prog-t'), previewEl = $('#s-preview'), commitEl = $('#s-commit'), goBtn = $('#s-go'),
-    cancelBtn = $('#s-cancel'), sumEl = $('#s-sum'), histEl = $('#s-hist');
-  // mapping: null while ar.meta loads, false when it failed, else the register's MAPPING rows
-  const st = { mapping: null, owners: null, importId: null, preview: null, selected: new Set(), all: false };
+    cancelBtn = $('#s-cancel'), sumEl = $('#s-sum'), histEl = $('#s-hist'), emptyEl = $('#s-empty'), emptyLabel = $('#s-empty-l'),
+    emptyOk = $('#s-empty-ok');
+  // mapping: null while ar.meta loads, false when it failed, else the register's MAPPING rows.
+  // cases: the register's case count, null when it could not be read, undefined until ar.meta answers. An empty register
+  // (or one whose count is unknown) takes setup data only after the tick, since its one-time move of the old register
+  // needs it empty (as on the IPD setup page and the all-registers page).
+  const st = { mapping: null, owners: null, importId: null, preview: null, selected: new Set(), all: false, cases: undefined };
+  const isEmpty = () => st.cases === null || st.cases === 0;
   // pageBusy: checking, importing or cancelling here; the file list has its own busy() (reading files, saving templates)
   let pageBusy = false;
   const busy = () => files.busy() || pageBusy;
@@ -63,11 +70,14 @@ export async function mount(root, { params = {} } = {}) {
     actEl.hidden = !files.ready().some((f) => f.use.type === 'SETUP') || !!st.importId;
     checkBtn.disabled = busy();
     commitEl.hidden = !st.importId;
-    goBtn.disabled = busy(); cancelBtn.disabled = busy();
+    emptyLabel.hidden = !isEmpty();
+    goBtn.disabled = busy() || (isEmpty() && !emptyOk.checked); cancelBtn.disabled = busy();
     const n = st.all ? st.preview?.conflictTotal || 0 : st.selected.size;
     goBtn.textContent = n ? `นำเข้า (ปรับตามไฟล์ใหม่ ${fmtNum(n)} รายการ)` : 'นำเข้า';
   };
-  const resetImport = () => { st.importId = null; st.preview = null; st.selected.clear(); st.all = false; previewEl.innerHTML = ''; combineEl.innerHTML = ''; };
+  const resetImport = () => {
+    st.importId = null; st.preview = null; st.selected.clear(); st.all = false; emptyOk.checked = false; previewEl.innerHTML = ''; combineEl.innerHTML = '';
+  };
   const dropPending = async () => {
     const importId = st.importId;
     resetImport();
@@ -84,11 +94,22 @@ export async function mount(root, { params = {} } = {}) {
     try { histEl.innerHTML = importHistoryHtml((await api('ar.imports.list', { reg })).imports, 'SETUP'); } catch (e) { histEl.innerHTML = note(msgOf(e, 'โหลดประวัติการนำเข้าไม่สำเร็จ')); }
     histEl.removeAttribute('aria-busy');
   }
+  // Sets the case count (null: unknown) and redraws the empty-register warning.
+  const showCount = (cases) => {
+    st.cases = cases;
+    const notice = emptyNoticeHtml(cases, { reg, admin: hasCap('admin') });
+    emptyEl.innerHTML = notice;
+    emptyEl.hidden = !notice;
+    refresh();
+  };
+  // The count again, at each check and after an import (another clerk may have moved the old register meanwhile).
+  const reloadCount = () => api('ar.meta', { reg }).then((m) => showCount(casesOf(m)), () => showCount(null));
   api('ar.meta', { reg }).then((m) => {
     st.mapping = m.mapping || [];
     const b = $('#ar-unmapped');
     if (b) b.innerHTML = unmappedBannerHtml(m) + (st.mapping.length ? '' : html`<div class="imp-warn" role="alert">${NO_MAPPING_MSG}</div>`);
-  }).catch(() => { st.mapping = false; });
+    showCount(casesOf(m));
+  }).catch(() => { st.mapping = false; showCount(null); });
   // kept so a check that starts before the answer arrives can wait for it (a failure leaves owners = null)
   const ownersReady = api('ar.mappings', { reg }).then((d) => { st.owners = rightOwners(d, reg); }).catch(() => { st.owners = null; });
 
@@ -101,6 +122,7 @@ export async function mount(root, { params = {} } = {}) {
     setBusy(true);
     msgEl.textContent = '';
     try { await ownersReady; } catch { /* already caught above */ }
+    await reloadCount();
     try {
       const used = files.ready();
       const combined = combineOpdSetup(packSetupFiles(used), st.mapping);
@@ -148,10 +170,12 @@ export async function mount(root, { params = {} } = {}) {
       toast('นำเข้าแล้ว', 'success');
       resetImport(); files.clear();
       loadHistory();
+      await reloadCount();
     } catch (e) { msgEl.textContent = msgOf(e, 'นำเข้าไม่สำเร็จ'); }
     setBusy(false);
   }
 
+  emptyOk.addEventListener('change', refresh);
   checkBtn.addEventListener('click', check);
   goBtn.addEventListener('click', commit);
   cancelBtn.addEventListener('click', async () => { setBusy(true); await dropPending(); setBusy(false); toast('ยกเลิกแล้ว'); });
