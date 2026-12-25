@@ -22,6 +22,17 @@ export function detectSetupKind(headers) {
   return null;
 }
 
+// The REFER pairs. Some REFER exports put HOSxP / EClaim2008 as merged group labels on the AN row and these pairs on
+// the row below it; the header is then that row's label wherever it has one, and the data starts a row later.
+const REFER_PAIR = ['50 กม.แรก', 'เกิน 50 กม.'];
+function headerOf(rows, hr) {
+  const top = (rows[hr] || []).map(normText);
+  const sub = (rows[hr + 1] || []).map(normText);
+  if (REFER_PAIR.some((x) => top.includes(x)) || !REFER_PAIR.every((x) => sub.includes(x))) return { headers: top, dataRow: hr + 1 };
+  const width = Math.max(top.length, sub.length);
+  return { headers: Array.from({ length: width }, (_, c) => (REFER_PAIR.includes(sub[c]) ? sub[c] : top[c] ?? '')), dataRow: hr + 2 };
+}
+
 // first column index per header text (the first of repeated headers is HOSxP's own)
 function firstIndex(headers) {
   const map = new Map();
@@ -34,7 +45,7 @@ export function parseSetupFile(model) {
     const rows = model.sheets[name].rows || [];
     const hr = findHeaderRow(rows, ['AN']);
     if (hr < 0) continue;
-    const headers = (rows[hr] || []).map(normText);
+    const { headers, dataRow } = headerOf(rows, hr);
     const kind = detectSetupKind(headers);
     if (!kind) {
       if (isIpdServiceExport(new Set(headers))) return { error: IPD_SERVICE_FILE };
@@ -46,7 +57,7 @@ export function parseSetupFile(model) {
     const out = [];
     const errors = [];
     let skipped = 0;
-    for (let r = hr + 1; r < rows.length; r++) {
+    for (let r = dataRow; r < rows.length; r++) {
       const row = rows[r] || [];
       if (!row.some((v) => normText(v) !== '')) continue;
       const an = normText(cell(row, 'AN'));

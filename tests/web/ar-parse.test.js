@@ -63,6 +63,25 @@ test('parseSetupFile INST and REFER (first pair of repeated headers)', () => {
   assert.deepEqual(ref.rows, [{ an: '9900001', amount: 780 }]);
 });
 
+// Some REFER exports (the Oct and Dec 2569 ones among them) put HOSxP / EClaim2008 as merged group labels on the AN row
+// and the "50 กม.แรก" / "เกิน 50 กม." pairs on the row below it; the data starts after that row.
+test('parseSetupFile REFER with a two-row header (pairs on the row under the AN row)', () => {
+  const ref = parseSetupFile(model({ S: [
+    ['รายงานตรวจสอบบันทึกการใช้รถ REFER'],
+    ['ที่', 'HN', 'AN', 'ชื่อผู้ป่วย', 'ชื่อสิทธิ', 'ค่าใช้จ่าย', 'HOSxP', null, 'EClaim2008', null, 'Staff'],
+    [null, null, null, null, null, null, '50 กม.แรก', 'เกิน 50 กม.', '50 กม.แรก', 'เกิน 50 กม.', null],
+    [1, '990001', '9900001', 'ผู้ป่วยทดสอบ', 'UC', 1200, 500, 280, 1, 2, 'x'],
+    [2, '990002', '9900002', 'ผู้ป่วยทดสอบ', 'UC', 900, 500, null, null, null, 'x'],
+  ] }));
+  assert.equal(ref.kind, 'REFER');
+  assert.deepEqual(ref.rows, [{ an: '9900001', amount: 780 }, { an: '9900002', amount: 500 }]);
+  assert.deepEqual(ref.errors, []);
+  assert.equal(ref.skipped, 0, 'the label row is not a data row');
+  // the row under an ordinary one-row header is data, never labels
+  const one = parseSetupFile(model({ S: [['ที่', 'AN', 'ชื่อสิทธิ', '50 กม.แรก', 'เกิน 50 กม.'], [1, '9900001', 'x', 500, 280]] }));
+  assert.deepEqual(one.rows, [{ an: '9900001', amount: 780 }]);
+});
+
 test('parseSetupFile: file without AN is an error', () => {
   const r = parseSetupFile(model({ S: [['a', 'b'], [1, 2]] }));
   assert.equal(r.error, 'ไม่ใช่ไฟล์ตั้งหนี้ที่รู้จัก');
