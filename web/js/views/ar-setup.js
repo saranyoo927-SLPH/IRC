@@ -13,6 +13,24 @@ import { arRegOf, conflictCrCell, fmtSigned, readWorkbookModel, importHistoryHtm
 const KIND_TEXT = { MAIN: 'ไฟล์ตั้งหนี้หลัก', INST: 'ไฟล์ INSTRUMENT (CR)', REFER: 'ไฟล์ REFER (CR)' };
 const msgOf = (e, fallback) => (e && e.message) || fallback;
 
+// The one-time move of the old register needs an empty register (guide 12, section 3), so setup data goes into an
+// empty one only once the clerk ticks the box. A case count that cannot be read counts as empty, as on the OPD
+// all-registers page.
+const EMPTY_TEXT = 'ทะเบียนนี้ยังไม่มีข้อมูล (ยังไม่ได้ย้ายทะเบียนเดิม)';
+const COUNT_UNKNOWN = 'อ่านจำนวนรายในทะเบียนไม่สำเร็จ จึงถือเป็นทะเบียนว่าง';
+const AFTER_IMPORT = 'หลังนำเข้าตั้งหนี้ จะย้ายทะเบียนเดิมเข้าทะเบียนนี้ไม่ได้อีก';
+
+// cases: the register's case count (null: it could not be read). '' when the register holds cases.
+export function emptyNoticeHtml(cases, { reg, admin }) {
+  if (cases !== null && cases !== 0) return '';
+  const label = AR_REGS[reg].short; // as the menu names it: ตั้งค่าลูกหนี้ IPD
+  const where = admin
+    ? html`<a href="#/ar/${reg}/settings">ตั้งค่าลูกหนี้ ${label}</a>`
+    : html`หน้าตั้งค่าลูกหนี้ ${label} (ผู้ดูแลระบบ)`;
+  return html`<div class="imp-warn" role="status"><strong>${cases === null ? COUNT_UNKNOWN : EMPTY_TEXT}</strong>
+    <div>ถ้ามีทะเบียนเดิมใน Google Sheets ให้ย้ายที่ ${where} หัวข้อ "2. ย้ายทะเบียนเดิม (ครั้งเดียว)" ก่อน เพราะย้ายได้เฉพาะตอนที่ทะเบียนยังว่าง ${AFTER_IMPORT}</div></div>`.toString();
+}
+
 // Rows of a file whose amount could not be read (R20): left out of the import, listed by column and row number.
 const rowErrorsHtml = (errors) => (errors && errors.length ? html`<div class="imp-warn">อ่านยอดไม่ได้ ${fmtNum(errors.length)} แถว (ไม่นำเข้า แก้ไฟล์แล้วเลือกใหม่)
   ${errors.slice(0, 5).map((e) => html`<div>${e}</div>`)}${errors.length > 5 ? html`<div>และอีก ${fmtNum(errors.length - 5)} แถว</div>` : ''}</div>` : '');
@@ -88,6 +106,7 @@ export async function mount(root, { params = {} } = {}) {
   if (!hasCap('ar.import')) { root.innerHTML = note('บัญชีนี้ไม่มีสิทธิ์เข้าหน้านี้'); return; }
   root.innerHTML = html`${pageHead({ eyebrow: 'ทะเบียนลูกหนี้ค่ารักษาพยาบาล', title: 'นำเข้าข้อมูลตั้งหนี้' })}
     <div class="card">
+      <div id="s-empty" hidden></div>
       <div id="s-drop" class="imp-drop" tabindex="0" role="button" aria-label="ลากไฟล์ตั้งหนี้มาวางที่นี่ หรือกดเพื่อเลือกไฟล์">
         <p>ลากไฟล์ตั้งหนี้จาก HOSxP (.xlsx/.xls) มาวางที่นี่ ได้หลายไฟล์พร้อมกัน (ไฟล์หลัก + INSTRUMENT + REFER) หรือ</p>
         <label class="btn btn-primary" for="s-file">เลือกไฟล์</label>
@@ -99,33 +118,53 @@ export async function mount(root, { params = {} } = {}) {
       <div id="s-act" hidden><button type="button" class="btn btn-primary" id="s-check">ตรวจสอบไฟล์</button></div>
       <div id="s-prog" hidden><progress id="s-bar" max="100" value="0"></progress> <span id="s-prog-t" aria-live="polite"></span></div>
       <div id="s-preview"></div>
-      <div id="s-commit" hidden><button type="button" class="btn btn-primary" id="s-go">นำเข้า</button> <button type="button" class="btn" id="s-cancel">ยกเลิก</button></div>
+      <div id="s-commit" hidden>
+        <label class="ar-check" id="s-empty-l" hidden><input type="checkbox" id="s-empty-ok"> นำเข้าตั้งหนี้ทั้งที่ทะเบียนยังว่าง (${AFTER_IMPORT})</label>
+        <button type="button" class="btn btn-primary" id="s-go">นำเข้า</button> <button type="button" class="btn" id="s-cancel">ยกเลิก</button></div>
       <div id="s-sum"></div>
     </div>
     <div class="card" id="s-hist" aria-busy="true"><p class="muted">กำลังโหลด...</p></div>`.toString();
   const $ = (s) => root.querySelector(s);
   const msgEl = $('#s-msg'), kindsEl = $('#s-kinds'), actEl = $('#s-act'), checkBtn = $('#s-check'), progEl = $('#s-prog'), barEl = $('#s-bar'),
     progT = $('#s-prog-t'), previewEl = $('#s-preview'), commitEl = $('#s-commit'), goBtn = $('#s-go'), cancelBtn = $('#s-cancel'),
-    sumEl = $('#s-sum'), histEl = $('#s-hist'), fileEl = $('#s-file'), dropEl = $('#s-drop');
-  const st = { files: [], busy: false, importId: null, preview: null, stats: null, winners: null, selected: new Set(), all: false };
+    sumEl = $('#s-sum'), histEl = $('#s-hist'), fileEl = $('#s-file'), dropEl = $('#s-drop'),
+    emptyEl = $('#s-empty'), emptyLabel = $('#s-empty-l'), emptyOk = $('#s-empty-ok');
+  // cases: the register's case count, null when ar.meta failed, undefined until it answers.
+  const st = { files: [], busy: false, importId: null, preview: null, stats: null, winners: null, selected: new Set(), all: false, cases: undefined };
   const usable = () => st.files.filter((f) => !f.error);
+  const isEmpty = () => st.cases === null || st.cases === 0;
 
   const refresh = () => {
     actEl.hidden = !usable().length || !!st.importId;
     checkBtn.disabled = st.busy;
     commitEl.hidden = !st.importId;
-    goBtn.disabled = st.busy;
+    emptyLabel.hidden = !isEmpty();
+    goBtn.disabled = st.busy || (isEmpty() && !emptyOk.checked);
     cancelBtn.disabled = st.busy;
     const n = st.all ? st.preview?.conflictTotal || 0 : st.selected.size;
     goBtn.textContent = n ? `นำเข้า (ปรับตามไฟล์ใหม่ ${fmtNum(n)} รายการ)` : 'นำเข้า';
   };
-  const resetImport = () => { st.importId = null; st.preview = null; st.selected.clear(); st.all = false; previewEl.innerHTML = ''; };
+  const resetImport = () => { st.importId = null; st.preview = null; st.selected.clear(); st.all = false; emptyOk.checked = false; previewEl.innerHTML = ''; };
   const dropPending = async () => {
     if (!st.importId) return;
     const importId = st.importId;
     resetImport();
     try { await api('ar.import.cancel', { reg, importId }); } catch { /* the backend clears stale stages itself */ }
   };
+
+  // Reads the register's case count (at open, at each check and after an import) and redraws the warning.
+  async function loadCount() {
+    try {
+      const n = (await api('ar.meta', { reg }))?.counts?.cases;
+      st.cases = typeof n === 'number' ? n : null;
+    } catch {
+      st.cases = null;
+    }
+    const notice = emptyNoticeHtml(st.cases, { reg, admin: hasCap('admin') });
+    emptyEl.innerHTML = notice;
+    emptyEl.hidden = !notice;
+    refresh();
+  }
 
   async function loadHistory() {
     try {
@@ -164,6 +203,7 @@ export async function mount(root, { params = {} } = {}) {
     msgEl.textContent = '';
     st.busy = true; refresh();
     progEl.hidden = false; sumEl.innerHTML = '';
+    await loadCount();
     try {
       const out = await runArImport(api, { reg, kind: 'SETUP', fileNames: usable().map((f) => f.name), rows: combined.rows }, {
         onProgress: ({ sent, total }) => { barEl.value = Math.round((sent / total) * 100); progT.textContent = `${fmtNum(sent)} / ${fmtNum(total)} แถว`; },
@@ -203,6 +243,7 @@ export async function mount(root, { params = {} } = {}) {
       toast('นำเข้าแล้ว', 'success');
       resetImport(); st.files = []; kindsEl.innerHTML = '';
       loadHistory();
+      await loadCount();
     } catch (e) {
       msgEl.textContent = msgOf(e, 'นำเข้าไม่สำเร็จ');
     }
@@ -214,9 +255,11 @@ export async function mount(root, { params = {} } = {}) {
   dropEl.addEventListener('dragleave', () => dropEl.classList.remove('over'));
   dropEl.addEventListener('drop', (e) => { e.preventDefault(); dropEl.classList.remove('over'); handleFiles(e.dataTransfer?.files || []); });
   dropEl.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileEl.click(); } });
+  emptyOk.addEventListener('change', refresh);
   checkBtn.addEventListener('click', check);
   goBtn.addEventListener('click', commit);
   cancelBtn.addEventListener('click', async () => { st.busy = true; refresh(); await dropPending(); st.busy = false; refresh(); toast('ยกเลิกแล้ว'); });
   refresh();
   loadHistory();
+  loadCount();
 }
