@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  PP_VISIT_HEADERS, PP_FP_DRUG_PATTERNS, PP_BILL_PATTERNS, PP_PREG_LAB_PATTERN, PP_HN_PATTERN, MAX_FP_DRUGS, ppBracketEntries, ppVisitsFromModel, ppMergeVisitFiles, ppStatementFromModel,
+  PP_VISIT_HEADERS, PP_FP_DRUG_PATTERNS, PP_IRON_DRUG_PATTERN, PP_BILL_PATTERNS, PP_PREG_LAB_PATTERN, PP_HN_PATTERN, MAX_FP_DRUGS, ppBracketEntries, ppVisitsFromModel, ppMergeVisitFiles, ppStatementFromModel,
 } from '../../web/js/import/pp-extract.js';
 import { BH, BILL, cid13 } from '../helpers/pp-data.js';
 import { loadGas, plain } from '../helpers/gas.js';
@@ -170,6 +170,8 @@ test('statement raw values kept (serial date stays a number)', () => {
 test('patterns mirror the backend', () => {
   const g = loadGas();
   assert.deepEqual(PP_FP_DRUG_PATTERNS, plain(g.ev('PP_FP_DRUGS_.map(d => d.re.source)')));
+  assert.equal(PP_IRON_DRUG_PATTERN, g.ev('PP_IRON_DRUG_RE_.source'));
+  assert.equal(g.ev('PP_IRON_DRUG_RE_.flags'), 'i');
   assert.equal(PP_PREG_LAB_PATTERN, g.ev('PP_PREG_LAB_RE_.source'));
   assert.deepEqual(PP_BILL_PATTERNS, plain(g.ev('PP_BILL_ITEMS_.map(b => b.re.source)')));
   assert.deepEqual(plain(g.ev('PP_BILL_ITEMS_.map(b => b.re.flags)')), ['', '', '']);
@@ -234,4 +236,17 @@ test('statement header row needs two of REP/HN/PID: an ID header worded เล�
   assert.equal(r.sheets.length, 1);
   assert.equal(r.sheets[0].rows[0].pid, cid13('3', 2));
   assert.equal(r.sheets[0].rows[0].pp, 5);
+});
+
+test('iron-drug entries are kept in fp_drugs with the FP ones, in file order; an iron drug alone does not keep a visit', () => {
+  const r = ppVisitsFromModel(hosxp(
+    visitRow({
+      hn: '990001', age: '02-01-00', bh: BH.iron,
+      drugs: '[ t | x | C1 | EUROFER-IRON 60 ML | 1 | 60 | 60 ], [ t | x | C2 | Paracetamol | 10 | 1 | 10 ], [ t | x | C3 | DMPA | 1 | 40 | 40 ]',
+    }),
+    visitRow({ hn: '990002', age: '01-00-00', drugs: '[ t | x | C1 | Fer in sol.(elemental iron 15mg/0.6ml) | 1 | 50 | 50 ]' }),
+  ));
+  assert.deepEqual(r.rows.map((x) => x.hn), ['990001']);
+  assert.deepEqual(r.rows[0].fp_drugs, [{ name: 'EUROFER-IRON 60 ML', qty: 1 }, { name: 'DMPA', qty: 1 }]);
+  assert.equal(r.total, 2);
 });
