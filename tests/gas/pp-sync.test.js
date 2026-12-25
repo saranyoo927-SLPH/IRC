@@ -1144,3 +1144,22 @@ test('pp sync: visits whose drug list cannot be read are named in the run warnin
   sync(g);
   assert.ok(!warningsOf(lastLog(g)).some((w) => w.includes('ยา / เวชภัณฑ์')));
 });
+
+test('pp sync: child Hb/Hct and iron syrup are paid by their Statement amounts', () => {
+  const IRON = JSON.stringify([{ name: 'EUROFER-IRON 60 ML', qty: 1 }]);
+  const hb = visit({ ...A, age: '00-08-00', date: '2026-10-06', time: '0900', bh: [BH.iron], labs: 'CBC.' });
+  const iron = visit({ ...B, age: '02-00-00', date: '2026-10-07', time: '0900', bh: [BH.iron], fp_drugs: IRON });
+  const both = visit({ ...C, age: '00-10-00', date: '2026-10-08', time: '0900', bh: [BH.iron], labs: 'CBC.', fp_drugs: IRON });
+  const f = setup({
+    visits: [hb, iron, both], fys: [2570],
+    stm: [stmOf(A, hb.date, '700000001', '1', 30), stmOf(B, iron.date, '700000001', '2', 50), stmOf(C, both.date, '700000001', '3', 80)],
+  });
+  assert.equal(sync(f, { fy: 2570 }).status, 'ok');
+  const rows = live(f, 'SVC', 2570);
+  const of = (v, code) => rows.find((x) => x.svc_key === keyOf(v, code));
+  const got = [of(hb, 'PPFS-080'), of(iron, 'PPFS-081'), of(both, 'PPFS-080'), of(both, 'PPFS-081')];
+  assert.deepEqual(got.map((x) => x && [x.status, x.expected, x.paid]), [['paid', '30', '30'], ['paid', '50', '50'], ['paid', '30', '30'], ['paid', '50', '50']]);
+  assert.equal(rows.length, 4, 'no PPFS-068 for a child');
+  assert.equal(agg(f, 'cards', 2570).paid, 160);
+  assert.deepEqual(live(f, 'EXC', 2570).filter((x) => x.service === 'ยอดคงเหลือจาก Statement ที่ยังไม่สามารถผูกบริการได้'), []);
+});

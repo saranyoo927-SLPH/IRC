@@ -14,21 +14,25 @@ export const PP_VISIT_HEADERS = {
 const REQUIRED = ['vn', 'hn', 'date', 'time', 'bh'];
 
 // Mirror PP_FP_DRUGS_ / PP_PREG_LAB_RE_ in gas/src/PpVisit.js (a test pins them), all matched case-insensitively.
+// fp_drugs carries the drugs the backend reads: these FP drugs and the iron drugs below.
 export const PP_FP_DRUG_PATTERNS = ['\\bDMPA\\b', '\\bANNA\\b', '\\bEXLUTON\\b'];
 export const PP_PREG_LAB_PATTERN = 'pregnancy\\s*test';
+// Mirror PP_IRON_DRUG_RE_ in gas/src/PpVisit.js (a test pins it): the iron drugs a child's iron syrup item needs.
+export const PP_IRON_DRUG_PATTERN = 'ferr(?!iox|iprox)|\\biron|fer[- ]?in[- ]?sol|ธาตุเหล็ก';
 
 // Mirror PP_BILL_ITEMS_ in gas/src/PpVisit.js (a test pins them): the charge names that confirm an ANC, pregnancy-test
 // or iron label. HOSxP tags those labels from diagnosis codes, so the backend counts one only with its charge.
 export const PP_BILL_PATTERNS = ['ฝากครรภ์', 'ทดสอบการตั้งครรภ์', 'ยาเม็ดเสริมธาตุเหล็ก'];
 
 const FP_RES = PP_FP_DRUG_PATTERNS.map((s) => new RegExp(s, 'i'));
+const IRON_RE = new RegExp(PP_IRON_DRUG_PATTERN, 'i');
 const BILL_RES = PP_BILL_PATTERNS.map((s) => new RegExp(s));
 const PREG_RE = new RegExp(PP_PREG_LAB_PATTERN, 'i');
 const FP_CHARGE = 'ค่าฉีดคุมกำเนิด';
 // The backend's HN pattern (ppVisitIn_); opd-map.js does not export its own. A test pins this one.
 export const PP_HN_PATTERN = '^[0-9A-Za-z-]{1,20}$';
 const HN_RE = new RegExp(PP_HN_PATTERN);
-// The most contraceptive entries one visit sends: the backend refuses a row with more (PP_IMPORT_FP_MAX).
+// The most drug entries (FP and iron) one visit sends: the backend refuses a row with more (PP_IMPORT_FP_MAX).
 export const MAX_FP_DRUGS = 30;
 const HEADER_LIMIT = 15;
 
@@ -82,7 +86,7 @@ export function ppVisitsFromModel(model) {
     const bh = normText(cell(row, 'bh'));
     const drugEntries = ppBracketEntries(cell(row, 'drugs'));
     const fpDrugs = drugEntries
-      .filter((e) => FP_RES.some((re) => re.test(e[3] ?? '')))
+      .filter((e) => FP_RES.some((re) => re.test(e[3] ?? '')) || IRON_RE.test(e[3] ?? ''))
       .slice(0, MAX_FP_DRUGS)
       .map((e) => { const q = Number(String(e[4] ?? '').replace(/,/g, '')); return { name: (e[3] ?? '').slice(0, 200), qty: Number.isFinite(q) && q >= 0 ? q : 0 }; });
     const fpCharge = normText(cell(row, 'charges')).includes(FP_CHARGE);
@@ -94,7 +98,8 @@ export function ppVisitsFromModel(model) {
     const labNames = [...new Set(ppBracketEntries(cell(row, 'labs')).map((e) => e[2] ?? '').filter(Boolean))];
     const dx = [...codesOf(cell(row, 'pdx')), ...codesOf(cell(row, 'sdx'))];
     const ops = codesOf(cell(row, 'op'));
-    const keep = bh !== '' || fpDrugs.length > 0 || fpCharge || ppBill?.length > 0 || dx.includes('Z121') || dx.includes('Z392')
+    // An iron drug alone keeps no visit: only a child's 14001 label (in bh) makes an iron syrup item.
+    const keep = bh !== '' || drugEntries.some((e) => FP_RES.some((re) => re.test(e[3] ?? ''))) || fpCharge || ppBill?.length > 0 || dx.includes('Z121') || dx.includes('Z392')
       || labNames.some((n) => PREG_RE.test(n)) || ops.includes('2724') || ops.includes('2411');
     if (!keep) continue;
 
