@@ -283,6 +283,11 @@ function ppSyncInputs_(svc, run, E) {
   const k = ppSyncKtbRead_(svc, run);
   const reg = ppBuildRegistry_({ visits: visits, ktbGroups: k.read.groups, pricesByFy: pricesByFy, countedByFy: countedByFy });
   if (reg.badDrugs) run.warnings.push('ครั้งบริการ ' + reg.badDrugs + ' ครั้งมีรายการยา / เวชภัณฑ์ที่อ่านไม่ได้ จึงไม่นับยาคุมกำเนิดของครั้งนั้น');
+  // Visits imported before charges were read (or from a file without the charges column): their labels stood alone.
+  const billUnknown = (reg.billUnknownByFy || {})[fy];
+  if (billUnknown) {
+    run.warnings.push('ครั้งบริการ ' + billUnknown + ' ครั้งในปีงบนี้ยังไม่มีรายการคิดเงินจาก HOSxP จึงนับฝากครรภ์ ทดสอบการตั้งครรภ์ และยาเสริมธาตุเหล็กจาก PP Fee shedule อย่างเดียว ให้นำเข้าไฟล์ HOSxP ช่วงนั้นใหม่ที่ศูนย์นำเข้าไฟล์');
+  }
 
   const range = ppFyRange_(fy);
   const lo = ppRegDay_(range.start) - CONFIG.PP_WINDOW_DAYS, hi = ppRegDay_(range.end) + CONFIG.PP_WINDOW_DAYS;

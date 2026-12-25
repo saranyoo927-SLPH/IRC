@@ -297,6 +297,14 @@ test('ppVisitIn_ shapes the stored row; ppStmIn_ converts like the old parser', 
   assert.equal(v.pdx, 'Z340');
   assert.equal(v.fy, 2570);
   assert.equal(G.ppVisitIn_(raw({ fp_charge: false }), 1).fp_charge, '');
+  // charge names: a list as sent (null or absent = the file has no charges column → '' = BH labels stand alone)
+  assert.equal(G.ppVisitIn_(raw({ pp_bill: ['66 ค่าบริการดูเเลการฝากครรภ์'] }), 1).pp_bill, JSON.stringify(['66 ค่าบริการดูเเลการฝากครรภ์']));
+  assert.equal(G.ppVisitIn_(raw({ pp_bill: [] }), 1).pp_bill, '[]');
+  assert.equal(G.ppVisitIn_(raw({ pp_bill: null }), 1).pp_bill, '');
+  assert.equal(G.ppVisitIn_(raw(), 1).pp_bill, '');
+  const billBad = 'INVALID_INPUT: แถวที่ 1: รายการค่าใช้จ่ายทั่วไป / อุปกรณ์ และอวัยวะเทียมในการบำบัดโรค ไม่ถูกต้อง';
+  for (const b of ['x', [1], ['x'.repeat(201)], Array(31).fill('x'), {}]) assert.throws(() => G.ppVisitIn_(raw({ pp_bill: b }), 1), (e) => e.message === billBad, JSON.stringify(b));
+  assert.equal(JSON.parse(G.ppVisitIn_(raw({ pp_bill: Array(30).fill('x') }), 1).pp_bill).length, 30);
   const E = G.ppEngineBuild_({ fy: 2570, nowMs: 0, prices: [] });
   const s = plain(G.ppStmIn_(E, sraw({ tran: 12.0, seq: '9.0' }), 1));
   assert.deepEqual(Object.keys(s), plain(ev('PP_STMROW_COLUMNS')));

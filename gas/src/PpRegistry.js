@@ -42,7 +42,7 @@ function ppLimitText_(code) {
   return parts.join(' · ');
 }
 
-const PP_REG_SRC_RANK_ = { BH: 0, DRUG: 1, DX: 2, KTB: 3 };
+const PP_REG_SRC_RANK_ = { BH: 0, BILL: 1, DRUG: 2, DX: 3, KTB: 4 };
 
 function ppRegDay_(iso) {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso == null ? '' : iso));
@@ -134,6 +134,17 @@ function ppRegDrugs_(text) {
   } catch (e) { return { list: [], bad: true }; }
 }
 
+// The kinds a visit's pp_bill cell (the charge names the import kept, a JSON list) confirms, as ppBillKinds_ gives them;
+// null when the visit has no such list: imported before charges were read (''), or a hand-edited cell that is not a
+// JSON list. Its BH labels then stand on their own.
+function ppRegBill_(text) {
+  if (text === undefined || text === null || text === '') return null;
+  try {
+    const a = JSON.parse(String(text));
+    return Array.isArray(a) ? ppBillKinds_(a) : null;
+  } catch (e) { return null; }
+}
+
 function ppBuildRegistry_(args) {
   const visits = args.visits || [];
   const ktbGroups = args.ktbGroups || [];
@@ -158,6 +169,7 @@ function ppBuildRegistry_(args) {
   };
 
   const unknown = new Map(); // FY of the visit → Map(label → count)
+  const billUnknown = {}; // FY → visits whose ANC / pregnancy-test / iron label stood without charge evidence
   const candidates = [];
   let items = [];
   // lmp, gravida and age of each visit item, for the pregnancy groups and the age check (items of a KTB group have none).
@@ -194,8 +206,12 @@ function ppBuildRegistry_(args) {
         else sums[f.kind] = (sums[f.kind] || 0) + (Number(d.qty) > 0 ? Number(d.qty) : 1);
       });
     });
+    // kinds the visit names (a label, hidden or not, or a charge), for the staff-review reasons below
     const kinds = {};
     const pillItems = {};
+    const bill = ppRegBill_(v.pp_bill);
+    const cbc = ppHasCbc_(v.labs);
+    let billMissing = false;
     labels.forEach(function (label) {
       const kind = ppBhKind_(label);
       if (!kind) {
@@ -205,6 +221,12 @@ function ppBuildRegistry_(args) {
         return;
       }
       kinds[kind] = true;
+      // A label without the visit's evidence is not a service: no item at all (owner 2026-12-24: hide, do not list).
+      if (ppBillKind_(kind)) {
+        if (!bill) billMissing = true;
+        else if (!bill[kind]) return;
+      }
+      if (PP_CBC_KINDS_.indexOf(kind) >= 0 && !cbc) return;
       if (kind === 'pill-comb' || kind === 'pill-prog') {
         if (pillItems[kind]) return;
         pillItems[kind] = mk(v, 'BH', kind, label, sums[kind] || 1);
@@ -212,6 +234,13 @@ function ppBuildRegistry_(args) {
         return;
       }
       items.push(mk(v, 'BH', kind, label, 1));
+    });
+    if (billMissing) billUnknown[Number(v.fy)] = (billUnknown[Number(v.fy)] || 0) + 1;
+    // A charge without its label is the service itself.
+    if (bill) PP_BILL_ITEMS_.forEach(function (b) {
+      if (!bill[b.kind] || kinds[b.kind]) return;
+      kinds[b.kind] = true;
+      items.push(mk(v, 'BILL', b.kind, ppKindOf_(b.kind).label, 1));
     });
     ['pill-comb', 'pill-prog'].forEach(function (kind) {
       if (sums[kind] && !pillItems[kind]) items.push(mk(v, 'DRUG', kind, ppKindOf_(kind).label, sums[kind]));
@@ -383,5 +412,5 @@ function ppBuildRegistry_(args) {
     list.sort(function (a, b) { return b.count - a.count; });
     unknownByFy[fy] = list;
   });
-  return { items: items, candidates: candidates, unknownByFy: unknownByFy, badDrugs: badDrugs };
+  return { items: items, candidates: candidates, unknownByFy: unknownByFy, badDrugs: badDrugs, billUnknownByFy: billUnknown };
 }

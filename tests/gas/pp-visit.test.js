@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadGas, plain } from '../helpers/gas.js';
-import { BH, cid13, visit } from '../helpers/pp-data.js';
+import { BH, BILL, cid13, visit } from '../helpers/pp-data.js';
 
 const { ctx: G, ev } = loadGas();
 
@@ -41,12 +41,26 @@ test('visit() helper keys and fiscal year', () => {
   const v = visit({ bh: [BH.anc, BH.fpg], date: '2026-10-05' });
   assert.equal(v.visit_key, '990000301|2026-10-05|0900');
   assert.equal(v.fy, 2570); assert.equal(visit({ date: '2026-09-30' }).fy, 2569);
-  assert.deepEqual(Object.keys(visit({})), ['visit_key','fy','vn','hn','cid','name','age','date','time','right_main','rep','seq','clinic','lmp','gravida','bh','pdx','sdx','op','labs','fp_drugs','fp_charge','import_id']);
+  assert.deepEqual(Object.keys(visit({})), ['visit_key','fy','vn','hn','cid','name','age','date','time','right_main','rep','seq','clinic','lmp','gravida','bh','pdx','sdx','op','labs','fp_drugs','fp_charge','pp_bill','import_id']);
   assert.equal(v.bh, BH.anc + ',' + BH.fpg); assert.notEqual(v.vn, visit().vn);
+  // a real service's row: the ANC label's charge, CBC with a Lab 1 label; o wins
+  assert.deepEqual(JSON.parse(v.pp_bill), [BILL.anc]); assert.equal(v.labs, '');
+  assert.equal(visit({ bh: [BH.lab1] }).labs, 'CBC.'); assert.equal(visit({ bh: [BH.us], labs: 'x' }).labs, 'x');
+  assert.equal(visit({ bh: [BH.anc], pp_bill: '' }).pp_bill, ''); assert.equal(visit({}).pp_bill, '[]');
 });
 test('FY of a date', () => {
   assert.equal(G.ppFyOfDate_('2026-09-30'), 2569);
   assert.equal(G.ppFyOfDate_('2026-10-01'), 2570);
   assert.equal(G.ppFyOfDate_('05/10/2026'), 0);
   assert.equal(G.ppFyOfDate_(''), 0);
+});
+test('charge names → the kinds they confirm (PP_BILL_ITEMS_)', () => {
+  assert.deepEqual(plain(G.ppBillKinds_([BILL.anc, BILL.pregTest, BILL.iron, 'ค่าบริการผู้ป่วยนอก', '66 ค่ายา Triferdine (PNC: Postnatal care)'])),
+    { anc: true, 'preg-test': true, iron: true });
+  assert.deepEqual(plain(G.ppBillKinds_(['ค่าบริการดูแลการฝากครรภ์'])), { anc: true }); // one เ or two
+  assert.deepEqual(plain(G.ppBillKinds_([])), {});
+  assert.deepEqual(plain(ev('PP_BILL_ITEMS_')).map((b) => b.kind), ['anc', 'preg-test', 'iron']);
+  assert.equal(G.ppBillKind_('anc'), true); assert.equal(G.ppBillKind_('lab1'), false);
+  assert.equal(G.ppHasCbc_('Pregnancy Test | CBC.'), true); assert.equal(G.ppHasCbc_('cbc'), true);
+  assert.equal(G.ppHasCbc_('HbA1C | CBCX'), false); assert.equal(G.ppHasCbc_(''), false);
 });

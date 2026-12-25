@@ -341,7 +341,7 @@ test('re-import the same month, sync again: same svc_key set, verification still
 
   // The December file again, through the import actions, as staff do (its rows as the browser sends them).
   const dec = plain(G.ppReadData_(f.svc, 'VISITS', 2569)).filter((x) => x.date.startsWith('2025-12'));
-  const raw = dec.map((x) => ({ ...x, fp_drugs: JSON.parse(x.fp_drugs), fp_charge: x.fp_charge === 'Y', visit_key: undefined, fy: undefined, import_id: undefined }));
+  const raw = dec.map((x) => ({ ...x, fp_drugs: JSON.parse(x.fp_drugs), fp_charge: x.fp_charge === 'Y', pp_bill: x.pp_bill ? JSON.parse(x.pp_bill) : null, visit_key: undefined, fy: undefined, import_id: undefined }));
   const b = call(f, G, claim, 'pp.import.begin', { kind: 'visits', fileNames: ['dec.xls'], rowCount: raw.length, ranges: [{ from: '2025-12-01', to: '2025-12-31' }] });
   assert.equal(b.ok, true, JSON.stringify(b.error));
   assert.equal(call(f, G, claim, 'pp.import.chunk', { importId: b.data.importId, seq: 0, rows: raw }).ok, true);
@@ -931,6 +931,20 @@ test('pp sync: an FY with visits but no Statement rows syncs ok, leaves VERIFY a
   assert.ok(warningsOf(log).includes('ไม่พบแถว Statement จึงไม่ตรวจการยืนยัน 2 รายการว่าหมดผล'), log.warnings);
   assertNoPpPii(warningsOf(log));
   assert.ok(!f.appendLog.some((a) => a.sheet === 'VERIFY'));
+});
+
+test('pp sync: visits of the FY without charge evidence count their ANC label and warn; other FYs and read charges do not', () => {
+  const f = setup({ stm: [], fys: [2569, 2570], visits: [
+    visit({ ...A, date: '2026-03-02', time: '0900', bh: [BH.anc], pp_bill: '' }),
+    visit({ ...A, date: '2026-03-09', time: '0900', bh: [BH.anc] }),
+    visit({ ...A, date: '2026-03-16', time: '0900', bh: [BH.anc], pp_bill: '[]' }),
+    visit({ ...A, date: '2026-10-05', time: '0900', bh: [BH.anc], pp_bill: '' })
+  ] });
+  assert.equal(sync(f).status, 'ok');
+  assert.deepEqual(live(f, 'SVC').filter((x) => x.date.startsWith('2026-03')).map((x) => x.date).sort(), ['2026-03-02', '2026-03-09']);
+  const w = warningsOf(lastLog(f));
+  assert.ok(w.includes('ครั้งบริการ 1 ครั้งในปีงบนี้ยังไม่มีรายการคิดเงินจาก HOSxP จึงนับฝากครรภ์ ทดสอบการตั้งครรภ์ และยาเสริมธาตุเหล็กจาก PP Fee shedule อย่างเดียว ให้นำเข้าไฟล์ HOSxP ช่วงนั้นใหม่ที่ศูนย์นำเข้าไฟล์'), JSON.stringify(w));
+  assertNoPpPii(w);
 });
 
 test('pp sync: a verification whose service left the store becomes stale; one naming a derived split half stays active', () => {
