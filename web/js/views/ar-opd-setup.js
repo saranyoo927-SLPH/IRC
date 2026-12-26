@@ -86,7 +86,7 @@ export async function mount(root, { params = {} } = {}) {
   };
   const files = mountSetupFiles($('#s-box'), {
     api, reg, msgEl, onChange: refresh,
-    hint: 'ไฟล์ละไม่เกิน 25 MB ระบบอ่านไฟล์ในเบราว์เซอร์ แถวที่สิทธิไม่อยู่ใน MAPPING ของทะเบียนนี้จะไม่ถูกนำเข้า',
+    hint: 'ไฟล์ละไม่เกิน 50 MB ระบบอ่านไฟล์ในเบราว์เซอร์ แถวที่สิทธิไม่อยู่ใน MAPPING ของทะเบียนนี้จะไม่ถูกนำเข้า',
     beforeChange: async (kind) => { await dropPending(); if (kind === 'files') sumEl.innerHTML = ''; },
   });
 

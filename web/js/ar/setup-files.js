@@ -4,7 +4,7 @@
 import { html, raw } from '../html.js';
 import { fmtNum } from '../format.js';
 import { toast } from '../ui/toast.js';
-import { readWorkbookModel } from './view-util.js';
+import { readWorkbookModel, SETUP_MAX_FILE_BYTES } from './view-util.js';
 import { applySetupTemplate, applyCrTemplate, specColumnsOf, autoCandidate } from './opd-map.js';
 import { columnIndex } from './rep-map.js';
 import { orderSetupFiles } from './setup-parse.js';
@@ -126,7 +126,7 @@ export function mountSetupFiles(box, { api, reg, hint, msgEl, onChange = () => {
       for (const f of files) {
         const x = { name: f.name, lastModified: f.lastModified, ownFailed: st.ownFailed };
         try {
-          x.model = await readWorkbookModel(f);
+          x.model = await readWorkbookModel(f, { maxBytes: SETUP_MAX_FILE_BYTES });
           if (!x.model.sheetNames.length) throw new Error('ไม่พบชีตในไฟล์นี้');
           matchFile(x);
         } catch (e) { x.error = msgOf(e, 'อ่านไฟล์ไม่ได้'); }

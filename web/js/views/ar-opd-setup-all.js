@@ -83,7 +83,7 @@ export async function mount(root) {
   let step = null;
   const files = mountSetupFiles($('#s-box'), {
     api, reg: 'OPD_UC', msgEl, onChange: () => step.refresh(),
-    hint: 'ไฟล์ละไม่เกิน 25 MB ระบบอ่านไฟล์ในเบราว์เซอร์ แล้วแบ่งแถวเข้าทะเบียน OPD ตามสิทธิใน MAPPING ของแต่ละทะเบียน ไฟล์แถว CR ใช้กับทะเบียน UC เท่านั้น',
+    hint: 'ไฟล์ละไม่เกิน 50 MB ระบบอ่านไฟล์ในเบราว์เซอร์ แล้วแบ่งแถวเข้าทะเบียน OPD ตามสิทธิใน MAPPING ของแต่ละทะเบียน ไฟล์แถว CR ใช้กับทะเบียน UC เท่านั้น',
     beforeChange: (kind) => step.reset(kind),
   });
   step = mountOpdSetupStep($('#s-step'), {

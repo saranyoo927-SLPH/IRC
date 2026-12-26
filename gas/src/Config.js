@@ -23,6 +23,8 @@ const CONFIG = {
   DMIS_ITEM_NAMES_MAX: 500,
   AR_CHUNK_MAX: 500,
   AR_MAX_ROWS: 30000,
+  AR_MIGRATE_MAX_ROWS: 60000, // the one-time move of a whole register (the UC sheet holds about 40,000 rows)
+  AR_WRITE_ROWS: 5000, // rows per setValues of the register move
   AR_IMPORT_IDLE_SEC: 600,
   AR_CELL_WARN: 8000000,
   AR_CELL_LIMIT: 10000000,

@@ -318,7 +318,9 @@ const LISTED_ROWS = 20;
 const listRow = (o, rowNo) => { o.n++; if (o.rows.length < LISTED_ROWS) o.rows.push(rowNo); };
 
 // Legacy OPD register sheet -> { rows (Task 3 MIGRATE OPD rows), sheetTotals: { [right]: { n, ...compare columns the template
-// has } }, renamed, errors, skipped, dropped: { n, setup, rows }, checkGaps: { n, rows } }.
+// has } }, renamed, vnTimes, errors, skipped, dropped: { n, setup, rows }, checkGaps: { n, rows } }.
+// A blank time is taken from the row's VN (yymmddhhmmss) when the VN is of the row's own date (counted in vnTimes); without
+// one the row is left out, since no time is made up.
 // Every row with a cell in the template's columns counts in sheetTotals with the amounts that can be read, imported or
 // not. A row the import cannot take (no HN = skipped, a key, date or time it cannot read, an unreadable setup, adj or comp
 // of a row with a REP period) is counted in dropped: its readable setup amount and its sheet row (the first 20).
@@ -331,7 +333,7 @@ export function applyMigrateTemplate(rows, headerRow, spec, { crRight = '' } = {
   const checkGaps = { n: 0, rows: [] };
   const crr = normText(crRight);
   const used = new Set();
-  let renamed = 0, skipped = 0;
+  let renamed = 0, skipped = 0, vnTimes = 0;
   const free = (base) => { for (let n = 2; ; n++) if (!used.has(`${base}:${n}`)) return `${base}:${n}`; };
   const idx = indexOf(rows[headerRow] || [], spec);
   const cols = Object.values(idx).filter((c) => c >= 0);
@@ -341,13 +343,16 @@ export function applyMigrateTemplate(rows, headerRow, spec, { crRight = '' } = {
     const k = readKey(row, idx, spec.key);
     if (k.error) { out.errors.push(`${KEY_ERR[k.error]} แถวที่ ${rowNo}`); return false; }
     if (!k.hn || !HN_RE.test(k.hn)) { skipped++; return false; }
-    if (!k.hhmm) { out.errors.push(`${KEY_ERR.time} แถวที่ ${rowNo}`); return false; }
+    const vnAt = k.hhmm ? null : vnDateTime(cell(row, idx, spec.vn));
+    const hhmm = k.hhmm || (vnAt && vnAt.ymd === k.ymd ? vnAt.hhmm : '');
+    if (!hhmm) { out.errors.push(`ช่องเวลาว่าง แถวที่ ${rowNo}`); return false; }
     const ref = normText(cell(row, idx, spec.ref));
     const refs = ref && !WAIT_REP.test(ref) ? ref : '';
     const amt = (name) => (name === undefined ? 0 : money(row, idx, name, rowNo, out.errors));
     const setup = amt(spec.setup), adj = amt(spec.adj), comp = refs ? amt(spec.comp) : 0;
     if ([setup, adj, comp].includes(null)) return false;
-    const base = visitKey(k.hn, k.ymd, k.hhmm);
+    const base = visitKey(k.hn, k.ymd, hhmm);
+    if (vnAt) vnTimes++;
     const isCr = !!crr && right === crr;
     let key = isCr ? `${base}:CR` : base;
     if (used.has(key)) { key = free(base); renamed++; }
@@ -379,5 +384,5 @@ export function applyMigrateTemplate(rows, headerRow, spec, { crRight = '' } = {
   }
   for (const t of Object.values(sheetTotals)) for (const f of Object.keys(t)) if (f !== 'n') t[f] = round2(t[f]);
   dropped.setup = round2(dropped.setup);
-  return { rows: out.rows, sheetTotals, renamed, errors: out.errors, skipped, dropped, checkGaps };
+  return { rows: out.rows, sheetTotals, renamed, vnTimes, errors: out.errors, skipped, dropped, checkGaps };
 }

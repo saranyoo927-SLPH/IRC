@@ -305,7 +305,7 @@ test('applyMigrateTemplate: rows left out still count in the sheet totals and ar
   assert.equal(r.skipped, 1);
   assert.deepEqual(r.dropped, { n: 4, setup: 570, rows: [3, 4, 6, 8] });
   assert.deepEqual(r.checkGaps, { n: 1, rows: [5] });
-  assert.deepEqual(r.errors, ['เวลาอ่านไม่ได้ แถวที่ 4', 'ยอดในคอลัมน์ "ตั้งหนี้" อ่านไม่ได้ แถวที่ 6', 'ยอดในคอลัมน์ "ชดเชย" อ่านไม่ได้ แถวที่ 8']);
+  assert.deepEqual(r.errors, ['ช่องเวลาว่าง แถวที่ 4', 'ยอดในคอลัมน์ "ตั้งหนี้" อ่านไม่ได้ แถวที่ 6', 'ยอดในคอลัมน์ "ชดเชย" อ่านไม่ได้ แถวที่ 8']);
   // the sheet side: all 7 data rows, with whatever amounts can be read (row 5 due and comp unreadable, row 8 comp unreadable)
   assert.deepEqual(r.sheetTotals, { UC: { n: 7, due: 1620, comp: 800, net: 1520, received: 0, outstanding: 1520 } });
   for (const e of r.errors) for (const h of ['990002', '990004', '990006']) assert.ok(!e.includes(h), e);

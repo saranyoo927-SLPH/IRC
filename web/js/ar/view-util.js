@@ -32,6 +32,9 @@ const KIND_TEXT = { SETUP: 'ตั้งหนี้', REP: 'REP/Statement', MIG
 // setup page draws its history with these words too.
 export const IMPORT_STATE_TEXT = Object.freeze({ done: 'สำเร็จ', cancelled: 'ยกเลิก' });
 
+// The HOSxP visit exports of one month reach about 30 MB, so the debt setup pages take more than a REP file's 25 MB.
+export const SETUP_MAX_FILE_BYTES = 50 * 1024 * 1024;
+
 // A picked Excel file -> the sheet model the AR parsers read. Throws an Error whose message is Thai and fit to show.
 // No cellDates: toYmd expects raw serials or text.
 export async function readWorkbookModel(file, { maxBytes = MAX_FILE_BYTES } = {}) {
