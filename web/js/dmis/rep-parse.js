@@ -30,9 +30,9 @@ export const ITEM_FIELDS = [
   { field: 'pid', headers: ['VCTID,NAPNumber,PID'] },
   { field: 'name', headers: ['ชื่อ-สกุล'] },
   { field: 'right', headers: ['สิทธิการรักษาพยาบาล'] },
-  { field: 'hmain', headers: ['หน่วยบริการแม่ข่าย (HmainOP)', 'HCODE'] },
+  { field: 'hmain', headers: ['หน่วยบริการแม่ข่าย (HmainOP)', 'HMAIN_OP', 'HCODE'] },
   { field: 'date_j', headers: ['วันที่ส่งข้อมูล', 'วันที่ลงทะเบียน'] },
-  { field: 'service_date', headers: ['วันที่เข้ารักษา/วันที่รับบริการ'] },
+  { field: 'service_date', headers: ['วันที่เข้ารักษา/วันที่รับบริการ', 'วันที่รับบริการ'] },
   { field: 'item_seq', headers: ['ลำดับที่'], nth: 1 },
   { field: 'item', headers: ['รายการประเภทที่ขอเบิก'] },
   { field: 'qty', headers: ['เรียกเก็บ / จำนวน'] },
@@ -47,7 +47,7 @@ export const ITEM_FIELDS = [
   { field: 'recall', headers: ['ชดเชย / เรียกคืน'] },
   { field: 'status', headers: ['สถานะ'] },
   { field: 'deny_code', headers: ['หมายเหตุ'] },
-  { field: 'stm_note', headers: ['หมายเหตุอื่นๆ (STMID)'] },
+  { field: 'stm_note', headers: ['หมายเหตุอื่นๆ (STMID)', 'หมายเหตุอื่นๆ'] },
   { field: 'hsend', headers: ['หน่วยบริการที่ส่งข้อมูล (HSEND)'] },
 ];
 export const REQUIRED_ITEM_FIELDS = ['rep_no', 'trans_id', 'pid', 'service_date', 'item', 'claim', 'pay', 'deny', 'status', 'deny_code'];
