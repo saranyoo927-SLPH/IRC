@@ -68,7 +68,7 @@ const MONEY = new Set(['claim', 'pay', 'deny', 'add', 'recall']);
 
 export function makeRepModel(def, opts = {}) {
   const {
-    iHeader = 'HCODE', jHeader = 'วันที่ลงทะเบียน', withAA = false, numbersAsText = false, serialDates = false,
+    iHeader = 'HCODE', jHeader = 'วันที่ลงทะเบียน', kHeader = null, zHeader = null, withAA = false, numbersAsText = false, serialDates = false,
     summaryPatch = {}, dropColumn = null, dropSummaryField = null, rowPatch = {}, hcode = def.rep.hcode,
   } = opts;
   const money = (n) => (numbersAsText ? n.toLocaleString('en-US') : n);
@@ -96,6 +96,8 @@ export function makeRepModel(def, opts = {}) {
     let p = parts;
     if (L === 'I') p = [iHeader];
     if (L === 'J') p = [jHeader];
+    if (L === 'K' && kHeader) p = [kHeader];
+    if (L === 'Z' && zHeader) p = [zHeader];
     if (dropColumn && p.some((x) => x === dropColumn)) p = [];
     return { c: colIndex(L), parts: p, field };
   });

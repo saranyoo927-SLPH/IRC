@@ -32,6 +32,14 @@ test('header variants: HCODE vs HmainOP, both J names, optional AA', () => {
   }
 });
 
+test('header variant of the DDSA files: HMAIN_OP, วันที่รับบริการ, หมายเหตุอื่นๆ', () => {
+  const r = parseRep(makeRepModel(REPS.C, { iHeader: 'HMAIN_OP', jHeader: 'วันที่ส่งข้อมูล', kHeader: 'วันที่รับบริการ', zHeader: 'หมายเหตุอื่นๆ', rowPatch: { 0: { stm_note: 'STM-TEST' } } }));
+  assert.equal(r.ok, true, r.error);
+  assert.deepEqual(r.items.map((i) => i.service_date), REPS.C.items.map((i) => i.service_date));
+  assert.equal(r.items[0].hmain, '11069');
+  assert.equal(r.items[0].stm_note, 'STM-TEST');
+});
+
 test('numbers as text with commas, serial dates', () => {
   const r = parseRep(makeRepModel(REPS.D, { numbersAsText: true, serialDates: true }));
   assert.equal(r.ok, true); assert.equal(r.items[0].claim, 1000); assert.equal(r.items[0].service_date, '2026-11-01');
