@@ -38,7 +38,7 @@ export function caseRowsHtml(rows, { canEdit = false, rule = 'IPD' } = {}) {
     <th class="num">รับชำระลูกหนี้</th><th class="num">ลูกหนี้คงเหลือ</th><th>สถานะ</th><th>งวด</th>${canEdit ? html`<th><span class="sr-only">ปรับปรุง</span></th>` : ''}</tr>`;
   const body = (rows || []).map((r) => html`<tr class="case-row" data-id="${r.id}"><td>${dash(r.an)}</td><td>${dash(r.hn)}</td>
     <td>${dash(r.name)}${r.note ? html`<div class="muted case-note">${r.note}</div>` : ''}</td><td>${opd ? serviceWhen(r) : r.disch_date ? fmtDateBE(r.disch_date) : '-'}</td>
-    <td>${dash(r.right_name)}</td><td>${KIND_LABEL[r.kind] || dash(r.kind)}</td><td class="num">${fmtBaht(r.due)}</td><td class="num">${fmtBaht(r.received)}</td>
+    <td class="cell-wrap">${dash(r.right_name)}</td><td>${KIND_LABEL[r.kind] || dash(r.kind)}</td><td class="num">${fmtBaht(r.due)}</td><td class="num">${fmtBaht(r.received)}</td>
     <td class="num">${fmtBaht(r.outstanding)}</td><td><span class="badge ${r.status === 'ชำระแล้ว' ? 'badge-ok' : 'st-todo'}">${dash(r.status)}</span></td>
     <td>${(r.refs || []).length ? (r.refs || []).join(', ') : '-'}</td>${canEdit ? html`<td><button type="button" class="btn case-adj">ปรับปรุง</button></td>` : ''}</tr>`);
   return html`<div class="table-wrap"><table><thead>${head}</thead><tbody>${body}</tbody></table></div>`.toString();

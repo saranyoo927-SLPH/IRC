@@ -254,3 +254,8 @@ test('opsFor: IPD all six, OPD without splitPrb', () => {
   assert.deepEqual(opsFor(), opsFor('IPD'));
   assert.deepEqual(opsFor('OPD'), ['right', 'amount', 'splitCr', 'result', 'note']);
 });
+
+test('caseRowsHtml: a long right name breaks lines instead of pushing the last columns off screen', () => {
+  const name = 'พนักงานและบุคคลในครอบครัว (บิดา มารดา คู่สมรส บุตร) การรถไฟแห่งประเทศไทย';
+  for (const rule of ['IPD', 'OPD']) assert.ok(caseRowsHtml([{ id: 1, right_name: name }], { rule }).includes(`<td class="cell-wrap">${name}</td>`), rule);
+});
