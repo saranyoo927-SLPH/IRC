@@ -151,6 +151,9 @@ const pick = (cols, spec, val, re) => val || (spec ? '' : guess(cols, re));
 
 export const CR_HINT_OPD = 'เลือกคอลัมน์ส่วน CR เฉพาะเมื่อคอลัมน์ยอดชดเชยที่เลือกไม่รวม CR ถ้าคอลัมน์ยอดชดเชยเป็นยอดรวมอยู่แล้ว อย่าเพิ่มคอลัมน์ CR เพราะยอด CR จะถูกนับซ้ำ';
 
+// The right-name column of a setup file, best first: HOSxP's export also has ปิดสิทธิ and สิทธิหลัก (a code), which are not names.
+const SETUP_RIGHT_RE = [/^ชื่อสิทธิ/, /^สิทธิย่อย/];
+
 function setupPart(cols, spec) {
   const s = spec || {};
   const a = s.amount || {};
@@ -158,7 +161,7 @@ function setupPart(cols, spec) {
   return html`<div class="filters">
     ${selField('t-vncol', 'คอลัมน์ VN (ไม่บังคับ)', cols, pick(cols, spec, s.vn, /^vn$/i), 'km:hnDateTime col')}
     ${selField('t-pname', 'คอลัมน์ชื่อผู้ป่วย (ไม่บังคับ)', cols, pick(cols, spec, s.name, /^ชื่อ(?!สิทธิ)/))}
-    ${selField('t-right', 'คอลัมน์ชื่อสิทธิ', cols, pick(cols, spec, s.right, /สิทธิ/))}
+    ${selField('t-right', 'คอลัมน์ชื่อสิทธิ', cols, pick(cols, spec, s.right, SETUP_RIGHT_RE.find((re) => guess(cols, re)) || /สิทธิ/))}
     <div class="field"><label for="t-amode">ภาระหนี้มาจาก</label><select id="t-amode">${modes([['col', 'คอลัมน์ภาระหนี้'], ['parts', 'ค่าใช้จ่าย − ส่วนลด − ชำระแล้ว']], am)}</select></div>
     ${selField('t-acol', 'คอลัมน์ภาระหนี้', cols, a.col || '', 'am:col')}
     ${selField('t-cost', 'คอลัมน์ค่าใช้จ่าย', cols, a.cost || '', 'am:parts')}
@@ -284,14 +287,21 @@ export function vnSampleHtml(samples) {
     : html`<div class="imp-warn">ถอดวันเวลาจาก VN ไม่ได้ (VN ต้องเป็นเลข 12 หลักแบบ ปปดดววชชนนวว) ตรวจว่าเลือกคอลัมน์ VN ถูกต้อง</div>`}`.toString();
 }
 
+// A main-right code (UCS, OFC, SSS …) in place of a right name: the template reads HOSxP's สิทธิหลัก. Each code covers rights
+// of several accounts, so it must not go into MAPPING.
+const MAIN_RIGHT_CODE_RE = /^[A-Z]{3}$/;
+const MAIN_RIGHT_HINT = 'แม่แบบอ่านคอลัมน์ "สิทธิหลัก" ซึ่งเป็นรหัส (เช่น UCS) ไม่ใช่ชื่อสิทธิ อย่านำรหัสเหล่านี้ไปใส่ใน MAPPING ให้ไปที่หน้า "นำเข้าข้อมูลตั้งหนี้" เลือกไฟล์ กด "จับคอลัมน์ใหม่" เลือก "คอลัมน์ชื่อสิทธิ" เป็น "สิทธิย่อย" แล้วกด "บันทึกแม่แบบ" ด้วยชื่อเดิมเพื่อบันทึกทับแม่แบบเดิม จากนั้นตรวจไฟล์ใหม่';
+
 // combineOpdSetup's skippedRights [{ right, n }] -> the rights left out of this register, five then a count.
 // With owners (Map normRight(right) -> register) each right says which OPD register has it, or that none does; the rights
-// no register has are listed first. `title` heads the box and `hint` ends it (the all-registers page names no register).
+// no register has are listed first. `title` heads the box and `hint` ends it (the all-registers page names no register);
+// when a main-right code is among the rights, MAIN_RIGHT_HINT replaces the advice to add them to MAPPING.
 export function skippedRightsHtml(list, owners = null, {
   title = 'สิทธิไม่อยู่ในทะเบียนนี้ (ไม่นำเข้า)', hint = 'ถ้าเป็นสิทธิของทะเบียนนี้ที่ตกหล่น ให้เพิ่มเข้า MAPPING ที่หน้าตั้งค่าลูกหนี้ แล้วตรวจไฟล์ใหม่',
 } = {}) {
   const l = list || [];
   if (!l.length) return '';
+  const coded = l.some((x) => MAIN_RIGHT_CODE_RE.test(x.right));
   const ownerOf = (x) => (owners ? owners.get(normRight(x.right)) : undefined);
   const shown = owners ? [...l.filter((x) => !ownerOf(x)), ...l.filter((x) => ownerOf(x))] : l;
   const lost = owners ? l.filter((x) => !ownerOf(x)).length : 0;
@@ -301,10 +311,10 @@ export function skippedRightsHtml(list, owners = null, {
     return o ? html` · อยู่ในทะเบียน ${AR_REGS[o].short}` : html` · <strong>ไม่อยู่ในทะเบียน OPD ใดเลย</strong>`;
   };
   return html`<div class="imp-warn" role="status"><strong>${title}</strong>
-    ${lost ? html`<div>มี ${fmtNum(lost)} สิทธิที่ไม่อยู่ในทะเบียน OPD ใดเลย ครั้งบริการของสิทธิเหล่านี้จะไม่ถูกตั้งหนี้ในทะเบียนใด ให้เพิ่มเข้า MAPPING ของทะเบียนที่ถูกต้อง</div>` : ''}
+    ${lost && !coded ? html`<div>มี ${fmtNum(lost)} สิทธิที่ไม่อยู่ในทะเบียน OPD ใดเลย ครั้งบริการของสิทธิเหล่านี้จะไม่ถูกตั้งหนี้ในทะเบียนใด ให้เพิ่มเข้า MAPPING ของทะเบียนที่ถูกต้อง</div>` : ''}
     <ul>${shown.slice(0, LIST_MAX).map((x) => html`<li>${x.right || '(ไม่ระบุสิทธิ)'} · ${fmtNum(x.n)} ครั้ง${tail(x)}</li>`)}</ul>
     ${l.length > LIST_MAX ? html`<div>และอีก ${fmtNum(l.length - LIST_MAX)} สิทธิ</div>` : ''}
-    <div>${hint}</div></div>`.toString();
+    <div>${coded ? MAIN_RIGHT_HINT : hint}</div></div>`.toString();
 }
 
 // Backend positions (1-based into the rows sent) -> the sheet rows they came from (rowNos of applyOpdRepTemplate, from the
