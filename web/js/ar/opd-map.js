@@ -151,6 +151,10 @@ const money = (row, idx, name, rowNo, errors) => {
   return v;
 };
 
+// HOSxP's สิทธิย่อย cell is "AG | 77 | 77 ผู้สูงอายุ": two codes, then the right name MAPPING holds. Drops the codes; any
+// other text is kept.
+const setupRight = (v) => normText(v).replace(/^[A-Z0-9]{2} \| [A-Z0-9]{2} \| (?=\S)/, '');
+
 // SETUP file -> { rows: [{ key, vn, hn, name, service_date, right_name, gross }], skipped, errors }
 export function applySetupTemplate(rows, headerRow, spec) {
   const out = { rows: [], skipped: 0, errors: [] };
@@ -167,7 +171,7 @@ export function applySetupTemplate(rows, headerRow, spec) {
     if (vn.length > 20) { out.errors.push(`VN ยาวเกินไป แถวที่ ${rowNo}`); return; }
     out.rows.push({
       key: visitKey(k.hn, k.ymd, k.hhmm), vn, hn: k.hn, name: normText(cell(row, idx, spec.name)), service_date: k.ymd,
-      right_name: normText(cell(row, idx, spec.right)), gross: round2(gross),
+      right_name: setupRight(cell(row, idx, spec.right)), gross: round2(gross),
     });
   });
   return out;
