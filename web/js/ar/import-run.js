@@ -1,7 +1,7 @@
 // Sends parsed AR rows through the staged import: begin -> chunks -> preview, then commit on request.
 import { chunkRows, withRetry, defaultSleep } from '../dmis/import-run.js';
 
-// The most rows one AR import takes (the backend's limit); past it the message tells the user to split by month.
+// The most rows one AR setup or REP import takes (the backend's limit; the one-time register move takes 60,000); past it the message tells the user to split by month.
 export const AR_MAX_ROWS = 30000;
 export const SPLIT_MONTH_HINT = 'แบ่งไฟล์เป็นรายเดือนแล้วนำเข้าทีละเดือน';
 export const withRowCapHint = (message, rowCount) => (rowCount > AR_MAX_ROWS ? `${message} — ${SPLIT_MONTH_HINT}` : message);

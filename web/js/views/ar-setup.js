@@ -8,7 +8,7 @@ import { pageHead } from '../ui/page.js';
 import { parseSetupFile, combineSetup, orderSetupFiles } from '../ar/setup-parse.js';
 import { runArImport, commitArImport, commitPayload } from '../ar/import-run.js';
 import { AR_REGS } from '../ar/registers.js';
-import { arRegOf, conflictCrCell, fmtSigned, readWorkbookModel, importHistoryHtml, NO_ROWS_MSG } from '../ar/view-util.js';
+import { arRegOf, conflictCrCell, fmtSigned, readWorkbookModel, SETUP_MAX_FILE_BYTES, importHistoryHtml, NO_ROWS_MSG } from '../ar/view-util.js';
 
 const KIND_TEXT = { MAIN: 'ไฟล์ตั้งหนี้หลัก', INST: 'ไฟล์ INSTRUMENT (CR)', REFER: 'ไฟล์ REFER (CR)' };
 const msgOf = (e, fallback) => (e && e.message) || fallback;
@@ -117,7 +117,7 @@ export async function mount(root, { params = {} } = {}) {
         <p>ลากไฟล์ตั้งหนี้จาก HOSxP (.xlsx/.xls) มาวางที่นี่ ได้หลายไฟล์พร้อมกัน (ไฟล์หลัก + INSTRUMENT + REFER) หรือ</p>
         <label class="btn btn-primary" for="s-file">เลือกไฟล์</label>
         <input id="s-file" type="file" accept=".xlsx,.xls" multiple class="sr-only">
-        <p class="muted">ไฟล์ละไม่เกิน 25 MB ระบบอ่านไฟล์ในเบราว์เซอร์แล้วส่งเป็นชุด</p>
+        <p class="muted">ไฟล์ละไม่เกิน 50 MB ระบบอ่านไฟล์ในเบราว์เซอร์แล้วส่งเป็นชุด</p>
       </div>
       <p id="s-msg" class="muted" aria-live="polite"></p>
       <div id="s-kinds"></div>
@@ -190,7 +190,7 @@ export async function mount(root, { params = {} } = {}) {
     st.files = [];
     for (const f of files) {
       try {
-        const res = parseSetupFile(await readWorkbookModel(f));
+        const res = parseSetupFile(await readWorkbookModel(f, { maxBytes: SETUP_MAX_FILE_BYTES }));
         st.files.push({ name: f.name, lastModified: f.lastModified, ...res });
       } catch (e) {
         st.files.push({ name: f.name, lastModified: f.lastModified, error: msgOf(e, 'อ่านไฟล์ไม่ได้') });

@@ -145,6 +145,8 @@ const showAttr = (show) => (show ? html` data-show="${show}"` : '');
 const selField = (id, label, cols, sel, show) => html`<div class="field"${showAttr(show)}><label for="${id}">${label}</label><select id="${id}">${options(cols, sel)}</select></div>`;
 const inField = (id, label, value, show) => html`<div class="field"${showAttr(show)}><label for="${id}">${label}</label><input id="${id}" inputmode="decimal" value="${value}" autocomplete="off"></div>`;
 const checkList = (name, cols, picked) => html`<div class="check-grid">${cols.map((h) => html`<label><input type="checkbox" name="${name}" value="${h}" ${picked.map(normText).includes(h) ? raw('checked') : ''}> ${h}</label>`)}</div>`;
+// The service date column: 'วันรับรักษา' or a 'วันที่…' column, never the payment date.
+const DATE_COL_RE = /^(?!.*เงิน)(วันรับ|.*วันที่)/;
 // A saved spec shows exactly its own columns; a new form starts from a guess by header name.
 const guess = (cols, re) => cols.find((h) => re.test(h)) || '';
 const pick = (cols, spec, val, re) => val || (spec ? '' : guess(cols, re));
@@ -216,7 +218,7 @@ export function typedTemplateFormHtml(type, headers, spec, { payers = [], tplNam
     <div class="filters">
       <div class="field"><label for="t-keymode">ระบุครั้งบริการด้วย</label><select id="t-keymode">${modes([['hnDateTime', 'HN + วันที่ + เวลา'], ['hnVn', 'HN + วันเวลาจาก VN'], ['col', 'คอลัมน์คีย์ (HN วันที่ เวลา)']], km)}</select></div>
       ${selField('t-hn', 'คอลัมน์ HN', cols, pick(cols, spec, k.hn, /^hn$/i), 'km:hnDateTime hnVn')}
-      ${selField('t-date', 'คอลัมน์วันที่รับบริการ', cols, pick(cols, spec, k.date, /วันที่/), 'km:hnDateTime')}
+      ${selField('t-date', 'คอลัมน์วันที่รับบริการ', cols, pick(cols, spec, k.date, DATE_COL_RE), 'km:hnDateTime')}
       ${selField('t-time', timeLabel, cols, pick(cols, spec, k.time, /เวลา/), 'km:hnDateTime')}
       ${selField('t-vn', 'คอลัมน์ VN (ถอดวันเวลา)', cols, pick(cols, spec, k.vn, /^vn$/i), 'km:hnVn')}
       ${selField('t-keycol', 'คอลัมน์คีย์', cols, k.col || '', 'km:col')}</div>

@@ -113,7 +113,7 @@ export function mountOpdMigrate(root, { reg, s, compare }) {
     const parsed = applyMigrateTemplate(st.sheet.rows, headerRow, spec, { crRight: s.cr_right });
     st.use = { name, spec, headerRow, parsed };
     const p = parsed;
-    readEl.innerHTML = html`<p>${name ? `แม่แบบ "${name}"` : 'จับคอลัมน์เอง (ไม่ได้บันทึกแม่แบบ)'} · อ่านได้ ${fmtNum(p.rows.length)} แถว${p.renamed ? ` · คีย์ซ้ำที่ต่อท้าย :2 :3 ${fmtNum(p.renamed)} แถว` : ''}
+    readEl.innerHTML = html`<p>${name ? `แม่แบบ "${name}"` : 'จับคอลัมน์เอง (ไม่ได้บันทึกแม่แบบ)'} · อ่านได้ ${fmtNum(p.rows.length)} แถว${p.renamed ? ` · คีย์ซ้ำที่ต่อท้าย :2 :3 ${fmtNum(p.renamed)} แถว` : ''}${p.vnTimes ? ` · ช่องเวลาว่าง ใช้เวลาจาก VN ${fmtNum(p.vnTimes)} แถว` : ''}
       <button type="button" class="btn" id="om-remap">จับคอลัมน์ใหม่</button></p>${raw(rowErrorsHtml(p.errors))}${raw(migrateReadWarnHtml(p))}`.toString();
     readEl.querySelector('#om-remap').addEventListener('click', () => openMap(spec, name));
     msgEl.textContent = p.rows.length ? 'กด "ตรวจสอบ" เพื่อเทียบยอดกับชีต' : NO_ROWS_MSG;

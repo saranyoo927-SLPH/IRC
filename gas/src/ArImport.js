@@ -24,7 +24,7 @@ const AR_MIGRATE_ONCE = 'ทะเบียนมีข้อมูลแล้�
 //   commit(job, apply) → { result, audit }: writes the register. result goes to IMPORTS.result and the reply;
 //                      audit (counts and money totals only) joins the AUDIT detail.
 // job = { svc, ctx, reg, rule, store, imp (the IMPORTS row), meta (begin's meta + files), rows (staged; rows[i] is row i,
-// each with its base) };
+// each with its base), stageRest (the STAGE rows of other imports, which commit keeps) };
 // apply(i) is true when conflict row i is to be applied. A kind missing here is refused.
 function arImportKinds_() {
   return {
@@ -120,9 +120,9 @@ function arOpenImport_(svc, store, reg, importId, ctx) {
   return imp;
 }
 
-// The parsed data of an import's STAGE rows, in i order.
-function arStagedRows_(store, importId) {
-  return store.read('STAGE')
+// The parsed data of an import's rows among the STAGE rows, in i order.
+function arStagedRows_(stage, importId) {
+  return stage
     .filter(function (r) { return r.import_id === importId; })
     .sort(function (a, b) { return Number(a.i) - Number(b.i); })
     .map(function (r) { return JSON.parse(r.data); });
@@ -134,12 +134,14 @@ function arImportJob_(svc, ctx, reg, importId) {
   const store = arStore_(svc, reg);
   const imp = arOpenImport_(svc, store, reg, importId, ctx);
   const want = Number(imp.row_count) || 0;
-  const rows = arStagedRows_(store, importId);
+  const stage = store.read('STAGE');
+  const rows = arStagedRows_(stage, importId);
   if (Number(imp.rows_received) !== want || rows.length !== want) {
     throw apiError_('INVALID_INPUT', 'ข้อมูลยังไม่ครบ ได้ ' + rows.length + ' จาก ' + want + ' แถว');
   }
   rows.forEach(function (r) { if (r.base === undefined) r.base = r.an; });
-  return { svc: svc, ctx: ctx, reg: reg, rule: arRule_(reg), store: store, imp: imp, meta: JSON.parse(imp.meta || '{}'), rows: rows };
+  return { svc: svc, ctx: ctx, reg: reg, rule: arRule_(reg), store: store, imp: imp, meta: JSON.parse(imp.meta || '{}'), rows: rows,
+    stageRest: stage.filter(function (r) { return r.import_id !== importId; }) };
 }
 
 // applyRows (at most row_count integers, 0 ≤ i < row_count) and applyAll → apply(i).
@@ -165,8 +167,9 @@ function arImportBegin_(params, ctx, svc) {
   if (kind === 'MIGRATE') requireCap_(ctx, 'admin');
   const fileNames = arImportFileNames_(p.fileNames);
   const rowCount = p.rowCount;
-  if (typeof rowCount !== 'number' || !Number.isInteger(rowCount) || rowCount < 1 || rowCount > CONFIG.AR_MAX_ROWS) {
-    throw apiError_('INVALID_INPUT', 'จำนวนแถวต้องอยู่ระหว่าง 1 ถึง ' + CONFIG.AR_MAX_ROWS);
+  const maxRows = kind === 'MIGRATE' ? CONFIG.AR_MIGRATE_MAX_ROWS : CONFIG.AR_MAX_ROWS;
+  if (typeof rowCount !== 'number' || !Number.isInteger(rowCount) || rowCount < 1 || rowCount > maxRows) {
+    throw apiError_('INVALID_INPUT', 'จำนวนแถวต้องอยู่ระหว่าง 1 ถึง ' + maxRows);
   }
   const meta = arImportMeta_(kind, p.meta);
   const username = ctx.user.username;
@@ -252,7 +255,7 @@ function arImportCommit_(params, ctx, svc) {
     const kind = job.imp.kind;
     const out = arImportKinds_()[kind].commit(job, apply);
     const store = job.store;
-    arDropStage_(store, [importId]);
+    store.writeAll('STAGE', job.stageRest); // not read again: a big register's STAGE takes long to read, and the lock is held
     if (!store.update('IMPORTS', 'import_id', importId, { state: 'done', finished_at: svc.clock.nowIso(), result: JSON.stringify(out.result) })) {
       throw apiError_('INTERNAL');
     }

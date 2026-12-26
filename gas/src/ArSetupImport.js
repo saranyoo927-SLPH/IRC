@@ -348,6 +348,11 @@ function arMigratePreview_(job) {
   return { kind: 'MIGRATE', total: job.rows.length, byGroup: byGroup, unmapped: arUnmappedList_(job.rows, mapIdx) };
 }
 
+// Appends rows in parts of AR_WRITE_ROWS: one setValues of a whole register can pass what Sheets takes in a call.
+function arAppendParts_(store, sheet, rows) {
+  for (let i = 0; i < rows.length; i += CONFIG.AR_WRITE_ROWS) store.append(sheet, rows.slice(i, i + CONFIG.AR_WRITE_ROWS));
+}
+
 // CASES (source MIGRATE), one RESULTS row per case with a ref (payer ''), one REFS row per ref (n_cases, total_comp,
 // and the first non-blank received_date and receipt_no of its rows). No per-case LOG. Only into an empty register.
 function arMigrateCommit_(job) {
@@ -385,8 +390,8 @@ function arMigrateCommit_(job) {
       receipt_no: x.receipt_no, voucher_no: '', note: '', updated_at: now, updated_by: job.ctx.user.username,
     };
   });
-  store.append('CASES', cases);
-  if (results.length) store.append('RESULTS', results);
+  arAppendParts_(store, 'CASES', cases);
+  arAppendParts_(store, 'RESULTS', results);
   if (refRows.length) store.append('REFS', refRows);
   const result = { cases: cases.length, results: results.length, refs: refRows.length };
   return { result: result, audit: Object.assign({}, result, { setupTotal: arRound2_(setupTotal), compTotal: arRound2_(compTotal) }) };
