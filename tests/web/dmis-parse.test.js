@@ -97,6 +97,14 @@ test('a non-integer A cell inside the data range is skipped with a warning', () 
   assert.match(r.warnings[0], /^แถวที่ 10:/);
 });
 
+test('a row without an item name is kept as (ไม่ระบุรายการ), with one warning', () => {
+  const r = parseRep(makeRepModel(REPS.C, { rowPatch: { 0: { item: '' }, 1: { item: '  ' } } }));
+  assert.equal(r.ok, true, r.error);
+  assert.deepEqual(r.items.map((i) => i.item), ['(ไม่ระบุรายการ)', '(ไม่ระบุรายการ)', ...REPS.C.items.slice(2).map((i) => i.item)]);
+  assert.deepEqual(r.warnings, ['ไฟล์ไม่มีชื่อรายการ 2 แถว บันทึกเป็น "(ไม่ระบุรายการ)"']);
+  assert.deepEqual([r.checks.sumPayOk, r.checks.sumDenyOk], [true, true]);
+});
+
 test('missing DENY CODE sheet gives an empty list and a warning', () => {
   const m = makeRepModel(REPS.C);
   m.sheetNames = m.sheetNames.filter((n) => n !== 'DENY CODE'); delete m.sheets['DENY CODE'];
