@@ -181,6 +181,8 @@ function dmisRecomputeCases_(svc, fund, keys, source, actor) {
 
 // Re-derives state/failed_n/deadline_date from CASES alone (after a settings change) for rows matching pred.
 // Logs state changes; returns how many rows changed. Does not bump the version.
+// Writes only the columns it changes: rewriting all of CASES once stopped midway on ~17,000 rows. state goes last, so
+// a run that stops before it leaves the old state, and the next run still sees and logs the change.
 function dmisRestateCases_(svc, pred, source, actor) {
   return svc.lock.withLock(function () {
     const store = svc.store('dmis');
@@ -188,6 +190,7 @@ function dmisRestateCases_(svc, pred, source, actor) {
     const env = dmisCaseEnv_(store);
     const now = svc.clock.nowIso();
     const logs = [];
+    const patches = {};
     let changed = 0;
     cases.forEach(function (c) {
       if (!pred(c)) return;
@@ -195,10 +198,10 @@ function dmisRestateCases_(svc, pred, source, actor) {
       dmisApplyState_(c, env);
       if (c.state === before[0] && c.failed_n === before[1] && c.deadline_date === before[2]) return;
       changed++;
-      c.updated_at = now;
+      patches[c.case_id] = { deadline_date: c.deadline_date, failed_n: c.failed_n, updated_at: now, state: c.state };
       if (c.state !== before[0]) logs.push(dmisLogRow_(now, c, before[0], c.state, actor, '', source));
     });
-    if (changed) store.writeAll('CASES', cases);
+    if (changed) store.patchMany('CASES', 'case_id', patches);
     if (logs.length) store.append('CASE_LOG', logs);
     return changed;
   });
