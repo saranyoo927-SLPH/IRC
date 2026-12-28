@@ -294,16 +294,23 @@ function dmisDeleteRep_(params, ctx, svc) {
   });
 }
 
+// imports: the finished imports whose REP is still in the system (a deleted REP and a failed attempt are left out).
+// stale: the REPs without a commit; live while their import still holds the guard.
 function dmisImportsList_(params, ctx, svc) {
   const store = svc.store('dmis');
-  const imports = store.read('IMPORTS').reverse().slice(0, DMIS_IMPORTS_LIST_MAX).map(function (r) {
+  const reps = store.read('REPS');
+  const active = Object.create(null);
+  reps.forEach(function (r) { if (r.state === 'active') active[r.import_id] = true; });
+  const g = dmisReadGuard_(svc);
+  const liveId = dmisGuardLive_(svc, g) ? g.importId : '';
+  const imports = store.read('IMPORTS').filter(function (r) { return active[r.import_id]; }).reverse().slice(0, DMIS_IMPORTS_LIST_MAX).map(function (r) {
     return {
       import_id: r.import_id, username: r.username, rep_no: r.rep_no, fund: r.fund, files: r.files,
-      started_at: r.started_at, finished_at: r.finished_at, result: r.result, row_count: Number(r.row_count) || 0,
+      started_at: r.started_at, finished_at: r.finished_at, result: 'ok', row_count: Number(r.row_count) || 0,
     };
   });
-  const stale = store.read('REPS').filter(function (r) { return r.state === 'importing'; }).map(function (r) {
-    return { rep_no: r.rep_no, fund: r.fund, imported_at: r.imported_at, imported_by: r.imported_by };
+  const stale = reps.filter(function (r) { return r.state === 'importing'; }).map(function (r) {
+    return { rep_no: r.rep_no, fund: r.fund, imported_at: r.imported_at, imported_by: r.imported_by, live: r.import_id === liveId };
   });
   return { imports: imports, stale: stale };
 }

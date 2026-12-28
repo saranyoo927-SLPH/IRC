@@ -466,36 +466,50 @@ test('wrong hcode and REP number/date mismatch rejected at begin', () => {
   assert.equal(repRows(f, 'C')[0].file_name, 'DMTB69103100902.xlsx');
 });
 
-test('imports.list shows finished imports and stale REPs', () => {
+test('imports.list shows imports of active REPs only, and stale REPs', () => {
   const f = fake();
   const claim = loginAs(f, G, 'CLAIM_STAFF');
   const exec = loginAs(f, G, 'EXECUTIVE');
   importOk(f, claim, 'A');
   const aId = repRows(f, 'A')[0].import_id;
   f.setNow('2026-12-15T10:05:00+07:00');
-  const bId = begin(f, claim, REPS.B).data.importId;
-  const r = call(f, G, claim, 'dmis.imports.list', {});
-  assert.equal(r.ok, true);
-  assert.deepEqual(r.data.imports, [
-    { import_id: bId, username: 'claim1', rep_no: repNo('B'), fund: 'DMTB', files: 'DMTB69091500901.xls',
-      started_at: '2026-12-15T10:05:00+07:00', finished_at: '', result: '', row_count: 3 },
+  begin(f, claim, REPS.B);
+  const list = () => call(f, G, claim, 'dmis.imports.list', {}).data;
+  assert.deepEqual(list().imports, [
     { import_id: aId, username: 'claim1', rep_no: repNo('A'), fund: 'DMTB', files: 'DMTB69083100901.xls',
       started_at: T0, finished_at: T0, result: 'ok', row_count: 4 },
   ]);
-  assert.deepEqual(r.data.stale, [
-    { rep_no: repNo('B'), fund: 'DMTB', imported_at: '2026-12-15T10:05:00+07:00', imported_by: 'claim1' },
-  ]);
+  const stale = { rep_no: repNo('B'), fund: 'DMTB', imported_at: '2026-12-15T10:05:00+07:00', imported_by: 'claim1' };
+  assert.deepEqual(list().stale, [{ ...stale, live: true }]);
+  // No activity for more than 600 seconds: it stopped.
+  f.setNow('2026-12-15T10:15:01+07:00');
+  assert.deepEqual(list().stale, [{ ...stale, live: false }]);
   assert.equal(call(f, G, exec, 'dmis.imports.list', {}).error.code, 'FORBIDDEN');
 
-  // Newest 200 only.
+  // Newest 200 of the active ones: rows of unknown (deleted) imports do not use up the limit.
+  const active = repRows(f, 'A')[0];
   for (let i = 0; i < 250; i++) {
+    f.sheets.dmis.REPS.push({ ...active, rep_no: 'r' + i, import_id: 'x' + i });
     f.sheets.dmis.IMPORTS.push({ import_id: 'x' + i, username: 'claim1', started_at: T0, finished_at: T0, files: 'f.xls',
-      result: 'ok', rep_no: repNo('A'), fund: 'DMTB', row_count: '4' });
+      result: 'ok', rep_no: 'r' + i, fund: 'DMTB', row_count: '4' });
   }
-  const list = call(f, G, claim, 'dmis.imports.list', {}).data.imports;
-  assert.equal(list.length, 200);
-  assert.equal(list[0].import_id, 'x249');
-  assert.equal(list[199].import_id, 'x50');
+  for (let i = 0; i < 250; i++) f.sheets.dmis.IMPORTS.push({ import_id: 'gone' + i, rep_no: repNo('C'), result: 'ok' });
+  const many = list().imports;
+  assert.equal(many.length, 200);
+  assert.equal(many[0].import_id, 'x249');
+  assert.equal(many[199].import_id, 'x50');
+});
+
+test('imports.list drops a deleted REP; after a new import it is listed once', () => {
+  const f = fake();
+  const claim = loginAs(f, G, 'CLAIM_STAFF');
+  const admin = loginAs(f, G, 'ADMIN');
+  const list = () => call(f, G, claim, 'dmis.imports.list', {}).data.imports;
+  importOk(f, claim, 'A');
+  assert.equal(call(f, G, admin, 'dmis.deleteRep', { repNo: repNo('A') }).ok, true);
+  assert.deepEqual(list(), []);
+  importOk(f, claim, 'A');
+  assert.deepEqual(list().map((r) => r.import_id), [repRows(f, 'A')[0].import_id]);
 });
 
 test('capacityWarn follows cellCount', () => {
