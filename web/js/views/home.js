@@ -39,9 +39,10 @@ function cardOf(m, summary, legacyUrls, caps, loadError) {
 
 // Home page sections, in page order; cards inside a section follow `codes`. This order is the home page's own:
 // the sidebar groups modules by NAV_GROUPS and MODULES order instead. A module listed nowhere goes to "อื่น ๆ" last.
+// A module with cardOn (see nav.js) has its card on that page (TLM: the DMIS fund overview), so it gets none here.
 export const HOME_SECTIONS = [
   { key: 'overview', title: 'ภาพรวม', codes: ['EXEC'] },
-  { key: 'claim', title: 'การเรียกเก็บและเงินชดเชย', codes: ['BILL', 'DMIS', 'PP', 'TLM'] },
+  { key: 'claim', title: 'การเรียกเก็บและเงินชดเชย', codes: ['BILL', 'DMIS', 'PP'] },
   { key: 'finance', title: 'การเงินการคลัง', codes: ['FIN', 'FKPI'] },
   { key: 'ar', title: 'ลูกหนี้และชาร์ตผู้ป่วยใน', codes: ['AR', 'AROPD', 'CHART', 'CT'] },
   { key: 'inst', title: 'อุปกรณ์และอวัยวะเทียม', codes: ['INST'] },
@@ -58,7 +59,7 @@ function sectionsOf(cards) {
 
 export function buildHomeModel(modules, summary, legacyUrls, caps, { filter = 'all', q = '' } = {}, loadError = '') {
   const needle = String(q || '').trim().toLowerCase();
-  let cards = modules.map((m) => cardOf(m, summary, legacyUrls, caps, loadError));
+  let cards = modules.filter((m) => !m.cardOn).map((m) => cardOf(m, summary, legacyUrls, caps, loadError));
   if (needle) cards = cards.filter((c) => [c.code, c.title, c.desc].some((s) => String(s).toLowerCase().includes(needle)));
   const counts = {
     all: cards.length,
