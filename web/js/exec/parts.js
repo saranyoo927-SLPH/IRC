@@ -42,21 +42,3 @@ export function execChartsHtml(specs, sec, fy) {
     return html`<div class="card"><h2>${s.title}</h2>${note}<div class="chart-box"><canvas id="${id}" role="img" aria-label="${'กราฟ ' + s.title}"></canvas></div></div>`;
   });
 }
-
-function listShell(title, sec, body, rows, fy) {
-  if (sec && sec.state === 'error') return html`<div class="card"><h2>${title}</h2><p class="muted" role="alert">${sec.message || ''}</p></div>`;
-  if (!rows.length) return html`<div class="card"><h2>${title}</h2><p class="muted">${NODATA}</p></div>`;
-  return html`<div class="card"><h2>${title}</h2>${noteP(secNote(sec, fy))}${body}</div>`;
-}
-
-export function strategyListHtml(rows, sec, fy) {
-  return listShell('สถานะ KPI 5 ยุทธศาสตร์', sec, rows.map((r) => html`<div class="fkpi-cat-row exec-rank-row"><span>${r.no}. ${r.name}</span>
-    <div class="fund-bar" role="img" aria-label="${r.name} ${r.pct === null ? NODATA : r.pct + '%'}"><i style="width:${clamp(r.pct)}%;background:${r.color}"></i></div>
-    <strong>${r.pct === null ? '—' : r.pass + ' / ' + r.total + ' (' + r.pct + '%)'}</strong></div>`), rows, fy);
-}
-
-export function topListHtml(rows, sec, fy) {
-  return listShell('โครงการใช้งบสูงสุด (10 อันดับ)', sec, rows.map((r) => html`<div class="fkpi-cat-row exec-rank-row"><span>${r.rank}. ${r.name}</span>
-    <div class="fund-bar" role="img" aria-label="${r.name} ${r.pctText}"><i style="width:${clamp(r.barPct)}%;background:${r.color}"></i></div>
-    <strong>${r.spentText} · ${r.pctText}</strong></div>`), rows, fy);
-}

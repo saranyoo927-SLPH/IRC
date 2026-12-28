@@ -7,4 +7,4 @@ export const HUB_URL = isLocal
   : 'https://script.google.com/macros/s/AKfycbzm_Tcm7KwvCPY1kP-un5eS16enybFlF70rV1I0gSjs3gU9W-UPtB3LeL_XiRneElkM/exec';
 
 // URLs of the legacy web apps (filled in by the operator).
-export const LEGACY_URLS = { EXEC: '', BILL: '', FIN: '', FKPI: '', STRAT: '', AR: '', CHART: '', INST: '' };
+export const LEGACY_URLS = { EXEC: '', BILL: '', FIN: '', FKPI: '', AR: '', CHART: '', INST: '' };

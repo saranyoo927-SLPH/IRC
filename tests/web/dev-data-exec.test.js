@@ -9,7 +9,7 @@ const url = (key) => ev(`upstreamUrl_({ props: { get: function () { return null;
 const build = () => {
   const { svc } = makeFakeSvc({
     props: { PIN_PEPPER: 'dev', GEMINI_API_KEY: BILL_DEV_GEMINI_KEY },
-    fetch: makeLegacyFetch({ billUrl: url('BILL'), d70Url: url('D70'), kpiUrl: url('KPI') }),
+    fetch: makeLegacyFetch({ billUrl: url('BILL'), d70Url: url('D70') }),
     ai: makeGeminiFake(),
   });
   G.createUser_(svc, { username: 'admin', role: 'ADMIN', pin: '123456', displayName: 'admin' });
@@ -17,10 +17,10 @@ const build = () => {
   return { call: (action, p) => plain(G.handle_({ action, token, fy: 2570, ...(p || {}) }, svc)) };
 };
 
-test('exec dev data: erp.exec returns 8 sections all ok for FY 2570', () => {
+test('exec dev data: erp.exec returns 6 sections all ok for FY 2570', () => {
   const r = build().call('erp.exec');
   assert.equal(r.ok, true);
-  const keys = ['smt', 'planfin', 'fin', 'tps', 'risk', 'uc', 'kpi', 'budget'];
+  const keys = ['smt', 'planfin', 'fin', 'tps', 'risk', 'uc'];
   keys.forEach((k) => assert.equal(r.data[k].state, 'ok', k));
 });
 
