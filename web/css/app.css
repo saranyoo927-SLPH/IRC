@@ -381,8 +381,8 @@ a.bill-fund { text-decoration:none; }
 .imp-del { color:var(--coral-ink); }
 .imp-del:hover { background:var(--coral-bg); border-color:#f6c9d3; color:var(--coral-ink); }
 .fund-row td, .code-row td { padding-top:8px; padding-bottom:8px; vertical-align:middle; }
-.code-row [data-f=description] { width:100%; min-width:12rem; }
-.fund-row input:not([type=checkbox]), .code-row input:not([type=checkbox]) { padding:7px 10px; }
+.code-row .code-desc { white-space:normal; min-width:12rem; overflow-wrap:anywhere; }
+.fund-row input:not([type=checkbox]) { padding:7px 10px; }
 /* นำเข้าไฟล์ REP */
 .imp-drop { border:2px dashed var(--line); border-radius:16px; padding:24px; text-align:center; }
 .imp-drop.over { border-color:var(--brand); background:var(--brand-bg); }

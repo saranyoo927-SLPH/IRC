@@ -72,6 +72,7 @@ export function matchCode(c, f) {
 
 const FIX_OPTIONS = [['', 'ทั้งหมด'], ['Y', 'แก้ได้'], ['N', 'แก้ไม่ได้']];
 
+// The description is plain text: it comes only from the REP files, so nobody can change it here by accident.
 function codesHtml(codes, f) {
   if (!(codes || []).length) return '<p class="muted">ยังไม่มีข้อมูล</p>';
   return html`<div class="filters filters-bar">
@@ -80,8 +81,8 @@ function codesHtml(codes, f) {
       <p class="filters-hint muted" id="s-code-count" role="status"></p></div>
     <div class="table-wrap"><table><thead><tr><th>รหัส</th><th>คำอธิบาย</th><th>แก้ไขได้</th><th><span class="sr-only">บันทึก</span></th></tr></thead>
     <tbody>${codes.map((c) => html`<tr class="code-row" data-code="${c.code}"><td>${c.code}</td>
-      <td><input data-f="description" value="${c.description}" maxlength="300" aria-label="คำอธิบายรหัส ${c.code}"></td>
-      <td><label><input type="checkbox" data-f="fixable" ${c.fixable === 'N' ? '' : raw('checked')}> แก้ไขได้</label></td>
+      <td class="code-desc">${text(c.description) || '-'}</td>
+      <td><label><input type="checkbox" data-f="fixable" aria-label="รหัส ${c.code} แก้ไขได้" ${c.fixable === 'N' ? '' : raw('checked')}> แก้ไขได้</label></td>
       <td><button type="button" class="btn code-save">บันทึก</button></td></tr>`)}</tbody></table></div>`.toString();
 }
 
@@ -166,7 +167,8 @@ export async function mount(root) {
       const tr = btn.closest('tr');
       save(btn, 'dmis.settings.saveCode', {
         code: tr.dataset.code,
-        description: tr.querySelector('[data-f=description]').value.trim(),
+        // unchanged; only a backend older than this page still reads (and requires) it
+        description: text(codes.find((c) => String(c.code) === tr.dataset.code)?.description),
         fixable: tr.querySelector('[data-f=fixable]').checked ? 'Y' : 'N',
       });
     }

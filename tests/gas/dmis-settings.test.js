@@ -70,7 +70,16 @@ test('saveCode TB332 fixable N -> open case becomes NO_ACTION and logs source se
   assert.equal(a.length, 1);
   assert.equal(a[0].module, 'dmis');
   assert.equal(a[0].target, 'TB332');
-  assert.deepEqual(JSON.parse(a[0].detail).field.sort(), ['description', 'fixable']);
+  assert.deepEqual(JSON.parse(a[0].detail).field, ['fixable']);
+});
+
+test('saveCode never changes the description, sent or not', () => {
+  const { f, admin } = setup();
+  const row = () => f.sheets.dmis.DENY_CODES.find((c) => c.code === 'TB332');
+  row().description = 'จากไฟล์';
+  assert.equal(call(f, G, admin, 'dmis.settings.saveCode', { code: 'TB332', description: 'พิมพ์เอง', fixable: 'N' }).data.description, 'จากไฟล์');
+  assert.equal(call(f, G, admin, 'dmis.settings.saveCode', { code: 'TB332', fixable: 'Y' }).ok, true);
+  assert.deepEqual([row().description, row().fixable], ['จากไฟล์', 'Y']);
 });
 
 test('saveCode KT099 fixable Y -> NO_ACTION case becomes TODO', () => {
@@ -86,12 +95,12 @@ test('saveCode upserts an unknown code once and does not touch cases when fixabl
   const { f, admin } = setup();
   const before = f.sheets.dmis.CASE_LOG.length;
   const v0 = ver(f);
-  const r = call(f, G, admin, 'dmis.settings.saveCode', { code: 'ZZ9', description: 'รหัสใหม่', fixable: 'Y' });
+  const r = call(f, G, admin, 'dmis.settings.saveCode', { code: 'ZZ9', fixable: 'Y' });
   assert.equal(r.ok, true, JSON.stringify(r.error));
   assert.deepEqual(f.sheets.dmis.DENY_CODES.filter((c) => c.code === 'ZZ9').map((c) => [c.fund, c.updated_by]), [['', 'admin1']]);
   assert.equal(call(f, G, admin, 'dmis.settings.saveCode', { code: 'ZZ9', description: 'แก้ไข', fixable: 'N' }).ok, true);
   assert.equal(f.sheets.dmis.DENY_CODES.filter((c) => c.code === 'ZZ9').length, 1);
-  assert.equal(f.sheets.dmis.DENY_CODES.find((c) => c.code === 'ZZ9').description, 'แก้ไข');
+  assert.equal(f.sheets.dmis.DENY_CODES.find((c) => c.code === 'ZZ9').description, '', 'a sent description is ignored');
   assert.equal(f.sheets.dmis.CASE_LOG.length, before);
   assert.equal(ver(f), String(Number(v0) + 2));
 });
@@ -229,7 +238,6 @@ test('validation', () => {
   bad('dmis.settings.saveFund', fundParams({ sort: '-1' }));
   bad('dmis.settings.saveFund', fundParams({ active: 'yes' }));
   bad('dmis.settings.saveCode', { code: 'tb332', description: '', fixable: 'N' });
-  bad('dmis.settings.saveCode', { code: 'TB332', description: 'ก'.repeat(301), fixable: 'N' });
   bad('dmis.settings.saveCode', { code: 'TB332', description: '', fixable: 'maybe' });
   bad('dmis.settings.saveHcode', { hcode: '1106' });
   bad('dmis.settings.saveHcode', { hcode: '1106a' });

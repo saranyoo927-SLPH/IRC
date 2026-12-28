@@ -71,20 +71,19 @@ function dmisSettingsSaveFund_(params, ctx, svc) {
   });
 }
 
+// Saves only the fixable flag. The description comes from the REP files (dmisMergeDenyCodes_); one sent here is ignored.
 function dmisSettingsSaveCode_(params, ctx, svc) {
   const p = params || {};
   const code = dmisSetText_(p.code);
   if (!/^[A-Z0-9]{1,12}$/.test(code)) throw apiError_('INVALID_INPUT', 'รหัสไม่ถูกต้อง');
-  const description = dmisSetText_(p.description);
-  if (description.length > 300) throw apiError_('INVALID_INPUT', 'คำอธิบายต้องไม่เกิน 300 ตัวอักษร');
   if (p.fixable !== 'Y' && p.fixable !== 'N') throw apiError_('INVALID_INPUT', 'ค่า "แก้ไขได้" ไม่ถูกต้อง');
   const username = ctx.user.username;
   return svc.lock.withLock(function () {
     const store = svc.store('dmis');
     const old = store.read('DENY_CODES').filter(function (r) { return r.code === code; })[0];
     const row = old
-      ? { code: code, fund: old.fund, description: description, fixable: p.fixable, first_seen_rep: old.first_seen_rep, updated_by: username }
-      : { code: code, fund: '', description: description, fixable: p.fixable, first_seen_rep: '', updated_by: username };
+      ? { code: code, fund: old.fund, description: old.description, fixable: p.fixable, first_seen_rep: old.first_seen_rep, updated_by: username }
+      : { code: code, fund: '', description: '', fixable: p.fixable, first_seen_rep: '', updated_by: username };
     if (old) {
       if (!store.update('DENY_CODES', 'code', code, row)) throw apiError_('INTERNAL');
     } else {
@@ -92,7 +91,6 @@ function dmisSettingsSaveCode_(params, ctx, svc) {
     }
     const wasFixable = !old || old.fixable !== 'N';
     const changed = [];
-    if (!old || old.description !== description) changed.push('description');
     if (wasFixable !== (p.fixable === 'Y') || (old && old.fixable !== p.fixable)) changed.push('fixable');
     dmisRestateCases_(svc, function (c) { return c.last_code === code; }, 'settings', username);
     audit_(svc, ctx, 'settings', 'dmis', code, { field: changed });
