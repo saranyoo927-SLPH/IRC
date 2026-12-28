@@ -1,5 +1,7 @@
 // Seamless For DMIS — admin settings: funds, deny codes and the hospital code (dmis.settings.*).
-// Every save holds the lock, restates the affected cases when a rule changed, audits, and bumps the DMIS version once.
+// Every save holds the lock, restates the cases of the saved fund or code, audits, and bumps the DMIS version once.
+// The restate runs even when the rule did not change: the rule is stored first, so if a save stops midway, saving
+// again finishes the cases. With nothing left to change it writes nothing.
 
 // A string param, or INVALID_INPUT; numbers are accepted for numeric fields and turned into text.
 function dmisSetText_(v, numeric) {
@@ -62,9 +64,7 @@ function dmisSettingsSaveFund_(params, ctx, svc) {
     } else {
       store.append('FUNDS', [row]);
     }
-    if (old && changed.indexOf('deadline_days') !== -1) {
-      dmisRestateCases_(svc, function (c) { return c.fund === row.code; }, 'settings', username);
-    }
+    if (old) dmisRestateCases_(svc, function (c) { return c.fund === row.code; }, 'settings', username);
     audit_(svc, ctx, 'settings', 'dmis', row.code, { field: changed });
     dmisBumpVersion_(svc);
     return row;
@@ -94,9 +94,7 @@ function dmisSettingsSaveCode_(params, ctx, svc) {
     const changed = [];
     if (!old || old.description !== description) changed.push('description');
     if (wasFixable !== (p.fixable === 'Y') || (old && old.fixable !== p.fixable)) changed.push('fixable');
-    if (wasFixable !== (p.fixable === 'Y')) {
-      dmisRestateCases_(svc, function (c) { return c.last_code === code; }, 'settings', username);
-    }
+    dmisRestateCases_(svc, function (c) { return c.last_code === code; }, 'settings', username);
     audit_(svc, ctx, 'settings', 'dmis', code, { field: changed });
     dmisBumpVersion_(svc);
     return row;

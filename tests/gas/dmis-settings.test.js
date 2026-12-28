@@ -114,6 +114,53 @@ test('saveFund DMTB deadline 30 -> deadline_date recomputed; dmis.funds shows ne
   assert.ok(JSON.parse(a[0].detail).field.includes('name_th'));
 });
 
+// 2026-12-28: a save stopped while the whole CASES sheet was being rewritten, after the DENY_CODES row was written.
+test('a settings save patches only the state columns of the changed cases, state last', () => {
+  const { f, admin } = setup();
+  const id = caseOf(f, 'P1', 'ค่าบริการ').case_id;
+  const store = f.svc.store;
+  const patched = [];
+  f.svc.store = (db) => {
+    const st = store(db);
+    return db !== 'dmis' ? st : {
+      ...st,
+      writeAll: (sheet, rows) => { if (sheet === 'CASES') throw new Error('whole CASES rewrite'); return st.writeAll(sheet, rows); },
+      patchMany: (sheet, key, patches) => { patched.push([sheet, key, patches]); return st.patchMany(sheet, key, patches); },
+    };
+  };
+  const r = call(f, G, admin, 'dmis.settings.saveCode', { code: 'TB332', description: 'x', fixable: 'N' });
+  assert.equal(r.ok, true, JSON.stringify(r.error));
+  assert.equal(patched.length, 1);
+  const [sheet, key, patches] = patched[0];
+  assert.deepEqual([sheet, key], ['CASES', 'case_id']);
+  assert.deepEqual(Object.keys(patches), [id]);
+  assert.deepEqual(Object.keys(patches[id]), ['deadline_date', 'failed_n', 'updated_at', 'state']);
+  assert.equal(caseOf(f, 'P1', 'ค่าบริการ').state, 'NO_ACTION');
+});
+
+test('saving a code again finishes a restate that stopped midway', () => {
+  const { f, admin } = setup();
+  f.sheets.dmis.DENY_CODES.find((c) => c.code === 'TB332').fixable = 'N'; // written; the cases were not
+  assert.equal(caseOf(f, 'P1', 'ค่าบริการ').state, 'TODO');
+  const v0 = ver(f);
+  const save = () => call(f, G, admin, 'dmis.settings.saveCode', { code: 'TB332', description: 'x', fixable: 'N' });
+  assert.equal(save().ok, true);
+  assert.equal(caseOf(f, 'P1', 'ค่าบริการ').state, 'NO_ACTION');
+  const logs = () => f.sheets.dmis.CASE_LOG.filter((l) => l.source === 'settings').length;
+  assert.equal(logs(), 1);
+  assert.equal(ver(f), String(Number(v0) + 1));
+  assert.equal(save().ok, true);
+  assert.equal(logs(), 1, 'nothing left to restate');
+});
+
+test('saving a fund again finishes a deadline restate that stopped midway', () => {
+  const { f, admin } = setup();
+  f.sheets.dmis.FUNDS.find((x) => x.code === 'DMTB').deadline_days = '30';
+  assert.equal(caseOf(f, 'P1', 'ค่าบริการ').deadline_date, '2027-09-27');
+  assert.equal(call(f, G, admin, 'dmis.settings.saveFund', fundParams({ deadline_days: '30' })).ok, true);
+  assert.equal(caseOf(f, 'P1', 'ค่าบริการ').deadline_date, '2026-11-01');
+});
+
 test('saveFund without a deadline change does not restate cases; bumps once', () => {
   const { f, admin } = setup();
   const logs = f.sheets.dmis.CASE_LOG.length;
