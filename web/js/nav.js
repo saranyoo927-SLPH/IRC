@@ -3,7 +3,7 @@ import { HELP_PARENT, HELP_GROUP, HELP_HUB, HELP_TOPICS, helpTopic } from './hel
 
 // Admin is the bottom group (admins only), below the manual.
 export const NAV_GROUPS = ['หน้าหลัก', 'ภาพรวม', 'รายได้-การเงิน', 'ทะเบียนลูกหนี้ค่ารักษาพยาบาล', 'ระบบติดตาม Chart IP', 'ระบบติดตาม CT Scan',
-  'ระบบงานอุปกรณ์และอวัยวะเทียม', 'ยุทธศาสตร์', HELP_GROUP, 'ผู้ดูแลระบบ'];
+  'ระบบงานอุปกรณ์และอวัยวะเทียม', HELP_GROUP, 'ผู้ดูแลระบบ'];
 
 // The AR group: three parent rows (IPD, one OPD block shared by all five OPD registers, settings).
 const AR_SUB_IPD = { label: 'ลูกหนี้ IPD', icon: 'bed' };
@@ -57,9 +57,6 @@ export const MODULES = [
     sub: { label: 'การเงินการคลัง', icon: 'coins-sprout' }, short: { dashboard: 'TPS' },
     extra: [{ label: 'Risk Score', href: '#/fkpi/risk', cap: 'view.summary', icon: 'shield-check' },
       { label: 'Unit Cost', href: '#/fkpi/unitcost', cap: 'view.summary', icon: 'calculator' }] },
-  { code: 'STRAT', title: 'แผนยุทธศาสตร์', desc: 'ตัวชี้วัด KPI และการใช้งบตามแผนยุทธศาสตร์', icon: 'target', group: 'ยุทธศาสตร์', live: true, routes: { dashboard: '#/strat' },
-    sub: { label: 'KPI ยุทธศาสตร์', icon: 'target' }, short: { dashboard: 'KPI' },
-    extra: [{ label: 'แผนงบ/โครงการ', href: '#/strat/budget', cap: 'view.summary', icon: 'folder' }] },
   { code: 'AR', title: 'ลูกหนี้ผู้ป่วยใน (IPD)', desc: 'ลูกหนี้ค่ารักษาพยาบาลผู้ป่วยในทุกสิทธิ การตั้งหนี้ REP และการรับเงิน', icon: 'landmark', group: 'ทะเบียนลูกหนี้ค่ารักษาพยาบาล', live: true, routes: { dashboard: '#/ar' },
     sub: AR_SUB_IPD,
     // label: the crumb and search name; short: the name in the menu, under its parent row (and section heading).

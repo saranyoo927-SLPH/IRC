@@ -34,7 +34,7 @@ beforeEach(() => {
 
 test('config exports', () => {
   assert.match(HUB_URL, /^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/);
-  assert.deepEqual(Object.keys(LEGACY_URLS), ['EXEC', 'BILL', 'FIN', 'FKPI', 'STRAT', 'AR', 'CHART', 'INST']);
+  assert.deepEqual(Object.keys(LEGACY_URLS), ['EXEC', 'BILL', 'FIN', 'FKPI', 'AR', 'CHART', 'INST']);
 });
 
 test('html escapes values, keeps SafeHtml', () => {

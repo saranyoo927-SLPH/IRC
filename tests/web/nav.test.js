@@ -44,9 +44,9 @@ test('matchRoute params and no match', () => {
   assert.equal(matchRoute(routes, ['tlm', 'x']), null);
 });
 
-test('modules', () => assert.deepEqual(MODULES.map(m => m.code), ['EXEC','BILL','DMIS','PP','FIN','FKPI','STRAT','AR','AROPD','CHART','CT','TLM','INST']));
-test('only EXEC, BILL, DMIS, PP, FIN, FKPI, STRAT, AR, CHART, TLM and INST are live', () => {
-  assert.deepEqual(MODULES.filter((m) => m.live).map((m) => m.code), ['EXEC', 'BILL', 'DMIS', 'PP', 'FIN', 'FKPI', 'STRAT', 'AR', 'AROPD', 'CHART', 'CT', 'TLM', 'INST']);
+test('modules', () => assert.deepEqual(MODULES.map(m => m.code), ['EXEC','BILL','DMIS','PP','FIN','FKPI','AR','AROPD','CHART','CT','TLM','INST']));
+test('only EXEC, BILL, DMIS, PP, FIN, FKPI, AR, CHART, TLM and INST are live', () => {
+  assert.deepEqual(MODULES.filter((m) => m.live).map((m) => m.code), ['EXEC', 'BILL', 'DMIS', 'PP', 'FIN', 'FKPI', 'AR', 'AROPD', 'CHART', 'CT', 'TLM', 'INST']);
   assert.deepEqual(MODULES.find((m) => m.code === 'EXEC').routes, { dashboard: '#/exec' });
   assert.deepEqual(MODULES.find((m) => m.code === 'TLM').routes, { dashboard: '#/tlm', individual: '#/tlm/patients' });
 });
@@ -136,7 +136,6 @@ test('MODULES exact code/title/group/icon/live', () => {
     ['PP', 'PP Claim', 'รายได้-การเงิน', 'heart-pulse', true],
     ['FIN', 'การเงินการคลัง', 'รายได้-การเงิน', 'wallet', true],
     ['FKPI', 'ตัวชี้วัดการเงิน', 'รายได้-การเงิน', 'gauge', true],
-    ['STRAT', 'แผนยุทธศาสตร์', 'ยุทธศาสตร์', 'target', true],
     ['AR', 'ลูกหนี้ผู้ป่วยใน (IPD)', 'ทะเบียนลูกหนี้ค่ารักษาพยาบาล', 'landmark', true],
     ['AROPD', 'ลูกหนี้ผู้ป่วยนอก (OPD)', 'ทะเบียนลูกหนี้ค่ารักษาพยาบาล', 'stethoscope', true],
     ['CHART', 'ติดตามชาร์ต IP', 'ระบบติดตาม Chart IP', 'clipboard-list', true],
@@ -145,7 +144,7 @@ test('MODULES exact code/title/group/icon/live', () => {
     ['INST', 'อุปกรณ์/อวัยวะเทียม', 'ระบบงานอุปกรณ์และอวัยวะเทียม', 'wrench', true],
   ];
   assert.deepEqual(MODULES.map((m) => [m.code, m.title, m.group, m.icon, m.live]), want);
-  assert.ok(MODULES.every((m) => m.desc && (m.live || Object.keys(m.routes).length === 0) && (['DMIS', 'PP', 'AR', 'AROPD', 'CHART', 'CT', 'TLM', 'INST', 'BILL', 'FIN', 'FKPI', 'STRAT'].includes(m.code) || !m.extra)));
+  assert.ok(MODULES.every((m) => m.desc && (m.live || Object.keys(m.routes).length === 0) && (['DMIS', 'PP', 'AR', 'AROPD', 'CHART', 'CT', 'TLM', 'INST', 'BILL', 'FIN', 'FKPI'].includes(m.code) || !m.extra)));
 });
 
 test('navFor and searchIndex cover dashboard, summary and individual routes', () => {
@@ -163,12 +162,12 @@ test('navFor: tail extras go to the bottom of their group, below later modules a
     { code: 'AA', title: 'เอ', desc: 'd', icon: 'a', group: 'ภาพรวม', live: true, routes: { dashboard: '#/aa' }, sub: { label: 'กลุ่มเอ', icon: 'a' },
       extra: [{ label: 'ตั้งค่าเอ', href: '#/aa/settings', cap: 'admin', icon: 's', tail: true }, { label: 'งานเอ', href: '#/aa/work', cap: 'view.summary', icon: 'w' }] },
     { code: 'BB', title: 'บี', desc: 'd', icon: 'b', group: 'ภาพรวม', live: true, routes: { dashboard: '#/bb' } },
-    { code: 'CC', title: 'ซี', desc: 'd', icon: 'c', group: 'ยุทธศาสตร์', live: true, routes: { dashboard: '#/cc' } },
+    { code: 'CC', title: 'ซี', desc: 'd', icon: 'c', group: 'ระบบงานอุปกรณ์และอวัยวะเทียม', live: true, routes: { dashboard: '#/cc' } },
   ];
   const g = navFor(['view.summary'], {}, mods);
   assert.deepEqual(g.find((x) => x.group === 'ภาพรวม').items.map((i) => [i.href, i.parent]), [
     ['#/aa', 'กลุ่มเอ'], ['#/aa/work', 'กลุ่มเอ'], ['#/bb', undefined], ['#/aa/settings', undefined]]);
-  assert.deepEqual(g.find((x) => x.group === 'ยุทธศาสตร์').items.map((i) => i.href), ['#/cc']);
+  assert.deepEqual(g.find((x) => x.group === 'ระบบงานอุปกรณ์และอวัยวะเทียม').items.map((i) => i.href), ['#/cc']);
   assert.equal(find(g, '#/aa/settings').locked, true);
   assert.ok(searchIndex(['view.summary'], {}, mods).some((i) => i.href === '#/aa/settings'));
 });
@@ -303,7 +302,7 @@ test('menu markup: submenus open around the current page, follow the user choice
   assert.deepEqual(headOf(s, 'อุปกรณ์/อวัยวะเทียม').slice(1), [undefined, undefined, 'false']);
   assert.deepEqual(headOf(s, 'Seamless For DMIS').slice(1), [undefined, undefined, 'false']);
   assert.deepEqual(headOf(s, 'Claim Center').slice(1), [undefined, undefined, 'false']);
-  assert.equal((s.match(/class="tab sub-head/g) || []).length, 12);
+  assert.equal((s.match(/class="tab sub-head/g) || []).length, 11);
   // children show the short label, keep the full one as tooltip; one page is current
   assert.match(s, /<a class="tab active "[^>]*href="#\/chart\/patients" title="ติดตามชาร์ต IP · รายชื่อผู้ป่วย"[^>]*aria-current="page"[^>]*>.*?<span class="lbl">รายชื่อผู้ป่วย<\/span>/);
   assert.equal((s.match(/aria-current="page"/g) || []).length, 1);
@@ -332,7 +331,7 @@ test('CT menu rows and caps', () => {
 test('navFor: AR, CHART and INST each have a group of their own; AR splits into IPD, OPD and settings rows', () => {
   const g = navFor(ADMIN);
   assert.deepEqual(g.map((x) => x.group), ['หน้าหลัก', 'ภาพรวม', 'รายได้-การเงิน', 'ทะเบียนลูกหนี้ค่ารักษาพยาบาล', 'ระบบติดตาม Chart IP', 'ระบบติดตาม CT Scan',
-    'ระบบงานอุปกรณ์และอวัยวะเทียม', 'ยุทธศาสตร์', 'คู่มือการใช้งาน', 'ผู้ดูแลระบบ']);
+    'ระบบงานอุปกรณ์และอวัยวะเทียม', 'คู่มือการใช้งาน', 'ผู้ดูแลระบบ']);
   assert.ok(!NAV_GROUPS.includes('เรียกเก็บ/ลูกหนี้'));
   assert.ok(!NAV_GROUPS.includes('Seamless DMIS'));
   assert.ok(!NAV_GROUPS.includes('ตัวชี้วัดการเงิน'));
@@ -435,14 +434,10 @@ test('menu markup: thalassemia pages never show in the sidebar; on them the DMIS
   // menu search leaves them out too
   assert.match(menuHtmlFor(groups, '#/', 'ธาลัส').toString(), /<div class="nav-empty">ไม่พบเมนู<\/div>/);
   // a group holding nothing but hidden items is not drawn
-  const mods = [{ code: 'ZZ', title: 'ซีซี', desc: 'd', icon: 'z', group: 'ยุทธศาสตร์', live: true, routes: { dashboard: '#/zz' }, cardOn: '#/' }];
-  assert.ok(!groupsIn(menuHtmlFor(navFor(EXEC, {}, mods), '#/', '').toString()).includes('ยุทธศาสตร์'));
+  const mods = [{ code: 'ZZ', title: 'ซีซี', desc: 'd', icon: 'z', group: 'ระบบงานอุปกรณ์และอวัยวะเทียม', live: true, routes: { dashboard: '#/zz' }, cardOn: '#/' }];
+  assert.ok(!groupsIn(menuHtmlFor(navFor(EXEC, {}, mods), '#/', '').toString()).includes('ระบบงานอุปกรณ์และอวัยวะเทียม'));
 });
 
-test('STRAT menu entries: KPI and budget, open to a view.summary viewer', () => {
-  const items = allItems(navFor(PUBLIC)).filter((i) => i.parent === 'KPI ยุทธศาสตร์');
-  assert.deepEqual(items.map((i) => [i.short, i.href, i.icon, i.locked]), [['KPI', '#/strat', 'target', false], ['แผนงบ/โครงการ', '#/strat/budget', 'folder', false]]);
-});
 
 test('TPS, Risk Score and Unit Cost sit in the การเงินการคลัง submenu after PlanFin; no ตัวชี้วัดการเงิน group is left', () => {
   const g = navFor(PUBLIC);

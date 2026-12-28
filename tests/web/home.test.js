@@ -16,7 +16,7 @@ const build = (s = summary, urls = { ZZZ: 'https://old/fin' }, caps = ['view.sum
 
 test('counts and legacy/soon states', () => {
   const m = build();
-  assert.deepEqual(m.counts, { all: 14, has: 1, none: 0 });
+  assert.deepEqual(m.counts, { all: 13, has: 1, none: 0 });
   assert.equal(card(m, 'ZZZ').state, 'legacy');
   assert.deepEqual(card(m, 'ZZZ').actions, [{ label: 'ระบบเดิม ↗', href: 'https://old/fin', external: true, locked: false }]);
   const none = build(summary, {});
@@ -39,13 +39,13 @@ const secs = (m) => m.sections.map((s) => [s.title, s.cards.map((c) => c.code)])
 test('home sections: groups in order, INST last', () => {
   const m = build(summary, {}, [], {}, MODULES);
   assert.deepEqual(secs(m), [
-    ['ภาพรวมและยุทธศาสตร์', ['EXEC', 'STRAT']],
+    ['ภาพรวม', ['EXEC']],
     ['การเรียกเก็บและเงินชดเชย', ['BILL', 'DMIS', 'PP', 'TLM']],
     ['การเงินการคลัง', ['FIN', 'FKPI']],
     ['ลูกหนี้และชาร์ตผู้ป่วยใน', ['AR', 'AROPD', 'CHART', 'CT']],
     ['อุปกรณ์และอวัยวะเทียม', ['INST']],
   ]);
-  assert.deepEqual(codes(m), ['EXEC', 'STRAT', 'BILL', 'DMIS', 'PP', 'TLM', 'FIN', 'FKPI', 'AR', 'AROPD', 'CHART', 'CT', 'INST']);
+  assert.deepEqual(codes(m), ['EXEC', 'BILL', 'DMIS', 'PP', 'TLM', 'FIN', 'FKPI', 'AR', 'AROPD', 'CHART', 'CT', 'INST']);
 });
 
 test('every module sits in exactly one home section', () => {
@@ -57,7 +57,7 @@ test('every module sits in exactly one home section', () => {
 test('unlisted modules go to อื่น ๆ at the end', () => {
   const m = build();
   assert.deepEqual(secs(m).at(-1), ['อื่น ๆ', ['ZZZ']]);
-  assert.equal(m.counts.all, 14);
+  assert.equal(m.counts.all, 13);
   const only = buildHomeModel([ZZZ], null, {}, [], {});
   assert.deepEqual(secs(only), [['อื่น ๆ', ['ZZZ']]]);
 });
@@ -112,7 +112,7 @@ test('card title shows the whole module name: its own class wraps, DMIS fund car
 
 test('render: one heading and grid per section, in order', () => {
   const out = renderHome(build(summary, {}, [], {}, MODULES)).toString();
-  const titles = ['ภาพรวมและยุทธศาสตร์', 'การเรียกเก็บและเงินชดเชย', 'การเงินการคลัง', 'ลูกหนี้และชาร์ตผู้ป่วยใน', 'อุปกรณ์และอวัยวะเทียม'];
+  const titles = ['ภาพรวม', 'การเรียกเก็บและเงินชดเชย', 'การเงินการคลัง', 'ลูกหนี้และชาร์ตผู้ป่วยใน', 'อุปกรณ์และอวัยวะเทียม'];
   assert.equal(out.match(/<h2 class="sec-head"/g).length, 5);
   assert.equal(out.match(/class="home-grid"/g).length, 5);
   const at = titles.map((t) => out.indexOf(`>${t}</h2>`));
@@ -124,7 +124,7 @@ test('render: one heading and grid per section, in order', () => {
 test('render: filtered home shows only sections with cards', () => {
   const has = renderHome(build(summary, {}, [], { filter: 'has' })).toString();
   assert.ok(has.includes('การเรียกเก็บและเงินชดเชย'));
-  assert.ok(!has.includes('ภาพรวมและยุทธศาสตร์'));
+  assert.ok(!has.includes('home-sec-overview'));
   const none = renderHome(build(summary, {}, [], { q: 'tlm', filter: 'none' })).toString();
   assert.ok(none.includes('ไม่พบระบบที่ค้นหา'));
   assert.ok(!none.includes('sec-head'));
