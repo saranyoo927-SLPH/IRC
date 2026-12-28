@@ -10,9 +10,9 @@ const AR_SUB_IPD = { label: 'ลูกหนี้ IPD', icon: 'bed' };
 const AR_SUB_OPD = { label: 'ลูกหนี้ OPD', icon: 'stethoscope' };
 const AR_SUB_SET = { label: 'การตั้งค่าลูกหนี้', icon: 'settings' };
 
-// Words reserved for search: 'ลูกหนี้' only in AR, 'tlm' only in TLM (code, title, desc).
+// Words reserved for search: 'ลูกหนี้' only in AR and AROPD, 'tlm' only in TLM (code, title, desc).
 // sub: the module's menu items sit under one collapsible parent row (modules with the same sub.label share it).
-// An extra with its own sub sits under that parent row instead (AR: IPD, OPD and settings rows in one group);
+// An extra with its own sub sits under that parent row instead (AROPD: the settings row);
 // a parent row gathers consecutive items, so keep each row's extras together.
 // short: child labels inside that submenu, by route kind. planned: children not built yet (shown as "ยังไม่เปิด").
 // section: a heading inside the submenu above the children that share it (by route kind; an extra has its own
@@ -60,7 +60,7 @@ export const MODULES = [
   { code: 'STRAT', title: 'แผนยุทธศาสตร์', desc: 'ตัวชี้วัด KPI และการใช้งบตามแผนยุทธศาสตร์', icon: 'target', group: 'ยุทธศาสตร์', live: true, routes: { dashboard: '#/strat' },
     sub: { label: 'KPI ยุทธศาสตร์', icon: 'target' }, short: { dashboard: 'KPI' },
     extra: [{ label: 'แผนงบ/โครงการ', href: '#/strat/budget', cap: 'view.summary', icon: 'folder' }] },
-  { code: 'AR', title: 'ลูกหนี้ค่ารักษาพยาบาล', desc: 'ทะเบียนลูกหนี้ผู้ป่วยในและผู้ป่วยนอกทุกสิทธิ การตั้งหนี้ REP และการรับเงิน', icon: 'landmark', group: 'ทะเบียนลูกหนี้ค่ารักษาพยาบาล', live: true, routes: { dashboard: '#/ar' },
+  { code: 'AR', title: 'ลูกหนี้ผู้ป่วยใน (IPD)', desc: 'ลูกหนี้ค่ารักษาพยาบาลผู้ป่วยในทุกสิทธิ การตั้งหนี้ REP และการรับเงิน', icon: 'landmark', group: 'ทะเบียนลูกหนี้ค่ารักษาพยาบาล', live: true, routes: { dashboard: '#/ar' },
     sub: AR_SUB_IPD,
     // label: the crumb and search name; short: the name in the menu, under its parent row (and section heading).
     extra: [
@@ -69,13 +69,18 @@ export const MODULES = [
       { label: 'นำเข้า REP/Statement', href: '#/ar/IPD/rep', cap: 'ar.import', icon: 'file-check' },
       { label: 'รับเงิน/ตัดลูกหนี้', href: '#/ar/IPD/receipts', cap: 'view.reports', icon: 'receipt' },
       { label: 'รายงานลูกหนี้', href: '#/ar/IPD/reports', cap: 'view.reports', icon: 'line-chart' },
+    ] },
+  // The OPD registers share the AR group; the settings row after them holds the IPD settings page too.
+  { code: 'AROPD', title: 'ลูกหนี้ผู้ป่วยนอก (OPD)', desc: 'ลูกหนี้ค่ารักษาพยาบาลผู้ป่วยนอก 5 ทะเบียน การตั้งหนี้ REP และการรับเงิน', icon: 'stethoscope', group: 'ทะเบียนลูกหนี้ค่ารักษาพยาบาล', live: true, routes: { dashboard: '#/ar/OPD' },
+    sub: AR_SUB_OPD,
+    extra: [
       // the import hub opens the OPD row for now; when PP comes in, this one line moves to a group between the modules
-      { label: 'ศูนย์นำเข้าไฟล์', short: 'ศูนย์นำเข้าไฟล์', sub: AR_SUB_OPD, href: '#/import', cap: 'ar.import', icon: 'upload' },
-      { label: 'ทะเบียน OPD', short: 'ทะเบียนลูกหนี้', sub: AR_SUB_OPD, href: '#/ar/OPD_UC/cases', cap: 'view.individual', icon: 'list-checks' },
-      { label: 'นำเข้าตั้งหนี้ OPD', short: 'นำเข้าข้อมูลตั้งหนี้', sub: AR_SUB_OPD, href: '#/ar/OPD/setup', cap: 'ar.import', icon: 'upload' },
-      { label: 'นำเข้า REP OPD', short: 'นำเข้า REP', sub: AR_SUB_OPD, href: '#/ar/OPD_UC/rep', cap: 'ar.import', icon: 'file-check' },
-      { label: 'รับเงิน OPD', short: 'รับเงิน', sub: AR_SUB_OPD, href: '#/ar/OPD_UC/receipts', cap: 'view.reports', icon: 'receipt' },
-      { label: 'รายงาน OPD', short: 'รายงานลูกหนี้', sub: AR_SUB_OPD, href: '#/ar/OPD_UC/reports', cap: 'view.reports', icon: 'line-chart' },
+      { label: 'ศูนย์นำเข้าไฟล์', short: 'ศูนย์นำเข้าไฟล์', href: '#/import', cap: 'ar.import', icon: 'upload' },
+      { label: 'ทะเบียน OPD', short: 'ทะเบียนลูกหนี้', href: '#/ar/OPD_UC/cases', cap: 'view.individual', icon: 'list-checks' },
+      { label: 'นำเข้าตั้งหนี้ OPD', short: 'นำเข้าข้อมูลตั้งหนี้', href: '#/ar/OPD/setup', cap: 'ar.import', icon: 'upload' },
+      { label: 'นำเข้า REP OPD', short: 'นำเข้า REP', href: '#/ar/OPD_UC/rep', cap: 'ar.import', icon: 'file-check' },
+      { label: 'รับเงิน OPD', short: 'รับเงิน', href: '#/ar/OPD_UC/receipts', cap: 'view.reports', icon: 'receipt' },
+      { label: 'รายงาน OPD', short: 'รายงานลูกหนี้', href: '#/ar/OPD_UC/reports', cap: 'view.reports', icon: 'line-chart' },
       { label: 'ตั้งค่าลูกหนี้ IPD', short: 'ผู้ป่วยใน (IPD)', sub: AR_SUB_SET, href: '#/ar/IPD/settings', cap: 'admin', icon: 'settings' },
       { label: 'ตั้งค่าลูกหนี้ OPD', short: 'ผู้ป่วยนอก (OPD)', sub: AR_SUB_SET, href: '#/ar/OPD_UC/settings', cap: 'admin', icon: 'settings' },
     ] },

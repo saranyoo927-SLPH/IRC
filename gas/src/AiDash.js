@@ -2,7 +2,7 @@
 // returns aggregates only; the model's answer is untrusted, so only a normalised object ever leaves this file.
 // IRIS keeps its own cooldown and hourly counter, apart from execAnalysis.
 
-const IRIS_PAGES = ['bill', 'dmis', 'pp', 'ar-ipd', 'chart', 'inst'];
+const IRIS_PAGES = ['bill', 'dmis', 'pp', 'ar-ipd', 'ar-opd', 'chart', 'inst'];
 const IRIS_MONTH_PAGES = ['pp', 'chart'];
 const IRIS_FEW = 'ข้อมูลของช่วงที่เลือกยังไม่พอให้ IRIS วิเคราะห์';
 const IRIS_TTL_SEC = 1800;

@@ -23,6 +23,7 @@ function actionTable_() {
     'ar.cases.get': { fn: arCasesGet_, cap: 'view.individual' },
     'ar.cases.list': { fn: arCasesList_, cap: 'view.individual' },
     'ar.data': { fn: arData_, cap: 'view.summary' },
+    'ar.opd.data': { fn: arOpdData_, cap: 'view.summary' },
     'ar.meta': { fn: arMeta_, cap: 'view.reports' },
     'ar.import.begin': { fn: arImportBegin_, cap: 'ar.import' },
     'ar.import.chunk': { fn: arImportChunk_, cap: 'ar.import' },

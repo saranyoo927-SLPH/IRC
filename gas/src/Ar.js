@@ -151,7 +151,7 @@ function arData_(params, ctx, svc) {
 }
 
 // Receivables are cumulative, so the card ignores the fiscal year. Lets api errors propagate to the home summary.
-// The module card also names OPD UC, but its figures are the IPD register's only: each label says IPD.
+// Its figures are the IPD register's only (OPD has its own card, arOpdHomeCard_): each label says IPD.
 function arHomeCard_(svc) {
   const rows = arSource_(svc, 'IPD') === 'irc' ? arIrcRows_(svc, 'IPD').rows : arLoad_(svc).rows;
   if (rows.length === 0) return { state: 'nodata' };

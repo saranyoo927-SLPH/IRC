@@ -31,7 +31,7 @@ test('while the numbers load, the home page already shows its sections, one plac
 
 test('a search in the address already narrows the loading placeholders', async (t) => {
   const p = await mountHeld(t, { q: 'ลูกหนี้' });
-  assert.deepEqual(p.shape(), [['ลูกหนี้และชาร์ตผู้ป่วยใน', 1]]);
+  assert.deepEqual(p.shape(), [['ลูกหนี้และชาร์ตผู้ป่วยใน', 2]]);
   await p.release();
-  assert.deepEqual(p.shape(), [['ลูกหนี้และชาร์ตผู้ป่วยใน', 1]]);
+  assert.deepEqual(p.shape(), [['ลูกหนี้และชาร์ตผู้ป่วยใน', 2]]);
 });
