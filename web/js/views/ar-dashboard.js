@@ -11,8 +11,10 @@ import { arIrisReport } from '../iris/pages/ar-ipd.js';
 
 const NONE = 'ไม่ระบุ';
 export const AGE_ORDER = ['30 วัน', '90 วัน', 'ไม่เกิน 1 ปี', 'เกิน 1 ปี'];
-const FILTERS = [['fn', 'กลุ่มสิทธิ', 'a-fn'], ['ag', 'ช่วงอายุหนี้', 'a-ag'], ['st', 'สถานะการชำระ', 'a-st'], ['md', 'เดือนตั้งหนี้', 'a-md'], ['cl', 'สถานะการเคลม', 'a-cl']];
+export const FILTERS = [['fn', 'กลุ่มสิทธิ', 'a-fn'], ['ag', 'ช่วงอายุหนี้', 'a-ag'], ['st', 'สถานะการชำระ', 'a-st'], ['md', 'เดือนตั้งหนี้', 'a-md'], ['cl', 'สถานะการเคลม', 'a-cl']];
 const n = (v) => Number(v) || 0;
+// Cases a row stands for: 1, or `n` for a summed OPD row.
+const countOf = (r) => (r.n === undefined ? 1 : n(r.n));
 
 // 'm/yyyy' (BE) to a sortable number; anything else sorts first as 0.
 export function parseMonthYear(s) {
@@ -69,29 +71,29 @@ const ageRank = (v) => {
 export const ageCompare = (a, b) => ageRank(a) - ageRank(b) || String(a).localeCompare(String(b), 'th');
 
 // Distinct values per filter key, without 'ไม่ระบุ'.
-export function arFilterOptions(rows) {
+export function arFilterOptions(rows, filters = FILTERS) {
   const out = {};
-  for (const [key] of FILTERS) {
+  for (const [key] of filters) {
     const vals = [...new Set((rows || []).map((r) => r[key]))].filter((v) => v !== NONE && v !== undefined && v !== null && v !== '');
     if (key === 'md') vals.sort((a, b) => parseMonthYear(a) - parseMonthYear(b) || String(a).localeCompare(String(b), 'th'));
     else if (key === 'ag') vals.sort(ageCompare);
-    else vals.sort((a, b) => String(a).localeCompare(String(b), 'th'));
+    else if (key !== 'reg') vals.sort((a, b) => String(a).localeCompare(String(b), 'th')); // registers keep their menu order
     out[key] = vals;
   }
   return out;
 }
 
 // f.fy ('' or none = every year) matches the row's fiscal year from arPrepRows; the other keys match the field itself.
-export function arApplyFilters(rows, f = {}) {
+export function arApplyFilters(rows, f = {}, filters = FILTERS) {
   const fy = f.fy ? Number(f.fy) : null;
-  return (rows || []).filter((r) => (fy === null || r.fy === fy) && FILTERS.every(([key]) => !f[key] || r[key] === f[key]));
+  return (rows || []).filter((r) => (fy === null || r.fy === fy) && filters.every(([key]) => !f[key] || r[key] === f[key]));
 }
 
 const pct1 = (a, b) => (b > 0 ? Number(((a / b) * 100).toFixed(1)) : null);
 
 export function arTotals(rows) {
   const t = { db: 0, cp: 0, pd: 0, ou: 0, count: 0 };
-  for (const r of rows || []) { t.db += n(r.db); t.cp += n(r.cp); t.pd += n(r.pd); t.ou += n(r.ou); t.count++; }
+  for (const r of rows || []) { t.db += n(r.db); t.cp += n(r.cp); t.pd += n(r.pd); t.ou += n(r.ou); t.count += countOf(r); }
   return { ...t, pComp: pct1(t.cp, t.db), pPaid: pct1(t.pd, t.cp), pOut: pct1(t.ou, t.db) };
 }
 
@@ -102,14 +104,14 @@ export function arAgg(rows, key, limit = 0) {
     const k = r[key];
     if (!map.has(k)) map.set(k, { name: k, db: 0, cp: 0, pd: 0, ou: 0, count: 0 });
     const m = map.get(k);
-    m.db += n(r.db); m.cp += n(r.cp); m.pd += n(r.pd); m.ou += n(r.ou); m.count++;
+    m.db += n(r.db); m.cp += n(r.cp); m.pd += n(r.pd); m.ou += n(r.ou); m.count += countOf(r);
   }
   const arr = [...map.values()].sort((a, b) => b.ou - a.ou);
   return limit > 0 ? arr.slice(0, limit) : arr;
 }
 
-export function arFundTable(rows) {
-  const list = arAgg(rows, 'fn').map((d) => ({ ...d, rate: pct1(d.pd, d.cp) }));
+export function arFundTable(rows, key = 'fn') {
+  const list = arAgg(rows, key).map((d) => ({ ...d, rate: pct1(d.pd, d.cp) }));
   const t = arTotals(rows);
   return { rows: list, total: { name: 'รวมทั้งหมด', count: t.count, db: t.db, cp: t.cp, pd: t.pd, ou: t.ou, rate: pct1(t.pd, t.cp) } };
 }
@@ -133,7 +135,7 @@ const rateCell = (rate) => rate === null
   ? '–'
   : html`<span class="progress-bar"><i class="${rate >= 100 ? 'full' : ''}" style="width:${Math.min(rate, 100)}%"></i></span>${fmtPct(rate)}`;
 
-export const arFundTableHtml = (t) => html`<div class="table-wrap"><table><thead><tr><th>กลุ่มสิทธิการเงิน</th><th class="num">จำนวนราย</th><th class="num">ภาระหนี้ (เรียกเก็บ)</th><th class="num">ประมาณการชดเชย</th><th class="num">รับชำระแล้ว</th><th class="num">ลูกหนี้คงเหลือ</th><th>อัตราจัดเก็บ (%)</th></tr></thead>
+export const arFundTableHtml = (t, head = 'กลุ่มสิทธิการเงิน', unit = 'จำนวนราย') => html`<div class="table-wrap"><table><thead><tr><th>${head}</th><th class="num">${unit}</th><th class="num">ภาระหนี้ (เรียกเก็บ)</th><th class="num">ประมาณการชดเชย</th><th class="num">รับชำระแล้ว</th><th class="num">ลูกหนี้คงเหลือ</th><th>อัตราจัดเก็บ (%)</th></tr></thead>
   <tbody>${t.rows.map((d) => html`<tr><td>${d.name}</td><td class="num">${fmtNum(d.count)}</td><td class="num">${fmtNum(d.db)}</td><td class="num">${fmtNum(d.cp)}</td><td class="num">${fmtNum(d.pd)}</td><td class="num">${fmtNum(d.ou)}</td><td>${rateCell(d.rate)}</td></tr>`)}</tbody>
   <tfoot><tr><td>${t.total.name}</td><td class="num">${fmtNum(t.total.count)}</td><td class="num">${fmtNum(t.total.db)}</td><td class="num">${fmtNum(t.total.cp)}</td><td class="num">${fmtNum(t.total.pd)}</td><td class="num">${fmtNum(t.total.ou)}</td><td>${t.total.rate === null ? '–' : fmtPct(t.total.rate)}</td></tr></tfoot></table></div>`;
 
@@ -170,7 +172,7 @@ const chartCard = (title, id, label) => html`<div class="card"><h2>${title}</h2>
 
 const charts = chartRegistry();
 
-function drawBody(body, rows) {
+function drawBody(body, rows, cfg) {
   charts.destroyAll();
   const t = arTotals(rows);
   const funnel = arFunnel(t);
@@ -189,7 +191,8 @@ function drawBody(body, rows) {
     ${chartCard('ยอดคงเหลือแยกตามช่วงอายุหนี้', 'ar-age', 'กราฟแท่งยอดคงเหลือตามอายุหนี้')}
     ${chartCard('ยอดคงเหลือตามสถานะการเคลม (Top 10)', 'ar-claim', 'กราฟแท่งยอดคงเหลือตามสถานะเคลม')}
     ${chartCard('แนวโน้มรายเดือน', 'ar-month', 'กราฟเส้นภาระหนี้และยอดคงเหลือรายเดือน')}
-    <div class="card"><h2>ตารางสรุปรายกลุ่มสิทธิ</h2>${arFundTableHtml(arFundTable(rows))}</div>`.toString();
+    ${cfg.byReg ? html`<div class="card"><h2>ตารางสรุปรายทะเบียน</h2>${arFundTableHtml(arFundTable(rows, 'reg'), 'ทะเบียน', cfg.unit)}</div>` : ''}
+    <div class="card"><h2>ตารางสรุปรายกลุ่มสิทธิ</h2>${arFundTableHtml(arFundTable(rows), 'กลุ่มสิทธิการเงิน', cfg.unit)}</div>`.toString();
 
   const q = (id) => body.querySelector('#' + id);
   const hide = (id, c) => { if (!c) body.querySelector('#' + id + '-box')?.remove(); else charts.track(c); };
@@ -208,42 +211,59 @@ function drawBody(body, rows) {
 
 let loadSeq = 0;
 
-export async function mount(root) {
+const IPD = {
+  title: 'ลูกหนี้ค่ารักษาพยาบาลผู้ป่วยใน (IPD)', desc: 'ภาพรวมการเรียกเก็บและการรับชำระ แยกตามกลุ่มสิทธิ',
+  page: 'ar-ipd', href: '#/ar', unit: 'จำนวนราย', filters: FILTERS, report: arIrisReport,
+  load: async () => {
+    const { data, meta } = await api('ar.data', {}, { withMeta: true });
+    return { rows: Array.isArray(data?.rows) ? data.rows : [], asOf: data?.asOf, cachedAt: meta?.cachedAt };
+  },
+};
+
+export const mount = (root) => mountArDashboard(root, IPD);
+
+// The dashboard page of the IPD register and of the OPD registers together (ar-opd-dashboard.js). cfg: title, desc, page
+// and href (IRIS), unit (the count column), filters, byReg (adds the per-register table), report(rows) and load() ->
+// { rows, asOf, cachedAt, warning }. A warning means some rows are missing: it shows above the figures and IRIS stays off.
+export async function mountArDashboard(root, cfg) {
+  const { filters } = cfg;
   const seq = ++loadSeq;
   charts.destroyAll();
-  root.innerHTML = html`${pageHead({ eyebrow: 'ทะเบียนลูกหนี้ค่ารักษาพยาบาล', title: 'ลูกหนี้ค่ารักษาพยาบาลผู้ป่วยใน (IPD)', desc: 'ภาพรวมการเรียกเก็บและการรับชำระ แยกตามกลุ่มสิทธิ' })}
+  root.innerHTML = html`${pageHead({ eyebrow: 'ทะเบียนลูกหนี้ค่ารักษาพยาบาล', title: cfg.title, desc: cfg.desc })}
     <div class="card"><div class="filters filters-bar" id="ar-filters">
       <div class="field field-fy"><label for="a-fy">ปีงบประมาณ</label><select id="a-fy" disabled title="ปีงบนับจากเดือนตั้งหนี้ (ต.ค.–ก.ย.)"><option value="">ทุกปีงบ (สะสม)</option></select></div>
-      ${FILTERS.map(([, label, id]) => html`<div class="field"><label for="${id}">${label}</label><select id="${id}" disabled><option value="">ทั้งหมด</option></select></div>`)}
+      ${filters.map(([, label, id]) => html`<div class="field"><label for="${id}">${label}</label><select id="${id}" disabled><option value="">ทั้งหมด</option></select></div>`)}
       <button class="btn" type="button" id="ar-clear" disabled>ล้างตัวกรอง</button></div>
       <div class="ar-meta muted"><span id="ar-asof"></span><span id="ar-count" aria-live="polite"></span></div></div>
+    <div id="ar-warn"></div>
     <div id="ar-body">${skeleton()}</div>`.toString();
   const body = root.querySelector('#ar-body');
   // The page opens on the topbar's year; changing the topbar re-mounts the page, so it follows.
   const topFy = getFy() ?? currentFyBE();
-  let loaded = null; // the prepared rows, once they are in
+  let loaded = null; // the prepared rows, once all of them are in
   const fySel = () => root.querySelector('#a-fy');
   const fyNow = () => (fySel().value === '' ? 'all' : Number(fySel().value));
   const iris = mountIris(root, {
-    page: 'ar-ipd', href: '#/ar', params: () => (loaded ? { fy: fyNow() } : null),
+    page: cfg.page, href: cfg.href, params: () => (loaded ? { fy: fyNow() } : null),
     scopeLabel: () => (fyNow() === 'all' ? 'ทุกปีงบ (สะสม)' : fyLabel(fyNow())),
     asOfText: () => root.querySelector('#ar-asof')?.textContent || '',
-    filterNote: () => (FILTERS.some(([, , id]) => (root.querySelector('#' + id)?.value || '') !== '') ? IRIS_TEXT.filterNote : ''),
-    report: () => arIrisReport(arApplyFilters(loaded, { fy: fyNow() === 'all' ? '' : fyNow() })),
+    filterNote: () => (filters.some(([, , id]) => (root.querySelector('#' + id)?.value || '') !== '') ? IRIS_TEXT.filterNote : ''),
+    report: () => cfg.report(arApplyFilters(loaded, { fy: fyNow() === 'all' ? '' : fyNow() })),
   });
   try {
-    const { data, meta } = await api('ar.data', {}, { withMeta: true });
+    const got = await cfg.load();
     if (seq !== loadSeq) return;
-    const rows = arPrepRows(Array.isArray(data?.rows) ? data.rows : []);
-    const asOf = [data?.asOf ? `ข้อมูล ณ ${arAsOfBE(data.asOf)}` : '', meta?.cachedAt ? `แคชเมื่อ ${fmtDateTimeBE(meta.cachedAt)} น.` : ''].filter(Boolean).join(' · ');
+    const rows = arPrepRows(got.rows);
+    if (got.warning) root.querySelector('#ar-warn').innerHTML = html`<div class="card error-box" role="alert"><p>${got.warning}</p></div>`.toString();
+    const asOf = [got.asOf ? `ข้อมูล ณ ${arAsOfBE(got.asOf)}` : '', got.cachedAt ? `แคชเมื่อ ${fmtDateTimeBE(got.cachedAt)} น.` : ''].filter(Boolean).join(' · ');
     root.querySelector('#ar-asof').textContent = asOf;
     if (!rows.length) { iris.scopeChanged(); body.innerHTML = html`<div class="card"><p class="muted">ยังไม่มีข้อมูล</p></div>`.toString(); return; }
-    const opts = arFilterOptions(rows);
+    const opts = arFilterOptions(rows, filters);
     const fyEl = root.querySelector('#a-fy');
     fyEl.innerHTML = arFyOptionsHtml(arFyOptions(rows, topFy), topFy).toString();
     fyEl.disabled = false;
-    const els = Object.fromEntries(FILTERS.map(([key, , id]) => [key, root.querySelector('#' + id)]));
-    for (const [key] of FILTERS) { els[key].innerHTML = arOptionsHtml(opts[key]).toString(); els[key].disabled = false; }
+    const els = Object.fromEntries(filters.map(([key, , id]) => [key, root.querySelector('#' + id)]));
+    for (const [key] of filters) { els[key].innerHTML = arOptionsHtml(opts[key]).toString(); els[key].disabled = false; }
     // The month list holds only the chosen year's months; a chosen month outside that year is let go.
     const fillMonths = () => {
       const keep = els.md.value;
@@ -255,18 +275,18 @@ export async function mount(root) {
     const clear = root.querySelector('#ar-clear');
     const countEl = root.querySelector('#ar-count');
     clear.disabled = false;
-    loaded = rows;
+    if (!got.warning) loaded = rows;
     iris.scopeChanged();
     const draw = () => {
-      const f = { fy: fyEl.value, ...Object.fromEntries(FILTERS.map(([key]) => [key, els[key].value])) };
-      const shown = arApplyFilters(rows, f);
-      countEl.textContent = `แสดง ${fmtNum(shown.length)} จาก ${fmtNum(rows.length)} รายการ`;
+      const f = { fy: fyEl.value, ...Object.fromEntries(filters.map(([key]) => [key, els[key].value])) };
+      const shown = arApplyFilters(rows, f, filters);
+      countEl.textContent = `แสดง ${fmtNum(arTotals(shown).count)} จาก ${fmtNum(arTotals(rows).count)} รายการ`;
       if (!shown.length) { charts.destroyAll(); body.innerHTML = html`<div class="card"><p class="muted">ไม่พบข้อมูลตามตัวกรอง</p></div>`.toString(); return; }
-      drawBody(body, shown);
+      drawBody(body, shown, cfg);
     };
     fyEl.addEventListener('change', () => { fillMonths(); draw(); iris.scopeChanged(); });
-    for (const [key] of FILTERS) els[key].addEventListener('change', () => { draw(); iris.scopeChanged(); });
-    clear.addEventListener('click', () => { fyEl.value = ''; for (const [key] of FILTERS) els[key].value = ''; fillMonths(); draw(); iris.scopeChanged(); });
+    for (const [key] of filters) els[key].addEventListener('change', () => { draw(); iris.scopeChanged(); });
+    clear.addEventListener('click', () => { fyEl.value = ''; for (const [key] of filters) els[key].value = ''; fillMonths(); draw(); iris.scopeChanged(); });
     draw();
   } catch (err) {
     if (seq !== loadSeq) return;

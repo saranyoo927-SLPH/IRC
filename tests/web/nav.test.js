@@ -44,15 +44,15 @@ test('matchRoute params and no match', () => {
   assert.equal(matchRoute(routes, ['tlm', 'x']), null);
 });
 
-test('modules', () => assert.deepEqual(MODULES.map(m => m.code), ['EXEC','BILL','DMIS','PP','FIN','FKPI','STRAT','AR','CHART','CT','TLM','INST']));
+test('modules', () => assert.deepEqual(MODULES.map(m => m.code), ['EXEC','BILL','DMIS','PP','FIN','FKPI','STRAT','AR','AROPD','CHART','CT','TLM','INST']));
 test('only EXEC, BILL, DMIS, PP, FIN, FKPI, STRAT, AR, CHART, TLM and INST are live', () => {
-  assert.deepEqual(MODULES.filter((m) => m.live).map((m) => m.code), ['EXEC', 'BILL', 'DMIS', 'PP', 'FIN', 'FKPI', 'STRAT', 'AR', 'CHART', 'CT', 'TLM', 'INST']);
+  assert.deepEqual(MODULES.filter((m) => m.live).map((m) => m.code), ['EXEC', 'BILL', 'DMIS', 'PP', 'FIN', 'FKPI', 'STRAT', 'AR', 'AROPD', 'CHART', 'CT', 'TLM', 'INST']);
   assert.deepEqual(MODULES.find((m) => m.code === 'EXEC').routes, { dashboard: '#/exec' });
   assert.deepEqual(MODULES.find((m) => m.code === 'TLM').routes, { dashboard: '#/tlm', individual: '#/tlm/patients' });
 });
 test('reserved words stay unique', () => {
   const hit = (re, fields) => MODULES.filter((m) => fields.some((f) => re.test(m[f]))).map((m) => m.code);
-  assert.deepEqual(hit(/ลูกหนี้/, ['title', 'desc']), ['AR']);
+  assert.deepEqual(hit(/ลูกหนี้/, ['title', 'desc']), ['AR', 'AROPD']);
   assert.deepEqual(hit(/tlm/i, ['code', 'title', 'desc']), ['TLM']);
 });
 
@@ -101,9 +101,10 @@ test('cmdk search finds a module by its submenu name', () => {
 });
 test('cmdk search finds AR pages by the names of all three AR submenus', () => {
   const idx = searchIndex(PUBLIC);
-  for (const q of ['ลูกหนี้ IPD', 'ลูกหนี้ OPD', 'การตั้งค่าลูกหนี้']) {
+  for (const [q, href] of [['ลูกหนี้ IPD', '#/ar'], ['ลูกหนี้ IPD', '#/ar/IPD/settings'], ['ลูกหนี้ OPD', '#/ar/OPD'], ['ลูกหนี้ OPD', '#/ar/OPD_UC/settings'],
+    ['การตั้งค่าลูกหนี้', '#/ar/IPD/settings'], ['การตั้งค่าลูกหนี้', '#/ar/OPD_UC/settings'], ['ลูกหนี้ค่ารักษาพยาบาล', '#/ar'], ['ลูกหนี้ค่ารักษาพยาบาล', '#/ar/OPD']]) {
     const hits = searchItems(idx, q);
-    assert.ok(hits.some((i) => i.href === '#/ar/OPD_UC/settings'), q);
+    assert.ok(hits.some((i) => i.href === href), q + ' ' + href);
     assert.ok(hits.every((i) => i.href.startsWith('#/ar') || i.href.startsWith('#/help/ar-') || i.href === '#/import'), q);
   }
 });
@@ -136,14 +137,15 @@ test('MODULES exact code/title/group/icon/live', () => {
     ['FIN', 'การเงินการคลัง', 'รายได้-การเงิน', 'wallet', true],
     ['FKPI', 'ตัวชี้วัดการเงิน', 'รายได้-การเงิน', 'gauge', true],
     ['STRAT', 'แผนยุทธศาสตร์', 'ยุทธศาสตร์', 'target', true],
-    ['AR', 'ลูกหนี้ค่ารักษาพยาบาล', 'ทะเบียนลูกหนี้ค่ารักษาพยาบาล', 'landmark', true],
+    ['AR', 'ลูกหนี้ผู้ป่วยใน (IPD)', 'ทะเบียนลูกหนี้ค่ารักษาพยาบาล', 'landmark', true],
+    ['AROPD', 'ลูกหนี้ผู้ป่วยนอก (OPD)', 'ทะเบียนลูกหนี้ค่ารักษาพยาบาล', 'stethoscope', true],
     ['CHART', 'ติดตามชาร์ต IP', 'ระบบติดตาม Chart IP', 'clipboard-list', true],
     ['CT', 'ติดตาม CT Scan', 'ระบบติดตาม CT Scan', 'activity', true],
     ['TLM', 'รักษาธาลัสซีเมีย', 'รายได้-การเงิน', 'stethoscope', true],
     ['INST', 'อุปกรณ์/อวัยวะเทียม', 'ระบบงานอุปกรณ์และอวัยวะเทียม', 'wrench', true],
   ];
   assert.deepEqual(MODULES.map((m) => [m.code, m.title, m.group, m.icon, m.live]), want);
-  assert.ok(MODULES.every((m) => m.desc && (m.live || Object.keys(m.routes).length === 0) && (['DMIS', 'PP', 'AR', 'CHART', 'CT', 'TLM', 'INST', 'BILL', 'FIN', 'FKPI', 'STRAT'].includes(m.code) || !m.extra)));
+  assert.ok(MODULES.every((m) => m.desc && (m.live || Object.keys(m.routes).length === 0) && (['DMIS', 'PP', 'AR', 'AROPD', 'CHART', 'CT', 'TLM', 'INST', 'BILL', 'FIN', 'FKPI', 'STRAT'].includes(m.code) || !m.extra)));
 });
 
 test('navFor and searchIndex cover dashboard, summary and individual routes', () => {
@@ -274,7 +276,7 @@ test('pageTitleFor: DMIS fund pages get a crumb from the path; menu entries stil
 test('navFor: submenu children carry parent, short label and keep the full label', () => {
   const g = navFor(EXEC);
   const pick = (href) => { const i = find(g, href); return [i.label, i.parent, i.short]; };
-  assert.deepEqual(pick('#/ar'), ['ลูกหนี้ค่ารักษาพยาบาล', 'ลูกหนี้ IPD', 'แดชบอร์ด']);
+  assert.deepEqual(pick('#/ar'), ['ลูกหนี้ผู้ป่วยใน (IPD)', 'ลูกหนี้ IPD', 'แดชบอร์ด']);
   assert.deepEqual(pick('#/chart'), ['ติดตามชาร์ต IP', 'ติดตามชาร์ต IP', 'แดชบอร์ด']);
   assert.deepEqual(pick('#/chart/patients'), ['ติดตามชาร์ต IP · รายชื่อผู้ป่วย', 'ติดตามชาร์ต IP', 'รายชื่อผู้ป่วย']);
   assert.deepEqual(pick('#/chart/report'), ['รายงานส่งกลุ่ม LINE', 'ติดตามชาร์ต IP', 'รายงานส่งกลุ่ม LINE']);
@@ -345,7 +347,7 @@ test('navFor: AR, CHART and INST each have a group of their own; AR splits into 
   // every AR item sits in one of three rows, each row once, in this order
   assert.deepEqual(rows('ทะเบียนลูกหนี้ค่ารักษาพยาบาล'), [
     ['ลูกหนี้ IPD', ['แดชบอร์ด', 'ทะเบียนลูกหนี้', 'นำเข้าข้อมูลตั้งหนี้', 'นำเข้า REP/Statement', 'รับเงิน/ตัดลูกหนี้', 'รายงานลูกหนี้']],
-    ['ลูกหนี้ OPD', ['ศูนย์นำเข้าไฟล์', 'ทะเบียนลูกหนี้', 'นำเข้าข้อมูลตั้งหนี้', 'นำเข้า REP', 'รับเงิน', 'รายงานลูกหนี้']],
+    ['ลูกหนี้ OPD', ['แดชบอร์ด', 'ศูนย์นำเข้าไฟล์', 'ทะเบียนลูกหนี้', 'นำเข้าข้อมูลตั้งหนี้', 'นำเข้า REP', 'รับเงิน', 'รายงานลูกหนี้']],
     ['การตั้งค่าลูกหนี้', ['ผู้ป่วยใน (IPD)', 'ผู้ป่วยนอก (OPD)']],
   ]);
   const ar = g.find((x) => x.group === 'ทะเบียนลูกหนี้ค่ารักษาพยาบาล').items;
@@ -366,7 +368,7 @@ test('menu markup: on an AR page only the AR row holding that page opens', async
   const groups = navFor(ADMIN);
   const headOf = (s, name) => new RegExp('<div class="sub (open)?"><button type="button" class="tab sub-head (has-active)?" data-sub="' + name + '" aria-expanded="(true|false)"').exec(s);
   const ROWS = ['ลูกหนี้ IPD', 'ลูกหนี้ OPD', 'การตั้งค่าลูกหนี้'];
-  const cases = [['#/ar', 'ลูกหนี้ IPD'], ['#/ar/IPD/rep', 'ลูกหนี้ IPD'], ['#/ar/OPD_UC/cases', 'ลูกหนี้ OPD'],
+  const cases = [['#/ar', 'ลูกหนี้ IPD'], ['#/ar/OPD', 'ลูกหนี้ OPD'], ['#/ar/IPD/rep', 'ลูกหนี้ IPD'], ['#/ar/OPD_UC/cases', 'ลูกหนี้ OPD'],
     ['#/ar/OPD/setup', 'ลูกหนี้ OPD'], ['#/ar/OPD_SSS/setup', 'ลูกหนี้ OPD'], ['#/ar/OPD_UC/setup', 'ลูกหนี้ OPD'],
     ['#/ar/OPD_SSS/receipts', 'ลูกหนี้ OPD'], ['#/ar/IPD/settings', 'การตั้งค่าลูกหนี้'], ['#/ar/OPD_OTH/settings', 'การตั้งค่าลูกหนี้'],
     ['#/ar/settings', 'การตั้งค่าลูกหนี้']];
@@ -475,12 +477,15 @@ test('menu markup: one การเงินการคลัง submenu holds 
   }
 });
 
-test('AR module: IPD, one OPD block and settings items with caps', () => {
+test('AR modules: IPD, then one OPD block with the settings items, with caps', () => {
   const ar = MODULES.find((m) => m.code === 'AR');
-  assert.equal(ar.title, 'ลูกหนี้ค่ารักษาพยาบาล');
-  assert.equal(ar.desc, 'ทะเบียนลูกหนี้ผู้ป่วยในและผู้ป่วยนอกทุกสิทธิ การตั้งหนี้ REP และการรับเงิน');
+  assert.deepEqual(ar.routes, { dashboard: '#/ar' });
   assert.deepEqual(ar.extra.map((x) => [x.href, x.cap]), [
     ['#/ar/IPD/cases', 'view.individual'], ['#/ar/IPD/setup', 'ar.import'], ['#/ar/IPD/rep', 'ar.import'], ['#/ar/IPD/receipts', 'view.reports'], ['#/ar/IPD/reports', 'view.reports'],
+  ]);
+  const opd = MODULES.find((m) => m.code === 'AROPD');
+  assert.deepEqual(opd.routes, { dashboard: '#/ar/OPD' });
+  assert.deepEqual(opd.extra.map((x) => [x.href, x.cap]), [
     ['#/import', 'ar.import'], ['#/ar/OPD_UC/cases', 'view.individual'], ['#/ar/OPD/setup', 'ar.import'], ['#/ar/OPD_UC/rep', 'ar.import'], ['#/ar/OPD_UC/receipts', 'view.reports'], ['#/ar/OPD_UC/reports', 'view.reports'],
     ['#/ar/IPD/settings', 'admin'], ['#/ar/OPD_UC/settings', 'admin'],
   ]);
@@ -495,7 +500,7 @@ test('menuHashFor folds every OPD register onto the one OPD block', () => {
   assert.equal(menuHashFor('#/ar/OPD_OTH/settings'), '#/ar/OPD_UC/settings');
   assert.equal(menuHashFor('#/ar/OPD_OFC/rep'), '#/ar/OPD_UC/rep');
   assert.equal(menuHashFor('#/ar/settings'), '#/ar/IPD/settings');
-  for (const h of ['#/ar/OPD_UC/cases', '#/ar/OPD/setup', '#/ar/IPD/setup', '#/ar/OPD_UC/setupx', '#/ar/settingsx', '#/dmis', '#/']) assert.equal(menuHashFor(h), h);
+  for (const h of ['#/ar/OPD', '#/ar/OPD_UC/cases', '#/ar/OPD/setup', '#/ar/IPD/setup', '#/ar/OPD_UC/setupx', '#/ar/settingsx', '#/dmis', '#/']) assert.equal(menuHashFor(h), h);
   assert.equal(menuHashFor(undefined), '');
 });
 

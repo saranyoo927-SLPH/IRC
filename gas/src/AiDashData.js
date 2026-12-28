@@ -18,6 +18,11 @@ const IRIS_PAGE_INFO_ = {
     about: 'ทะเบียนลูกหนี้ผู้ป่วยใน (IPD): ยอดเรียกเก็บ ประมาณการชดเชย รับชำระแล้ว และลูกหนี้คงเหลือ แยกตามกลุ่มสิทธิ ช่วงอายุหนี้ และสถานะการเคลม ปีงบนับจากเดือนตั้งหนี้ (ต.ค.–ก.ย.) ถ้าช่วงข้อมูลเป็น all คือสะสมทุกปีงบ',
     units: 'ยอดเงินเป็นบาท; db คือภาระหนี้ (เรียกเก็บ), cp คือประมาณการชดเชย, pd คือรับชำระแล้ว, ou คือลูกหนี้คงเหลือ; count คือจำนวนราย; pComp, pPaid, pOut คือร้อยละ',
   },
+  'ar-opd': {
+    name: 'ลูกหนี้ค่ารักษาพยาบาลผู้ป่วยนอก (OPD)',
+    about: 'ทะเบียนลูกหนี้ผู้ป่วยนอก (OPD) รวม 5 ทะเบียน (UC, จ่ายตรง, อปท./กทม./ขสมก., ประกันสังคม, อื่น ๆ): ยอดเรียกเก็บ ประมาณการชดเชย รับชำระแล้ว และลูกหนี้คงเหลือ แยกตามทะเบียน กลุ่มสิทธิ ช่วงอายุหนี้ และสถานะการเคลม ปีงบนับจากเดือนที่รับบริการ (ต.ค.–ก.ย.) ถ้าช่วงข้อมูลเป็น all คือสะสมทุกปีงบ',
+    units: 'ยอดเงินเป็นบาท; db คือภาระหนี้ (เรียกเก็บ), cp คือประมาณการชดเชย, pd คือรับชำระแล้ว, ou คือลูกหนี้คงเหลือ; count คือจำนวนครั้งบริการ; pComp, pPaid, pOut คือร้อยละ',
+  },
   chart: {
     name: 'ติดตามชาร์ต IP',
     about: 'การติดตามการส่งชาร์ตผู้ป่วยในที่จำหน่ายแล้วให้ประกัน: ส่งแล้ว รอส่ง ค้างส่งเกินกำหนด ส่งทันเวลาเทียบชาร์ตช้า และจำนวนวันที่เกินกำหนด ทั้งปีงบประมาณ (stat คือยอดรวมของช่วงที่เลือก, monthly คือยอดรายเดือน)',
@@ -39,6 +44,7 @@ const IRIS_FY_ = {
   bill: function (svc, v) { return billParseFy_(svc, v); },
   dmis: function (svc, v) { return dmisParseFy_(v); },
   'ar-ipd': function (svc, v) { return v === 'all' || v === '' ? 'all' : tlmParseFy_(v); },
+  'ar-opd': function (svc, v) { return v === 'all' || v === '' ? 'all' : tlmParseFy_(v); },
   chart: function (svc, v) { return tlmParseFy_(v); },
   inst: function (svc, v) { return 'all'; },
   pp: function (svc, v) { return ppSetFy_(v); },
@@ -192,6 +198,7 @@ const IRIS_DATA_ = {
   bill: irisDataBill_,
   dmis: irisDataDmis_,
   'ar-ipd': irisDataAr_,
+  'ar-opd': irisDataArOpd_,
   chart: irisDataChart_,
   inst: irisDataInst_,
   pp: irisDataPp_,
@@ -220,12 +227,15 @@ function irisArFyOf_(md) {
 
 function irisArNum_(v) { return Number(v) || 0; }
 
+// Cases a row stands for: 1, or `n` for a summed OPD row.
+function irisArCount_(r) { return r.n === undefined ? 1 : irisArNum_(r.n); }
+
 function irisArPct1_(a, b) { return b > 0 ? Number(((a / b) * 100).toFixed(1)) : null; }
 
 function irisArTotals_(rows) {
   const t = { db: 0, cp: 0, pd: 0, ou: 0, count: 0 };
   (rows || []).forEach(function (r) {
-    t.db += irisArNum_(r.db); t.cp += irisArNum_(r.cp); t.pd += irisArNum_(r.pd); t.ou += irisArNum_(r.ou); t.count++;
+    t.db += irisArNum_(r.db); t.cp += irisArNum_(r.cp); t.pd += irisArNum_(r.pd); t.ou += irisArNum_(r.ou); t.count += irisArCount_(r);
   });
   return { db: t.db, cp: t.cp, pd: t.pd, ou: t.ou, count: t.count, pComp: irisArPct1_(t.cp, t.db), pPaid: irisArPct1_(t.pd, t.cp), pOut: irisArPct1_(t.ou, t.db) };
 }
@@ -238,7 +248,7 @@ function irisArAgg_(rows, key, limit) {
     const mk = typeof k + ':' + String(k);
     if (!Object.prototype.hasOwnProperty.call(map, mk)) { map[mk] = { name: k, db: 0, cp: 0, pd: 0, ou: 0, count: 0 }; order.push(mk); }
     const m = map[mk];
-    m.db += irisArNum_(r.db); m.cp += irisArNum_(r.cp); m.pd += irisArNum_(r.pd); m.ou += irisArNum_(r.ou); m.count++;
+    m.db += irisArNum_(r.db); m.cp += irisArNum_(r.cp); m.pd += irisArNum_(r.pd); m.ou += irisArNum_(r.ou); m.count += irisArCount_(r);
   });
   const arr = order.map(function (mk) { return map[mk]; }).sort(function (a, b) { return b.ou - a.ou; });
   return limit > 0 ? arr.slice(0, limit) : arr;
@@ -259,7 +269,20 @@ function irisArAgeRank_(v) {
 
 // aggregates of the IPD receivables register by fiscal year of the month the debt was set up ('all' = every row)
 function irisDataAr_(svc, ctx, fy) {
-  const src = arData_({}, Object.assign({}, ctx), svc);
+  return irisArData_(arData_({}, Object.assign({}, ctx), svc), fy);
+}
+
+// the same of the five OPD registers together, plus one line per register
+function irisDataArOpd_(svc, ctx, fy) {
+  let rows = [];
+  arOpdRegs_().forEach(function (reg) {
+    const got = arOpdData_({ reg: reg }, Object.assign({}, ctx), svc).rows;
+    rows = rows.concat(got.map(function (r) { return Object.assign({ reg: AR_REGISTERS[reg].label }, r); }));
+  });
+  return irisArData_({ asOf: arAsOfText_(svc.clock.today()), rows: rows }, fy, true);
+}
+
+function irisArData_(src, fy, byRegister) {
   const prepared = (src && Array.isArray(src.rows) ? src.rows : []).map(function (r) {
     const md = irisArMonthNorm_(r.md);
     const o = {};
@@ -279,5 +302,6 @@ function irisDataAr_(svc, ctx, fy) {
     byClaim: irisArAgg_(rows, 'cl', 10),
     byMonth: irisArAgg_(rows, 'md', 0).sort(function (a, b) { return irisArMonthRank_(a.name) - irisArMonthRank_(b.name); }),
   };
+  if (byRegister) data.byRegister = irisArAgg_(rows, 'reg', 0);
   return { usable: rows.length > 0, data: data, asOf: src && src.asOf !== undefined ? src.asOf : null };
 }
