@@ -102,9 +102,31 @@ function dmisSortByRep_(rows, repDates) {
   });
 }
 
-// Rebuilds the cases of the given keys of one fund from ITEMS of active REPs. Callers hold the lock (re-entrant)
-// and bump the DMIS version themselves. Writes CASES once and CASE_LOG once, and only when something changed.
-function dmisRecomputeCases_(svc, fund, keys, source, actor) {
+// Writes edited CASES rows ([{ prev, next }]) by the columns that differ in any of them, updated_at then state last: a
+// run that stops midway leaves the old state, so doing it again still sees and logs the change. The whole sheet is
+// not rewritten: with tens of thousands of rows that can stop midway.
+function dmisPatchCases_(store, pairs) {
+  const differs = function (p, col) {
+    return String(p.prev[col] == null ? '' : p.prev[col]) !== String(p.next[col] == null ? '' : p.next[col]);
+  };
+  const last = ['updated_at', 'state'];
+  const cols = SCHEMA.dmis.CASES.filter(function (c) { return last.indexOf(c) === -1; }).concat(last)
+    .filter(function (c) { return pairs.some(function (p) { return differs(p, c); }); });
+  if (!cols.length) return;
+  const patches = {};
+  pairs.forEach(function (p) {
+    const patch = {};
+    cols.forEach(function (c) { patch[c] = p.next[c]; });
+    patches[p.next.case_key] = patch;
+  });
+  store.patchMany('CASES', 'case_key', patches);
+}
+
+// Rebuilds the cases of the given keys of one fund from ITEMS of active REPs, plus those of `rep` when given (an
+// import being committed, not active yet). Callers hold the lock (re-entrant) and bump the DMIS version themselves.
+// New cases are appended and changed ones patched; only a removed case (a deleted REP) rewrites CASES. Writes
+// CASE_LOG once. Nothing is written when nothing changed.
+function dmisRecomputeCases_(svc, fund, keys, source, actor, rep) {
   return svc.lock.withLock(function () {
     const out = { total: 0, opened: 0, paid: 0, changed: 0, removed: 0 };
     const want = Object.create(null);
@@ -114,6 +136,7 @@ function dmisRecomputeCases_(svc, fund, keys, source, actor) {
 
     const store = svc.store('dmis');
     const repDates = dmisActiveRepDates_(store);
+    if (rep) repDates[rep.rep_no] = rep.rep_date;
     const byKey = Object.create(null);
     store.read('ITEMS_' + fund).forEach(function (r) {
       if (want[r.case_key] && r.rep_no in repDates) (byKey[r.case_key] = byKey[r.case_key] || []).push(r);
@@ -126,7 +149,8 @@ function dmisRecomputeCases_(svc, fund, keys, source, actor) {
     const now = svc.clock.nowIso();
     const removed = Object.create(null);
     const logs = [];
-    let dirty = false;
+    const added = [];
+    const edited = [];
 
     keyList.forEach(function (key) {
       const rows = dmisSortByRep_(byKey[key] || [], repDates);
@@ -137,7 +161,6 @@ function dmisRecomputeCases_(svc, fund, keys, source, actor) {
         removed[at[key]] = true;
         out.removed++;
         logs.push(dmisLogRow_(now, prev, prev.state, '', actor, '', source));
-        dirty = true;
         return;
       }
       const first = rows.filter(function (r) { return r.rep_no === d.first_rep; })[0];
@@ -160,7 +183,7 @@ function dmisRecomputeCases_(svc, fund, keys, source, actor) {
       dmisApplyState_(next, env);
       if (!prev || dmisCaseRowChanged_(prev, next)) {
         next.updated_at = now;
-        dirty = true;
+        if (prev) edited.push({ prev: prev, next: next }); else added.push(next);
       }
       const from = prev ? prev.state : '';
       if (from !== next.state) {
@@ -173,7 +196,12 @@ function dmisRecomputeCases_(svc, fund, keys, source, actor) {
       if (next.state === 'PAID') out.paid++;
     });
 
-    if (dirty) store.writeAll('CASES', cases.filter(function (c, i) { return !removed[i]; }));
+    if (out.removed) {
+      store.writeAll('CASES', cases.filter(function (c, i) { return !removed[i]; }));
+    } else {
+      dmisPatchCases_(store, edited);
+      if (added.length) store.append('CASES', added);
+    }
     if (logs.length) store.append('CASE_LOG', logs);
     return out;
   });
@@ -441,16 +469,19 @@ function dmisCasesBulkUpdate_(params, ctx, svc) {
     const env = dmisCaseEnv_(store);
     const now = svc.clock.nowIso();
     const logs = [];
+    const edited = [];
     let updated = 0;
     let skipped = 0;
     // Every edit is applied in memory first; a WONT_FIX without a reason throws before anything is written.
     targets.forEach(function (c) {
       if (c.state === 'PAID') { skipped++; return; }
+      const prev = Object.assign({}, c);
       const log = dmisApplyEdit_(c, edit, ctx.user.username, now, env);
+      edited.push({ prev: prev, next: c });
       if (log) logs.push(log);
       updated++;
     });
-    if (updated) store.writeAll('CASES', cases);
+    dmisPatchCases_(store, edited);
     if (logs.length) store.append('CASE_LOG', logs);
     audit_(svc, ctx, 'case.bulkUpdate', 'dmis', filter ? filter.fund : '-',
       { updated: updated, state: edit.state === undefined ? '' : edit.state, byFilter: !!filter });

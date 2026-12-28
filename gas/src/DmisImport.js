@@ -257,8 +257,10 @@ function dmisImportCommit_(params, ctx, svc) {
     dmisDropRepRows_(store, 'AGG', rep.rep_no);
     store.append('AGG', dmisBuildAgg_(rep, items).map(dmisStringRow_));
     const now = svc.clock.nowIso();
+    // Active only after its cases are written: a commit that stops before that can be sent again, or the file imported
+    // again. An active REP would be refused as already imported, with its cases incomplete.
+    const cases = dmisRecomputeCases_(svc, rep.fund, items.map(function (r) { return r.case_key; }), 'import', ctx.user.username, rep);
     if (!store.update('REPS', 'import_id', importId, { state: 'active', imported_at: now })) throw apiError_('INTERNAL');
-    const cases = dmisRecomputeCases_(svc, rep.fund, items.map(function (r) { return r.case_key; }), 'import', ctx.user.username);
     store.update('IMPORTS', 'import_id', importId, { finished_at: now, result: 'ok' });
     audit_(svc, ctx, 'import', 'dmis', rep.rep_no, { fund: rep.fund, rows: want });
     dmisClearGuard_(svc, importId);
