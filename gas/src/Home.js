@@ -3,12 +3,13 @@
 const HOME_CACHE_TTL_SEC = 600;
 
 function homeProviders_() {
-  return { EXEC: execHomeCard_, TLM: tlmHomeCard_, DMIS: dmisHomeCard_, CHART: chartHomeCard_, AR: arHomeCard_, INST: instHomeCard_, BILL: billHomeCard_, FIN: finHomeCard_, FKPI: fkpiHomeCard_, STRAT: stratHomeCard_, PP: ppHomeCard_, CT: ctHomeCard_ };
+  return { EXEC: execHomeCard_, TLM: tlmHomeCard_, DMIS: dmisHomeCard_, CHART: chartHomeCard_, AR: arHomeCard_, AROPD: arOpdHomeCard_, INST: instHomeCard_, BILL: billHomeCard_, FIN: finHomeCard_, FKPI: fkpiHomeCard_, STRAT: stratHomeCard_, PP: ppHomeCard_, CT: ctHomeCard_ };
 }
 
 function homeSummary_(params, ctx, svc) {
   const fy = tlmParseFy_(params && params.fy);
-  const key = 'home:' + fy + ':' + dmisVersion_(svc) + ':' + arVersion_(svc, 'IPD') + ':' + ppVersion_(svc) + ':' + (ctInstalled_(svc) ? ctVersion_(svc) : '-');
+  const key = 'home:' + fy + ':' + dmisVersion_(svc) + ':' + arVersion_(svc, 'IPD') + ':' + ppVersion_(svc) + ':' + (ctInstalled_(svc) ? ctVersion_(svc) : '-') +
+    ':' + arOpdRegs_().map(function (r) { return arVersion_(svc, r); }).join('.');
   const hit = cacheGetJson_(svc, key);
   if (hit) return hit;
 

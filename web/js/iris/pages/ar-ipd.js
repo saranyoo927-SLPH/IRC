@@ -8,17 +8,28 @@ import { irisChart } from '../report.js';
 const pct1 = (a, b) => (b > 0 ? Number(((a / b) * 100).toFixed(1)) : null);
 const sub = (p, tail) => (p === null ? 'ยังคำนวณไม่ได้' : `คิดเป็น ${fmtPct(p)} ${tail}`);
 
-export function arIrisReport(rows) {
+const IPD = { title: 'ลูกหนี้ค่ารักษาพยาบาลผู้ป่วยใน (IPD)', shortName: 'ลูกหนี้IPD', moreHref: '#/ar', unit: 'จำนวนราย' };
+
+// info.byReg adds the per-register table (the OPD dashboard, whose rows carry `reg`).
+export function arIrisReport(rows, info = IPD) {
   const t = arTotals(rows);
   const fund = arAgg(rows, 'fn', 10);
   const age = arAgg(rows, 'ag').sort((a, b) => ageCompare(a.name, b.name));
   const claim = arAgg(rows, 'cl', 10);
   const month = arAgg(rows, 'md').sort((a, b) => parseMonthYear(a.name) - parseMonthYear(b.name));
-  const ft = arFundTable(rows);
   const line = (d) => [String(d.name), fmtNum(d.count), fmtNum(d.db), fmtNum(d.cp), fmtNum(d.pd), fmtNum(d.ou), d.rate === null ? '–' : fmtPct(d.rate)];
+  const table = (title, head, key) => {
+    const ft = arFundTable(rows, key);
+    return {
+      title,
+      columns: [head, info.unit, 'ภาระหนี้ (เรียกเก็บ)', 'ประมาณการชดเชย', 'รับชำระแล้ว', 'ลูกหนี้คงเหลือ', 'อัตราจัดเก็บ (%)'],
+      rows: [...ft.rows.map(line), line(ft.total)],
+      moreHref: info.moreHref,
+    };
+  };
   return {
-    title: 'ลูกหนี้ค่ารักษาพยาบาลผู้ป่วยใน (IPD)',
-    shortName: 'ลูกหนี้IPD',
+    title: info.title,
+    shortName: info.shortName,
     tiles: [
       { label: 'ภาระหนี้ (เรียกเก็บ)', value: fmtNum(t.db), sub: '100% ของยอดตั้งต้นทั้งหมด' },
       { label: 'ประมาณการชดเชย', value: fmtNum(t.cp), sub: sub(t.pComp, 'ของยอดเรียกเก็บ') },
@@ -35,11 +46,6 @@ export function arIrisReport(rows) {
         { label: 'คงเหลือ (รอเคลม)', data: claim.map((d) => d.ou), color: CHART_COLORS[3] }] }),
       irisChart({ id: 'ar-month', title: 'แนวโน้มรายเดือน', type: 'line', unit: 'บาท', labels: month.map((d) => d.name), datasets: arMonthSeries(month) }),
     ],
-    tables: [{
-      title: 'ตารางสรุปรายกลุ่มสิทธิ',
-      columns: ['กลุ่มสิทธิการเงิน', 'จำนวนราย', 'ภาระหนี้ (เรียกเก็บ)', 'ประมาณการชดเชย', 'รับชำระแล้ว', 'ลูกหนี้คงเหลือ', 'อัตราจัดเก็บ (%)'],
-      rows: [...ft.rows.map(line), line(ft.total)],
-      moreHref: '#/ar',
-    }],
+    tables: [...(info.byReg ? [table('ตารางสรุปรายทะเบียน', 'ทะเบียน', 'reg')] : []), table('ตารางสรุปรายกลุ่มสิทธิ', 'กลุ่มสิทธิการเงิน', 'fn')],
   };
 }

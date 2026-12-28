@@ -63,7 +63,7 @@ test('home.summary validates fy like tlm.summary', () => {
 });
 test('homeProviders_ is fresh each call and has EXEC, TLM, DMIS, CHART, AR, INST, BILL, FIN, FKPI, STRAT, PP and CT', () => {
   const a = G.homeProviders_(); a.X = 1;
-  assert.deepEqual(Array.from(Object.keys(G.homeProviders_())), ['EXEC', 'TLM', 'DMIS', 'CHART', 'AR', 'INST', 'BILL', 'FIN', 'FKPI', 'STRAT', 'PP', 'CT']);
+  assert.deepEqual(Array.from(Object.keys(G.homeProviders_())), ['EXEC', 'TLM', 'DMIS', 'CHART', 'AR', 'AROPD', 'INST', 'BILL', 'FIN', 'FKPI', 'STRAT', 'PP', 'CT']);
 });
 
 test('home: PP card ok/nodata and home cache key includes the PP version', () => {

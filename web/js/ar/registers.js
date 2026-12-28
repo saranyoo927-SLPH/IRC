@@ -27,7 +27,7 @@ const LABELS = {
 // Labels of the high/low/accrued figures for a rule ('IPD' | 'OPD'); null means the column is not shown.
 export const figureLabels = (rule) => ({ ...(LABELS[rule] || LABELS.IPD) });
 
-const TAB_LABELS = { OPD_UC: 'UC', OPD_OFC: 'จ่ายตรง', OPD_LGO: 'อปท./กทม./ขสมก.', OPD_SSS: 'ประกันสังคม', OPD_OTH: 'อื่น ๆ' };
+export const TAB_LABELS = { OPD_UC: 'UC', OPD_OFC: 'จ่ายตรง', OPD_LGO: 'อปท./กทม./ขสมก.', OPD_SSS: 'ประกันสังคม', OPD_OTH: 'อื่น ๆ' };
 const TAB_PAGES = ['cases', 'setup', 'rep', 'receipts', 'reports', 'settings'];
 
 // Link bar that switches between the five OPD registers on the same page; setup pages lead with an all-registers
