@@ -387,6 +387,11 @@ a.bill-fund { text-decoration:none; }
 .imp-drop.over { border-color:var(--brand); background:var(--brand-bg); }
 .imp-warn { color:var(--amber-ink); font-size:12.5px; }
 .imp-confirm { margin-right:6px; }
+.imp-stat { list-style:none; margin:0 0 12px; padding:0; }
+.imp-stat li { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; padding:10px 0; border-bottom:1px solid var(--line); overflow-wrap:anywhere; }
+.imp-stat li:last-child { border-bottom:0; }
+.imp-stat progress { flex:1 1 120px; max-width:320px; accent-color:var(--brand); }
+.imp-stat-err { color:var(--coral-ink); }
 tr.cmp-bad > th, tr.cmp-bad > td { background:var(--coral-bg); }
 .row-actions { white-space:nowrap; }
 .row-actions .btn + .btn { margin-left:6px; }
