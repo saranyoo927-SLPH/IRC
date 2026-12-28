@@ -80,6 +80,18 @@ test('the search stays after a row is saved', async () => {
   } finally { dom.uninstall(); }
 });
 
+test('the description is text, not a field, and a save sends it unchanged', async () => {
+  const dom = await openPage();
+  try {
+    const tr = dom.root.querySelectorAll('.code-row').find((r) => r.dataset.code === 'ERR006');
+    assert.equal(tr.querySelector('[data-f=description]'), null);
+    assert.equal(tr.querySelector('.code-desc').textContent, 'ไม่พบสิทธิ');
+    fire(tr.querySelector('.code-save'), 'click');
+    await flush();
+    assert.deepEqual(dom.calls.find(([a]) => a === 'dmis.settings.saveCode')[1], { code: 'ERR006', description: 'ไม่พบสิทธิ', fixable: 'Y' });
+  } finally { dom.uninstall(); }
+});
+
 test('no codes yet: no search bar', async () => {
   const dom = await openPage([]);
   try { assert.equal(dom.root.querySelector('#s-code-q'), null); } finally { dom.uninstall(); }
