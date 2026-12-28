@@ -23,11 +23,10 @@
 7. [07 เปิดใช้ BILL (Claim Center และรายงาน AI)](docs/setup/07-BILL.md)
 8. [08 เปิดใช้ FIN (แผนเงินบำรุงและ PlanFin)](docs/setup/08-FIN.md)
 9. [09 เปิดใช้ FKPI (ตัวชี้วัดการเงิน TPS, Risk Score, Unit Cost)](docs/setup/09-FKPI.md)
-10. [10 เปิดใช้ STRAT (KPI ยุทธศาสตร์ และแผนงบ/โครงการ)](docs/setup/10-STRAT.md)
-11. [11 เปิดใช้ EXEC (ภาพรวมผู้บริหาร และ AI วิเคราะห์)](docs/setup/11-EXEC.md)
-12. [12 ทะเบียนลูกหนี้ค่ารักษาพยาบาลใน IRC (IPD และ OPD ทุกสิทธิ)](docs/setup/12-AR-ทะเบียนลูกหนี้.md)
-13. [13 เปิดใช้ IRIS ผู้ช่วยตอบคำถาม](docs/setup/13-IRIS-ผู้ช่วยตอบคำถาม.md)
-14. [14 ระบบติดตาม CT Scan](docs/setup/14-CT.md)
+10. [11 เปิดใช้ EXEC (ภาพรวมผู้บริหาร และ AI วิเคราะห์)](docs/setup/11-EXEC.md)
+11. [12 ทะเบียนลูกหนี้ค่ารักษาพยาบาลใน IRC (IPD และ OPD ทุกสิทธิ)](docs/setup/12-AR-ทะเบียนลูกหนี้.md)
+12. [13 เปิดใช้ IRIS ผู้ช่วยตอบคำถาม](docs/setup/13-IRIS-ผู้ช่วยตอบคำถาม.md)
+13. [14 ระบบติดตาม CT Scan](docs/setup/14-CT.md)
 
 ## พัฒนาในเครื่อง
 

@@ -22,7 +22,6 @@ export const HELP_TOPICS = [
   T('chart', 'ติดตามชาร์ต IP', 'clipboard-list', 'ติดตามการส่งชาร์ตผู้ป่วยในและรายงานส่งกลุ่ม LINE', ['แดชบอร์ด', 'รายชื่อผู้ป่วย', 'รายงานส่งกลุ่ม LINE']),
   T('ct', 'ติดตาม CT Scan', 'activity', 'ต้นทุน CT เทียบเงินชดเชย นำเข้ารายงาน CT และตั้งค่าต้นทุน', ['แดชบอร์ด', 'รายการ CT', 'นำเข้าข้อมูล CT', 'ตั้งค่า CT']),
   T('inst', 'อุปกรณ์/อวัยวะเทียม', 'wrench', 'ประมาณราคา ตรวจรายเดือน และรายงานการใช้อุปกรณ์', ['แดชบอร์ด', 'ประมาณราคาตามสิทธิ', 'ตารางอ้างอิงราคา', 'วิเคราะห์ Excel รายคน', 'ตรวจกลุ่มรายเดือน', 'รายงานการใช้อุปกรณ์', 'ซิงก์ราคาตามประกาศ']),
-  T('strat', 'KPI ยุทธศาสตร์', 'target', 'ดูตัวชี้วัด KPI และแผนงบ/โครงการ', ['KPI', 'แผนงบ/โครงการ']),
   T('admin', 'ผู้ดูแลระบบ', 'users', 'จัดการผู้ใช้ บทบาท และดูประวัติการใช้งาน', ['จัดการผู้ใช้', 'ประวัติการใช้งาน', 'ตั้งค่า AI', 'ตั้งค่า DMIS', 'หน้าตั้งค่าของระบบอื่น', 'ผู้ใช้ลืม PIN หรือบัญชีถูกล็อก'], 'admin'),
 ];
 
@@ -31,8 +30,8 @@ export const helpTopic = (key) => HELP_TOPICS.find((t) => t.key === key) ?? null
 
 // Topics to read first, by role.
 export const ROLE_START = {
-  VIEWER: ['start', 'exec', 'bill', 'fin', 'strat'],
-  EXECUTIVE: ['start', 'exec', 'bill', 'fin', 'strat'],
+  VIEWER: ['start', 'exec', 'bill', 'fin'],
+  EXECUTIVE: ['start', 'exec', 'bill', 'fin'],
   AUDITOR: ['start', 'dmis', 'chart', 'inst'],
   CLAIM_STAFF: ['start', 'dmis', 'ar-ipd', 'ar-opd', 'bill', 'inst'],
   ADMIN: ['start', 'admin', 'ar-settings', 'dmis'],

@@ -20,8 +20,6 @@ const exec = () => ({
   tps: { state: 'ok', fy: FY, period: 'p', quarter: 2, summary: { grade: 'C', totalScore: 9.5, totalMax: 14 }, cats },
   risk: { state: 'ok', fy: FY, period: 'p', latest: { month: 'ธ.ค.69', riskScore: 3, currentRatio: 1.6, quickRatio: 1.1, cashRatio: 0.26, nwc: 4.5, netCash: -1.2 } },
   uc: { state: 'ok', fy: FY, period: 'ไตรมาส 2', quarter: 2, own: { opdCost: 1038, opdMean: 1010, ipdCost: 10743, ipdMean: 16120 } },
-  kpi: { state: 'ok', fy: FY, counts: { total: 7, pass: 3, fail: 2, wait: 1, notarget: 1 }, strategies: [1, 2, 3, 4, 5].map((no) => ({ no, total: no === 5 ? 0 : 2, pass: no === 1 ? 2 : 1 })) },
-  budget: { state: 'ok', fy: FY, budget: 2000000, spent: 500000, count: 3, top: [{ name: 'โครงการทดสอบ ก', budget: 1000000, spent: 850000 }] },
 });
 const set = (patch) => ({ ...exec(), ...patch });
 
@@ -32,24 +30,17 @@ test('secOf / secNote / usableCount', () => {
   assert.deepEqual(M.secOf(set({ smt: { state: 'weird' } }), 'smt'), { state: 'nodata', fy: null });
   assert.equal(M.secNote({ fy: 2569 }, FY), 'ข้อมูลที่ได้เป็นของปีงบ 2569');
   assert.equal(M.secNote({ fy: null }, FY), '');
-  assert.equal(M.usableCount(d, FY), 8);
-  assert.equal(M.usableCount(set({ smt: { state: 'error', message: 'x' }, tps: { ...d.tps, fy: 2569 }, kpi: { state: 'nodata', fy: FY } }), FY), 5);
+  assert.equal(M.usableCount(d, FY), 6);
+  assert.equal(M.usableCount(set({ smt: { state: 'error', message: 'x' }, tps: { ...d.tps, fy: 2569 }, uc: { state: 'nodata', fy: FY } }), FY), 3);
 });
 
 test('execTiles', () => {
   const t = M.execTiles(exec(), FY);
-  assert.equal(t.length, 3);
+  assert.equal(t.length, 1);
   assert.equal(t[0].value, '130.00'); assert.equal(t[0].sub, 'ต.ค.69–พ.ย.69'); assert.equal(t[0].st, 'info'); assert.equal(t[0].icon, 'banknote');
-  assert.equal(t[1].value, '3 / 7'); assert.equal(t[1].sub, 'ไม่ผ่าน 2 · รอข้อมูล 1 · ยังไม่กำหนดเป้า 1');
-  assert.equal(t[2].value, '25.0%'); assert.equal(t[2].sub, 'เบิก 500,000 / 2,000,000 บาท');
-  const k0 = set({ kpi: { ...exec().kpi, counts: { total: 7, pass: 3, fail: 2, wait: 2, notarget: 0 } } });
-  assert.equal(M.execTiles(k0, FY)[1].sub, 'ไม่ผ่าน 2 · รอข้อมูล 2');
-  const b0 = M.execTiles(set({ budget: { ...exec().budget, budget: 0 } }), FY)[2];
-  assert.equal(b0.value, '—'); assert.equal(b0.sub, 'ยังไม่มีข้อมูล');
-  assert.equal(M.execTiles(set({ budget: { ...exec().budget, budget: null } }), FY)[2].value, '—');
   const e = M.execTiles(set({ smt: { state: 'error', message: 'โหลดไม่สำเร็จ' } }), FY)[0];
   assert.equal(e.value, '—'); assert.equal(e.sub, 'โหลดไม่สำเร็จ'); assert.equal(e.st, 'bad');
-  const nd = M.execTiles(set({ kpi: { state: 'nodata', fy: FY } }), FY)[1];
+  const nd = M.execTiles(set({ smt: { state: 'nodata', fy: FY } }), FY)[0];
   assert.equal(nd.st, 'none'); assert.equal(nd.sub, 'ยังไม่มีข้อมูล');
   const mm = M.execTiles(set({ smt: { ...exec().smt, fy: 2569 } }), FY)[0];
   assert.ok(mm.sub.endsWith('ข้อมูลที่ได้เป็นของปีงบ 2569'));
@@ -143,47 +134,19 @@ test('execChartSpecs', () => {
   assert.equal(many.ex_fund.colors[12], many.ex_fund.colors[0]); assert.equal(many.ex_fund.colors.length, 13);
 });
 
-test('strategyRows / topProjectRows', () => {
-  const r = M.strategyRows(exec().kpi);
-  assert.equal(r.length, 5); assert.equal(r[0].name, 'PP&P Excellence'); assert.equal(r[0].pct, 100); assert.equal(r[1].pct, 50);
-  assert.equal(r[4].total, 0); assert.equal(r[4].pct, null);
-  assert.deepEqual(M.strategyRows({ state: 'nodata' }), []);
-  const t = M.topProjectRows(exec().budget);
-  assert.equal(t[0].rank, 1); assert.equal(t[0].spentText, '850,000 บาท'); assert.equal(t[0].pctText, '85.0%'); assert.equal(t[0].color, '#10b981'); assert.equal(t[0].barPct, 85);
-  const big = M.topProjectRows({ state: 'ok', top: [{ name: 'x', budget: 1000000, spent: 1250000 }, { name: 'y', budget: null, spent: 5 }, { name: 'z', budget: 100, spent: 50 }, { name: 'w', budget: 100, spent: 10 }, { name: 'v', budget: 100, spent: 0 }] });
-  assert.equal(big[0].spentText, '1.25 ลบ.'); assert.equal(big[0].barPct, 100);
-  assert.equal(big[1].pctText, '—'); assert.equal(big[1].barPct, 0); assert.equal(big[1].color, '#cbd5e1');
-  assert.equal(big[2].color, '#6366f1'); assert.equal(big[3].color, '#f59e0b'); assert.equal(big[4].color, '#cbd5e1');
-  assert.deepEqual(M.topProjectRows({ state: 'error', message: 'x' }), []);
-});
-
 test('parts escape sheet text and handle empty/error', () => {
   const d = exec();
   d.planfin.assessment = XSS; d.fin.firstMonthLabel = XSS; d.tps.cats[0].label = XSS;
   const cards = [M.planfinCard(d.planfin, FY), M.financeCard(d.fin, FY), M.tpsCard(d.tps, FY), M.riskCard(d.risk, FY), ...M.ucCards(d.uc, FY)];
   const out = cards.map((c) => P.execCardHtml(c).toString()).join('');
   assert.ok(out.includes('&lt;img')); assert.ok(!out.includes('<img'));
-  const bad = { ...d.budget, top: [{ name: XSS, budget: 10, spent: 5 }] };
-  const top = P.topListHtml(M.topProjectRows(bad), bad).toString();
-  assert.ok(top.includes('&lt;img') && !top.includes('<img'));
   const sm = M.execChartSpecs({ smt: { state: 'ok', fy: FY, totalNet: 1, months: [{ month: XSS, net: 1 }], funds: [{ name: XSS, net: 1 }] } });
   assert.equal(sm.ex_fund.labels[0], XSS);
-  const okSec = { state: 'ok', top: [] };
-  assert.ok(P.topListHtml([], okSec).toString().includes('ยังไม่มีข้อมูล'));
-  assert.ok(P.strategyListHtml([], { state: 'nodata' }).toString().includes('ยังไม่มีข้อมูล'));
-  assert.ok(P.topListHtml([], { state: 'error', message: 'ล้ม' }).toString().includes('ล้ม'));
-  const strat = P.strategyListHtml(M.strategyRows(d.kpi), d.kpi).toString();
-  assert.ok(strat.includes('PP&amp;P Excellence') && strat.includes('—'));
   const tone = P.execCardHtml(M.financeCard(d.fin, FY)).toString();
   assert.ok(tone.includes('badge-error') && tone.includes('data-st="bad"') && tone.includes('badge-muted'));
   const e = P.execCardHtml(M.planfinCard({ state: 'error', message: 'ล้ม' }, FY)).toString();
   assert.ok(e.includes('ล้ม') && e.includes('data-state="error"'));
   assert.ok(P.execCardHtml(M.planfinCard({ state: 'nodata' }, FY)).toString().includes('ยังไม่มีข้อมูล'));
-});
-
-test('missing spent never prints 0', () => {
-  const r = M.topProjectRows({ state: 'ok', top: [{ name: 'x', budget: 100, spent: null }] })[0];
-  assert.equal(r.spentText, '—'); assert.equal(r.pctText, '—'); assert.equal(r.barPct, 0);
 });
 
 test('no leading separator or empty sub', () => {
@@ -202,27 +165,7 @@ test('every icon is known', async () => {
   for (const i of items) assert.ok(hasIcon(i.icon), i.icon);
 });
 
-test('list titles are the brief titles', async () => {
-  const { strategyListHtml, topListHtml } = await import('../../web/js/exec/parts.js');
-  assert.ok(strategyListHtml([], { state: 'nodata' }).toString().includes('สถานะ KPI 5 ยุทธศาสตร์'));
-  assert.ok(topListHtml([], { state: 'nodata' }).toString().includes('โครงการใช้งบสูงสุด (10 อันดับ)'));
-});
-
-
-test('ranked lists use exec-rank-row, and app.css stacks it on phones', async () => {
-  const { readFileSync } = await import('node:fs');
-  const { fileURLToPath } = await import('node:url');
-  const { join, dirname } = await import('node:path');
-  const { strategyListHtml, topListHtml } = await import('../../web/js/exec/parts.js');
-  const one = { state: 'ok', fy: FY };
-  const strat = strategyListHtml([{ no: 1, name: 'ยุทธศาสตร์', pct: 50, pass: 1, total: 2, color: '#000' }], one, FY).toString();
-  const top = topListHtml([{ rank: 1, name: 'โครงการ', spentText: '1', pctText: '50%', barPct: 50, color: '#000' }], one, FY).toString();
-  assert.ok(strat.includes('exec-rank-row') && top.includes('exec-rank-row'));
-  const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'web', 'css', 'app.css'), 'utf8');
-  assert.ok(css.includes('.exec-rank-row'));
-});
-
-test('SMT charts and lists: error text, fy note, escaping', () => {
+test('SMT charts: error text, fy note, escaping', () => {
   const sp = M.execChartSpecs(exec());
   const err = P.execChartsHtml(sp, { state: 'error', message: 'ล้มเหลว <b>' }, FY).join('');
   assert.ok(err.includes('ล้มเหลว &lt;b&gt;') && !err.includes('ยังไม่มีข้อมูล') && !err.includes('<canvas'));
@@ -232,8 +175,4 @@ test('SMT charts and lists: error text, fy note, escaping', () => {
   assert.ok(!same.includes('ข้อมูลที่ได้เป็นของปีงบ') && same.includes('<canvas'));
   const nd = P.execChartsHtml(M.execChartSpecs(set({ smt: { state: 'nodata', fy: FY } })), { state: 'nodata', fy: FY }, FY).join('');
   assert.ok(nd.includes('ยังไม่มีข้อมูล'));
-  const k = { ...exec().kpi, fy: FY - 1 }, b = { ...exec().budget, fy: FY - 1 };
-  assert.ok(P.strategyListHtml(M.strategyRows(k), k, FY).toString().includes('ข้อมูลที่ได้เป็นของปีงบ ' + (FY - 1)));
-  assert.ok(P.topListHtml(M.topProjectRows(b), b, FY).toString().includes('ข้อมูลที่ได้เป็นของปีงบ ' + (FY - 1)));
-  assert.ok(!P.topListHtml(M.topProjectRows(exec().budget), exec().budget, FY).toString().includes('ข้อมูลที่ได้เป็นของปีงบ'));
 });

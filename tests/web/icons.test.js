@@ -17,7 +17,6 @@ test('every icon name used by the app is in the bundled set', () => {
     ...readdirSync(new URL('../../web/js/bill/', import.meta.url)).map((f) => 'web/js/bill/' + f),
     ...readdirSync(new URL('../../web/js/fin/', import.meta.url)).map((f) => 'web/js/fin/' + f),
     ...readdirSync(new URL('../../web/js/fkpi/', import.meta.url)).map((f) => 'web/js/fkpi/' + f),
-    ...readdirSync(new URL('../../web/js/strat/', import.meta.url)).map((f) => 'web/js/strat/' + f),
     ...readdirSync(new URL('../../web/js/exec/', import.meta.url)).map((f) => 'web/js/exec/' + f),
     ...['iris', 'iris/pages'].flatMap((d) => (existsSync(new URL('../../web/js/' + d + '/', import.meta.url))
       ? readdirSync(new URL('../../web/js/' + d + '/', import.meta.url)).filter((f) => f.endsWith('.js')).map((f) => 'web/js/' + d + '/' + f) : []))];

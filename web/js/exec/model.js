@@ -1,13 +1,12 @@
 // Pure model for the EXEC overview page (#/exec). Input is ExecOut from erp.exec; nothing here touches the DOM.
-// Money units: SMT and project budget are baht, PlanFin / FIN / Risk are million baht (ลบ.).
+// Money units: SMT is baht, PlanFin / FIN / Risk are million baht (ลบ.).
 import { billFyNote } from '../bill/model.js';
-import { STRAT_NAMES, STRAT_COLORS } from '../strat/common.js';
 import { RISK_LABELS, RISK_BENCH, riskSt } from '../fkpi/risk.js';
 import { tpsGradeInfo, tpsCatRows } from '../fkpi/tps.js';
 import { fmtVal, isNum } from '../fkpi/common.js';
 import { fmtNum, fmtNum2 } from '../format.js';
 
-export const EXEC_KEYS = ['smt', 'planfin', 'fin', 'tps', 'risk', 'uc', 'kpi', 'budget'];
+export const EXEC_KEYS = ['smt', 'planfin', 'fin', 'tps', 'risk', 'uc'];
 export const EXEC_FUND_COLORS = ['#10b981', '#3b82f6', '#8b5cf6', '#f43f5e', '#f59e0b', '#06b6d4', '#f97316', '#ec4899', '#14b8a6', '#84cc16', '#ef4444', '#94a3b8'];
 
 const STATES = ['ok', 'nodata', 'error'];
@@ -52,15 +51,6 @@ export function execTiles(d, fy) {
       const sub = months.length ? months[0].month + '–' + months[months.length - 1].month : '';
       return isNum(s.totalNet) ? { icon: 'banknote', label: 'SMT รวมทุกกองทุน (ลบ.)', value: fmtNum2(s.totalNet / 1e6), sub, st: 'info' }
         : emptyTile('banknote', 'SMT รวมทุกกองทุน (ลบ.)', 'none', NODATA);
-    }),
-    tile(d, fy, 'kpi', 'target', 'KPI ผ่านเกณฑ์', (s) => {
-      const c = s.counts || {};
-      const sub = 'ไม่ผ่าน ' + (c.fail || 0) + ' · รอข้อมูล ' + (c.wait || 0) + (c.notarget > 0 ? ' · ยังไม่กำหนดเป้า ' + c.notarget : '');
-      return { icon: 'target', label: 'KPI ผ่านเกณฑ์', value: (c.pass || 0) + ' / ' + (c.total || 0), sub, st: 'info' };
-    }),
-    tile(d, fy, 'budget', 'percent', 'เบิกจ่ายงบประมาณ (%)', (s) => {
-      if (!isNum(s.budget) || s.budget <= 0 || !isNum(s.spent)) return emptyTile('percent', 'เบิกจ่ายงบประมาณ (%)', 'none', NODATA);
-      return { icon: 'percent', label: 'เบิกจ่ายงบประมาณ (%)', value: (s.spent / s.budget * 100).toFixed(1) + '%', sub: 'เบิก ' + fmtNum(s.spent) + ' / ' + fmtNum(s.budget) + ' บาท', st: 'info' };
     }),
   ];
 }
@@ -219,34 +209,4 @@ export function execChartSpecs(d) {
       colors: funds.map((_, i) => EXEC_FUND_COLORS[i % EXEC_FUND_COLORS.length]),
     },
   };
-}
-
-// ---- lists ----
-
-export function strategyRows(sec) {
-  if (!sec || sec.state !== 'ok' || !Array.isArray(sec.strategies)) return [];
-  return sec.strategies.map((s, i) => {
-    const no = isNum(s.no) ? s.no : i + 1;
-    const total = isNum(s.total) ? s.total : 0;
-    const pass = isNum(s.pass) ? s.pass : 0;
-    return { no, name: STRAT_NAMES[no - 1] || '', color: STRAT_COLORS[no - 1] || STRAT_COLORS[0], total, pass, pct: total > 0 ? Math.round(pass / total * 100) : null };
-  });
-}
-
-const barColor = (pct) => (pct === null ? '#cbd5e1' : pct > 80 ? '#10b981' : pct > 40 ? '#6366f1' : pct > 0 ? '#f59e0b' : '#cbd5e1');
-
-export function topProjectRows(sec) {
-  if (!sec || sec.state !== 'ok' || !Array.isArray(sec.top)) return [];
-  return sec.top.map((p, i) => {
-    const hasSpent = isNum(p.spent);
-    const spent = hasSpent ? p.spent : null;
-    const pct = hasSpent && isNum(p.budget) && p.budget > 0 ? spent / p.budget * 100 : null;
-    return {
-      rank: i + 1, name: p.name,
-      spentText: !hasSpent ? DASH : spent >= 1e6 ? (spent / 1e6).toFixed(2) + ' ลบ.' : fmtNum(spent) + ' บาท',
-      pctText: pct === null ? DASH : pct.toFixed(1) + '%',
-      barPct: pct === null ? 0 : Math.min(pct, 100),
-      color: barColor(pct),
-    };
-  });
 }

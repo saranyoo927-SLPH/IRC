@@ -1,8 +1,6 @@
-// EXEC (executive overview): cuts the three cached loaders (BILL, D70, KPI) into eight whitelisted sections.
+// EXEC (executive overview): cuts the two cached loaders (BILL, D70) into six whitelisted sections.
 // Each section has its own state, so one loader failing costs only its own sections. No new upstream.
 
-const EXEC_TOP_MAX = 10;
-const EXEC_ACTIVE_STATUS = 'ดำเนินโครงการ';
 
 function execErr_(e) {
   return { state: 'error', message: isApiError_(e) ? e.apiMessage : ERROR_MESSAGES.INTERNAL };
@@ -80,29 +78,6 @@ function execUc_(sec) {
   });
 }
 
-function execKpi_(sec, fyReturned) {
-  return execSection_(sec, function (s) {
-    const strategies = [1, 2, 3, 4, 5].map(function (no) {
-      const mine = s.items.filter(function (i) { return i.strategy === no; });
-      return { no: no, total: mine.length, pass: mine.filter(function (i) { return i.latestSt === 'pass'; }).length };
-    });
-    return { state: 'ok', fy: fyReturned, counts: stratKpiCounts_(s), strategies: strategies };
-  });
-}
-
-function execBudget_(sec, fyReturned) {
-  return execSection_(sec, function (s) {
-    const spentOf = function (p) { return typeof p.spent === 'number' ? p.spent : 0; };
-    const top = s.projects
-      .filter(function (p) { return spentOf(p) > 0 || p.status === EXEC_ACTIVE_STATUS; })
-      .sort(function (a, b) { return spentOf(b) - spentOf(a); })
-      .slice(0, EXEC_TOP_MAX)
-      .map(function (p) { return { name: p.name, strategyNo: p.strategyNo, budget: p.budget, spent: p.spent, status: p.status }; });
-    const totals = stratBudgetTotals_(s);
-    return { state: 'ok', fy: fyReturned, budget: totals.budget, spent: totals.spent, count: s.projects.length, top: top };
-  });
-}
-
 // Non-API failures leave a trace in the log: the error name only, never the message (same as Router).
 function execLogInternal_(e) {
   if (!isApiError_(e)) console.error('INTERNAL', 'erp.exec', e && e.name);
@@ -110,8 +85,8 @@ function execLogInternal_(e) {
 
 // Sections for one fiscal year plus the fetch stamp of each loader (null when it failed).
 function execData_(svc, fy) {
-  const stamps = { bill: null, d70: null, kpi: null };
-  let smt, planfin, fin, tps, risk, uc, kpi, budget;
+  const stamps = { bill: null, d70: null };
+  let smt, planfin, fin, tps, risk, uc;
   try {
     const b = billLoad_(svc, fy);
     stamps.bill = b.fetchedAt;
@@ -126,22 +101,16 @@ function execData_(svc, fy) {
     risk = execRisk_(d.risk);
     uc = execUc_(d.uc);
   } catch (e) { planfin = fin = tps = risk = uc = execErr_(e); execLogInternal_(e); }
-  try {
-    const k = stratLoad_(svc, fy);
-    stamps.kpi = k.fetchedAt;
-    kpi = execKpi_(k.kpi, k.fyReturned);
-    budget = execBudget_(k.budget, k.fyReturned);
-  } catch (e) { kpi = budget = execErr_(e); execLogInternal_(e); }
-  return { sections: { smt: smt, planfin: planfin, fin: fin, tps: tps, risk: risk, uc: uc, kpi: kpi, budget: budget }, stamps: stamps };
+  return { sections: { smt: smt, planfin: planfin, fin: fin, tps: tps, risk: risk, uc: uc }, stamps: stamps };
 }
 
 function execErp_(params, ctx, svc) {
   const fy = billParseFy_(svc, params && params.fy);
   const r = execData_(svc, fy);
-  const stamps = [r.stamps.bill, r.stamps.d70, r.stamps.kpi].filter(function (s) { return typeof s === 'string'; }).sort();
+  const stamps = [r.stamps.bill, r.stamps.d70].filter(function (s) { return typeof s === 'string'; }).sort();
   if (stamps.length) ctx.cachedAt = stamps[0];
   const s = r.sections;
-  return { fy: fy, smt: s.smt, planfin: s.planfin, fin: s.fin, tps: s.tps, risk: s.risk, uc: s.uc, kpi: s.kpi, budget: s.budget };
+  return { fy: fy, smt: s.smt, planfin: s.planfin, fin: s.fin, tps: s.tps, risk: s.risk, uc: s.uc };
 }
 
 // Lets api errors propagate; the home summary catches them per card.

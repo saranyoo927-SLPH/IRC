@@ -9,8 +9,8 @@ import { createIcons } from '../icons.js';
 import { skeleton, errorBox } from '../fin/parts.js';
 import { drawSpecs } from '../fkpi/page.js';
 import { tlmKpiTileHtml } from './tlm-dashboard.js';
-import { secOf, usableCount, execTiles, planfinCard, financeCard, tpsCard, riskCard, ucCards, execChartSpecs, strategyRows, topProjectRows } from '../exec/model.js';
-import { execCardHtml, execChartsHtml, strategyListHtml, topListHtml } from '../exec/parts.js';
+import { secOf, usableCount, execTiles, planfinCard, financeCard, tpsCard, riskCard, ucCards, execChartSpecs } from '../exec/model.js';
+import { execCardHtml, execChartsHtml } from '../exec/parts.js';
 import { aiResultHtml, aiCardHtml } from '../exec/ai.js';
 
 let loadSeq = 0;
@@ -19,13 +19,10 @@ const label = (t) => html`<h2 class="exec-label">${t}</h2>`;
 
 function bodyHtml(d, fy, specs) {
   const ucs = ucCards(secOf(d, 'uc'), fy);
-  const stratSec = secOf(d, 'kpi');
-  const budgetSec = secOf(d, 'budget');
   return html`${label('ตัวชี้วัดหลัก')}<div class="kpi-grid">${execTiles(d, fy).map(tlmKpiTileHtml)}</div>
     ${label('สรุปผู้บริหาร')}<div class="exec-grid">${[planfinCard(secOf(d, 'planfin'), fy), financeCard(secOf(d, 'fin'), fy), tpsCard(secOf(d, 'tps'), fy), riskCard(secOf(d, 'risk'), fy)].map(execCardHtml)}</div>
     ${label('Unit Cost — OPD และ IPD')}<div class="exec-grid">${ucs.map(execCardHtml)}</div>
     ${label('กราฟสรุป')}${execChartsHtml(specs, secOf(d, 'smt'), fy)}
-    ${strategyListHtml(strategyRows(stratSec), stratSec, fy)}${topListHtml(topProjectRows(budgetSec), budgetSec, fy)}
     ${aiCardHtml({ session: getSession(), canReports: hasCap('view.reports'), usable: usableCount(d, fy) })}`;
 }
 
@@ -33,7 +30,7 @@ export async function mount(root, { query } = {}) { // eslint-disable-line no-un
   const fy = getFy() ?? currentFyBE();
   const mine = ++loadSeq;
   charts.destroyAll();
-  root.innerHTML = html`${pageHead({ eyebrow: 'ภาพรวม', title: 'ภาพรวมผู้บริหาร', desc: `ปีงบ ${fy} · รายรับ แผนการเงิน ตัวชี้วัด และงบโครงการ` })}
+  root.innerHTML = html`${pageHead({ eyebrow: 'ภาพรวม', title: 'ภาพรวมผู้บริหาร', desc: `ปีงบ ${fy} · รายรับ แผนการเงิน และตัวชี้วัดการเงิน` })}
     <p class="muted" id="exec-asof" aria-live="polite"></p>
     <div id="exec-body" aria-busy="true">${skeleton(3)}</div>`.toString();
   const body = root.querySelector('#exec-body');
