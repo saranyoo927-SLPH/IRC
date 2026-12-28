@@ -1097,7 +1097,10 @@ test('pp nightly: a failed nightly run logs only the error name of a non-API err
 // 5 FYs × 21,000 visits (2567–2571): the registry reads them all, the engine the FY and its 120-day margins. The synced
 // FY holds a real FY's Statement volume (Task 15: ~78,000 rows, ~96% at PP 0, the rest PP 360, on the visits' people
 // and days); the other FYs a Statement row for every third visit.
-test('one FY sync with 5 stored FYs (~105,000 synthetic visits, 78,000 Statement rows in the FY) finishes in under 30 s in Node', () => {
+// The time limit only catches a sync that became much slower. The same code takes 15 to 31 s on GitHub's runners,
+// and a failure here stops the deploy, so the limit is about twice the slowest run seen (30.5 s).
+const SYNC_LIMIT_MS = 60000;
+test('one FY sync with 5 stored FYs (~105,000 synthetic visits, 78,000 Statement rows in the FY) finishes in under 60 s in Node', () => {
   const kinds = [[BH.anc], [BH.iron], [BH.fpg], [BH.pillComb], [BH.ppExam, BH.ppDrug], [BH.tchdl], [BH.pregTest], [BH.cbc]];
   const STM_FY = 78000;
   const visits = [], stm = [], fy69 = [];
@@ -1133,7 +1136,7 @@ test('one FY sync with 5 stored FYs (~105,000 synthetic visits, 78,000 Statement
   assert.equal(lastLog(f).stm_rows, String(STM_FY));
   assert.equal(live(f, 'STM').filter((x) => x.pp === '360').length, STM_FY / 25);
   assert.ok(live(f, 'STM').length < STM_FY);
-  assert.ok(ms < 30000, ms + ' ms');
+  assert.ok(ms < SYNC_LIMIT_MS, ms + ' ms');
 });
 
 test('pp sync: visits whose drug list cannot be read are named in the run warnings', () => {
