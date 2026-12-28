@@ -54,6 +54,8 @@ export const REQUIRED_ITEM_FIELDS = ['rep_no', 'trans_id', 'pid', 'service_date'
 
 const MONEY_FIELDS = ['claim', 'pay', 'deny', 'add', 'recall'];
 const TEXT_FIELDS = ['trans_id', 'hn', 'an', 'pid', 'name', 'right', 'hmain', 'item_seq', 'item', 'qty', 'unit_price', 'ceiling', 'ps_code', 'ps_pct', 'status', 'deny_code', 'stm_note', 'hsend'];
+// Some NHSO recall rows (DNAP) name no item; the backend refuses a blank one, so they get this name.
+const NO_ITEM = '(ไม่ระบุรายการ)';
 const REP_NO_RE = /^([A-Z]{2,8})(\d{2})(\d{2})(\d{2})(\d{5})$/;
 const SUMMARY_NUMBER_FIELDS = SUMMARY_FIELDS.filter((f) => f.field && /^(normal|appeal)_/.test(f.field)).map((f) => f.field);
 // Summary columns that must exist (an absent money column would otherwise read as 0): the identity fields and every number field.
@@ -203,7 +205,7 @@ export function parseRep(model, { hcode = '11069' } = {}) {
   let last = -1;
   for (let r = ind.rows.length - 1; r >= 8; r--) if (isIntCell((ind.rows[r] || [])[0])) { last = r; break; }
   const items = [];
-  let sumPay = 0; let sumDeny = 0;
+  let sumPay = 0; let sumDeny = 0; let noItem = 0;
   for (let r = 8; r <= last; r++) {
     const row = ind.rows[r] || [];
     const n = r + 1;
@@ -211,6 +213,7 @@ export function parseRep(model, { hcode = '11069' } = {}) {
     const it = {};
     for (const f of ['rep_no', ...TEXT_FIELDS]) it[f] = iCol[f] === undefined ? '' : text(row[iCol[f]]);
     if (it.rep_no !== repNo) return fail(`แถวที่ ${n}: เลข REP ไม่ตรงกับ Summary`);
+    if (!it.item) { it.item = NO_ITEM; noItem++; }
     it.service_date = parseDate(row[iCol.service_date]);
     if (!it.service_date) return fail(`แถวที่ ${n}: อ่านวันรับบริการไม่ได้`);
     it.date_j = iCol.date_j === undefined ? '' : (parseDate(row[iCol.date_j]) || '');
@@ -223,6 +226,8 @@ export function parseRep(model, { hcode = '11069' } = {}) {
     items.push(ITEM_FIELDS.reduce((o, e) => { o[e.field] = it[e.field]; return o; }, {}));
     sumPay += it.pay; sumDeny += it.deny;
   }
+
+  if (noItem) warnings.push(`ไฟล์ไม่มีชื่อรายการ ${noItem} แถว บันทึกเป็น "${NO_ITEM}"`);
 
   const checks = { sumPay: round2(sumPay), sumDeny: round2(sumDeny) };
   checks.sumPayOk = Math.round(sumPay * 100) === Math.round(nums.normal_pay * 100);
