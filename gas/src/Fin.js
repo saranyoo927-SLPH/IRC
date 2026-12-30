@@ -16,7 +16,7 @@ const FIN_RE_DIFF = /รายรับสูง\(ต่ำ/;
 const FIN_RE_CASH = /รวมเงินคงเหลือทั้งสิ้น/;
 const FIN_RE_SAV = /ประเภทออมทรัพย์/;
 const FIN_RE_TRE = /เงินฝากคลัง/;
-const FIN_RE_OBL = /หักภาระผูกพัน/;
+const FIN_RE_OBL = /^หัก\s*ภาระผูกพัน/; // anchored: the form also has "เงินคงเหลือหลังหักภาระผูกพัน..."
 const FIN_RE_SKIP = /รวมรายรับ|รวมรายจ่าย|รายรับสูง|เงินคงเหลือ|ภาระผูกพัน|กองทุนรอ/;
 
 const FIN_RE_INC_OPS = /UC|สุขภาพถ้วนหน้า|EMS|ฉุกเฉิน|เบิกจ่ายตรง|กรมบัญชีกลาง|ต้นสังกัด|อปท|ประกันสังคม|แรงงานต่างด้าว|การบริการอื่น|ค่ารักษาพยาบาล/;
@@ -116,7 +116,8 @@ function finParse_(src) {
   const cashTotalArr = cashOf(iCash), cashSavArr = cashOf(iSav), cashTreArr = cashOf(iTre);
   const last = (a) => (a.length ? a[a.length - 1] : null);
   const cashTotal = last(cashTotalArr);
-  const obligation = iObl >= 0 ? finToM_(finCell_(rows, iObl, FIN_YEAR_COL)) : null;
+  const oblCell = iObl >= 0 ? rows[iObl].c[FIN_YEAR_COL] : null;
+  const obligation = oblCell && oblCell.v !== null && oblCell.v !== '' ? finToM_(finCell_(rows, iObl, FIN_YEAR_COL)) : null; // blank is unknown, not 0
 
   // Sub-rows: before the income total = income, between the two totals = expense.
   const incRows = [], expRows = [];
