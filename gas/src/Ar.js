@@ -114,9 +114,13 @@ function arLoad_(svc) {
   return out;
 }
 
+function arRowsKey_(svc, reg) {
+  return 'ar:' + reg + ':rows:' + arVersion_(svc, reg);
+}
+
 // The 9 non-personal fields of every register case, cached per register version.
 function arIrcRows_(svc, reg) {
-  const key = 'ar:' + reg + ':rows:' + arVersion_(svc, reg);
+  const key = arRowsKey_(svc, reg);
   const hit = cacheGetJson_(svc, key);
   if (hit) return hit;
   const L = arLoadCases_(svc, reg);

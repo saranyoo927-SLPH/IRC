@@ -143,7 +143,9 @@ function makeUpstreamKey(key) {
 
 function clearUpstreamCache(key) {
   const name = key || 'TLM';
-  clearUpstreamCache_(makeServices_(), name);
+  const svc = makeServices_();
+  clearUpstreamCache_(svc, name);
+  if (name === 'TLM') clearUpstreamCache_(svc, 'TLM:sum:' + fyOfYmd_(svc.clock.today()));
   Logger.log('ล้างแคชของ ' + name + ' แล้ว');
 }
 
