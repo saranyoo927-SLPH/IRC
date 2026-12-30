@@ -73,6 +73,16 @@ test('finParse_: missing rows give null', () => {
   assert.equal(parse(s).overview.incPctYear, null);
 });
 
+test('finParse_: the "balance after obligations" row is not the obligation', () => {
+  // The provincial form has this row right under the obligation row, filled in even when the obligation is blank.
+  const after = { c: Array.from({ length: 50 }, () => ({ v: null })) };
+  after.c[2] = { v: 'เงินคงเหลือหลังหักภาระผูกพันและกองทุนรอจัดสรร' }; after.c[3] = { v: 21.5e6 };
+  let s = finSource(); s.table.rows.push(after);
+  let o = parse(s).overview; assert.equal(o.obligation, 30); assert.equal(o.netCash, -0.75);
+  s = finSource(); s.table.rows.at(-1).c[3] = { v: null }; s.table.rows.push(after);
+  o = parse(s).overview; assert.equal(o.obligation, null); assert.equal(o.netCash, null);
+});
+
 test('finParse_: names are capped strings, not escaped', () => {
   let s = finSource(); s.table.rows[2].c[2] = { v: '<img src=x onerror=alert(1)>UC' };
   assert.equal(parse(s).charts.incOpsDetail[0].name, '<img src=x onerror=alert(1)>UC');
