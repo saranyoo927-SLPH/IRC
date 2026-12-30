@@ -397,3 +397,22 @@ test('dmis.items masks AN like HN', () => {
   const c = okData(call(f, G, claim, 'dmis.items', { fund: 'DMTB' }));
   assert.ok(c.rows.every((x) => x.an === an || x.an.includes('*')));
 });
+
+test('dmis.items: fy keeps the REPs of that fiscal year, as the fund cards count them; none = every year', () => {
+  const { f, claim } = setup();
+  const items = (p) => okData(call(f, G, claim, 'dmis.items', p));
+  for (const fund of ['OVERVIEW', 'DMTB', 'DNAP']) {
+    let sum = 0;
+    for (const fy of [2569, 2570]) {
+      const n = items({ fund, fy: String(fy) }).total;
+      assert.equal(n, card(okData(call(f, G, claim, 'dmis.funds', { fy })), fund).itemCount, fund + fy);
+      sum += n;
+    }
+    assert.equal(items({ fund }).total, sum);
+    assert.equal(items({ fund, fy: '' }).total, sum);
+  }
+  assert.equal(items({ fund: 'DMTB', fy: 2571 }).total, 0);
+  ['x', 2499, null, 'all'].forEach((fy) => assert.equal(call(f, G, claim, 'dmis.items', { fy }).error.code, 'INVALID_INPUT', String(fy)));
+  // the DNAP gate holds in a year without DNAP REP too
+  assert.equal(call(f, G, loginAs(f, G, 'EXECUTIVE'), 'dmis.items', { fund: 'DNAP', fy: 2571 }).error.code, 'FORBIDDEN');
+});

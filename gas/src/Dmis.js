@@ -315,7 +315,7 @@ function dmisParseItemsParams_(p) {
   const src = p || {};
   const pick = function (k, d) { return src[k] === undefined ? d : src[k]; };
   const f = {
-    fund: dmisParseFund_(pick('fund', 'OVERVIEW')), rep: pick('rep', ''), status: pick('status', ''), code: pick('code', ''),
+    fund: dmisParseFund_(pick('fund', 'OVERVIEW')), fy: pick('fy', ''), rep: pick('rep', ''), status: pick('status', ''), code: pick('code', ''),
     right: pick('right', ''), item: pick('item', ''), from: pick('from', ''), to: pick('to', ''), q: pick('q', ''), page: pick('page', 1),
   };
   ['rep', 'code', 'right', 'item', 'q'].forEach(function (k) {
@@ -327,6 +327,7 @@ function dmisParseItemsParams_(p) {
     if (typeof f[k] !== 'string' || (f[k] !== '' && !dmisValidYmd_(f[k]))) throw apiError_('INVALID_INPUT');
   });
   if (typeof f.page !== 'number' || !Number.isInteger(f.page) || f.page < 1) throw apiError_('INVALID_INPUT');
+  if (f.fy !== '') f.fy = dmisParseFy_(f.fy); // the REP's fiscal year, as on the fund cards; '' = every year
   f.q = f.q.trim();
   f.item = dmisNormItem_(f.item).toLowerCase(); // part of a รายการ name, any case, any spacing
   return f;
@@ -360,7 +361,7 @@ function dmisMaskItem_(r, ctx) {
 
 function dmisItems_(params, ctx, svc) {
   const f = dmisParseItemsParams_(params);
-  const reps = dmisActiveReps_(svc);
+  const reps = dmisActiveReps_(svc).filter(function (r) { return f.fy === '' || Number(r.fy) === f.fy; });
   const funds = dmisItemFunds_(reps, f.fund, ctx);
   const repDates = Object.create(null);
   reps.forEach(function (r) { repDates[r.rep_no] = r.rep_date; });

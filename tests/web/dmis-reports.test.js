@@ -54,13 +54,13 @@ const fakeApi = (total, maskedFor = () => true) => {
 
 test('collectDmisItems: snapshots filter and fetches every page', async () => {
   const api = fakeApi(250);
-  const filter = { fund: 'DMTB', rep: 'R1', status: '', code: '', right: '', item: 'ยา', from: '', to: '', q: 'abc' };
+  const filter = { fund: 'DMTB', fy: '2569', rep: 'R1', status: '', code: '', right: '', item: 'ยา', from: '', to: '', q: 'abc' };
   const p = collectDmisItems(api, filter);
   filter.q = 'CHANGED'; filter.rep = 'OTHER'; filter.item = 'CHANGED'; // caller mutates while waiting
   const out = await p;
   assert.equal(api.calls.length, 3);
   assert.deepEqual(api.calls.map((c) => c.params.page), [1, 2, 3]);
-  for (const c of api.calls) { assert.equal(c.action, 'dmis.items'); assert.equal(c.params.q, 'abc'); assert.equal(c.params.rep, 'R1'); assert.equal(c.params.item, 'ยา'); assert.equal(c.opts.withMeta, true); }
+  for (const c of api.calls) { assert.equal(c.action, 'dmis.items'); assert.equal(c.params.q, 'abc'); assert.equal(c.params.fy, '2569'); assert.equal(c.params.rep, 'R1'); assert.equal(c.params.item, 'ยา'); assert.equal(c.opts.withMeta, true); }
   assert.equal(out.rows.length, 3);
   assert.equal(out.total, 250);
   assert.equal(out.masked, true);
@@ -88,10 +88,11 @@ test('itemExportRows keeps masked values as given and converts date to BE', () =
   assert.ok(row.includes(100));
 });
 
-test('items page: REP filter accepts only a REP number; no fiscal year in the export name', () => {
+test('items page: REP filter accepts only a REP number; the export name carries the year only when one is picked', () => {
   assert.equal(repFilterError(''), '');
   assert.equal(repFilterError('DMTB69091500001'), '');
   assert.equal(repFilterError('9000000000001'), 'เลข REP ไม่ถูกต้อง');
   assert.equal(repFilterError('นายทดสอบ'), 'เลข REP ไม่ถูกต้อง');
   assert.equal(itemsExportName('DMTB'), 'dmis-items-DMTB.xlsx');
+  assert.equal(itemsExportName('DMTB', '2569'), 'dmis-items-DMTB-2569.xlsx');
 });
