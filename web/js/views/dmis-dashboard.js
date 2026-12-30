@@ -55,16 +55,16 @@ export function codeResultRows(rows) {
 
 const groupTable = (title, head, rows) => html`<div class="card"><h2>${title}</h2><div class="table-wrap"><table>
   <thead><tr><th>${head}</th><th>จำนวน</th><th>เรียกเก็บ</th><th>ชดเชย</th><th>ไม่ชดเชย</th></tr></thead>
-  <tbody>${rows.map((r) => html`<tr><td>${r.key}</td><td>${fmtNum(r.n)}</td><td>${fmtBaht(r.claim)}</td><td>${fmtBaht(r.pay)}</td><td>${fmtBaht(r.deny)}</td></tr>`)}</tbody></table></div></div>`;
+  <tbody>${rows.map((r) => html`<tr><td class="cell-wrap">${r.key}</td><td>${fmtNum(r.n)}</td><td>${fmtBaht(r.claim)}</td><td>${fmtBaht(r.pay)}</td><td>${fmtBaht(r.deny)}</td></tr>`)}</tbody></table></div></div>`;
 
-function bodyHtml(d) {
+export function bodyHtml(d) {
   const codes = codeResultRows(d.codeResults);
   return html`<div class="kpi-grid">${dashboardTiles(d.kpi, hasFyData(d)).map(dmisKpiTileHtml)}</div>
     <div class="card"><h2>รายเดือน (ชดเชย / ไม่ชดเชย)</h2>
       <div class="chart-box" id="dmis-chart-box"><canvas id="dmis-chart" role="img" aria-label="กราฟแท่งซ้อนชดเชยและไม่ชดเชยรายเดือน"></canvas></div></div>
     <div class="card"><h2>รหัสไม่ชดเชยสูงสุด</h2>${(d.topDeny || []).length === 0 ? html`<p class="muted">ยังไม่มีข้อมูล</p>` : html`<div class="table-wrap"><table>
       <thead><tr><th>รหัส</th><th>ความหมาย</th><th>การแก้ไข</th><th>จำนวน</th><th>ยอดไม่ชดเชย</th></tr></thead>
-      <tbody>${d.topDeny.map((t) => html`<tr><td><a href="${'#/dmis/guide?code=' + encodeURIComponent(t.code)}">${t.code}</a></td><td>${t.description}</td>
+      <tbody>${d.topDeny.map((t) => html`<tr><td><a href="${'#/dmis/guide?code=' + encodeURIComponent(t.code)}">${t.code}</a></td><td class="cell-wrap">${t.description}</td>
         <td>${t.fixable ? html`<span class="badge badge-ok">แก้ได้</span>` : html`<span class="badge badge-muted">แก้ไม่ได้</span>`}</td>
         <td>${fmtNum(t.n)}</td><td>${fmtBaht(t.amount)}</td></tr>`)}</tbody></table></div>`}</div>
     ${groupTable('สิทธิการรักษา', 'สิทธิ', d.byRight || [])}
@@ -72,7 +72,7 @@ function bodyHtml(d) {
     <div class="card"><h2>ผลการแก้ตามรหัส</h2>${codes.length === 0 ? html`<p class="muted">ยังไม่มีข้อมูล</p>` : html`<div class="table-wrap"><table>
       <thead><tr><th>รหัส</th><th>ความหมาย</th><th>งาน</th><th>฿</th><th>ส่งใหม่</th><th>ได้ชดเชยหลังส่งใหม่</th><th>% สำเร็จ</th></tr></thead>
       <tbody>${codes.map((r) => html`<tr><td>${r.flag ? html`<span class="badge badge-warn" title="ส่งใหม่ตั้งแต่ 5 งานแต่ไม่สำเร็จเลย">${r.flag}</span> ` : ''}${r.code}</td>
-        <td>${r.description}</td><td>${r.cases}</td><td>${r.amount}</td><td>${r.resubmitted}</td><td>${r.paidAfter}</td><td>${r.successPct}</td></tr>`)}</tbody></table></div>`}</div>`;
+        <td class="cell-wrap">${r.description}</td><td>${r.cases}</td><td>${r.amount}</td><td>${r.resubmitted}</td><td>${r.paidAfter}</td><td>${r.successPct}</td></tr>`)}</tbody></table></div>`}</div>`;
 }
 
 let loadSeq = 0;
