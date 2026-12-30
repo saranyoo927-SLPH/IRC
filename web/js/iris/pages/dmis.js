@@ -8,10 +8,11 @@ import { irisChart } from '../report.js';
 const NIL = '—';
 const OVERVIEW = 'OVERVIEW';
 
-const openText = (c) => (c.repData || c.openCount > 0 ? `${fmtNum(c.openCount)} รายการ · ${fmtBaht(c.openAmount)}` : NIL);
+// The two screening cards share one fund's open cases: the table says so instead of showing the count twice as if separate.
+const openText = (c) => (c.shared ? `${fmtNum(c.openCount)} รายการ · ${fmtBaht(c.openAmount)} (ธาลัสซีเมีย+ซิฟิลิส)` : c.repData || c.openCount > 0 ? `${fmtNum(c.openCount)} รายการ · ${fmtBaht(c.openAmount)}` : NIL);
 
-export function dmisIrisReport(data, tlm, tlmError) {
-  const model = buildFundCards(data, ['view.summary'], { filter: 'all', q: '', tlm, tlmError });
+export function dmisIrisReport(data, tlm, tlmError, { split = null, splitError = '' } = {}) {
+  const model = buildFundCards(data, ['view.summary'], { filter: 'all', q: '', tlm, tlmError, split, splitError });
   const o = model.cards.find((c) => c.code === OVERVIEW);
   const funds = model.cards.filter((c) => c.code !== OVERVIEW);
   const shown = funds.filter((c) => c.state === 'ok' && c.hasData);

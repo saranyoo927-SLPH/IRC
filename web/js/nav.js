@@ -94,7 +94,7 @@ export const MODULES = [
   { code: 'TLM', title: 'รักษาธาลัสซีเมีย', desc: 'ติดตามการเบิกและเงินชดเชยการรักษาผู้ป่วยธาลัสซีเมีย', icon: 'stethoscope', group: 'รายได้-การเงิน', live: true,
     routes: { dashboard: '#/tlm', individual: '#/tlm/patients' }, cardOn: '#/dmis',
     // Screening is paid through the DMIS thalassemia fund, so it opens that fund's REP dashboard.
-    extra: [{ label: 'คัดกรองธาลัสซีเมีย', href: '#/dmis/DTDT/dashboard', cap: 'view.summary', icon: 'test-tube' }] },
+    extra: [{ label: 'คัดกรองธาลัสซีเมีย', href: '#/dmis/DTLM/dashboard', cap: 'view.summary', icon: 'test-tube' }] },
   { code: 'INST', title: 'อุปกรณ์/อวัยวะเทียม', desc: 'รายการเบิกอุปกรณ์และอวัยวะเทียมพร้อมราคา', icon: 'wrench', group: 'ระบบงานอุปกรณ์และอวัยวะเทียม', live: true, routes: { dashboard: '#/inst' },
     sub: { label: 'อุปกรณ์/อวัยวะเทียม', icon: 'wrench' },
     extra: [
