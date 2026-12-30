@@ -10,11 +10,15 @@ function arRegInstalled_(svc, reg) {
   return !!svc.props.get(AR_REGISTERS[reg].prop);
 }
 
+function arOpdCubeKey_(svc, reg) {
+  return 'ar:' + reg + ':cube:' + arVersion_(svc, reg) + ':' + svc.clock.today();
+}
+
 // { builtAt, rows } of one OPD register, cached per register version and day (the age bands move with the day).
 // Building it also stores the register's totals for the home card.
 function arOpdCube_(svc, reg) {
   const ver = arVersion_(svc, reg);
-  const key = 'ar:' + reg + ':cube:' + ver + ':' + svc.clock.today();
+  const key = arOpdCubeKey_(svc, reg);
   const hit = cacheGetJson_(svc, key);
   if (hit) return hit;
   const L = arLoadCases_(svc, reg);

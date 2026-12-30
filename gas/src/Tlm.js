@@ -176,8 +176,25 @@ function tlmLoadRows_(svc) {
   return { rows: normalizeTlmRows_(up.body), fetchedAt: up.fetchedAt };
 }
 
+// { data, fetchedAt } of tlm.summary for one fiscal year, written by cache warming only (WarmCache.js). It holds no
+// person data, so it may live longer than the raw rows (up:TLM).
+function tlmSumKey_(fy) {
+  return 'up:TLM:sum:' + fy;
+}
+
+function tlmWarmSummary_(svc, fy) {
+  const c = publicCtx_();
+  const data = tlmSummary_({ fy: fy }, c, svc);
+  cachePutJson_(svc, tlmSumKey_(fy), { data: data, fetchedAt: c.cachedAt }, CONFIG.UPSTREAM_TTL_SEC);
+}
+
 function tlmSummary_(params, ctx, svc) {
   const fy = tlmParseFy_(params && params.fy);
+  const warm = cacheGetJson_(svc, tlmSumKey_(fy));
+  if (warm && warm.data && warm.fetchedAt) {
+    ctx.cachedAt = warm.fetchedAt;
+    return warm.data;
+  }
   const loaded = tlmLoadRows_(svc);
   ctx.cachedAt = loaded.fetchedAt;
   const rows = tlmFilterFy_(loaded.rows, fy);
