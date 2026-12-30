@@ -1,7 +1,7 @@
 import { html, raw } from '../html.js';
 import { api } from '../api.js';
-import { fmtNum, fmtBaht, fmtDateBE } from '../format.js';
-import { getSession, hasCap } from '../session.js';
+import { fmtNum, fmtBaht, fmtDateBE, fyLabel, fyList, currentFyBE } from '../format.js';
+import { getSession, hasCap, getFy } from '../session.js';
 import { toast } from '../ui/toast.js';
 import { exportXlsx } from '../ui/export.js';
 import { skeletonRows } from '../auth-ui.js';
@@ -15,15 +15,18 @@ const Q_MAX = 100;
 const ITEM_MAX = 100;
 const YMD_RE = /^\d{4}-\d{2}-\d{2}$/;
 const REP_NO_RE = /^[A-Z]{2,8}\d{2}\d{2}\d{2}\d{5}$/;
-const FILTER_KEYS = ['rep', 'status', 'code', 'right', 'item', 'from', 'to', 'q'];
+const FY_RE = /^\d{4}$/;
+const FILTER_KEYS = ['fy', 'rep', 'status', 'code', 'right', 'item', 'from', 'to', 'q'];
 
 export const ITEM_HEADERS = ['เลข REP', 'Trans ID', 'PID', 'ชื่อ-สกุล', 'HN', 'AN', 'สิทธิ', 'วันที่รับบริการ', 'รายการ',
   'เรียกเก็บ', 'ชดเชย', 'ไม่ชดเชย', 'จ่ายเพิ่ม', 'เรียกคืน', 'สถานะ', 'รหัส', 'หมายเหตุ STM'];
 
 // The REP filter takes only a REP number (never free text that could carry a name or ID).
 export const repFilterError = (v) => (v === '' || REP_NO_RE.test(v) ? '' : 'เลข REP ไม่ถูกต้อง');
-// The list covers every fiscal year, so neither the title nor the file name carries one.
-export const itemsExportName = (fund) => `dmis-items-${fund}.xlsx`;
+// fy '' = every fiscal year: the file name then carries none.
+export const itemsExportName = (fund, fy = '') => `dmis-items-${fund}${fy ? '-' + fy : ''}.xlsx`;
+// A year with no match is not proof of no match: say which year was searched.
+export const itemsEmptyText = (fy) => (fy ? `ไม่พบรายการในปีงบ ${fy} ลองเลือก "ทุกปีงบ" แล้วกดค้นหา` : 'ยังไม่มีข้อมูล');
 
 const dash = (v) => (v === null || v === undefined || v === '' ? '-' : v);
 const numOrBlank = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : (typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v)) ? Number(v) : ''));
@@ -65,16 +68,19 @@ export async function mount(root, { params = {}, query = {} } = {}) {
   }
   if (!hasCap('view.individual')) { root.innerHTML = note('บัญชีนี้ไม่มีสิทธิ์เข้าหน้านี้'); return; }
 
+  // The year starts at the top bar's, so the list agrees with the fund cards; a Trans ID from the search box may be of any year.
+  const trans = typeof query.trans === 'string' ? query.trans.slice(0, Q_MAX) : '';
   // q (may be a PID) lives only in state; the hash keeps just the page number.
   const state = {
     page: Math.max(1, Math.floor(Number(query.page)) || 1), masked: true,
-    f: { rep: '', status: '', code: '', right: '', item: typeof query.item === 'string' ? query.item.slice(0, ITEM_MAX) : '', from: '', to: '', q: typeof query.trans === 'string' ? query.trans.slice(0, Q_MAX) : '' },
+    f: { fy: trans ? '' : String(getFy() ?? currentFyBE()), rep: '', status: '', code: '', right: '', item: typeof query.item === 'string' ? query.item.slice(0, ITEM_MAX) : '', from: '', to: '', q: trans },
   };
   root.innerHTML = html`${pageHead({ eyebrow: fund === 'OVERVIEW' ? 'Seamless For DMIS' : fund,
     title: `รายงานรายบุคคล · ${fund === 'OVERVIEW' ? 'ภาพรวมทุกกองทุน' : fund}`,
     actions: html`<a class="btn" href="#/dmis">← กองทุนทั้งหมด</a>` })}
     <div class="card">
       <form id="i-form" class="filters">
+        <div class="field"><label for="i-fy">ปีงบ</label><select id="i-fy"><option value="">ทุกปีงบ</option>${fyList().map((y) => html`<option value="${y}" ${String(y) === state.f.fy ? raw('selected') : ''}>${fyLabel(y)}</option>`)}</select></div>
         <div class="field"><label for="i-rep">เลข REP</label><input id="i-rep" maxlength="40" autocomplete="off"></div>
         <div class="field"><label for="i-status">สถานะ</label><select id="i-status"><option value="">ทั้งหมด</option><option value="ชดเชย">ชดเชย</option><option value="ไม่ชดเชย">ไม่ชดเชย</option></select></div>
         <div class="field"><label for="i-code">รหัส</label><select id="i-code"><option value="">ทั้งหมด</option></select></div>
@@ -93,7 +99,7 @@ export async function mount(root, { params = {}, query = {} } = {}) {
   const $ = (s) => root.querySelector(s);
   const listEl = $('#i-list'), pagerEl = $('#i-pager'), maskEl = $('#i-mask'), exportBtn = $('#i-export');
   const form = $('#i-form'), submitBtn = form.querySelector('button[type=submit]');
-  const inputs = { rep: $('#i-rep'), status: $('#i-status'), code: $('#i-code'), right: $('#i-right'), item: $('#i-item'), from: $('#i-from'), to: $('#i-to'), q: $('#i-q') };
+  const inputs = { fy: $('#i-fy'), rep: $('#i-rep'), status: $('#i-status'), code: $('#i-code'), right: $('#i-right'), item: $('#i-item'), from: $('#i-from'), to: $('#i-to'), q: $('#i-q') };
 
   const syncHash = () => {
     globalThis.history?.replaceState(null, '', `#/dmis/${fund}/items` + (state.page > 1 ? `?page=${state.page}` : ''));
@@ -116,7 +122,7 @@ export async function mount(root, { params = {}, query = {} } = {}) {
       if (state.page > pages && !clamped) { state.page = pages; syncHash(); return load(true); }
       state.masked = meta.masked !== false;
       maskEl.textContent = state.masked ? 'ข้อมูลถูกปิดบางส่วนตาม PDPA' : '';
-      listEl.innerHTML = (data.rows || []).length ? tableHtml(data.rows) : '<p class="muted">ยังไม่มีข้อมูล</p>';
+      listEl.innerHTML = (data.rows || []).length ? tableHtml(data.rows) : html`<p class="muted">${itemsEmptyText(state.f.fy)}</p>`.toString();
       pagerEl.innerHTML = html`<div class="pager"><button class="btn" type="button" data-pg="-1" ${state.page > 1 ? '' : raw('disabled')}>ก่อนหน้า</button>
         <span>หน้า ${fmtNum(state.page)} / ${fmtNum(pages)} · ${fmtNum(total)} รายการ</span>
         <button class="btn" type="button" data-pg="1" ${state.page < pages ? '' : raw('disabled')}>ถัดไป</button></div>`.toString();
@@ -141,7 +147,7 @@ export async function mount(root, { params = {}, query = {} } = {}) {
     const v = (k) => String(inputs[k].value || '').trim();
     const repErr = repFilterError(v('rep'));
     if (repErr) { toast(repErr, 'error'); return; }
-    state.f = { rep: v('rep'), status: v('status'), code: v('code'), right: v('right'), item: v('item').slice(0, ITEM_MAX),
+    state.f = { fy: FY_RE.test(v('fy')) ? v('fy') : '', rep: v('rep'), status: v('status'), code: v('code'), right: v('right'), item: v('item').slice(0, ITEM_MAX),
       from: YMD_RE.test(v('from')) ? v('from') : '', to: YMD_RE.test(v('to')) ? v('to') : '', q: v('q').slice(0, Q_MAX) };
     state.page = 1;
     syncHash(); load();
@@ -156,7 +162,7 @@ export async function mount(root, { params = {}, query = {} } = {}) {
     try {
       const { rows, masked } = await collectDmisItems(api, snap);
       await api('audit.export', { module: 'dmis.items', rowCount: rows.length, masked }); // audit first: no file without a record
-      exportXlsx(itemsExportName(fund), ITEM_HEADERS, itemExportRows(rows));
+      exportXlsx(itemsExportName(fund, snap.fy), ITEM_HEADERS, itemExportRows(rows));
     } catch (err) {
       toast(err.message || 'ส่งออกไม่สำเร็จ', 'error');
     } finally {

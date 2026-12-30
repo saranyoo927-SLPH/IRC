@@ -9,9 +9,11 @@ globalThis.location = { hash: '#/', hostname: 'example.org' };
 
 const { mount } = await import('../../web/js/views/dmis-items.js');
 
+const { currentFyBE } = await import('../../web/js/format.js');
+
 const ITEMS = { rows: [], total: 0, page: 1, pageSize: 100 };
 
-async function openPage(itemNames) {
+async function openPage(itemNames, { query } = {}) {
   const dom = installDom({
     caps: ['view.individual'],
     api: async (action) => {
@@ -21,7 +23,7 @@ async function openPage(itemNames) {
       throw new Error(`fake api: no answer for ${action}`);
     },
   });
-  await mount(dom.root, { params: { fund: 'DMTB' } });
+  await mount(dom.root, { params: { fund: 'DMTB' }, query });
   await flush();
   return dom;
 }
@@ -61,7 +63,7 @@ test('รายการ sits after สิทธิ and before วันรั�
   const dom = await openPage(() => ({ names: [] }));
   try {
     assert.deepEqual(dom.root.querySelectorAll('#i-form label').map((l) => l.textContent),
-      ['เลข REP', 'สถานะ', 'รหัส', 'สิทธิ', 'รายการ', 'วันรับบริการ ตั้งแต่', 'ถึง', 'ค้นหา PID / Trans ID']);
+      ['ปีงบ', 'เลข REP', 'สถานะ', 'รหัส', 'สิทธิ', 'รายการ', 'วันรับบริการ ตั้งแต่', 'ถึง', 'ค้นหา PID / Trans ID']);
   } finally { dom.uninstall(); }
 });
 
@@ -79,5 +81,30 @@ test('names that fail to load leave no suggestions and no toast', async () => {
     assert.deepEqual(dom.toasts(), []);
     await search(dom, 'ยา');
     assert.equal(lastItemsCall(dom).item, 'ยา');
+  } finally { dom.uninstall(); }
+});
+
+test('ปีงบ starts at the top bar year, goes with ค้นหา, and ทุกปีงบ sends none', async () => {
+  const dom = await openPage(() => ({ names: [] }));
+  try {
+    const fy = String(currentFyBE());
+    const box = dom.root.querySelector('#i-fy');
+    assert.deepEqual(box.querySelectorAll('option').map((o) => o.textContent)[0], 'ทุกปีงบ');
+    assert.equal(lastItemsCall(dom).fy, fy);
+    assert.ok(dom.root.querySelector('#i-list').textContent.includes('ไม่พบรายการในปีงบ ' + fy));
+    box.value = '';
+    await search(dom, '');
+    assert.equal(lastItemsCall(dom).fy, '');
+    assert.ok(dom.root.querySelector('#i-list').textContent.includes('ยังไม่มีข้อมูล'));
+    box.value = '2569';
+    await search(dom, '');
+    assert.equal(lastItemsCall(dom).fy, '2569');
+  } finally { dom.uninstall(); }
+});
+
+test('a Trans ID from the search box is looked up in every year', async () => {
+  const dom = await openPage(() => ({ names: [] }), { query: { trans: '990000000001' } });
+  try {
+    assert.deepEqual([lastItemsCall(dom).fy, lastItemsCall(dom).q], ['', '990000000001']);
   } finally { dom.uninstall(); }
 });
