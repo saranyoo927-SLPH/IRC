@@ -1,9 +1,10 @@
 // Home page card numbers. One provider per module; each runs isolated so one failing source never blanks the page.
+// TLM has none: its card is on the DMIS page, which reads tlm.summary itself.
 
 const HOME_CACHE_TTL_SEC = 600;
 
 function homeProviders_() {
-  return { EXEC: execHomeCard_, TLM: tlmHomeCard_, DMIS: dmisHomeCard_, CHART: chartHomeCard_, AR: arHomeCard_, AROPD: arOpdHomeCard_, INST: instHomeCard_, BILL: billHomeCard_, FIN: finHomeCard_, FKPI: fkpiHomeCard_, PP: ppHomeCard_, CT: ctHomeCard_ };
+  return { EXEC: execHomeCard_, DMIS: dmisHomeCard_, CHART: chartHomeCard_, AR: arHomeCard_, AROPD: arOpdHomeCard_, INST: instHomeCard_, BILL: billHomeCard_, FIN: finHomeCard_, FKPI: fkpiHomeCard_, PP: ppHomeCard_, CT: ctHomeCard_ };
 }
 
 function homeSummary_(params, ctx, svc) {

@@ -115,13 +115,6 @@ test('masked response contains no raw identifiers; html passes through as data',
   assert.ok(!/\d{13}/.test(json));
   assert.equal(r.data.rows[6].remark, '<img src=x onerror=alert(1)>');
 });
-test('home card', () => {
-  const c = plain(G.tlmHomeCard_(svc, 2570));
-  assert.equal(c.state, 'ok'); assert.equal(c.badge.label, 'ได้ชดเชย'); assert.equal(c.badge.unit, '%');
-  assert.ok(Math.abs(c.badge.value - 45.16129) < 1e-4);
-  assert.deepEqual(c.metrics, [{ label: 'ติด C', value: 1, unit: 'รายการ' }, { label: 'รอรับชดเชย', value: 300, unit: 'บาท' }]);
-  assert.deepEqual(plain(G.tlmHomeCard_(svc, 2566)), { state: 'nodata' });
-});
 
 const total = (token, q) => {
   const r = call('tlm.rows', token, { fy: 2570, q });

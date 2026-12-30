@@ -11,23 +11,23 @@ const setup = (fetch) => ({ svc, fetchCalls, cacheMap } = makeFakeSvc({ props: {
 const route = (url) => ({ status: 200, text: JSON.stringify(String(url).includes('action=all') ? billBody : fx) });
 beforeEach(() => setup(route));
 
-test('home.summary ok: TLM card ok, public', () => {
+test('home.summary ok: BILL card ok, public', () => {
   const r = call({ fy: 2570 });
   assert.equal(r.ok, true); assert.equal(r.data.fy, 2570);
-  assert.equal(r.data.cards.TLM.state, 'ok');
-  assert.equal(r.data.cards.TLM.metrics.length, 2);
+  assert.equal(r.data.cards.BILL.state, 'ok');
+  assert.equal(r.data.cards.BILL.metrics.length, 2);
 });
-test('home.summary upstream HTML: ok response, TLM card error', () => {
+test('home.summary upstream HTML: ok response, BILL card error', () => {
   setup(() => ({ status: 200, text: '<html>x</html>' }));
   const r = call({ fy: 2570 });
   assert.equal(r.ok, true);
-  assert.equal(r.data.cards.TLM.state, 'error');
-  assert.equal(r.data.cards.TLM.message, 'ระบบต้นทางปฏิเสธการเข้าถึง');
+  assert.equal(r.data.cards.BILL.state, 'error');
+  assert.equal(r.data.cards.BILL.message, 'ระบบต้นทางปฏิเสธการเข้าถึง');
 });
 test('home.summary caches ok result 600 s; no extra fetch', () => {
   call({ fy: 2570 }); const n = fetchCalls.length; assert.ok(n > 0);
   const r = call({ fy: 2570 });
-  assert.equal(fetchCalls.length, n); assert.equal(r.data.cards.TLM.state, 'ok');
+  assert.equal(fetchCalls.length, n); assert.equal(r.data.cards.BILL.state, 'ok');
 });
 test('home.summary cache expires after 600 s', () => {
   const s = makeFakeSvc({ props: { PIN_PEPPER: 'pep' }, fetch: route });
@@ -45,12 +45,12 @@ test('home.summary does not cache error results', () => {
 });
 test('home.summary non-api provider error -> INTERNAL message, nothing logged', () => {
   const orig = G.homeProviders_; const origC = G.console; const logged = [];
-  G.homeProviders_ = () => ({ TLM: () => { throw new Error('secret 1103700000011'); } });
+  G.homeProviders_ = () => ({ BILL: () => { throw new Error('secret 1103700000011'); } });
   G.console = { error: (...a) => logged.push(a), log: (...a) => logged.push(a), warn: (...a) => logged.push(a) };
   try {
     const r = call({ fy: 2570 });
     assert.equal(r.ok, true);
-    assert.deepEqual(plain(r.data.cards.TLM), { state: 'error', message: 'เกิดข้อผิดพลาดในระบบ' });
+    assert.deepEqual(plain(r.data.cards.BILL), { state: 'error', message: 'เกิดข้อผิดพลาดในระบบ' });
     assert.equal(logged.length, 0);
   } finally { G.homeProviders_ = orig; G.console = origC; }
 });
@@ -60,9 +60,9 @@ test('home.summary validates fy like tlm.summary', () => {
   assert.equal(call({ fy: 'all' }).data.fy, 'all');
   assert.equal(call({ fy: '2570' }).data.fy, 2570);
 });
-test('homeProviders_ is fresh each call and has EXEC, TLM, DMIS, CHART, AR, INST, BILL, FIN, FKPI, PP and CT', () => {
+test('homeProviders_ is fresh each call and has EXEC, DMIS, CHART, AR, INST, BILL, FIN, FKPI, PP and CT', () => {
   const a = G.homeProviders_(); a.X = 1;
-  assert.deepEqual(Array.from(Object.keys(G.homeProviders_())), ['EXEC', 'TLM', 'DMIS', 'CHART', 'AR', 'AROPD', 'INST', 'BILL', 'FIN', 'FKPI', 'PP', 'CT']);
+  assert.deepEqual(Array.from(Object.keys(G.homeProviders_())), ['EXEC', 'DMIS', 'CHART', 'AR', 'AROPD', 'INST', 'BILL', 'FIN', 'FKPI', 'PP', 'CT']);
 });
 
 test('home: PP card ok/nodata and home cache key includes the PP version', () => {
@@ -105,7 +105,7 @@ test('home: the page works when the PP store cannot open; the cache key follows 
   try {
     const r = call({ fy: 2570 });
     assert.equal(r.ok, true);
-    assert.equal(r.data.cards.TLM.state, 'ok');
+    assert.equal(r.data.cards.BILL.state, 'ok');
     assert.deepEqual(plain(r.data.cards.PP), { state: 'error', message: 'ยังไม่ได้ติดตั้งส่วน PP Claim กรุณารัน setup อีกครั้ง' });
     // A cache hit never opens IRC-PP: the version is a script property.
     opened.length = 0;
@@ -122,4 +122,11 @@ test('home: the page works when the PP store cannot open; the cache key follows 
   const get = svc.props.get;
   svc.props.get = (k) => { if (k === 'PP_VER') throw new Error('props down'); return get(k); };
   try { assert.equal(G.ppVersion_(svc), '0'); } finally { svc.props.get = get; }
+});
+
+test('home.summary has no TLM card and never reads the TLM upstream; tlm.summary still does', () => {
+  assert.equal('TLM' in call({ fy: 2570 }).data.cards, false);
+  assert.equal([...cacheMap.keys()].some((k) => k.startsWith('up:TLM:')), false);
+  assert.equal(G.handle_({ action: 'tlm.summary', fy: 2570 }, svc).ok, true);
+  assert.equal([...cacheMap.keys()].some((k) => k.startsWith('up:TLM:')), true);
 });
