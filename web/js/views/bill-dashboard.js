@@ -1,5 +1,5 @@
 import { html } from '../html.js';
-import { api } from '../api.js';
+import { cachedApi } from '../data-cache.js';
 import { fmtBaht, fmtDateTimeBE, currentFyBE } from '../format.js';
 import { getFy } from '../session.js';
 import { barChart, lineChart, chartRegistry, CHART_COLORS } from '../ui/charts.js';
@@ -136,7 +136,7 @@ export async function mount(root) {
   const load = async () => {
     const mine = ++loadSeq;
     try {
-      const { data, meta } = await api('erp.billing', { fy }, { withMeta: true });
+      const { data, meta } = await cachedApi('erp.billing', { fy }, { withMeta: true });
       if (mine !== loadSeq) return;
       const d = data && data.data;
       const fyNote = billFyNote(fy, data && data.fyReturned);

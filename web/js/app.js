@@ -4,7 +4,10 @@ import { bus } from './bus.js';
 import { api } from './api.js';
 import { startRouter, matchRoute, parseHash } from './router.js';
 import { renderShell, refreshShell, setShellConfig, getContentEl } from './shell.js';
-import { getSession, setSession, clearSession, unmaskRemainingSec } from './session.js';
+import { getFy, unmaskRemainingSec } from './session.js';
+import { confirmSession } from './boot.js';
+import { beginView, enableDataCache } from './data-cache.js';
+import { showDataNote } from './ui/data-note.js';
 
 // One line per page. `view` loads a module exporting `async function mount(root, {params, query})`.
 const ROUTES = [
@@ -70,14 +73,18 @@ const ROUTES = [
 const NOT_FOUND = { mount: (root) => { root.innerHTML = '<div class="card"><h1>ไม่พบหน้านี้</h1><p><a href="#/">กลับหน้าแรก</a></p></div>'; } };
 
 let current = null; // last parsed location, for re-mounting
+let touched = false; // the user has clicked or typed in the page since it was mounted
 
 function errorBox(err) {
   const detail = err && err.name === 'ApiError' && err.message ? html`<p class="muted">${err.message}</p>` : '';
   return html`<div class="card error-box" role="alert"><h2>โหลดหน้านี้ไม่สำเร็จ</h2>${detail}</div>`.toString();
 }
 
-async function mountRoute(loc) {
+async function mountRoute(loc, { afterCheck = false } = {}) {
   current = loc;
+  touched = false;
+  beginView({ afterCheck });
+  showDataNote(null, reloadPage);
   const content = getContentEl();
   const box = document.createElement('div'); // fresh node: a stale async mount writes into a detached one
   box.className = 'view';
@@ -92,24 +99,28 @@ async function mountRoute(loc) {
   createIcons();
 }
 
-async function start() {
-  renderShell(document.getElementById('app'));
-  try { setShellConfig(await api('meta.config')); } catch { setShellConfig(null); }
-  if (getSession()) {
-    try {
-      const me = await api('auth.me');
-      if (!me || !me.user) clearSession();
-      else setSession({ ...getSession(), user: me.user, caps: me.caps });
-    } catch { /* keep the session; the next call will surface real problems */ }
-  }
-  refreshShell();
-  startRouter(mountRoute);
+const here = () => parseHash(globalThis.location.hash);
+function reloadPage() { mountRoute(here()); }
+
+// Newer figures than the stored ones on the page: shown at once while the user has only looked at the page; after a
+// click or a key press the page is left alone (filters, open tables) and the note offers them.
+async function onDataState(state) {
+  if (state.status !== 'changed' || touched) { showDataNote(state, reloadPage); return; }
+  const y = globalThis.scrollY;
+  const loc = here();
+  await mountRoute(loc, { afterCheck: true });
+  if (!touched && current === loc) globalThis.scrollTo(0, y);
+}
+
+function start() {
+  enableDataCache();
+  renderShell(document.getElementById('app')); // the stored session; the year list from the device's date
   // All re-mount triggers go through one microtask-coalesced scheduler.
   let queued = false;
   const scheduleRemount = () => {
     if (queued) return;
     queued = true;
-    queueMicrotask(() => { queued = false; if (current) mountRoute(parseHash(globalThis.location.hash)); });
+    queueMicrotask(() => { queued = false; if (current) reloadPage(); });
   };
   let lastUnmasked = unmaskRemainingSec() > 0;
   bus.addEventListener('unmask-changed', () => {
@@ -119,6 +130,18 @@ async function start() {
     scheduleRemount();
   });
   bus.addEventListener('fy-changed', scheduleRemount);
+  bus.addEventListener('data-state', (e) => onDataState(e.detail));
+  for (const type of ['pointerdown', 'keydown', 'input', 'change']) getContentEl().addEventListener(type, () => { touched = true; });
+  startRouter((loc) => mountRoute(loc));
+
+  // The page above does not wait for these two; it is mounted again only when one of them proves it wrong.
+  api('meta.config').then((c) => {
+    const fy = getFy();
+    setShellConfig(c);
+    refreshShell();
+    if (getFy() !== fy) scheduleRemount();
+  }, () => { /* the shell already runs on the device's date */ });
+  confirmSession().then((wrong) => { if (wrong) { refreshShell(); scheduleRemount(); } });
 }
 
 start();

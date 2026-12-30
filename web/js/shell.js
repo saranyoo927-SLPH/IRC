@@ -291,8 +291,10 @@ export function refreshShell() {
   if (!rootEl) return;
   const fy = currentFy();
   if (fy !== null && getFy() !== fy) setFy(fy);
+  const typing = document.activeElement?.id === 'menu-search'; // the hub's answers arrive while the page is in use
   renderTopbar();
   renderMenu();
+  if (typing) document.getElementById('menu-search')?.focus();
   syncLocation();
   syncHelpbot(cfg); // IRIS: the button for the roles meta.config enables; another user or logout clears the chat
 }

@@ -1,5 +1,5 @@
 import { html, raw } from '../html.js';
-import { api } from '../api.js';
+import { cachedApi } from '../data-cache.js';
 import { fmtNum, fmtPct, fmtDateTimeBE, fyLabel, currentFyBE } from '../format.js';
 import { getFy } from '../session.js';
 import { barChart, lineChart, gaugeChart, chartRegistry, CHART_COLORS } from '../ui/charts.js';
@@ -215,7 +215,7 @@ const IPD = {
   title: 'ลูกหนี้ค่ารักษาพยาบาลผู้ป่วยใน (IPD)', desc: 'ภาพรวมการเรียกเก็บและการรับชำระ แยกตามกลุ่มสิทธิ',
   page: 'ar-ipd', href: '#/ar', unit: 'จำนวนราย', filters: FILTERS, report: arIrisReport,
   load: async () => {
-    const { data, meta } = await api('ar.data', {}, { withMeta: true });
+    const { data, meta } = await cachedApi('ar.data', {}, { withMeta: true });
     return { rows: Array.isArray(data?.rows) ? data.rows : [], asOf: data?.asOf, cachedAt: meta?.cachedAt };
   },
 };

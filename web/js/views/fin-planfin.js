@@ -1,5 +1,5 @@
 import { html } from '../html.js';
-import { api } from '../api.js';
+import { cachedApi } from '../data-cache.js';
 import { fmtDateTimeBE, currentFyBE } from '../format.js';
 import { getFy } from '../session.js';
 import { barChart, lineChart, doughnutChart, chartRegistry } from '../ui/charts.js';
@@ -100,7 +100,7 @@ export async function mount(root, { query } = {}) {
   });
   const mine = ++loadSeq;
   try {
-    const { data, meta } = await api('erp.fin', { fy }, { withMeta: true });
+    const { data, meta } = await cachedApi('erp.fin', { fy }, { withMeta: true });
     if (mine !== loadSeq) return;
     pf = data && data.planfin && typeof data.planfin === 'object' ? data.planfin : { state: 'nodata' };
     root.querySelector('#pf-asof').textContent = meta && meta.cachedAt ? `แคชเมื่อ ${fmtDateTimeBE(meta.cachedAt)} น.` : '';

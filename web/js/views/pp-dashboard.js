@@ -1,5 +1,6 @@
 import { html, raw } from '../html.js';
 import { api } from '../api.js';
+import { cachedApi } from '../data-cache.js';
 import { fmtBaht, fmtNum, fmtPct, monthLabelBE } from '../format.js';
 import { getFy } from '../session.js';
 import { currentFyBE } from './home.js';
@@ -102,7 +103,7 @@ async function load(root, fy, month, st) {
   const body = root.querySelector('#pp-body');
   body.innerHTML = skeletonRows(6).toString();
   try {
-    const d = await api('pp.dashboard', month ? { fy, month } : { fy });
+    const d = await (month ? api('pp.dashboard', { fy, month }) : cachedApi('pp.dashboard', { fy }));
     if (seq !== loadSeq) return;
     const caps = emptyCaps();
     const m = dashboardModel(d, fy);

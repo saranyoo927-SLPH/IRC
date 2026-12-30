@@ -1,6 +1,6 @@
 import { html, raw } from '../html.js';
 import { createIcons } from '../icons.js';
-import { api } from '../api.js';
+import { cachedApi } from '../data-cache.js';
 import { fmtBaht, fmtNum, fmtPct } from '../format.js';
 import { getSession, getFy, hasCap } from '../session.js';
 import { currentFyBE } from './home.js';
@@ -215,7 +215,7 @@ export async function mount(root) {
     createIcons();
   };
   // Treatment numbers come from the legacy TLM sheet: loaded beside the funds, never holding them up.
-  const tlmDone = api('tlm.summary', { fy })
+  const tlmDone = cachedApi('tlm.summary', { fy })
     .then((d) => { state.tlm = d; }, (err) => { state.tlmError = (err && err.message) || LOAD_FAILED; })
     .then(() => { if (state.data) draw(); iris.scopeChanged(); });
   qEl.addEventListener('input', () => { state.q = qEl.value; if (state.data) draw(); iris.scopeChanged(); });
@@ -227,7 +227,7 @@ export async function mount(root) {
     iris.scopeChanged();
   });
   try {
-    state.data = await api('dmis.funds', { fy });
+    state.data = await cachedApi('dmis.funds', { fy });
     iris.scopeChanged();
     draw();
   } catch (err) {

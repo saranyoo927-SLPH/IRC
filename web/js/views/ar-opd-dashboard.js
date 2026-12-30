@@ -1,6 +1,7 @@
 // The OPD receivables dashboard: the IPD page's layout over the five OPD registers together. Each register comes as sums
 // (ar.opd.data), one request each, so a slow or failing register does not hold the others back.
 import { api } from '../api.js';
+import { cachedApi } from '../data-cache.js';
 import { AR_REGS, OPD_REGS, TAB_LABELS } from '../ar/registers.js';
 import { arIrisReport } from '../iris/pages/ar-ipd.js';
 import { FILTERS, mountArDashboard } from './ar-dashboard.js';
@@ -29,5 +30,5 @@ export const mount = (root) => mountArDashboard(root, {
   title: TITLE, desc: 'ภาพรวมการเรียกเก็บและการรับชำระของ 5 ทะเบียน แยกตามทะเบียนและกลุ่มสิทธิ',
   page: 'ar-opd', href: '#/ar/OPD', unit: UNIT, byReg: true,
   filters: [['reg', 'ทะเบียน', 'a-reg'], ...FILTERS],
-  report: (rows) => arIrisReport(rows, REPORT), load: () => loadOpdRows(),
+  report: (rows) => arIrisReport(rows, REPORT), load: () => loadOpdRows(cachedApi),
 });

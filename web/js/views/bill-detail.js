@@ -1,5 +1,5 @@
 import { html } from '../html.js';
-import { api } from '../api.js';
+import { cachedApi } from '../data-cache.js';
 import { fmtNum, fmtPct, fmtDateTimeBE, currentFyBE } from '../format.js';
 import { getFy } from '../session.js';
 import { pageHead } from '../ui/page.js';
@@ -81,7 +81,7 @@ export async function mount(root, { query } = {}) {
   });
   const mine = ++loadSeq;
   try {
-    const { data, meta } = await api('erp.billing', { fy }, { withMeta: true });
+    const { data, meta } = await cachedApi('erp.billing', { fy }, { withMeta: true });
     if (mine !== loadSeq) return;
     const d = data && data.data;
     fyNote = billFyNote(fy, data && data.fyReturned);

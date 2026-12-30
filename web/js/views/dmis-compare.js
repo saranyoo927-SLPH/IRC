@@ -1,5 +1,6 @@
 import { html } from '../html.js';
 import { api } from '../api.js';
+import { cachedApi } from '../data-cache.js';
 import { fmtBaht, fmtPct } from '../format.js';
 import { getFy } from '../session.js';
 import { currentFyBE } from './home.js';
@@ -36,11 +37,11 @@ export async function mount(root) {
   const body = root.querySelector('#dmis-body');
   const sel = root.querySelector('#dmis-base');
 
-  const load = async () => {
+  const load = async (call = api) => {
     const seq = ++loadSeq;
     body.innerHTML = skeletonRows(5).toString();
     try {
-      const d = await api('dmis.compare', { fy, baseFy });
+      const d = await call('dmis.compare', { fy, baseFy });
       if (seq !== loadSeq) return;
       const rows = compareRows(d);
       const empty = d.series.fy.every((v) => v === null) && d.series.base.every((v) => v === null);
@@ -65,5 +66,5 @@ export async function mount(root) {
     }
   };
   sel.addEventListener('change', () => { baseFy = Number(sel.value); load(); });
-  await load();
+  await load(cachedApi); // a year picked on the page is always read live
 }

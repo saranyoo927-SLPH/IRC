@@ -1,5 +1,5 @@
 import { html } from '../html.js';
-import { api } from '../api.js';
+import { cachedApi } from '../data-cache.js';
 import { fmtBaht, fmtNum, fmtPct, monthLabelBE } from '../format.js';
 import { getFy } from '../session.js';
 import { currentFyBE } from './home.js';
@@ -91,7 +91,7 @@ export async function mount(root, { params = {} } = {}) {
     <div id="dmis-body">${skeletonRows(6)}</div>`.toString();
   const body = root.querySelector('#dmis-body');
   try {
-    const d = await api('dmis.dashboard', { fy, fund });
+    const d = await cachedApi('dmis.dashboard', { fy, fund });
     if (seq !== loadSeq) return;
     if (dashboardNoData(d)) { body.innerHTML = html`<div class="card"><p class="muted">ยังไม่มีข้อมูล</p></div>`.toString(); return; }
     body.innerHTML = bodyHtml(d).toString();

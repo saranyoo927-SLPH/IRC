@@ -1,5 +1,5 @@
 import { html } from '../html.js';
-import { api } from '../api.js';
+import { cachedApi } from '../data-cache.js';
 import { fmtNum, fmtBaht, fmtPct, monthLabelBE } from '../format.js';
 import { getFy } from '../session.js';
 import { currentFyBE } from './home.js';
@@ -86,7 +86,7 @@ export async function mount(root, { query = {} } = {}) {
     <div id="tlm-body">${skeleton()}</div>`.toString();
   const body = root.querySelector('#tlm-body');
   try {
-    const d = await api('tlm.summary', { fy: all ? 'all' : fyBE });
+    const d = await cachedApi('tlm.summary', { fy: all ? 'all' : fyBE });
     const s = d.stats;
     const note = tlmUndatedNote(d.undatedCount);
     const noteHtml = note ? html`<p class="tlm-undated"><span class="badge badge-warn">${note}</span></p>` : '';

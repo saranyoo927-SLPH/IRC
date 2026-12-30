@@ -1,6 +1,6 @@
 import { html, raw } from '../html.js';
 import { createIcons } from '../icons.js';
-import { api } from '../api.js';
+import { cachedApi } from '../data-cache.js';
 import { MODULES, isHttpUrl } from '../nav.js';
 import { LEGACY_URLS } from '../config.js';
 import { fmtPct, fmtBaht, fmtNum, fmtNum2, currentFyBE } from '../format.js';
@@ -198,7 +198,7 @@ export async function mount(root, { query } = {}) {
 
   const fy = getFy() ?? currentFyBE();
   try {
-    state.summary = await api('home.summary', { fy });
+    state.summary = await cachedApi('home.summary', { fy });
   } catch (err) {
     state.loadError = (err && err.message) || FALLBACK_ERROR;
     root.querySelector('#home-banner').innerHTML = html`<div class="card error-box" role="alert">
