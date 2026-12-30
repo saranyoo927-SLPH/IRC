@@ -97,7 +97,7 @@ test('home.summary: fin.error or upstream failure makes only the FIN card an err
     ({ svc, fetchCalls, cacheMap } = makeFakeSvc({ props: { PIN_PEPPER: 'pep' }, fetch: route(alt) }));
     const r = G.handle_({ action: 'home.summary', fy: 2570 }, svc);
     assert.equal(r.ok, true); assert.equal(r.data.cards.FIN.state, 'error'); assert.ok(r.data.cards.FIN.message);
-    assert.equal(r.data.cards.TLM.state, 'ok');
+    assert.equal(r.data.cards.AR.state, 'nodata');
   });
 });
 

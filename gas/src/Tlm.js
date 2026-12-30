@@ -228,18 +228,3 @@ function tlmRows_(params, ctx, svc) {
   audit_(svc, ctx, 'view.individual', 'tlm', '-', { fy: fy, month: month, page: page, hasQuery: q !== '', unmasked: !!ctx.unmasked });
   return { rows: out, total: rows.length, page: page, pageSize: TLM_PAGE_SIZE };
 }
-
-// Lets api errors propagate; the home summary (Task 9) catches them per card.
-function tlmHomeCard_(svc, fy) {
-  const rows = tlmFilterFy_(tlmLoadRows_(svc).rows, fy);
-  if (!rows.length) return { state: 'nodata' };
-  const s = tlmStats_(rows);
-  return {
-    state: 'ok',
-    badge: { label: 'ได้ชดเชย', value: s.claimAmountRate, unit: '%' },
-    metrics: [
-      { label: 'ติด C', value: s.errorCCount, unit: 'รายการ' },
-      { label: 'รอรับชดเชย', value: s.pendingAmount, unit: 'บาท' },
-    ],
-  };
-}
