@@ -5,7 +5,7 @@ globalThis.location = { hash: '#/', hostname: 'example.org' };
 
 const { navFor, searchIndex, MODULES } = await import('../../web/js/nav.js');
 const { buildFundCards, renderFundCards } = await import('../../web/js/views/dmis-funds.js');
-const { dashboardTiles, codeResultRows, dashboardNoData, dmisKpiTileHtml } = await import('../../web/js/views/dmis-dashboard.js');
+const { dashboardTiles, codeResultRows, dashboardNoData, dmisKpiTileHtml, bodyHtml } = await import('../../web/js/views/dmis-dashboard.js');
 const { compareRows } = await import('../../web/js/views/dmis-compare.js');
 const { renderGuide, STATES } = await import('../../web/js/views/dmis-guide.js');
 const { buildHomeModel, renderHome } = await import('../../web/js/views/home.js');
@@ -371,6 +371,16 @@ test('overview card: treatment loading, failed or empty never shows a total that
     const out = overviewOut(fundsData(), { tlm });
     assert.ok(out.includes('฿1,920') && out.includes('42.7%') && !out.includes('ธาลัสซีเมีย'), out);
   }
+});
+
+test('dashboard tables: long item names and code meanings wrap so the figures stay inside the card', () => {
+  const long = 'ค่าบริการเจาะเลือดจากหลอดเลือดดำ '.repeat(8).trim();
+  const g = (key) => ({ key, n: 1, claim: 10, pay: 10, deny: 0 });
+  const s = bodyHtml({ kpi: { claim: 10, pay: 10, deny: 0, pct: 100, netPay: 10, openCount: 0, openAmount: 0, recovered: 0 }, monthly: [],
+    byRight: [g('UCS')], byItem: [g(long)],
+    topDeny: [{ code: 'C1', description: `deny ${long}`, fixable: true, n: 1, amount: 5 }],
+    codeResults: [{ code: 'C1', description: `result ${long}`, cases: 1, amount: 5, resubmitted: 0, paidAfter: 0, successPct: null }] }).toString();
+  for (const text of [long, `deny ${long}`, `result ${long}`]) assert.ok(s.includes(`<td class="cell-wrap">${text}</td>`), text.slice(0, 12));
 });
 
 // ---- live layout: the seeded DTDT fund (never any REP) stands mid-list, DTLM was added at the end by its first import ----
