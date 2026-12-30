@@ -25,7 +25,7 @@ const fundsData = () => ({ fy: 2570, cards: [
   none('DMOR', 'หมอพร้อม', 'บริการผ่านระบบหมอพร้อม'),
   { code: 'DMTB', name: 'วัณโรค', description: 'บริการผู้ป่วยวัณโรค', icon: 'microscope', hasData: true, repCount: 1, itemCount: 3,
     claim: 420, pay: 320, deny: 100, pct: 76.190476, openCount: 1, openAmount: 100, recovered: 300 },
-  none('DTDT', 'ธาลัสซีเมีย', 'บริการผู้ป่วยธาลัสซีเมีย'),
+  none('DTLM', 'ธาลัสซีเมีย', 'บริการผู้ป่วยธาลัสซีเมีย'),
   none('DKTP', 'Krungthai Digital Health', 'บริการผ่าน Krungthai Digital Health'),
   { code: 'DNAP', name: 'เอชไอวี/เอดส์', description: 'บริการป้องกันและดูแลเอชไอวี/เอดส์', icon: 'heart-pulse', hasData: true, repCount: 1, itemCount: 1,
     claim: 1500, pay: 500, deny: 1000, pct: 33.333333, openCount: 1, openAmount: 1000, recovered: 0 },
@@ -44,7 +44,7 @@ test('nav: DMIS sits in the finance group between Claim Center and การเ�
   assert.ok(finAt > dmisAt && fin.items.slice(finAt).filter((i) => !i.hidden).every((i) => /^#\/(fin|fkpi)(\/|$)/.test(i.href)));
   const whole = { items: [...fin.items.slice(dmisAt, finAt), ...fin.items.slice(finAt).filter((i) => i.hidden)] };
   assert.deepEqual(whole.items.map((i) => i.href), ['#/dmis', '#/dmis/OVERVIEW/summary', '#/dmis/OVERVIEW/items',
-    '#/dmis/cases', '#/dmis/compare', '#/dmis/import', '#/dmis/guide', '#/dmis/settings', '#/pp', '#/pp/work', '#/pp/audit', '#/pp/settings', '#/tlm', '#/tlm/patients', '#/dmis/DTDT/dashboard']);
+    '#/dmis/cases', '#/dmis/compare', '#/dmis/import', '#/dmis/guide', '#/dmis/settings', '#/pp', '#/pp/work', '#/pp/audit', '#/pp/settings', '#/tlm', '#/tlm/patients', '#/dmis/DTLM/dashboard']);
   // all eight DMIS pages sit under one submenu: the group is shared, so guide and settings stay with DMIS
   assert.deepEqual(whole.items.map((i) => [i.parent, i.short]).slice(0, 8), [
     ['Seamless For DMIS', 'แดชบอร์ด'], ['Seamless For DMIS', 'สรุป'], ['Seamless For DMIS', 'รายชื่อผู้ป่วย'],
@@ -52,8 +52,8 @@ test('nav: DMIS sits in the finance group between Claim Center and การเ�
     ['Seamless For DMIS', 'คู่มือ DMIS'], ['Seamless For DMIS', 'ตั้งค่า DMIS']]);
   assert.ok(whole.items.slice(0, 8).every((i) => i.parentIcon === 'insurance-clipboard'));
   assert.ok(whole.items.slice(-3).every((i) => !i.parent));
-  assert.deepEqual(whole.items.filter((i) => i.hidden).map((i) => i.href), ['#/tlm', '#/tlm/patients', '#/dmis/DTDT/dashboard']);
-  const g = { items: whole.items.filter((i) => i.href.startsWith('#/dmis') && !i.href.includes('DTDT')) };
+  assert.deepEqual(whole.items.filter((i) => i.hidden).map((i) => i.href), ['#/tlm', '#/tlm/patients', '#/dmis/DTLM/dashboard']);
+  const g = { items: whole.items.filter((i) => i.href.startsWith('#/dmis') && !i.href.includes('DTLM')) };
   assert.deepEqual(g.items.map((i) => [i.label, i.locked]), [
     ['Seamless For DMIS', false], ['Seamless For DMIS · สรุป', true], ['Seamless For DMIS · รายชื่อผู้ป่วย', true],
     ['ติดตามรายการไม่ชดเชย', true], ['เปรียบเทียบปีงบ', false], ['นำเข้าไฟล์ REP', true], ['คู่มือ DMIS', false], ['ตั้งค่า DMIS', true]]);
@@ -71,17 +71,17 @@ test('searchIndex: extras present and locked by cap; only BILL, DMIS, PP, FIN, F
 });
 
 test('buildFundCards: filters, DNAP lock, no fake numbers', () => {
-  // 8 funds less DTDT, plus the two thalassemia cards; treatment is still loading, so it counts in "all" only
+  // 8 funds less DTLM, plus treatment and the two screening cards; treatment is still loading, so it counts in "all" only
   const m = buildFundCards(fundsData(), EXEC);
-  assert.deepEqual(m.counts, { all: 10, has: 3, none: 6 });
-  assert.equal(m.cards.length, 10);
+  assert.deepEqual(m.counts, { all: 11, has: 3, none: 7 });
+  assert.equal(m.cards.length, 11);
   assert.deepEqual(cardOf(m, 'OVERVIEW').actions.map((a) => a.href),
     ['#/dmis/OVERVIEW/dashboard', '#/dmis/OVERVIEW/summary', '#/dmis/OVERVIEW/items']);
   const n = buildFundCards(fundsData(), EXEC, { filter: 'none' });
-  assert.equal(n.cards.length, 6);
+  assert.equal(n.cards.length, 7);
   const out = renderFundCards(n, { loggedIn: true }).toString();
-  assert.ok(!out.includes('฿')); assert.ok(!/\d+(\.\d)?%/.test(out));
-  assert.equal(out.split('ยังไม่มีข้อมูล').length - 1, 6);
+  assert.ok(!out.includes('฿')); assert.ok(!/\d+(\.\d)?%/.test(out.replace(/href="[^"]*"/g, ''))); // links hold %-encoded Thai
+  assert.equal(out.split('ยังไม่มีข้อมูล').length - 1, 7);
   assert.deepEqual(buildFundCards(fundsData(), EXEC, { filter: 'has' }).cards.map((c) => c.code), ['OVERVIEW', 'DMTB', 'DNAP']);
   const dnap = cardOf(m, 'DNAP').actions.find((a) => a.label === 'รายบุคคล');
   const dmtb = cardOf(m, 'DMTB').actions.find((a) => a.label === 'รายบุคคล');
@@ -201,7 +201,7 @@ test('I3: a fund card without FY data still shows ค้างแก้ (all yea
   assert.ok(out.includes('ได้คืน'));
   assert.ok(out.includes('ยังไม่มีข้อมูลปีงบนี้'));
   assert.ok(!out.includes('฿0'));
-  assert.equal(buildFundCards(d, EXEC).counts.none, 6);
+  assert.equal(buildFundCards(d, EXEC).counts.none, 7);
   const withData = renderFundCards(buildFundCards(fundsData(), EXEC, { q: 'DMTB' }), { loggedIn: true }).toString();
   assert.ok(withData.includes('ได้คืน') && withData.includes('฿300'));
 });
@@ -253,47 +253,54 @@ test('dmisKpiTileHtml: Smart TB tile markup, escaped, sub line only when there i
   assert.match(none, /data-st="none"/); assert.ok(none.includes('—') && none.includes('ยังไม่มีข้อมูลปีงบนี้'));
 });
 
-// ---- thalassemia: two cards in the fund grid, in the thalassemia fund's place ----
+// ---- thalassemia: three cards in the fund grid, in the thalassemia fund's place ----
 const tlmData = (over = {}) => ({ stats: { totalRecords: 40, totalClaim: 50000, totalPaid: 42000, claimAmountRate: 84, successCount: 30,
   pendingCount: 6, pendingAmount: 5000, errorCCount: 4, errorCAmount: 3000, uniquePatientCount: 12, ...over } });
-const withDtdt = () => {
+const withScreen = () => {
   const d = fundsData();
-  Object.assign(cardOf(d, 'DTDT'), { hasData: true, repCount: 2, itemCount: 7, claim: 900, pay: 600, deny: 300, pct: 66.666667, openCount: 1, openAmount: 300, recovered: 0 });
+  Object.assign(cardOf(d, 'DTLM'), { hasData: true, repCount: 2, itemCount: 7, claim: 900, pay: 600, deny: 300, pct: 66.666667, openCount: 1, openAmount: 300, recovered: 0 });
   return d;
 };
-const thal = (m) => m.cards.filter((c) => ['TLM', 'DTDT'].includes(c.code));
+// The fund's items: syphilis 3 / ฿300 / ฿120, so thalassemia is the rest, 4 / ฿600 / ฿480.
+const SPLIT = { byItem: [
+  { key: 'ค่าบริการตรวจคัดกรองโรคธาลัสซีเมีย', n: 4, claim: 600, pay: 480, deny: 120 },
+  { key: 'ค่าบริการตรวจคัดกรองโรคซิฟิลิส ด้วยวิธี VDRL', n: 2, claim: 200, pay: 100, deny: 100 },
+  { key: 'ค่าบริการตรวจยืนยันโรคซิฟิลิส ด้วยวิธี TPHA', n: 1, claim: 100, pay: 20, deny: 80 },
+] };
+const SYPH = 'คัดกรองซิฟิลิส(สามี)';
+const thal = (m) => m.cards.filter((c) => ['TLM', 'DTLM'].includes(c.code));
 
-test('fund grid: the thalassemia fund becomes two cards, treatment then screening, where it stood', () => {
-  const m = buildFundCards(withDtdt(), EXEC, { tlm: tlmData() });
-  assert.deepEqual(m.cards.map((c) => c.code), ['OVERVIEW', 'DCKD', 'DDSA', 'DTTM', 'DMOR', 'DMTB', 'TLM', 'DTDT', 'DKTP', 'DNAP']);
-  assert.deepEqual(m.cards.slice(6, 8).map((c) => [c.name, c.icon]), [['รักษาธาลัสซีเมีย', 'stethoscope'], ['คัดกรองธาลัสซีเมีย', 'test-tube']]);
+test('fund grid: the thalassemia fund becomes treatment and two screening cards where it stood', () => {
+  const m = buildFundCards(withScreen(), EXEC, { tlm: tlmData() });
+  assert.deepEqual(m.cards.map((c) => c.code), ['OVERVIEW', 'DCKD', 'DDSA', 'DTTM', 'DMOR', 'DMTB', 'TLM', 'DTLM', 'DTLM', 'DKTP', 'DNAP']);
+  assert.deepEqual(m.cards.slice(6, 9).map((c) => [c.name, c.icon]), [['รักษาธาลัสซีเมีย', 'stethoscope'], ['คัดกรองธาลัสซีเมีย', 'test-tube'], [SYPH, 'shield-check']]);
   // search and filters treat them like any fund card
-  assert.deepEqual(buildFundCards(withDtdt(), EXEC, { tlm: tlmData(), q: 'ธาลัส' }).cards.map((c) => c.code), ['TLM', 'DTDT']);
-  assert.deepEqual(buildFundCards(withDtdt(), EXEC, { tlm: tlmData(), q: 'tlm' }).cards.map((c) => c.code), ['TLM']);
-  assert.deepEqual(buildFundCards(withDtdt(), EXEC, { tlm: tlmData(), filter: 'has' }).cards.map((c) => c.code), ['OVERVIEW', 'DMTB', 'TLM', 'DTDT', 'DNAP']);
-  // DTDT switched off in settings: both cards still show, at the end
-  const gone = { cards: fundsData().cards.filter((c) => c.code !== 'DTDT') };
-  assert.deepEqual(buildFundCards(gone, EXEC).cards.map((c) => c.code).slice(-3), ['DNAP', 'TLM', 'DTDT']);
+  assert.deepEqual(buildFundCards(withScreen(), EXEC, { tlm: tlmData(), q: 'ธาลัส' }).cards.map((c) => c.code), ['TLM', 'DTLM']);
+  assert.deepEqual(buildFundCards(withScreen(), EXEC, { tlm: tlmData(), q: 'รักษาธาลัส' }).cards.map((c) => c.code), ['TLM']);
+  assert.deepEqual(buildFundCards(withScreen(), EXEC, { tlm: tlmData(), split: SPLIT, filter: 'has' }).cards.map((c) => c.code), ['OVERVIEW', 'DMTB', 'TLM', 'DTLM', 'DTLM', 'DNAP']);
+  // DTLM switched off in settings: the cards still show, at the end
+  const gone = { cards: fundsData().cards.filter((c) => c.code !== 'DTLM') };
+  assert.deepEqual(buildFundCards(gone, EXEC).cards.map((c) => c.code).slice(-4), ['DNAP', 'TLM', 'DTLM', 'DTLM']);
 });
 
-test('thalassemia cards: treatment from tlm.summary, screening from the DTDT fund', () => {
-  const m = buildFundCards(withDtdt(), EXEC, { tlm: tlmData(), q: 'ธาลัส' });
+test('thalassemia cards: treatment from tlm.summary, screening from the DTLM fund', () => {
+  const m = buildFundCards(withScreen(), EXEC, { tlm: tlmData(), split: SPLIT, q: 'ธาลัส' });
   const [treat, screen] = m.cards;
   assert.deepEqual([treat.state, treat.hasData], ['ok', true]);
   assert.deepEqual(treat.actions.map((a) => [a.label, a.href, a.locked]), [['แดชบอร์ด →', '#/tlm', false], ['รายชื่อผู้ป่วย', '#/tlm/patients', false]]);
   assert.deepEqual([screen.state, screen.hasData], ['ok', true]);
-  assert.deepEqual(screen.actions.map((a) => a.href), ['#/dmis/DTDT/dashboard', '#/dmis/DTDT/summary', '#/dmis/DTDT/items']);
+  assert.deepEqual(screen.actions.map((a) => a.href), ['#/dmis/DTLM/dashboard', '#/dmis/DTLM/summary', '#/dmis/DTLM/items?item=' + encodeURIComponent('ธาลัสซีเมีย')]);
   const out = renderFundCards(m, { loggedIn: true }).toString();
   // treatment: claimed, paid and rate, then error C, pending and patients
   for (const t of ['฿50,000', '฿42,000', '84.0%', 'ติด C', '4 รายการ · ฿3,000', 'รอรับชดเชย', '6 รายการ · ฿5,000', '12 ราย']) assert.ok(out.includes(t), t);
-  // screening: the DTDT fund card's figures
-  for (const t of ['฿900', '฿600', '66.7%', '1 รายการ · ฿300', '2 REP · 7 รายการ']) assert.ok(out.includes(t), t);
-  assert.ok(out.includes('href="#/tlm"') && out.includes('href="#/dmis/DTDT/dashboard"'));
+  // screening: the fund less its syphilis items; open cases are the whole fund's and say so
+  for (const t of ['฿600', '฿480', '80.0%', 'ค้างแก้ (ธาลัสซีเมีย+ซิฟิลิส)', '1 รายการ · ฿300', '2 REP · 4 รายการ']) assert.ok(out.includes(t), t);
+  assert.ok(out.includes('href="#/tlm"') && out.includes('href="#/dmis/DTLM/dashboard"'));
   assert.equal(out.split('<h3>').length - 1, 2);
 });
 
 test('thalassemia cards: locks follow the caps; signed-out users get a login link', () => {
-  const m = buildFundCards(withDtdt(), ['view.summary'], { tlm: tlmData(), q: 'ธาลัส' });
+  const m = buildFundCards(withScreen(), ['view.summary'], { tlm: tlmData(), q: 'ธาลัส' });
   const [treat, screen] = m.cards;
   assert.deepEqual(treat.actions.map((a) => a.locked), [false, true]);
   assert.deepEqual(screen.actions.map((a) => a.locked), [false, true, true]);
@@ -303,20 +310,20 @@ test('thalassemia cards: locks follow the caps; signed-out users get a login lin
 
 test('thalassemia cards: treatment loading, failed or empty shows no made-up numbers and counts honestly', () => {
   // still loading: a skeleton, counted in "all" only
-  const loading = buildFundCards(withDtdt(), EXEC);
+  const loading = buildFundCards(withScreen(), EXEC, { split: SPLIT });
   assert.equal(thal(loading)[0].state, 'loading');
-  assert.deepEqual(loading.counts, { all: 10, has: 4, none: 5 });
-  const l = renderFundCards(buildFundCards(withDtdt(), EXEC, { q: 'tlm' }), { loggedIn: true }).toString();
+  assert.deepEqual(loading.counts, { all: 11, has: 5, none: 5 });
+  const l = renderFundCards(buildFundCards(withScreen(), EXEC, { q: 'รักษาธาลัส' }), { loggedIn: true }).toString();
   assert.ok(l.includes('skeleton') && !l.includes('฿'));
   // failed: its own message, escaped, links kept, counted in "all" only; the screening card is unaffected
-  const failed = buildFundCards(withDtdt(), EXEC, { tlmError: '<b>ระบบเดิมไม่ตอบ</b>' });
-  assert.deepEqual(thal(failed).map((c) => c.state), ['error', 'ok']);
-  assert.deepEqual(failed.counts, { all: 10, has: 4, none: 5 });
-  const e = renderFundCards(buildFundCards(withDtdt(), EXEC, { tlmError: '<b>ระบบเดิมไม่ตอบ</b>', q: 'tlm' }), { loggedIn: true }).toString();
+  const failed = buildFundCards(withScreen(), EXEC, { split: SPLIT, tlmError: '<b>ระบบเดิมไม่ตอบ</b>' });
+  assert.deepEqual(thal(failed).map((c) => c.state), ['error', 'ok', 'ok']);
+  assert.deepEqual(failed.counts, { all: 11, has: 5, none: 5 });
+  const e = renderFundCards(buildFundCards(withScreen(), EXEC, { tlmError: '<b>ระบบเดิมไม่ตอบ</b>', q: 'รักษาธาลัส' }), { loggedIn: true }).toString();
   assert.ok(e.includes('โหลดไม่สำเร็จ') && e.includes('&lt;b&gt;ระบบเดิมไม่ตอบ') && !e.includes('<b>'));
   assert.ok(e.includes('href="#/tlm"'));
-  // no rows this year, no DTDT REP, or DTDT not in the list at all
-  const gone = { cards: fundsData().cards.filter((c) => c.code !== 'DTDT') };
+  // no rows this year, no DTLM REP, or DTLM not in the list at all
+  const gone = { cards: fundsData().cards.filter((c) => c.code !== 'DTLM') };
   for (const [funds, tlm] of [[fundsData(), tlmData({ totalRecords: 0 })], [gone, { stats: null }]]) {
     const m = buildFundCards(funds, EXEC, { tlm, q: 'ธาลัส' });
     assert.deepEqual(m.cards.map((c) => [c.state, c.hasData]), [['ok', false], ['ok', false]]);
@@ -363,5 +370,51 @@ test('overview card: treatment loading, failed or empty never shows a total that
   for (const tlm of [tlmData({ totalRecords: 0, totalClaim: 0, totalPaid: 0 }), { stats: null }]) {
     const out = overviewOut(fundsData(), { tlm });
     assert.ok(out.includes('฿1,920') && out.includes('42.7%') && !out.includes('ธาลัสซีเมีย'), out);
+  }
+});
+
+// ---- live layout: the seeded DTDT fund (never any REP) stands mid-list, DTLM was added at the end by its first import ----
+const liveFunds = (seed = {}) => {
+  const d = fundsData();
+  const at = d.cards.findIndex((c) => c.code === 'DTLM');
+  d.cards[at] = { ...none('DTDT', 'ธาลัสซีเมีย', 'บริการผู้ป่วยธาลัสซีเมีย'), ...seed };
+  d.cards.push({ ...none('DTLM', 'DTLM', ''), hasData: true, repCount: 5, itemCount: 65, claim: 5540, pay: 5540, pct: 100 });
+  return d;
+};
+
+test('fund grid: DTLM feeds the screening card in the seeded DTDT place; empty DTDT gets no card', () => {
+  const m = buildFundCards(liveFunds(), EXEC, { tlm: tlmData(), split: { byItem: [] } });
+  assert.deepEqual(m.cards.map((c) => c.code), ['OVERVIEW', 'DCKD', 'DDSA', 'DTTM', 'DMOR', 'DMTB', 'TLM', 'DTLM', 'DTLM', 'DKTP', 'DNAP']);
+  const c = cardOf(m, 'DTLM');
+  assert.deepEqual([c.name, c.hasData, c.pay, c.repCount], ['คัดกรองธาลัสซีเมีย', true, 5540, 5]);
+});
+
+test('fund grid: a DTDT fund that holds REP or open cases keeps a card of its own', () => {
+  for (const seed of [{ hasData: true, repCount: 1, claim: 100, pay: 100 }, { openCount: 2, openAmount: 50 }]) {
+    const codes = buildFundCards(liveFunds(seed), EXEC, { tlm: tlmData() }).cards.map((c) => c.code);
+    assert.deepEqual(codes.slice(6), ['TLM', 'DTLM', 'DTLM', 'DTDT', 'DKTP', 'DNAP']);
+  }
+});
+
+test('syphilis screening card: its own items of the DTLM fund, and the two screening cards add up to the fund', () => {
+  const m = buildFundCards(withScreen(), EXEC, { tlm: tlmData(), split: SPLIT });
+  const [, screen, syph] = thal(m);
+  assert.deepEqual([syph.name, syph.itemCount, syph.claim, syph.pay, syph.deny, syph.pct], [SYPH, 3, 300, 120, 180, 40]);
+  for (const [k, total] of [['itemCount', 7], ['claim', 900], ['pay', 600], ['deny', 300]]) assert.equal(screen[k] + syph[k], total, k);
+  assert.equal(syph.actions[2].href, '#/dmis/DTLM/items?item=' + encodeURIComponent('ซิฟิลิส'));
+  // a REP without syphilis items: that card is empty, thalassemia holds the whole fund
+  const none = thal(buildFundCards(withScreen(), EXEC, { split: { byItem: SPLIT.byItem.slice(0, 1) } }));
+  assert.deepEqual([none[2].hasData, none[1].claim], [false, 900]);
+  // no open or recovered money: nothing to call shared
+  const clean = withScreen();
+  Object.assign(cardOf(clean, 'DTLM'), { openCount: 0, openAmount: 0 });
+  assert.ok(!renderFundCards(buildFundCards(clean, EXEC, { split: SPLIT, q: 'DTLM' }), { loggedIn: true }).toString().includes('ธาลัสซีเมีย+ซิฟิลิส'));
+});
+
+test('screening cards: item figures loading or failed show no fund money on either card', () => {
+  for (const [opts, state] of [[{}, 'loading'], [{ splitError: 'ล้มเหลว' }, 'error']]) {
+    const m = buildFundCards(withScreen(), EXEC, { ...opts, q: 'DTLM' });
+    assert.deepEqual(m.cards.map((c) => c.state), [state, state]);
+    assert.ok(!renderFundCards(m, { loggedIn: true }).toString().includes('฿'));
   }
 });

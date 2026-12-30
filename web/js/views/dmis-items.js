@@ -68,7 +68,7 @@ export async function mount(root, { params = {}, query = {} } = {}) {
   // q (may be a PID) lives only in state; the hash keeps just the page number.
   const state = {
     page: Math.max(1, Math.floor(Number(query.page)) || 1), masked: true,
-    f: { rep: '', status: '', code: '', right: '', item: '', from: '', to: '', q: typeof query.trans === 'string' ? query.trans.slice(0, Q_MAX) : '' },
+    f: { rep: '', status: '', code: '', right: '', item: typeof query.item === 'string' ? query.item.slice(0, ITEM_MAX) : '', from: '', to: '', q: typeof query.trans === 'string' ? query.trans.slice(0, Q_MAX) : '' },
   };
   root.innerHTML = html`${pageHead({ eyebrow: fund === 'OVERVIEW' ? 'Seamless For DMIS' : fund,
     title: `รายงานรายบุคคล · ${fund === 'OVERVIEW' ? 'ภาพรวมทุกกองทุน' : fund}`,
@@ -79,7 +79,7 @@ export async function mount(root, { params = {}, query = {} } = {}) {
         <div class="field"><label for="i-status">สถานะ</label><select id="i-status"><option value="">ทั้งหมด</option><option value="ชดเชย">ชดเชย</option><option value="ไม่ชดเชย">ไม่ชดเชย</option></select></div>
         <div class="field"><label for="i-code">รหัส</label><select id="i-code"><option value="">ทั้งหมด</option></select></div>
         <div class="field"><label for="i-right">สิทธิ</label><input id="i-right" maxlength="40" autocomplete="off"></div>
-        <div class="field"><label for="i-item">รายการ</label><input id="i-item" list="i-item-list" maxlength="${ITEM_MAX}" autocomplete="off"><datalist id="i-item-list"></datalist></div>
+        <div class="field"><label for="i-item">รายการ</label><input id="i-item" list="i-item-list" maxlength="${ITEM_MAX}" autocomplete="off" value="${state.f.item}"><datalist id="i-item-list"></datalist></div>
         <div class="field-pair"><div class="field"><label for="i-from">วันรับบริการ ตั้งแต่</label><input id="i-from" type="date"></div>
           <div class="field"><label for="i-to">ถึง</label><input id="i-to" type="date"></div></div>
         <div class="field"><label for="i-q">ค้นหา PID / Trans ID</label><input id="i-q" type="search" maxlength="${Q_MAX}" autocomplete="off" value="${state.f.q}"></div>
