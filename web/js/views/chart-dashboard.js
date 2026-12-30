@@ -1,5 +1,5 @@
 import { html, raw } from '../html.js';
-import { api } from '../api.js';
+import { cachedApi } from '../data-cache.js';
 import { fmtNum } from '../format.js';
 import { getFy } from '../session.js';
 import { currentFyBE } from './home.js';
@@ -119,7 +119,7 @@ export async function mount(root) {
     report: () => (loaded ? chartIrisReport(loaded, monthNow()) : null),
   });
   try {
-    const s = await api('chart.summary', { fy });
+    const s = await cachedApi('chart.summary', { fy });
     if (seq !== loadSeq) return;
     const months = Array.isArray(s.months) ? s.months : [];
     monthEl.innerHTML = html`<option value="all">ทุกเดือน</option>${months.map((m) => html`<option value="${m}">${m}</option>`)}`.toString();

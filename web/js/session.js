@@ -1,3 +1,5 @@
+import { bus } from './bus.js';
+
 const K_SESSION = 'irc.session';
 const K_FY = 'irc.fy';
 const K_UNMASK = 'irc.unmask';
@@ -19,6 +21,7 @@ export function setSession(s) { ss()?.setItem(K_SESSION, JSON.stringify(s)); }
 export function clearSession() {
   ss()?.removeItem(K_SESSION);
   ss()?.removeItem(K_UNMASK);
+  bus.dispatchEvent(new CustomEvent('session-cleared'));
 }
 
 export function hasCap(cap) {

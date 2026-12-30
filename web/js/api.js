@@ -21,6 +21,14 @@ function networkError() {
 
 // NOTE: never log params, request bodies or tokens here (PINs and unmask reasons travel in them).
 export async function api(action, params = {}, opts = {}) {
+  try {
+    return await send(action, params, opts);
+  } finally {
+    emit('api-done', { action }); // also after a failure: a write may have landed before its answer was lost
+  }
+}
+
+async function send(action, params, opts) {
   const body = JSON.stringify({ action, token: getSession()?.token ?? null, ...params });
 
   let env;

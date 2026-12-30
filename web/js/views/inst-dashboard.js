@@ -1,5 +1,6 @@
 import { html } from '../html.js';
 import { api } from '../api.js';
+import { cachedApi } from '../data-cache.js';
 import { fmtDateTimeBE } from '../format.js';
 import { barChart, chartRegistry, CHART_COLORS } from '../ui/charts.js';
 import { pageHead } from '../ui/page.js';
@@ -67,13 +68,13 @@ export async function mount(root) {
     report: () => (current ? instIrisReport(current) : null),
   });
   const refresh = root.querySelector('#inst-refresh');
-  const load = async () => {
+  const load = async (call = api) => {
     const mine = ++loadSeq;
     refresh.disabled = true;
     current = null;
     iris.scopeChanged();
     try {
-      const { data, meta } = await api('inst.dashboard', {}, { withMeta: true });
+      const { data, meta } = await call('inst.dashboard', {}, { withMeta: true });
       if (mine !== loadSeq) return;
       root.querySelector('#inst-asof').textContent = meta?.cachedAt ? `ข้อมูลเมื่อ ${fmtDateTimeBE(meta.cachedAt)} น.` : '';
       if (!data?.summary) { charts.destroyAll(); body.innerHTML = html`<div class="card"><p class="muted">ยังไม่มีข้อมูล</p></div>`.toString(); iris.scopeChanged(); return; }
@@ -87,6 +88,6 @@ export async function mount(root) {
       iris.scopeChanged();
     } finally { if (mine === loadSeq) refresh.disabled = false; }
   };
-  refresh.addEventListener('click', load);
-  await load();
+  refresh.addEventListener('click', () => load()); // always live
+  await load(cachedApi);
 }

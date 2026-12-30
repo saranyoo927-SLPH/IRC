@@ -1,6 +1,7 @@
 // #/exec: executive overview. One erp.exec call; all decisions live in exec/model.js and exec/ai.js.
 import { html } from '../html.js';
 import { api } from '../api.js';
+import { cachedApi } from '../data-cache.js';
 import { fmtDateTimeBE, currentFyBE } from '../format.js';
 import { getSession, hasCap, getFy } from '../session.js';
 import { pageHead } from '../ui/page.js';
@@ -35,7 +36,7 @@ export async function mount(root, { query } = {}) { // eslint-disable-line no-un
     <div id="exec-body" aria-busy="true">${skeleton(3)}</div>`.toString();
   const body = root.querySelector('#exec-body');
   try {
-    const { data, meta } = await api('erp.exec', { fy }, { withMeta: true });
+    const { data, meta } = await cachedApi('erp.exec', { fy }, { withMeta: true });
     if (mine !== loadSeq) return;
     const d = data && typeof data === 'object' ? data : {};
     root.querySelector('#exec-asof').textContent = meta && meta.cachedAt ? `แคชเมื่อ ${fmtDateTimeBE(meta.cachedAt)} น.` : '';

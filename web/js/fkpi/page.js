@@ -1,6 +1,6 @@
 // Shared mount for the FKPI pages (TPS, Risk Score, Unit Cost): one erp.fkpi call, one section each.
 import { html } from '../html.js';
-import { api } from '../api.js';
+import { cachedApi } from '../data-cache.js';
 import { fmtDateTimeBE, currentFyBE } from '../format.js';
 import { getFy } from '../session.js';
 import { barChart, lineChart, doughnutChart, chartRegistry } from '../ui/charts.js';
@@ -64,7 +64,7 @@ export async function mountFkpi(root, query, cfg) {
   });
   const mine = ++loadSeq;
   try {
-    const { data, meta } = await api('erp.fkpi', { fy }, { withMeta: true });
+    const { data, meta } = await cachedApi('erp.fkpi', { fy }, { withMeta: true });
     if (mine !== loadSeq) return;
     sec = data && data[cfg.section] && typeof data[cfg.section] === 'object' ? data[cfg.section] : { state: 'nodata' };
     root.querySelector('#fkpi-asof').textContent = meta && meta.cachedAt ? `แคชเมื่อ ${fmtDateTimeBE(meta.cachedAt)} น.` : '';

@@ -1,5 +1,6 @@
 import { html, raw } from '../html.js';
 import { api } from '../api.js';
+import { cachedApi } from '../data-cache.js';
 import { fmtNum, fmtBaht, fmtDateTimeBE, monthLabelBE, fyList } from '../format.js';
 import { getFy, hasCap } from '../session.js';
 import { currentFyBE } from './home.js';
@@ -88,12 +89,12 @@ export async function mount(root, { query = {} } = {}) {
     $(id).innerHTML = html`<option value="">${first}</option>${list.map((v) => html`<option value="${v}" ${v === cur ? raw('selected') : ''}>${label(v)}</option>`)}`.toString();
   };
 
-  const load = async () => {
+  const load = async (call = api) => {
     const seq = ++loadSeq;
     charts.destroyAll();
     body.innerHTML = skeleton().toString();
     try {
-      const s = await api('ct.summary', { fy: state.fy === 'all' ? 'all' : Number(state.fy), month: state.month, type: state.type, main_right: state.main });
+      const s = await call('ct.summary', { fy: state.fy === 'all' ? 'all' : Number(state.fy), month: state.month, type: state.type, main_right: state.main });
       if (seq !== loadSeq) return;
       const f = (s.filters || {});
       fillOptions('ct-month', 'ทุกเดือน', f.months || [], state.month, monthLabelBE);
@@ -119,6 +120,6 @@ export async function mount(root, { query = {} } = {}) {
   const bind = (id, key) => $(id).addEventListener('change', () => { state[key] = $(id).value; load(); });
   $('ct-fy').addEventListener('change', () => { state.fy = $('ct-fy').value; state.month = ''; state.main = ''; load(); });
   bind('ct-month', 'month'); bind('ct-type', 'type'); bind('ct-main', 'main');
-  bindCtSync(syncBtn, $('ct-notice'), load);
-  await load();
+  bindCtSync(syncBtn, $('ct-notice'), () => load());
+  await load(cachedApi); // the filters and the sync button always read live
 }
