@@ -16,7 +16,7 @@ const funds = () => ({ fy: 2570, cards: [
   none('DCKD', 'ไตวายเรื้อรัง', 'บริการผู้ป่วยไตวายเรื้อรัง'),
   { code: 'DMTB', name: 'วัณโรค', description: 'บริการผู้ป่วยวัณโรค', icon: 'x', hasData: true, repCount: 1, itemCount: 3,
     claim: 420, pay: 320, deny: 100, pct: 76.190476, openCount: 1, openAmount: 100, recovered: 300 },
-  none('DTDT', 'ธาลัสซีเมีย', 'บริการผู้ป่วยธาลัสซีเมีย'),
+  none('DTLM', 'ธาลัสซีเมีย', 'บริการผู้ป่วยธาลัสซีเมีย'),
 ] });
 const tlm = () => ({ stats: { totalRecords: 40, totalClaim: 50000, totalPaid: 42000, claimAmountRate: 84, successCount: 30,
   pendingCount: 6, pendingAmount: 5000, errorCCount: 4, errorCAmount: 3000, uniquePatientCount: 12 } });

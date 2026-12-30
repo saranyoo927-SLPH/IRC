@@ -279,7 +279,7 @@ test('navFor: submenu children carry parent, short label and keep the full label
   assert.deepEqual(pick('#/chart'), ['ติดตามชาร์ต IP', 'ติดตามชาร์ต IP', 'แดชบอร์ด']);
   assert.deepEqual(pick('#/chart/patients'), ['ติดตามชาร์ต IP · รายชื่อผู้ป่วย', 'ติดตามชาร์ต IP', 'รายชื่อผู้ป่วย']);
   assert.deepEqual(pick('#/chart/report'), ['รายงานส่งกลุ่ม LINE', 'ติดตามชาร์ต IP', 'รายงานส่งกลุ่ม LINE']);
-  assert.ok(allItems(g).filter((i) => ['#/', '#/dmis/DTDT/dashboard'].includes(i.href)).every((i) => !i.parent));
+  assert.ok(allItems(g).filter((i) => ['#/', '#/dmis/DTLM/dashboard'].includes(i.href)).every((i) => !i.parent));
   assert.deepEqual(pick('#/dmis'), ['Seamless For DMIS', 'Seamless For DMIS', 'แดชบอร์ด']);
   assert.deepEqual(pick('#/dmis/cases'), ['ติดตามรายการไม่ชดเชย', 'Seamless For DMIS', 'ติดตามรายการไม่ชดเชย']);
   assert.deepEqual(pick('#/dmis/guide'), ['คู่มือ DMIS', 'Seamless For DMIS', 'คู่มือ DMIS']);
@@ -404,7 +404,7 @@ test('menu markup: a page without a menu entry keeps the submenu of its closest 
 // ---- thalassemia: cards on the DMIS dashboard instead of menu entries ----
 test('navFor: thalassemia pages are hidden menu items reached from the DMIS dashboard', () => {
   const g = navFor(EXEC);
-  const pages = [['#/tlm', 'รักษาธาลัสซีเมีย'], ['#/tlm/patients', 'รักษาธาลัสซีเมีย · รายชื่อผู้ป่วย'], ['#/dmis/DTDT/dashboard', 'คัดกรองธาลัสซีเมีย']];
+  const pages = [['#/tlm', 'รักษาธาลัสซีเมีย'], ['#/tlm/patients', 'รักษาธาลัสซีเมีย · รายชื่อผู้ป่วย'], ['#/dmis/DTLM/dashboard', 'คัดกรองธาลัสซีเมีย']];
   for (const [href, title] of pages) {
     const i = find(g, href);
     assert.deepEqual([i.hidden, i.cardOn, i.parent], [true, '#/dmis', undefined], href);
@@ -422,11 +422,11 @@ test('menu markup: thalassemia pages never show in the sidebar; on them the DMIS
   const { menuHtmlFor } = await import('../../web/js/shell.js');
   const groups = navFor(EXEC);
   const headOf = (s, name) => new RegExp('<div class="sub (open)?"><button type="button" class="tab sub-head (has-active)?" data-sub="' + name + '" aria-expanded="(true|false)"').exec(s);
-  for (const h of ['#/', '#/tlm', '#/tlm/patients?month=2026-11', '#/dmis/DTDT/dashboard', '#/dmis/DMTB/dashboard']) {
+  for (const h of ['#/', '#/tlm', '#/tlm/patients?month=2026-11', '#/dmis/DTLM/dashboard', '#/dmis/DMTB/dashboard']) {
     const s = menuHtmlFor(groups, h, '').toString();
-    assert.doesNotMatch(s, /href="#\/tlm|href="#\/dmis\/DTDT|ธาลัสซีเมีย/, h);
+    assert.doesNotMatch(s, /href="#\/tlm|href="#\/dmis\/DTLM|ธาลัสซีเมีย/, h);
   }
-  for (const h of ['#/tlm', '#/tlm/patients?month=2026-11', '#/dmis/DTDT/dashboard']) {
+  for (const h of ['#/tlm', '#/tlm/patients?month=2026-11', '#/dmis/DTLM/dashboard']) {
     const s = menuHtmlFor(groups, h, '').toString();
     assert.deepEqual(headOf(s, 'Seamless For DMIS').slice(1), ['open', 'has-active', 'true'], h);
     assert.doesNotMatch(s, /aria-current="page"/, h);

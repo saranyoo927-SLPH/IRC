@@ -22,12 +22,18 @@ function actionsOf(code, caps) {
   ];
 }
 
-// The thalassemia fund becomes two cards where it stands in the grid (funds come sorted by their `sort` setting):
-// treatment (TLM, from tlm.summary, loaded on its own) and screening (the fund itself, which pays for it).
-// With the fund switched off in settings both cards go last.
-export const THAL_FUND = 'DTDT';
+// The thalassemia fund becomes three cards where it stands in the grid (funds come sorted by their `sort` setting):
+// treatment (TLM, from tlm.summary, loaded on its own), then thalassemia and syphilis screening (both paid by the fund).
+// NHSO sends the screening REP files as DTLM (they hold the syphilis tests done with it too). DTDT is the code the
+// system was first set up with; no REP has come under it, so the cards stand in its place and it gets a card of its
+// own only if it ever holds data. With neither fund in the list they go last.
+export const THAL_FUND = 'DTLM';
+const THAL_SEED = 'DTDT';
 const TREAT = { code: 'TLM', name: 'รักษาธาลัสซีเมีย', description: 'ติดตามการเบิกและเงินชดเชยการรักษาผู้ป่วยธาลัสซีเมีย', icon: 'stethoscope' };
 const SCREEN = { name: 'คัดกรองธาลัสซีเมีย', description: 'เงินชดเชยการคัดกรองธาลัสซีเมียจากกองทุน DMIS', icon: 'test-tube' };
+const SYPHILIS = { name: 'คัดกรองซิฟิลิส(สามี)', description: 'เงินชดเชยการตรวจซิฟิลิส (VDRL และ TPHA) จากกองทุน DMIS', icon: 'shield-check' };
+const SYPHILIS_WORD = 'ซิฟิลิส';
+const THAL_WORD = 'ธาลัสซีเมีย';
 const LOAD_FAILED = 'ไม่มีข้อมูลจากเซิร์ฟเวอร์';
 
 // repData: this fiscal year has REP; the ค้างแก้, ได้คืน and REP rows follow it even when the hero has other money.
@@ -71,13 +77,36 @@ function treatCardOf(tlm, tlmError, caps) {
   return card;
 }
 
-export function buildFundCards(data, caps, { filter = 'all', q = '', tlm = null, tlmError = '' } = {}) {
+// The two screening cards of the fund. The syphilis figures are the fund's syphilis items (byItem of its dmis.dashboard,
+// loaded on its own) and thalassemia is the rest, so the two always add up to the fund.
+// Open cases and recovered money are known for the whole fund only: `shared` says so on the cards when there are any.
+function screenCardsOf(c, caps, split, splitError) {
+  const fund = fundCardOf(c, caps);
+  const [dash, summary, items] = fund.actions;
+  const card = (meta, word, over) => ({ ...fund, ...meta, shared: fund.openCount > 0 || fund.recovered > 0,
+    actions: [dash, summary, { ...items, href: `${items.href}?item=${encodeURIComponent(word)}` }], ...over });
+  const both = (thal, syph) => [card(SCREEN, THAL_WORD, thal), card(SYPHILIS, SYPHILIS_WORD, syph)];
+  if (!fund.hasData) return both({}, {});
+  if (splitError) return both({ state: 'error', message: splitError }, { state: 'error', message: splitError });
+  if (!split) return both({ state: 'loading' }, { state: 'loading' });
+  const rows = (split.byItem || []).filter((r) => String(r.key).includes(SYPHILIS_WORD));
+  const sum = (k) => round2(rows.reduce((t, r) => t + (Number(r[k]) || 0), 0));
+  const figures = (n, claim, pay, deny) => ({ hasData: n > 0, repData: n > 0, itemCount: n, claim, pay, deny, pct: claim ? (pay / claim) * 100 : null });
+  const s = [sum('n'), sum('claim'), sum('pay'), sum('deny')];
+  const all = [fund.itemCount, fund.claim, fund.pay, fund.deny];
+  return both(figures(...all.map((v, i) => round2((Number(v) || 0) - s[i]))), figures(...s));
+}
+
+export function buildFundCards(data, caps, { filter = 'all', q = '', tlm = null, tlmError = '', split = null, splitError = '' } = {}) {
   const needle = String(q || '').trim().toLowerCase();
   const rows = (data && data.cards) || [];
-  const thal = (c) => [treatCardOf(tlm, tlmError, caps), { ...fundCardOf(c, caps), ...SCREEN }];
+  const thal = (c) => [treatCardOf(tlm, tlmError, caps), ...screenCardsOf(c, caps, split, splitError)];
   const one = (c) => (c.code === OVERVIEW ? overviewCardOf(c, caps, tlm, tlmError) : fundCardOf(c, caps));
-  let cards = rows.flatMap((c) => (c.code === THAL_FUND ? thal(c) : [one(c)]));
-  if (!rows.some((c) => c.code === THAL_FUND)) cards.push(...thal({ code: THAL_FUND }));
+  const group = thal(rows.find((c) => c.code === THAL_FUND) || { code: THAL_FUND });
+  const slot = rows.findIndex((c) => c.code === THAL_FUND || c.code === THAL_SEED);
+  const dropped = (c) => c.code === THAL_FUND || (c.code === THAL_SEED && !c.hasData && !c.openCount);
+  let cards = rows.flatMap((c, i) => [...(i === slot ? group : []), ...(dropped(c) ? [] : [one(c)])]);
+  if (slot < 0) cards.push(...group);
   if (needle) cards = cards.filter((c) => [c.code, c.name, c.description].some((s) => String(s ?? '').toLowerCase().includes(needle)));
   // A card still loading or failed has nothing to filter by, so it counts in "all" only.
   const withData = (c) => c.state === 'ok' && c.hasData;
@@ -135,8 +164,9 @@ function heroHtml(c) {
 function bodyHtml(c) {
   const recovered = c.repData || c.recovered > 0 ? html`<strong>${fmtBaht(c.recovered)}</strong>` : NIL;
   const rep = c.repData ? html`<strong>${fmtNum(c.repCount)} REP · ${fmtNum(c.itemCount)} รายการ</strong>` : NIL;
+  const whole = c.shared ? ' (ธาลัสซีเมีย+ซิฟิลิส)' : '';
   return html`${heroHtml(c)}
-  <dl class="fund-rows">${row('ค้างแก้', openLine(c))}${row('ได้คืน', recovered)}${row('REP', rep)}</dl>`;
+  <dl class="fund-rows">${row('ค้างแก้' + whole, openLine(c))}${row('ได้คืน' + whole, recovered)}${row('REP', rep)}</dl>`;
 }
 
 // Cards sit under a section heading (h2), so their titles are h3. A loading card is not greyed out.
@@ -187,7 +217,7 @@ function chipsHtml(counts, filter) {
 
 export async function mount(root) {
   const fy = getFy() ?? currentFyBE();
-  const state = { q: '', filter: 'all', data: null, tlm: null, tlmError: '' };
+  const state = { q: '', filter: 'all', data: null, tlm: null, tlmError: '', split: null, splitError: '' };
   root.innerHTML = html`${pageHead({ eyebrow: 'Seamless For DMIS', title: `Seamless For DMIS · ปีงบ ${fy}`,
     actions: hasCap('dmis.import') ? html`<a class="btn btn-primary" href="#/dmis/import">นำเข้าไฟล์ REP</a>` : '' })}
     <section aria-labelledby="fund-h">
@@ -201,14 +231,15 @@ export async function mount(root) {
   const iris = mountIris(root, {
     page: 'dmis', href: '#/dmis', params: () => (state.data ? { fy } : null), scopeLabel: () => 'ปีงบ ' + fy,
     asOfText: () => '', filterNote: () => (state.q.trim() !== '' || state.filter !== 'all' ? IRIS_TEXT.filterNote : ''),
-    report: () => dmisIrisReport(state.data, state.tlm, state.tlmError),
+    report: () => dmisIrisReport(state.data, state.tlm, state.tlmError, state),
   });
   const gridEl = root.querySelector('#dmis-grid');
   const chipsEl = root.querySelector('#dmis-chips');
   const qEl = root.querySelector('#dmis-q');
   const draw = () => {
     const caps = (getSession()?.caps) || ['view.summary'];
-    const model = buildFundCards(state.data, caps, { filter: state.filter, q: state.q, tlm: state.tlm, tlmError: state.tlmError });
+    const model = buildFundCards(state.data, caps, { filter: state.filter, q: state.q, tlm: state.tlm, tlmError: state.tlmError,
+      split: state.split, splitError: state.splitError });
     chipsEl.innerHTML = chipsHtml(model.counts, state.filter).toString();
     gridEl.innerHTML = renderFundCards(model).toString();
     gridEl.removeAttribute('aria-busy');
@@ -217,6 +248,10 @@ export async function mount(root) {
   // Treatment numbers come from the legacy TLM sheet: loaded beside the funds, never holding them up.
   const tlmDone = cachedApi('tlm.summary', { fy })
     .then((d) => { state.tlm = d; }, (err) => { state.tlmError = (err && err.message) || LOAD_FAILED; })
+    .then(() => { if (state.data) draw(); iris.scopeChanged(); });
+  // The item figures that part the thalassemia fund into its two screening cards.
+  const splitDone = cachedApi('dmis.dashboard', { fy, fund: THAL_FUND })
+    .then((d) => { state.split = d || {}; }, (err) => { state.splitError = (err && err.message) || LOAD_FAILED; })
     .then(() => { if (state.data) draw(); iris.scopeChanged(); });
   qEl.addEventListener('input', () => { state.q = qEl.value; if (state.data) draw(); iris.scopeChanged(); });
   chipsEl.addEventListener('click', (e) => {
@@ -235,5 +270,5 @@ export async function mount(root) {
     gridEl.removeAttribute('aria-busy');
     gridEl.innerHTML = html`<div class="card error-box" role="alert"><h2>โหลดข้อมูลไม่สำเร็จ</h2><p class="muted">${(err && err.message) || ''}</p></div>`.toString();
   }
-  await tlmDone;
+  await Promise.all([tlmDone, splitDone]);
 }
