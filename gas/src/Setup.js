@@ -122,6 +122,8 @@ function setup() {
   provisionSpreadsheet_(props, 'CT_SPREADSHEET_ID', 'IRC-CT', SCHEMA.ct, log);
   ctEnsureNightlyTriggers_(log);
 
+  provisionSpreadsheet_(props, 'BILL_SPREADSHEET_ID', 'IRC-BILL', SCHEMA.bill, log);
+
   if (!props.getProperty('PIN_PEPPER')) {
     props.setProperty('PIN_PEPPER', Utilities.getUuid() + Utilities.getUuid());
     log.push('สร้าง PIN_PEPPER');

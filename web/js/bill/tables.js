@@ -1,7 +1,7 @@
 // Pure builder for the BILL per-fund detail tables (legacy tabs, index.html 4100-4632 and the OP/IP tables before them).
 // Input is the whitelisted erp.billing object; absent sections are null, but the hub turns missing numbers into 0.
 // Sets without rows are left out.
-import { billIsTotalMonth, isNum, arr, clampPct, n0 } from './model.js';
+import { billIsTotalMonth, isNum, arr, clampPct, n0, BILL_BLANK_NOTE } from './model.js';
 
 // kind: text | int | baht | pct | bar (bar = 0-100 share drawn as a CSS width)
 const T = (key, label) => ({ key, label, num: false, kind: 'text' });
@@ -168,6 +168,13 @@ function pivotMap(d) {
 
 export function billTables(d) {
   if (!d) return [];
+  const pulled = !!d.nhso; // figures from สปสช.: LAB is inside ฝากครรภ์, and a figure only the sheet has may be missing
+  const list = tablesOf(d, pulled);
+  if (pulled) list.forEach((t) => { if (t.id === 'op' || t.id === 'ip' || t.id === 'other') t.note = BILL_BLANK_NOTE; });
+  return list;
+}
+
+function tablesOf(d, pulled) {
   return [
     monthly('op', 'OP รายเดือน', d.op, [MONTH, I('totalCases', 'ทั้งหมด'), I('passed', 'ผ่าน'), I('notPassed', 'ไม่ผ่าน'), B('opaeComp', 'OPAE'), B('erComp', 'ER'), B('ucepTotal', 'UCEP'),
       B('ambulComp', 'พาหนะ'), B('walkinTotal', 'walkin'), B('ttmComp', 'TTM'), B('pcTotal', 'PC'), B('prosTotal', 'อวัยวะเทียม'), B('thalassemia', 'TLM')]),
@@ -176,7 +183,7 @@ export function billTables(d) {
       B('compBeforeCut', 'ชดเชยก่อนหัก'), B('laborCut', 'หักค่าแรง'), B('compAfterCut', 'ชดเชยหลังหัก'), B('baseRate', 'Base Rate')], { noTotal: ['pctNotPassed', 'baseRate'] }),
     ipSum(d),
     monthly('anc', 'ANC', d.anc, [MONTH, B('familyComp', 'วางแผน'), B('prtComp', 'PRT'), B('ironComp', 'ธาตุเหล็ก'), B('dentalComp', 'ทันตกรรม'), B('scanComp', 'อัลตราซาวด์'),
-      B('ancComp', 'ฝากครรภ์'), B('labComp', 'LAB'), B('postnatalComp', 'หลังคลอด'), B('totalAll', 'รวม')],
+      B('ancComp', pulled ? 'ฝากครรภ์ (รวม LAB)' : 'ฝากครรภ์'), ...(pulled ? [] : [B('labComp', 'LAB')]), B('postnatalComp', 'หลังคลอด'), B('totalAll', 'รวม')],
     { sumMap: { familyComp: 'totalFamily', prtComp: 'totalPrt', ironComp: 'totalIron', dentalComp: 'totalDental', scanComp: 'totalScan', ancComp: 'totalAnc', labComp: 'totalLab', postnatalComp: 'totalPostnatal', totalAll: 'totalAll' } }),
     monthly('ofc', 'OFC', d.ofc, OPIP_COLS, { skipTotal: true, sumMap: OPIP_MAP }),
     monthly('lgo', 'LGO', d.lgo, OPIP_COLS, { skipTotal: true }), // sum of the real months: the legacy "รวม" row bug fix

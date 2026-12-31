@@ -11,7 +11,7 @@ function homeProviders_() {
 // not empty the page. Its card is then as old as the entry; the OPD dashboard itself is always current.
 function homeSummary_(params, ctx, svc) {
   const fy = tlmParseFy_(params && params.fy);
-  const key = 'home:' + fy + ':' + dmisVersion_(svc) + ':' + arVersion_(svc, 'IPD') + ':' + ppVersion_(svc) + ':' + (ctInstalled_(svc) ? ctVersion_(svc) : '-');
+  const key = 'home:' + fy + ':' + dmisVersion_(svc) + ':' + arVersion_(svc, 'IPD') + ':' + ppVersion_(svc) + ':' + (ctInstalled_(svc) ? ctVersion_(svc) : '-') + ':' + billNhsoVersion_(svc);
   const hit = cacheGetJson_(svc, key);
   if (hit) return hit;
 

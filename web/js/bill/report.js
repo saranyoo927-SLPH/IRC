@@ -1,7 +1,7 @@
 // Pure builders for the BILL executive report (legacy Word reports, index.html 6046-6251 text-only and 7977-8235 with charts).
 // Every text and number comes from the whitelisted erp.billing object `d`; there are no fallback figures and no 0 for an absent value.
-import { fmtNum } from '../format.js';
-import { isNum, arr, billFundCards, billDqNote, OP_FIELDS } from './model.js';
+import { fmtNum, fmtDateTimeBE } from '../format.js';
+import { isNum, arr, billFundCards, billDqNote, BILL_BLANK_NOTE, OP_FIELDS } from './model.js';
 import { billTables, billHasData } from './tables.js';
 
 export const NO_DATA = 'ยังไม่มีข้อมูล';
@@ -45,15 +45,18 @@ const lastMonth = (section) => {
   return ms.length ? ms[ms.length - 1].month : '';
 };
 
+// For a figure that comes from the sheet while the rest is from สปสช.: missing reads —, not left out.
+const sheetLine = (d, label, v) => line(label, v) ?? (d && d.nhso ? `${label}: —` : null);
 // One "label: value unit" line, or null when the value is not a number.
 const line = (label, v, unit = 'บาท', f = f2) => (isNum(v) ? `${label}: ${f(v)}${unit ? ` ${unit}` : ''}` : null);
 const lines = (list) => list.filter((x) => x !== null);
 
-// Table from a billTables set: all columns (or `keys`), the total row last. Cells are strings; absent values are blank.
+// Table from a billTables set: all columns (or `keys`), the total row last. Cells are strings; absent values are blank,
+// or — in a table with a note about them.
 function tableOf(t, { keys, withTotal = true } = {}) {
   const cols = keys ? keys.map((k) => t.columns.find((c) => c.key === k)).filter(Boolean) : t.columns.filter((c) => c.kind !== 'bar');
   const cell = (c, v) => {
-    if (v === null || v === undefined || v === '') return '';
+    if (v === null || v === undefined || v === '') return t.note && c.num ? '—' : '';
     if (c.kind === 'int' || c.kind === 'baht') return isNum(v) ? f2(v) : '';
     if (c.kind === 'pct') return isNum(v) ? `${f2(v)}%` : '';
     return String(v);
@@ -118,7 +121,7 @@ export function billReportModel(d, fy, nowMs = Date.now()) {
   const tlmSummary = d && d.op && d.op.summary ? d.op.summary.totalTlm : null;
   const tlm = isNum(tlmSummary) ? tlmSummary : monthSum('thalassemia');
   const opParts = lines([
-    ...SUB.map(([k, l]) => line(l, tot('op')[k])),
+    ...SUB.map(([k, l]) => (k === 'ucepTotal' && T.op ? sheetLine(d, l, tot('op')[k]) : line(l, tot('op')[k]))),
     rhSum !== 0 ? line('ฟื้นฟูสภาพ (RH)', rhSum) : null,
     isNum(tlmSummary) || tlm !== 0 ? line('ธาลัสซีเมีย (TLM)', tlm) : null,
   ]);
@@ -137,14 +140,14 @@ export function billReportModel(d, fy, nowMs = Date.now()) {
     isNum(ip.passed) ? `ผ่านการตรวจสอบ: ${f0(ip.passed)} ราย${share(ip.passed, ip.totalCases) ? ` (${share(ip.passed, ip.totalCases)})` : ''}` : null,
     line('ไม่ผ่านการตรวจสอบ', ip.notPassed, 'ราย', f0),
     line('AdjRW รวม', ip.sumAdjRW, ''),
-    line('ค่าชดเชยรวม (หลังหักค่าแรง)', ip.compAfterCut),
-    line('ค่าชดเชยก่อนหักค่าแรง', ip.compBeforeCut),
+    sheetLine(d, 'ค่าชดเชยรวม (หลังหักค่าแรง)', ip.compAfterCut),
+    sheetLine(d, 'ค่าชดเชยก่อนหักค่าแรง', ip.compBeforeCut),
   ]) : [];
   const ipKeys = ['month', 'totalCases', 'passed', 'notPassed', 'sumAdjRW', 'compAfterCut'];
   sections.push(sec('3. กองทุนผู้ป่วยใน (IP)', lines([fundLine('IP', 'ยอดรวม IP (SMT คงเหลือ)')]).concat(ipParts), T.ip && tableOf(T.ip, { keys: ipKeys })));
 
   // 4 ANC
-  const ANC = [['totalAll', 'ยอดรวมสะสม'], ['ancComp', 'ฝากครรภ์ (ANC)'], ['familyComp', 'วางแผนครอบครัว'], ['postnatalComp', 'ตรวจหลังคลอด (PNC)'],
+  const ANC = [['totalAll', 'ยอดรวมสะสม'], ['ancComp', d && d.nhso ? 'ฝากครรภ์ (ANC รวม LAB)' : 'ฝากครรภ์ (ANC)'], ['familyComp', 'วางแผนครอบครัว'], ['postnatalComp', 'ตรวจหลังคลอด (PNC)'],
     ['ironComp', 'ยาเสริมธาตุเหล็ก'],
     ['labComp', 'LAB'], ['scanComp', 'อัลตราซาวด์'], ['dentalComp', 'ทันตกรรม'], ['prtComp', 'ทดสอบการตั้งครรภ์ (PRT)']];
   sections.push(sec('4. บริการหญิงตั้งครรภ์', T.anc ? lines(ANC.map(([k, l]) => line(l, tot('anc')[k]))) : [], T.anc && tableOf(T.anc, { keys: ['month', 'totalAll'] })));
@@ -191,7 +194,7 @@ export function billReportModel(d, fy, nowMs = Date.now()) {
 
   // 12 other funds
   const OF = [['sso', 'ประกันสังคม'], ['prb', 'พรบ.'], ['bkk', 'กทม.'], ['bmta', 'ขสมก.'], ['teacher', 'ครูเอกชน'], ['srt', 'รฟท.']];
-  const ofLines = T.other ? lines([line('ยอดรวม', tot('other').total), ...OF.map(([k, l]) => line(l, tot('other')[k]))]) : [];
+  const ofLines = T.other ? lines([line('ยอดรวม', tot('other').total), ...OF.map(([k, l]) => (k === 'sso' || k === 'prb' ? sheetLine(d, l, tot('other')[k]) : line(l, tot('other')[k])))]) : [];
   sections.push(sec('12. กองทุนอื่นๆ', ofLines, T.other && tableOf(T.other)));
 
   // verification notes (v2, 8190-8200)
@@ -201,6 +204,7 @@ export function billReportModel(d, fy, nowMs = Date.now()) {
     if (T.other) notes.push('ข้อ 12 (กองทุนอื่นๆ): ใช้ผลบวกรายกองทุนย่อย แทนยอดรวมจากต้นทาง');
     const dq = billDqNote(d);
     if (dq) notes.push(`คุณภาพข้อมูล SMT: ${dq}`);
+    if (d.nhso) notes.push(`ข้อมูลจาก สปสช. ณ ${fmtDateTimeBE(d.timestamp)} น. ช่อง UCEP ธาลัสซีเมีย ชดเชย IP ประกันสังคม และ พรบ. มาจากชีท (${BILL_BLANK_NOTE})`);
     notes.push(`ตัวเลขทั้งหมดมาจากข้อมูลการเรียกเก็บ สปสช. ปีงบประมาณ ${fy} ผ่านระบบ IRIS`);
   }
 

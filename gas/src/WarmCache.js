@@ -18,7 +18,7 @@ const WARM_DAY_MS = 50 * 60000;
 const WARM_KEEP_MS = 2 * 3600000; // an unchanged register is not read again before this
 const WARM_PROP = 'WARM_STATE';
 // Entries that may live longer. Not here on purpose: up:TLM (raw rows with person data), chart:tok, sessions.
-const WARM_KEY_RE = /^(up:(AR|CHART|D70|BILL:\d{4}|INST:dash|TLM:sum:\d{4}):(n|\d+)$|ar:\w+:(rows|cube):|dmis:|pp:AGG:|ct:sum:|home:)/;
+const WARM_KEY_RE = /^(up:(AR|CHART|D70|BILL:\d{4}|INST:dash|TLM:sum:\d{4}):(n|\d+)$|ar:\w+:(rows|cube):|dmis:|pp:AGG:|ct:sum:|bill:nhso:|home:)/;
 
 function warmTtl_(key, ttl) {
   return WARM_KEY_RE.test(key) ? Math.max(ttl, WARM_TTL_SEC) : ttl;

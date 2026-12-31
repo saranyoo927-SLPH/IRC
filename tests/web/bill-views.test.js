@@ -169,7 +169,7 @@ test('fund cards: data-code, no inline handlers', () => {
   assert.match(src, /closest\('\[data-code\]'\)/);
 });
 
-test('nav: BILL live with two extras under one submenu', () => {
+test('nav: BILL live with three extras under one submenu', () => {
   const b = MODULES.find((m) => m.code === 'BILL');
   assert.equal(b.live, true);
   assert.deepEqual(b.sub, { label: 'Claim Center', icon: 'money-growth' });
@@ -177,6 +177,7 @@ test('nav: BILL live with two extras under one submenu', () => {
   assert.deepEqual(b.extra, [
     { label: 'ตารางรายกองทุน', href: '#/bill/detail', cap: 'view.summary', icon: 'list-checks' },
     { label: 'รายงานผู้บริหาร (AI/Word)', href: '#/bill/report', cap: 'view.reports', icon: 'file-text' },
+    { label: 'อัปเดตจาก สปสช.', href: '#/bill/nhso', cap: 'admin', icon: 'upload' },
   ]);
   const items = navFor(['view.summary']).flatMap((g) => g.items);
   assert.equal(items.find((i) => i.href === '#/bill').locked, false);

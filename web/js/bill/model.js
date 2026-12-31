@@ -1,5 +1,5 @@
 // Pure logic for the BILL dashboard. Input is the whitelisted billing object from erp.billing; absent sections are null.
-import { fmtNum, fmtBaht } from '../format.js';
+import { fmtNum, fmtBaht, fmtDateTimeBE } from '../format.js';
 
 export const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 export const arr = (v) => (Array.isArray(v) ? v : []);
@@ -84,7 +84,7 @@ export function billFundMonthly(d, code) {
   if (!d) return null;
   let own = null;
   if (code === 'OP') own = opFixedByMonth(d.opFixed);
-  else if (code === 'IP') own = rows(d.ip, (m) => n0(m.compAfterCut) || n0(m.compBeforeCut));
+  else if (code === 'IP') own = rows(d.ip, (m) => (isNum(m.compAfterCut) || isNum(m.compBeforeCut) ? n0(m.compAfterCut) || n0(m.compBeforeCut) : null)); // null: not entered yet
   else if (code === 'HD') own = rows(d.kidney, (m) => n0(m.comp));
   else if (code === 'LGO') own = rows(d.lgo, (m) => n0(m.total), true);
   else if (code === 'RH') own = rows(d.rh, (m) => n0(m.comp));
@@ -121,5 +121,22 @@ export function billDqNote(d) {
 export function billFyNote(fy, fyReturned) {
   return isNum(fyReturned) && fyReturned !== Number(fy) ? 'ข้อมูลที่ได้เป็นของปีงบ ' + fyReturned : '';
 }
+
+// "ข้อมูล ณ …" of a Claim Center page. d.nhso is there only when the year is served from the figures pulled from สปสช.
+const STALE_DAYS = 7;
+export function billAsOf(d, meta) {
+  const cached = meta && meta.cachedAt ? `แคชเมื่อ ${fmtDateTimeBE(meta.cachedAt)} น.` : '';
+  const at = d && d.timestamp ? `${d.nhso ? 'ข้อมูลจาก สปสช. ณ' : 'ข้อมูล ณ'} ${fmtDateTimeBE(d.timestamp)} น.` : '';
+  return [at, cached].filter(Boolean).join(' · ');
+}
+export function billNhsoNotes(d, nowMs = Date.now()) {
+  if (!d || !d.nhso) return [];
+  const days = Math.floor((nowMs - Date.parse(d.timestamp)) / 86400000);
+  return [
+    days >= STALE_DAYS ? `ข้อมูลจาก สปสช. ไม่ได้อัปเดตมา ${fmtNum(days)} วัน กรุณาแจ้งผู้ดูแลระบบ` : '',
+    d.nhso.sheetOk ? '' : 'อ่านชีทไม่ได้ในขณะนี้ ช่องที่มาจากชีท เช่น UCEP และชดเชย IP จึงว่าง',
+  ].filter(Boolean);
+}
+export const BILL_BLANK_NOTE = '— = ยังไม่กรอกในชีท หรือเป็น 0';
 
 export const clampPct = (v) => (isNum(v) ? Math.min(100, Math.max(0, v)) : 0);

@@ -84,6 +84,7 @@ function billAiData_(data) {
   ['opFixed', 'ipSum', 'ofc', 'lgo', 'rh'].forEach(function (k) {
     if (d[k]) out[k] = d[k];
   });
+  if (d.nhso) out.note = 'ค่า null คือยังไม่มีข้อมูล ไม่ใช่ศูนย์ ห้ามเขียนว่าเป็น 0 และยอดรวมไม่รวมค่านั้น ค่าฝากครรภ์ (anc*) รวมค่า LAB แล้ว';
   return out;
 }
 
@@ -113,7 +114,8 @@ function aiErp_(params, ctx, svc) {
   // The prompt names the year the data belongs to; the cache stays keyed on the requested year.
   const dataFy = typeof loaded.fyReturned === 'number' ? loaded.fyReturned : fy;
   // The upstream timestamp changes only when its data does; fetchedAt changes with every 5-minute refetch.
-  const stamp = typeof loaded.data.timestamp === 'string' && loaded.data.timestamp !== '' ? loaded.data.timestamp : loaded.fetchedAt;
+  const nhso = loaded.data.nhso; // served from the saved versions: the stamp is the version and the sheet's own stamp
+  const stamp = nhso ? 'n' + nhso.version + '-' + (nhso.sheetAt || 'none') : typeof loaded.data.timestamp === 'string' && loaded.data.timestamp !== '' ? loaded.data.timestamp : loaded.fetchedAt;
   const cacheKey = 'ai:bill:' + fy + ':' + p.mode + ':' + String(stamp).replace(/[^A-Za-z0-9._+-]/g, '_').slice(0, 40);
   let out = cacheGetJson_(svc, cacheKey);
   if (!(out && typeof out.text === 'string')) {

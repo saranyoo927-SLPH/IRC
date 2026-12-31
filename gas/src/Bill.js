@@ -170,8 +170,23 @@ function billClean_(body) {
   return out;
 }
 
-// Whitelisted data for one fiscal year, cached; a failure is never cached. Its own error text is never relayed.
+// The figures of one fiscal year from the source set for it: the sheet (ERP70), or the figures pulled from the NHSO sites
+// with the sheet's own figures beside them. In the second case the sheet may be down: its figures are then missing (null).
 function billLoad_(svc, fy) {
+  const active = billNhsoActive_(svc, fy);
+  if (active.source !== 'nhso') return billLoadSheet_(svc, fy);
+  let sheet = null;
+  try { sheet = billLoadSheet_(svc, fy); } catch (e) { sheet = null; }
+  const usable = sheet && !(typeof sheet.fyReturned === 'number' && sheet.fyReturned !== fy);
+  return {
+    data: billNhsoMerge_(usable ? sheet.data : null, active, active),
+    fyReturned: fy,
+    fetchedAt: usable ? sheet.fetchedAt : svc.clock.nowIso(),
+  };
+}
+
+// Whitelisted data for one fiscal year, cached; a failure is never cached. Its own error text is never relayed.
+function billLoadSheet_(svc, fy) {
   const cacheKey = 'up:BILL:' + fy;
   const hit = cacheGetJson_(svc, cacheKey);
   if (hit && hit.data && hit.fetchedAt) return hit;

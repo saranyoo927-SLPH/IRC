@@ -107,6 +107,14 @@ const SCHEMA = {
     IMPORTS: ['import_id', 'username', 'started_at', 'finished_at', 'file_names', 'kind', 'row_count', 'range', 'result'],
     SYNC: ['key', 'value'],
   },
+  // IRC-BILL: Claim Center figures pulled from the NHSO sites (BillNhsoStore.js). FUNDMAP and SOURCES: the last row wins.
+  bill: {
+    SMT: ['import_id', 'row_no', 'fy', 'code', 'postingDate', 'batchNo', 'refDocNo', 'mophId', 'fundDescr', 'efundDesc', 'amount', 'wait', 'debt', 'bond', 'vat', 'total', 'odbt'],
+    FIG: ['import_id', 'row_no', 'fy', 's', 'k', 'm', 'label', 'n', 'v'],
+    FUNDMAP: ['fund', 'sub', 'code', 'updated_at', 'updated_by'],
+    IMPORTS: ['import_id', 'fy', 'part', 'state', 'username', 'at', 'row_count', 'total'],
+    SOURCES: ['fy', 'source', 'updated_at', 'updated_by'],
+  },
 };
 
 // CT Scan tracking: the six main rights, the three billing kinds, the compensation statuses (spec 6.6) and the keys an

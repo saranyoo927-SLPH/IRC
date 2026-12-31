@@ -29,6 +29,7 @@ export const MODULES = [
     extra: [
       { label: 'ตารางรายกองทุน', href: '#/bill/detail', cap: 'view.summary', icon: 'list-checks' },
       { label: 'รายงานผู้บริหาร (AI/Word)', href: '#/bill/report', cap: 'view.reports', icon: 'file-text' },
+      { label: 'อัปเดตจาก สปสช.', href: '#/bill/nhso', cap: 'admin', icon: 'upload' },
     ] },
   // The finance group reads Claim Center, Seamless For DMIS, then การเงินการคลัง (FIN and FKPI).
   { code: 'DMIS', title: 'Seamless For DMIS', desc: 'ติดตามไฟล์ REP และเงินชดเชยรายกองทุนจาก DMIS', icon: 'file-check', group: 'รายได้-การเงิน', live: true,
