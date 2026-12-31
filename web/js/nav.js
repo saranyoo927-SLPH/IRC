@@ -19,6 +19,7 @@ const AR_SUB_SET = { label: 'การตั้งค่าลูกหนี้
 // short and section), so a long submenu reads as blocks.
 // An extra with tail: true goes to the bottom of its group, below every other module there and outside any
 // submenu (help and settings pages).
+// scope: a line on the home card, above its figures, saying what they cover when that is not the topbar's fiscal year.
 // cardOn: the module has no sidebar entry; its pages open from cards on that page. They stay in navFor as hidden
 // items, so the crumb still names them and the sidebar opens the submenu holding that page while on them.
 export const MODULES = [
@@ -57,7 +58,7 @@ export const MODULES = [
     sub: { label: 'การเงินการคลัง', icon: 'coins-sprout' }, short: { dashboard: 'TPS' },
     extra: [{ label: 'Risk Score', href: '#/fkpi/risk', cap: 'view.summary', icon: 'shield-check' },
       { label: 'Unit Cost', href: '#/fkpi/unitcost', cap: 'view.summary', icon: 'calculator' }] },
-  { code: 'AR', title: 'ลูกหนี้ผู้ป่วยใน (IPD)', desc: 'ลูกหนี้ค่ารักษาพยาบาลผู้ป่วยในทุกสิทธิ การตั้งหนี้ REP และการรับเงิน', icon: 'landmark', group: 'ทะเบียนลูกหนี้ค่ารักษาพยาบาล', live: true, routes: { dashboard: '#/ar' },
+  { code: 'AR', title: 'ลูกหนี้ผู้ป่วยใน (IPD)', desc: 'ลูกหนี้ค่ารักษาพยาบาลผู้ป่วยในทุกสิทธิ การตั้งหนี้ REP และการรับเงิน', icon: 'landmark', group: 'ทะเบียนลูกหนี้ค่ารักษาพยาบาล', live: true, routes: { dashboard: '#/ar' }, scope: 'สะสมทุกปีงบ',
     sub: AR_SUB_IPD,
     // label: the crumb and search name; short: the name in the menu, under its parent row (and section heading).
     extra: [
@@ -68,7 +69,7 @@ export const MODULES = [
       { label: 'รายงานลูกหนี้', href: '#/ar/IPD/reports', cap: 'view.reports', icon: 'line-chart' },
     ] },
   // The OPD registers share the AR group; the settings row after them holds the IPD settings page too.
-  { code: 'AROPD', title: 'ลูกหนี้ผู้ป่วยนอก (OPD)', desc: 'ลูกหนี้ค่ารักษาพยาบาลผู้ป่วยนอก 5 ทะเบียน การตั้งหนี้ REP และการรับเงิน', icon: 'stethoscope', group: 'ทะเบียนลูกหนี้ค่ารักษาพยาบาล', live: true, routes: { dashboard: '#/ar/OPD' },
+  { code: 'AROPD', title: 'ลูกหนี้ผู้ป่วยนอก (OPD)', desc: 'ลูกหนี้ค่ารักษาพยาบาลผู้ป่วยนอก 5 ทะเบียน การตั้งหนี้ REP และการรับเงิน', icon: 'stethoscope', group: 'ทะเบียนลูกหนี้ค่ารักษาพยาบาล', live: true, routes: { dashboard: '#/ar/OPD' }, scope: 'สะสมทุกปีงบ',
     sub: AR_SUB_OPD,
     extra: [
       // the import hub opens the OPD row for now; when PP comes in, this one line moves to a group between the modules

@@ -213,3 +213,12 @@ test('thalassemia has no home card, even when the hub still sends its numbers: i
   assert.equal(m.counts.has, 0);
   assert.deepEqual(codes(build(s, {}, [], { q: 'ธาลัสซีเมีย' })), []);
 });
+
+test('the receivables cards say their figures cover every fiscal year; other cards and empty ones do not', () => {
+  const ok = { state: 'ok', badge: null, metrics: [{ label: 'x', value: 1, unit: 'ราย' }] };
+  const out = String(renderHome(build({ fy: 2570, cards: { AR: ok, AROPD: ok, CHART: ok } }), { loggedIn: true }));
+  const has = (html, code) => html.split('data-code="').find((s) => s.startsWith(code + '"')).includes('สะสมทุกปีงบ');
+  assert.deepEqual(['AR', 'AROPD', 'CHART'].map((c) => has(out, c)), [true, true, false]);
+  const empty = String(renderHome(build({ fy: 2570, cards: { AR: { state: 'nodata' }, AROPD: { state: 'error' } } }), { loggedIn: true }));
+  assert.ok(!empty.includes('สะสมทุกปีงบ'));
+});

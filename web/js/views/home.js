@@ -22,7 +22,7 @@ function actionsOf(m, state, url, caps) {
 }
 
 function cardOf(m, summary, legacyUrls, caps, loadError) {
-  const base = { code: m.code, title: m.title, desc: m.desc, icon: m.icon };
+  const base = { code: m.code, title: m.title, desc: m.desc, icon: m.icon, scope: m.scope || '' };
   const url = legacyUrls && legacyUrls[m.code];
   if (!m.live) {
     const state = isHttpUrl(url) ? 'legacy' : 'soon';
@@ -118,7 +118,7 @@ function rateHtml(b) {
 
 function bodyHtml(c) {
   if (c.state === 'ok') {
-    return html`<div class="fund-hero"><div class="fund-pair">${(c.metrics || []).slice(0, 2).map(figHtml)}</div>${rateHtml(c.badge)}</div>`;
+    return html`<div class="fund-hero">${c.scope ? html`<p class="fund-scope">${c.scope}</p>` : ''}<div class="fund-pair">${(c.metrics || []).slice(0, 2).map(figHtml)}</div>${rateHtml(c.badge)}</div>`;
   }
   if (c.state === 'error') {
     return html`<div class="fund-hero fund-hero-empty home-error"><i data-lucide="alert-circle"></i><span>โหลดไม่สำเร็จ</span>${
