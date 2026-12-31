@@ -1094,6 +1094,110 @@ test('pp nightly: a failed nightly run logs only the error name of a non-API err
   }
 });
 
+// Makes the first `times` calls of one store method (on one sheet) fail the way Sheets does, each taking `tookMs`.
+function flaky(f, db, fn, sheet, times, tookMs = 0) {
+  const seen = { failed: 0 };
+  hookStore(f, db, { [fn]: (s, name, ...a) => {
+    if (seen.failed < times && name === sheet) {
+      seen.failed++;
+      f.svc.clock.sleep(tookMs);
+      throw new Error('Service Spreadsheets failed while accessing document');
+    }
+    return s[fn](name, ...a);
+  } });
+  return seen;
+}
+const statuses = (f) => f.sheets.pp.SYNC_LOG.map((x) => x.status);
+const NIGHT = '2026-08-10T02:00:00+07:00';
+function quietly(fn) {
+  const orig = G.console, said = [];
+  G.console = { ...orig, error: (...a) => said.push(a), warn: (...a) => said.push(a) };
+  try { fn(said); } finally { G.console = orig; }
+}
+
+test('pp nightly retry: settings that cannot be read at first are read again, and the FY is synced once', () => quietly((said) => {
+  const f = setup({ now: NIGHT });
+  const t0 = f.svc.clock.nowMs();
+  assert.equal(flaky(f, 'pp', 'read', 'SETTINGS', 2).failed, 0);
+  assert.equal(plain(G.ppNightly_(f.svc)).status, 'ok');
+  assert.deepEqual(statuses(f), ['ok']);
+  assert.equal(setting(f, 'fy.2569.nightly_on'), '2026-08-10');
+  assert.ok(f.svc.clock.nowMs() - t0 >= 15000, 'it waits before each retry');
+  assert.deepEqual(said, [['RETRY', 'pp.nightly', 'settings', 'Error'], ['RETRY', 'pp.nightly', 'settings', 'Error']], 'no error message, only its name');
+}));
+
+test('pp nightly retry: settings that never come back throw after 3 tries, so the 03:00 run still tries', () => quietly(() => {
+  const f = setup({ now: NIGHT });
+  const seen = flaky(f, 'pp', 'read', 'SETTINGS', 99);
+  assert.throws(() => G.ppNightly_(f.svc), /Service Spreadsheets/);
+  assert.equal(seen.failed, 3);
+  assert.deepEqual(statuses(f), []);
+  assert.equal(setting(f, 'fy.2569.nightly_on'), undefined);
+}));
+
+test('pp nightly retry: a sync broken by Sheets runs once more; both runs are in SYNC_LOG', () => quietly(() => {
+  const f = setup({ now: NIGHT });
+  flaky(f, 'pp:raw', 'writeAll', 'EXC_2569_A', 1);
+  assert.equal(plain(G.ppNightly_(f.svc)).status, 'ok');
+  assert.deepEqual(statuses(f), ['failed', 'ok']);
+  assert.equal(active(f).slot, 'A');
+  assert.equal(setting(f, 'fy.2569.nightly_on'), '2026-08-10');
+  assert.equal(new Set(f.sheets.pp.CASES.map((c) => c.case_key)).size, f.sheets.pp.CASES.length, 'no case twice');
+}));
+
+test('pp nightly retry: a sync that fails twice leaves the day open for 03:00, unless another FY waits', () => quietly(() => {
+  const f = setup({ now: NIGHT });
+  flaky(f, 'pp', 'read', 'CASES', 2);
+  assert.equal(plain(G.ppNightly_(f.svc)).status, 'failed');
+  assert.deepEqual(statuses(f), ['failed', 'failed']);
+  assert.equal(setting(f, 'fy.2569.nightly_on'), undefined);
+  f.setNow('2026-08-10T03:00:00+07:00');
+  assert.equal(plain(G.ppNightly_(f.svc)).status, 'ok');
+
+  const g = setup({ now: '2026-12-15T02:00:00+07:00', fys: [2569, 2570] });
+  flaky(g, 'pp', 'read', 'CASES', 2);
+  assert.deepEqual([plain(G.ppNightly_(g.svc)).fy, setting(g, 'fy.2570.nightly_on')], [2570, '2026-12-15']);
+  assert.equal(plain(G.ppNightly_(g.svc)).fy, 2569, '03:00 goes to the FY that waits');
+}));
+
+test('pp nightly retry: no second sync when the first took long, nor for an error a retry cannot fix', () => quietly(() => {
+  const f = setup({ now: NIGHT });
+  flaky(f, 'pp', 'read', 'CASES', 1, 130000);
+  assert.equal(plain(G.ppNightly_(f.svc)).status, 'failed');
+  assert.deepEqual(statuses(f), ['failed']);
+
+  const g = setup({ now: NIGHT });
+  g.sheets.pp.PRICES.length = 0;
+  assert.equal(plain(G.ppNightly_(g.svc)).status, 'failed');
+  assert.deepEqual(statuses(g), ['failed']);
+  assert.equal(setting(g, 'fy.2569.nightly_on'), '2026-08-10');
+}));
+
+test('pp nightly retry: both tries share one time budget', () => quietly(() => {
+  const f = setup({ now: NIGHT });
+  const budgets = [], orig = G.ppSync_;
+  G.ppSync_ = (svc, fy, o) => { budgets.push(o.budgetMs); return orig(svc, fy, o); };
+  try {
+    flaky(f, 'pp', 'read', 'CASES', 1, 60000);
+    assert.equal(plain(G.ppNightly_(f.svc)).status, 'ok');
+  } finally { G.ppSync_ = orig; }
+  assert.equal(budgets[0], 240000);
+  assert.ok(budgets[1] > 0 && budgets[1] <= 180000, String(budgets[1]));
+}));
+
+test('pp nightly retry: the day mark that cannot be saved is saved again without another sync', () => quietly(() => {
+  const f = setup({ now: NIGHT });
+  const orig = G.ppSetSettings_;
+  let failed = 0;
+  G.ppSetSettings_ = (svc, map, by) => {
+    if (map['fy.2569.nightly_on'] && !failed++) throw G.apiError_('CONFLICT', 'ระบบกำลังทำงานอื่นอยู่');
+    return orig(svc, map, by);
+  };
+  try { assert.equal(plain(G.ppNightly_(f.svc)).status, 'ok'); } finally { G.ppSetSettings_ = orig; }
+  assert.deepEqual(statuses(f), ['ok']);
+  assert.equal(setting(f, 'fy.2569.nightly_on'), '2026-08-10');
+}));
+
 // 5 FYs × 21,000 visits (2567–2571): the registry reads them all, the engine the FY and its 120-day margins. The synced
 // FY holds a real FY's Statement volume (Task 15: ~78,000 rows, ~96% at PP 0, the rest PP 360, on the visits' people
 // and days); the other FYs a Statement row for every third visit.

@@ -152,6 +152,7 @@ export function makeFakeSvc({ now = '2026-12-15T10:00:00+07:00', props = {}, fet
       nowIso: () => toIso(nowMs()),
       nowMs,
       today: () => toIso(nowMs()).slice(0, 10),
+      sleep: (ms) => { if (!real) fakeMs += ms; },
     },
     crypto: {
       sha256Hex: (s) => nodeCrypto.createHash('sha256').update(s).digest('hex'),

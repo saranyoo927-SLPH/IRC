@@ -40,6 +40,9 @@ const CONFIG = {
   PP_PATTERN_MIN_CASES: 3,
   PP_PREV_FY_UNTIL_MMDD: '03-31',
   PP_NIGHTLY_HOURS: [2, 3],
+  PP_NIGHTLY_WAITS_MS: [5000, 15000], // the waits before the 2nd and 3rd try of a small nightly step
+  PP_NIGHTLY_RESYNC_WAIT_MS: 15000,
+  PP_NIGHTLY_RESYNC_UNTIL_MS: 120000, // no second sync starts later than this: Apps Script stops a run at 6 minutes
   CT_NIGHTLY_HOURS: [4],
   CT_PAGE_SIZE: 100,
   CT_MAX_ROWS: 20000,

@@ -93,6 +93,7 @@ function ppSync_(svc, fy, opts) {
 function ppSyncFailed_(svc, run, e) {
   const res = ppSyncFinishQuiet_(svc, run, 'failed', isApiError_(e) ? e.apiMessage : 'เกิดข้อผิดพลาดระหว่างซิงก์');
   if (run.trigger !== 'nightly') throw e;
+  res.transient = ppNightlyTransient_(e);
   if (!isApiError_(e)) console.error('INTERNAL', 'pp.nightly', e && e.name);
   return res;
 }
@@ -891,16 +892,50 @@ function ppNightlyFys_(today, configured) {
 
 // One FY per trigger run: the first of ppNightlyFys_ not yet synced today. FYs without imported visits are skipped.
 // nightly_on is set after a run that started, whatever its outcome, so a failing FY does not hold up the next one.
-// A busy run (another sync holds the lease) leaves it unset, so the next trigger hour tries that FY again.
+// A busy run (another sync holds the lease) leaves it unset, so the next trigger hour tries that FY again; so does a
+// run that failed for a passing reason, unless another FY waits for that hour.
+// Each step is tried again within the run (Sheets now and then fails for a moment at night); the tries of the sync
+// share one PP_SYNC_BUDGET_MS, counted from the start of the run.
 function ppNightly_(svc) {
+  const t0 = svc.clock.nowMs();
   const today = svc.clock.today();
-  const settings = ppSettings_(svc);
+  const settings = ppNightlyTry_(svc, 'settings', function () { return ppSettings_(svc); });
   const configured = ppDataFys_(settings).filter(function (y) { return ppDataOf_(settings, y).visitsN > 0; });
-  const fy = ppNightlyFys_(today, configured).filter(function (y) { return settings['fy.' + y + '.nightly_on'] !== today; })[0];
+  const due = ppNightlyFys_(today, configured).filter(function (y) { return settings['fy.' + y + '.nightly_on'] !== today; });
+  const fy = due[0];
   if (!fy) return null;
-  const res = ppSync_(svc, fy, { trigger: 'nightly', username: 'system' });
-  if (res.status !== 'busy') ppSetSettings_(svc, { ['fy.' + fy + '.nightly_on']: today }, 'system');
+  const sync = function () {
+    return ppSync_(svc, fy, { trigger: 'nightly', username: 'system', budgetMs: CONFIG.PP_SYNC_BUDGET_MS - (svc.clock.nowMs() - t0) });
+  };
+  let res = sync();
+  if (res.transient && svc.clock.nowMs() - t0 + CONFIG.PP_NIGHTLY_RESYNC_WAIT_MS <= CONFIG.PP_NIGHTLY_RESYNC_UNTIL_MS) {
+    svc.clock.sleep(CONFIG.PP_NIGHTLY_RESYNC_WAIT_MS);
+    res = sync();
+  }
+  if (res.status !== 'busy' && !(res.transient && due.length === 1)) {
+    ppNightlyTry_(svc, 'nightly_on', function () { ppSetSettings_(svc, { ['fy.' + fy + '.nightly_on']: today }, 'system'); });
+  }
   return Object.assign({ fy: fy }, res);
+}
+
+// Whether a later try may succeed: an unexpected error (Sheets) or a lock another action held. Any other API error
+// (no visits, no prices, no room) stays until someone changes the data.
+function ppNightlyTransient_(e) {
+  return !isApiError_(e) || e.apiCode === 'CONFLICT';
+}
+
+// Runs a small step, again after each of PP_NIGHTLY_WAITS_MS while it fails for a passing reason; the last error is
+// thrown on, so Apps Script lists the run as failed. Only the error's name goes to the console, never its message.
+function ppNightlyTry_(svc, step, fn) {
+  for (let i = 0; ; i++) {
+    try {
+      return fn();
+    } catch (e) {
+      if (i >= CONFIG.PP_NIGHTLY_WAITS_MS.length || !ppNightlyTransient_(e)) throw e;
+      console.warn('RETRY', 'pp.nightly', step, e && e.name);
+      svc.clock.sleep(CONFIG.PP_NIGHTLY_WAITS_MS[i]);
+    }
+  }
 }
 
 // Handler of the daily triggers setup() installs (PP_NIGHTLY_HOURS).

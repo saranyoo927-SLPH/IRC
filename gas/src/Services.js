@@ -143,6 +143,7 @@ function makeServices_() {
       nowMs: function () { return Date.now(); },
       nowIso: function () { return toBangkokIso_(Date.now()); },
       today: function () { return toBangkokIso_(Date.now()).slice(0, 10); },
+      sleep: function (ms) { Utilities.sleep(ms); },
     },
     crypto: {
       sha256Hex: function (s) {
