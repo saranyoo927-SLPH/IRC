@@ -1,11 +1,11 @@
 import { html } from '../html.js';
 import { api } from '../api.js';
-import { fmtDateTimeBE, currentFyBE } from '../format.js';
+import { currentFyBE } from '../format.js';
 import { getSession, hasCap, getFy } from '../session.js';
 import { pageHead } from '../ui/page.js';
 import { loginBox, noteBox } from '../dmis/view-util.js';
 import { createIcons } from '../icons.js';
-import { billFyNote } from '../bill/model.js';
+import { billFyNote, billAsOf, billNhsoNotes } from '../bill/model.js';
 import { billReportModel, billChartSpecs, billReportFy, billReportHasData, NO_DATA } from '../bill/report.js';
 import { loadDocx, buildBillDocx, renderChartPngs, downloadBlob } from '../bill/docx.js';
 import { wordErrorText } from '../report/docx.js';
@@ -137,8 +137,8 @@ export async function mount(root) {
     data = d;
     info.textContent = [
       fyNote,
-      d.timestamp ? `ข้อมูล ณ ${fmtDateTimeBE(d.timestamp)} น.` : '',
-      meta && meta.cachedAt ? `แคชเมื่อ ${fmtDateTimeBE(meta.cachedAt)} น.` : '',
+      billAsOf(d, meta),
+      ...billNhsoNotes(d),
     ].filter(Boolean).join(' · ');
     wordBtns.forEach((b) => { b.disabled = false; });
   } catch (err) {

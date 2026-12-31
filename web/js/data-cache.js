@@ -16,7 +16,7 @@ const MAX_AGE_MS = 8 * 3600 * 1000;
 const PERSIST_MAX_CHARS = 200000;
 // One line per receivable case (no person data): kept in memory only, never written to the browser's storage.
 const MEMORY_ONLY = new Set(['ar.data']);
-const WRITE_RE = /\.(save\w*|\w*[cC]ommit|adjust|receive|unreceive|void|sync|run|update\w*|bulkUpdate|delete\w*|copyFrom|addOfficial|revoke|promote|setActive)$/;
+const WRITE_RE = /\.(save\w*|\w*[cC]ommit|adjust|receive|unreceive|void|sync|run|update\w*|bulkUpdate|delete\w*|copyFrom|addOfficial|revoke|promote|setActive|activate|source)$/;
 
 export const isWriteAction = (action) => WRITE_RE.test(String(action));
 

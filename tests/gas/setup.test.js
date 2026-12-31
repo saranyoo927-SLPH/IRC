@@ -355,3 +355,36 @@ test('setup writes PRICES and KTB_MAP under the script lock and releases it', as
   assert.equal(lock.state.held, false);
   assert.ok(store.PP_SPREADSHEET_ID);
 });
+
+test('setup: IRC-BILL provisioned with SCHEMA.bill sheets, all empty, once', async () => {
+  const { makeSheetsStub } = await import('../helpers/sheets-stub.js');
+  const stub = makeSheetsStub();
+  const store = { ADMIN_USERNAME: 'admin', PIN_PEPPER: 'pep', ADMIN_PIN: '123456' };
+  const { ctx: GG, ev } = loadGas({
+    SpreadsheetApp: stub.SpreadsheetApp,
+    ScriptApp: makeScriptAppStub().ScriptApp,
+    PropertiesService: { getScriptProperties: () => ({
+      getProperty: (k) => (k in store ? store[k] : null),
+      setProperty: (k, v) => { store[k] = String(v); },
+      deleteProperty: (k) => { delete store[k]; },
+    }) },
+    Logger: { log: () => {} },
+    Utilities: { getUuid: () => 'u' },
+    LockService: makeLockStub().LockService,
+  });
+  GG.makeServices_ = () => makeFakeSvc({ props: { PIN_PEPPER: 'pep' } }).svc;
+  GG.setup();
+  const id = store.BILL_SPREADSHEET_ID;
+  const book = stub.books.get(id);
+  assert.equal(book.title, 'IRC-BILL');
+  const names = Object.keys(JSON.parse(JSON.stringify(ev('SCHEMA.bill'))));
+  assert.deepEqual(book.api.getSheets().map((s) => s.getName()), names);
+  const st = GG.makeSheetStore_(id);
+  names.forEach((n) => assert.equal(st.read(n).length, 0, n));
+  // text goes in and comes out as typed: a 25691230 date, a leading 0 and a code that looks like a formula
+  st.append('SMT', [{ import_id: 'a', fy: 2570, code: 'OP', postingDate: '25691230', batchNo: '00123', refDocNo: '=1+1', total: 1234.56 }]);
+  const row = st.read('SMT')[0];
+  assert.deepEqual([row.postingDate, row.batchNo, row.refDocNo, row.total], ['25691230', '00123', '=1+1', '1234.56']);
+  GG.setup();
+  assert.equal(store.BILL_SPREADSHEET_ID, id);
+});

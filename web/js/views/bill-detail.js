@@ -1,10 +1,10 @@
 import { html } from '../html.js';
 import { cachedApi } from '../data-cache.js';
-import { fmtNum, fmtPct, fmtDateTimeBE, currentFyBE } from '../format.js';
+import { fmtNum, fmtPct, currentFyBE } from '../format.js';
 import { getFy } from '../session.js';
 import { pageHead } from '../ui/page.js';
 import { createIcons } from '../icons.js';
-import { billFyNote, isNum, clampPct } from '../bill/model.js';
+import { billFyNote, isNum, clampPct, billAsOf, billNhsoNotes } from '../bill/model.js';
 import { billTables, billSelectTable, billHasData } from '../bill/tables.js';
 
 let loadSeq = 0;
@@ -44,7 +44,7 @@ export function billTableHtml(t) {
     <thead><tr>${t.columns.map((c) => (c.num ? html`<th class="num">${c.label}</th>` : html`<th>${c.label}</th>`))}</tr></thead>
     <tbody>${t.rows.map(row)}</tbody>
     ${t.total ? html`<tfoot>${row(t.total)}</tfoot>` : ''}
-  </table></div>`;
+  </table></div>${t.note ? html`<p class="muted">${t.note}</p>` : ''}`;
 }
 
 export const billTabsHtml = (tables, selId) => html`<div class="home-chips" role="group" aria-label="เลือกชุดตาราง">${tables.map((t) =>
@@ -84,8 +84,8 @@ export async function mount(root, { query } = {}) {
     const { data, meta } = await cachedApi('erp.billing', { fy }, { withMeta: true });
     if (mine !== loadSeq) return;
     const d = data && data.data;
-    fyNote = billFyNote(fy, data && data.fyReturned);
-    root.querySelector('#bill-asof').textContent = [d && d.timestamp ? `ข้อมูล ณ ${fmtDateTimeBE(d.timestamp)} น.` : '', meta && meta.cachedAt ? `แคชเมื่อ ${fmtDateTimeBE(meta.cachedAt)} น.` : ''].filter(Boolean).join(' · ');
+    fyNote = [billFyNote(fy, data && data.fyReturned), ...billNhsoNotes(d)].filter(Boolean).join(' · ');
+    root.querySelector('#bill-asof').textContent = billAsOf(d, meta);
     tables = billTables(d);
     body.removeAttribute('aria-busy');
     draw();

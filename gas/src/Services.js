@@ -88,6 +88,14 @@ function makeServices_() {
         }
         return stores[db];
       }
+      if (db === 'bill') {
+        if (!stores[db]) {
+          const billId = props.getProperty('BILL_SPREADSHEET_ID');
+          if (!billId) throw apiError_('INTERNAL', BILL_NHSO_NOT_INSTALLED);
+          stores[db] = lockedStore_(makeSheetStore_(billId), lock);
+        }
+        return stores[db];
+      }
       if (db === 'pp:data') {
         if (!stores[db]) {
           const dataId = props.getProperty('PP_DATA_SPREADSHEET_ID');

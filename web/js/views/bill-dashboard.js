@@ -1,13 +1,13 @@
 import { html } from '../html.js';
 import { cachedApi } from '../data-cache.js';
-import { fmtBaht, fmtDateTimeBE, currentFyBE } from '../format.js';
+import { fmtBaht, currentFyBE } from '../format.js';
 import { getFy } from '../session.js';
 import { barChart, lineChart, chartRegistry, CHART_COLORS } from '../ui/charts.js';
 import { pageHead } from '../ui/page.js';
 import { openModal } from '../ui/modal.js';
 import { createIcons } from '../icons.js';
 import { tlmKpiTileHtml } from './tlm-dashboard.js';
-import { billHeroTiles, billFundCards, billFundMonthly, billFundStats, billSmtSeries, billDqNote, billFyNote } from '../bill/model.js';
+import { billHeroTiles, billFundCards, billFundMonthly, billFundStats, billSmtSeries, billDqNote, billFyNote, billAsOf, billNhsoNotes } from '../bill/model.js';
 import { mountIris } from '../iris/controller.js';
 import { billIrisReport } from '../iris/pages/bill.js';
 import { billFundSummary, billFundTable, billFundIcon, BILL_GROUP_LABEL } from '../bill/summary.js';
@@ -100,7 +100,7 @@ const noteHtml = (notes) => html`${notes.filter(Boolean).map((n) => html`<p clas
 function drawBody(body, d, fyNote) {
   charts.destroyAll();
   const series = billSmtSeries(d);
-  body.innerHTML = html`${noteHtml([fyNote, billDqNote(d)])}
+  body.innerHTML = html`${noteHtml([fyNote, ...billNhsoNotes(d), billDqNote(d)])}
     ${billTilesHtml(billHeroTiles(d))}
     ${billFundSummaryHtml(billFundSummary(d))}
     <div class="card"><h2>แนวโน้ม SMT รายเดือน</h2>
@@ -141,7 +141,7 @@ export async function mount(root) {
       const d = data && data.data;
       const fyNote = billFyNote(fy, data && data.fyReturned);
       otherFy = fyNote;
-      root.querySelector('#bill-asof').textContent = [d && d.timestamp ? `ข้อมูล ณ ${fmtDateTimeBE(d.timestamp)} น.` : '', meta && meta.cachedAt ? `แคชเมื่อ ${fmtDateTimeBE(meta.cachedAt)} น.` : ''].filter(Boolean).join(' · ');
+      root.querySelector('#bill-asof').textContent = billAsOf(d, meta);
       if (!d || !d.smt || !Array.isArray(d.smt.byMonth) || d.smt.byMonth.length === 0) {
         current = null;
         iris.scopeChanged();

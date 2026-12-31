@@ -40,7 +40,7 @@ test('nav: DMIS sits in the finance group between Claim Center and การเ�
   // then the thalassemia pages (hidden: they open from cards on #/dmis)
   const dmisAt = fin.items.findIndex((i) => i.href === '#/dmis');
   const finAt = fin.items.findIndex((i) => i.href === '#/fin');
-  assert.deepEqual(fin.items.slice(0, dmisAt).map((i) => i.href), ['#/bill', '#/bill/detail', '#/bill/report']);
+  assert.deepEqual(fin.items.slice(0, dmisAt).map((i) => i.href), ['#/bill', '#/bill/detail', '#/bill/report', '#/bill/nhso']);
   assert.ok(finAt > dmisAt && fin.items.slice(finAt).filter((i) => !i.hidden).every((i) => /^#\/(fin|fkpi)(\/|$)/.test(i.href)));
   const whole = { items: [...fin.items.slice(dmisAt, finAt), ...fin.items.slice(finAt).filter((i) => i.hidden)] };
   assert.deepEqual(whole.items.map((i) => i.href), ['#/dmis', '#/dmis/OVERVIEW/summary', '#/dmis/OVERVIEW/items',
