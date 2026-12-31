@@ -17,8 +17,8 @@ const WARM_RUN_MS = 200000; // no step starts after this; Apps Script stops a ru
 const WARM_DAY_MS = 50 * 60000;
 const WARM_KEEP_MS = 2 * 3600000; // an unchanged register is not read again before this
 const WARM_PROP = 'WARM_STATE';
-// Entries that may live longer. Not here on purpose: up:TLM and up:AR (raw rows with person data), chart:tok, sessions.
-const WARM_KEY_RE = /^(up:(CHART|D70|BILL:\d{4}|INST:dash|TLM:sum:\d{4}):(n|\d+)$|ar:\w+:(rows|cube):|dmis:|pp:AGG:|ct:sum:|home:)/;
+// Entries that may live longer. Not here on purpose: up:TLM (raw rows with person data), chart:tok, sessions.
+const WARM_KEY_RE = /^(up:(AR|CHART|D70|BILL:\d{4}|INST:dash|TLM:sum:\d{4}):(n|\d+)$|ar:\w+:(rows|cube):|dmis:|pp:AGG:|ct:sum:|home:)/;
 
 function warmTtl_(key, ttl) {
   return WARM_KEY_RE.test(key) ? Math.max(ttl, WARM_TTL_SEC) : ttl;
@@ -66,7 +66,9 @@ function warmSteps_(svc, warm) {
     ['BILL', function () { billErp_(p, ctx(), warm); }],
     ['DMIS', function () { dmisFunds_(p, ctx(), warm); }],
   ];
-  if (arRegInstalled_(svc, 'IPD') && arSource_(svc, 'IPD') === 'irc') {
+  if (arSource_(svc, 'IPD') !== 'irc') {
+    steps.push(['AR IPD', function () { arData_({}, ctx(), warm); }]);
+  } else if (arRegInstalled_(svc, 'IPD')) {
     steps.push(['AR IPD', function () { warmRegister_(svc, warm, arRowsKey_(svc, 'IPD'), function () { arIrcRows_(warm, 'IPD'); }); }]);
   }
   arOpdRegs_().forEach(function (reg) {
