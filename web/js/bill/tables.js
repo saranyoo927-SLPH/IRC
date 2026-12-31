@@ -107,25 +107,32 @@ const monthOrder = (label) => {
   return i >= 0 && /^\d+$/.test(y || '') ? Number(y) * 12 + i : Number.MAX_SAFE_INTEGER;
 };
 
+// The table lists capitation allocations and OP ANYWHERE only (owner, 2026-12-31). SMT words an allocation in several ways:
+// "OP จัดสรรพลางก่อน…", "OP สป.สธ. ปี 69…", "OP ครบประมาณการรายรับ…". REFER, appeals and D1/DDSA/DKTP lots are not listed.
+const isAllocation = (item) => /พลางก่อน|เหมาจ่าย|สป\.\s*สธ\.|ประมาณการรายรับ|ANYWHERE/i.test(item) && !/REFER|อุทธรณ์/i.test(item);
+
 // OP and PP capitation in one table. `op` carries the OP-only amount: the PP money is already inside the SMT PP card, so
-// the OP fund card (CARD_RULES) and the OP chart (billFundMonthly) must not count the PP rows again.
+// the OP fund card (CARD_RULES) and the OP chart (billFundMonthly) must not count the PP rows again. Those two keep every OP
+// transfer (cardRows, f.net), refunds included, so they can differ from the total shown here.
 function opFixed(d) {
   const f = (d && d.opFixed) || {};
   const p = (d && d.ppFixed) || {};
   const rowsOf = (s, isOp) => arr(s.items).filter((r) => r && typeof r === 'object')
     .map((r) => ({ ...r, month: r.month || '—', item: r.item || '—', note: r.note || '—', op: isOp ? r.amount : null }));
-  const op = rowsOf(f, true);
+  const cardRows = rowsOf(f, true);
+  const op = cardRows.filter((r) => isAllocation(r.item));
   const pp = rowsOf(p, false);
   if (!op.length && !pp.length) return null;
   const rows = pp.length ? [...op, ...pp].sort((a, b) => monthOrder(a.month) - monthOrder(b.month)) : op;
   const cols = [MONTH, W('item', 'รายการ'), B('amount', 'ยอดเงิน (บาท)'), W('note', 'หมายเหตุ')];
-  const both = (k) => sum([op.length ? f : {}, pp.length ? p : {}], k);
-  const own = (s, list) => (list.length && isNum(s.net) ? s.net : null);
-  const figures = [{ label: 'รวมรับโอน', value: both('totalIn') }, { label: 'รวมหักคืน', value: both('totalOut') }];
-  if (pp.length) figures.push({ label: 'สุทธิ OP', value: own(f, op) }, { label: 'สุทธิ PP', value: own(p, pp) });
+  const amt = (list) => sum(list, 'amount');
+  const out = amt(rows.filter((r) => r.amount < 0));
+  const figures = [{ label: 'รวมรับโอน', value: amt(rows.filter((r) => r.amount > 0)) }];
+  if (out !== null) figures.push({ label: 'รวมหักคืน', value: out });
+  if (pp.length) figures.push({ label: 'สุทธิ OP', value: amt(op) }, { label: 'สุทธิ PP', value: amt(pp) });
   return {
-    id: 'opFixed', title: 'OP/PP เหมาจ่ายรายหัว', cardTitle: 'OP เหมาจ่ายรายหัว', columns: cols, rows,
-    total: { month: 'ยอดสุทธิ', item: '', amount: both('net'), note: '', op: own(f, op) },
+    id: 'opFixed', title: 'OP/PP เหมาจ่ายรายหัว', cardTitle: 'OP เหมาจ่ายรายหัว', columns: cols, rows, cardRows,
+    total: { month: 'ยอดสุทธิ', item: '', amount: amt(rows), note: '', op: isNum(f.net) ? f.net : null },
     figures,
   };
 }
@@ -218,7 +225,7 @@ function cardOf(t, group, name, valueOf) {
   const hasMonth = t.columns[0] && t.columns[0].key === 'month';
   const counted = (r) => { const v = valueOf(r); return isNum(v) && v !== 0 && !!r.month && r.month !== '—'; };
   // 0 months next to a non-zero amount reads as a contradiction (amount from a summary, or undated rows): show no count.
-  const n = hasMonth ? new Set(t.rows.filter(counted).map((r) => r.month)).size : 0;
+  const n = hasMonth ? new Set((t.cardRows || t.rows).filter(counted).map((r) => r.month)).size : 0;
   return { id: t.id, group, name, amount, months: n > 0 ? n : null, pct: null };
 }
 

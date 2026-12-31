@@ -93,7 +93,7 @@ test('an amount with no dated non-zero row shows no month count, never 0', () =>
 test('OP เหมาจ่าย counts the months of its transfer rows', () => {
   assert.equal(by('opFixed').months, 1);
   const d = clone(billBody);
-  d.opFixed.items = [{ month: 'ต.ค. 69', item: 'a', amount: 300, note: '' }, { month: 'ต.ค. 69', item: 'b', amount: 200, note: '' }, { month: 'พ.ย. 69', item: 'c', amount: -100, note: '' }];
+  d.opFixed.items = [{ month: 'ต.ค. 69', item: 'OP จัดสรรพลางก่อน', amount: 300, note: '' }, { month: 'ต.ค. 69', item: 'b', amount: 200, note: '' }, { month: 'พ.ย. 69', item: 'c', amount: -100, note: '' }];
   assert.equal(billTableCards(billTables(d)).find((x) => x.id === 'opFixed').months, 2);
 });
 
