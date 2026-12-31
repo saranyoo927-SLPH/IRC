@@ -156,8 +156,26 @@ test('fetchUpstreamQuery_: encodes values, uses & after an existing ?, never cac
 test('home card: ok badge/metrics, public fy; fund count from pivot', () => {
   const c = plain(G.billHomeCard_(svc, 2570));
   assert.equal(c.state, 'ok');
-  assert.deepEqual(c.badge, { label: 'ชดเชย', value: 75, unit: '%' });
+  assert.deepEqual(c.badge, { label: 'ชดเชย', value: 76.3, unit: '%' }); // 3000 / (4000 - 70 paid later)
   assert.deepEqual(c.metrics, [{ label: 'ยอดชดเชย', value: 3000, unit: 'บาท' }, { label: 'จำนวนกองทุน', value: 2, unit: 'กองทุน' }]);
+});
+
+const withSmtSum = (o) => json({ ...billBody, smt: { ...billBody.smt, summary: { ...billBody.smt.summary, ...o } } });
+
+test('home card: a transfer held and paid later counts once in the percentage base', () => {
+  // 1,000 billed, 400 of it held first and paid in a later row: the sheet lists 1,400 but all of it was paid.
+  reply = () => withSmtSum({ totalAmount: 1400, totalNet: 1000, heldPending: 0, heldReleased: 400 });
+  assert.equal(plain(G.billHomeCard_(svc, 2570)).badge.value, 100);
+});
+
+test('home card: a transfer still held stays in the percentage base', () => {
+  reply = () => withSmtSum({ totalAmount: 1000, totalNet: 600, heldPending: 400, heldReleased: 0 });
+  assert.equal(plain(G.billHomeCard_(svc, 2570)).badge.value, 60);
+});
+
+test('home card: source without heldReleased keeps the plain percentage', () => {
+  reply = () => withSmtSum({ totalAmount: 1000, totalNet: 600, heldReleased: undefined });
+  assert.equal(plain(G.billHomeCard_(svc, 2570)).badge.value, 60);
 });
 
 test('home card: totalAmount <= 0 -> no badge; fund count falls back to smt.byFund', () => {
