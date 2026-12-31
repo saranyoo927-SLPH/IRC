@@ -218,11 +218,13 @@ function billHomeCard_(svc, fy) {
   const smt = d.smt;
   if (!smt || smt.byMonth.length === 0 || !smt.summary) return { state: 'nodata' };
   const net = smt.summary.totalNet;
-  const total = smt.summary.totalAmount;
+  // A transfer held first and paid later is two SMT rows, both with the full amount: take the held row out so it counts once.
+  // Money still held stays in, since it is billed and not paid yet.
+  const base = smt.summary.totalAmount - smt.summary.heldReleased;
   const funds = d.pivot && d.pivot.funds.length ? d.pivot.funds.length : smt.byFund.length;
   return {
     state: 'ok',
-    badge: total > 0 ? { label: 'ชดเชย', value: Math.round(net / total * 100), unit: '%' } : null,
+    badge: base > 0 ? { label: 'ชดเชย', value: Math.round(net / base * 1000) / 10, unit: '%' } : null,
     metrics: [
       { label: 'ยอดชดเชย', value: net, unit: 'บาท' },
       { label: 'จำนวนกองทุน', value: funds, unit: 'กองทุน' },
