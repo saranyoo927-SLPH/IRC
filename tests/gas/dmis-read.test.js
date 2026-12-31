@@ -114,15 +114,26 @@ test('dmis.dashboard DMTB fy 2569', () => {
   assert.deepEqual(d.topDeny.map((x) => x.fixable), [true, true, false, false]);
   assert.equal(d.topDeny[0].description, 'ไม่พบผลตรวจ');
   const cr = Object.fromEntries(d.codeResults.map((c) => [c.code, c]));
-  assert.deepEqual(d.codeResults.map((c) => c.code), ['TB305', 'TB301', 'KT099']);
+  assert.deepEqual(d.codeResults.map((c) => c.code), ['TB305', 'TB301']); // KT099 is unfixable: no row
   assert.deepEqual([cr.TB305.cases, cr.TB305.amount, cr.TB305.resubmitted, cr.TB305.paidAfter, cr.TB305.successPct, cr.TB305.warn], [1, 300, 1, 1, 100, false]);
   assert.deepEqual([cr.TB301.cases, cr.TB301.amount, cr.TB301.resubmitted, cr.TB301.paidAfter, cr.TB301.successPct], [1, 200, 1, 1, 100]);
-  assert.deepEqual([cr.KT099.cases, cr.KT099.amount, cr.KT099.resubmitted, cr.KT099.paidAfter, cr.KT099.successPct], [1, 160, 0, 0, null]);
   assert.deepEqual([d.kpi.claim, d.kpi.pay, d.kpi.deny, d.kpi.netPay, d.kpi.openCount, d.kpi.recovered], [840, 20, 820, 20, 1, 300 + 200 - 300]);
   near(d.kpi.pct, 2.380952);
   assert.equal(d.byRight.length > 0, true);
   assert.ok(d.byItem.length <= 20);
   assert.equal(call(f, G, undefined, 'dmis.dashboard', { fy: 2569, fund: 'bad' }).error.code, 'INVALID_INPUT');
+});
+
+test('codeResults follows the fixable flag saved in settings', () => {
+  const { f } = setup();
+  const admin = loginAs(f, G, 'ADMIN');
+  const codes = () => okData(call(f, G, undefined, 'dmis.dashboard', { fy: 2569, fund: 'DMTB' })).codeResults.map((c) => c.code);
+  const save = (code, fixable) => okData(call(f, G, admin, 'dmis.settings.saveCode', { code, fixable }));
+  assert.deepEqual(codes(), ['TB305', 'TB301']);
+  save('TB305', 'N');
+  assert.deepEqual(codes(), ['TB301']);
+  save('KT099', 'Y');
+  assert.deepEqual(codes(), ['TB301', 'KT099']);
 });
 
 test('dmis.compare 2570 vs 2569 OVERVIEW', () => {

@@ -167,12 +167,13 @@ function dmisGroupAgg_(aggRows, dimension) {
   });
 }
 
+// Results of fixing, by the code that opened the case. A code marked unfixable has nothing to fix, so it gets no row.
 function dmisCodeResults_(cases, fy, fund, descs, fixable) {
   const groups = Object.create(null);
   const order = [];
   cases.forEach(function (c) {
     if (fund !== 'OVERVIEW' && c.fund !== fund) return;
-    if (dmisFyOfDate_(c.first_rep_date) !== fy || !c.first_code) return;
+    if (dmisFyOfDate_(c.first_rep_date) !== fy || !c.first_code || fixable[c.first_code] === false) return;
     let g = groups[c.first_code];
     if (!g) { g = groups[c.first_code] = { code: c.first_code, cases: 0, amount: 0, resubmitted: 0, paidAfter: 0 }; order.push(c.first_code); }
     g.cases++;
