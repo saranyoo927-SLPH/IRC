@@ -485,6 +485,7 @@ export function makeBillUpstream({ seed = 1 } = {}) {
     smt,
     op: { summary: opSum, months: op },
     opFixed: { totalIn: 50000, totalOut: 12000, net: 38000, items: [{ month: 'ต.ค. 69', item: 'เหมาจ่ายทดสอบ', amount: 50000, note: 'ข้อมูลทดลอง' }, { month: 'พ.ย. 69', item: 'หักปรับทดสอบ', amount: -12000, note: 'ข้อมูลทดลอง' }] },
+    ppFixed: { totalIn: 9000, totalOut: 0, net: 9000, items: [{ month: 'ต.ค. 69', item: 'จัดสรร PP ทดสอบ', amount: 9000, note: 'รับโอน' }] },
     ip: { summary: ipSum, months: ip },
     ipSum: { laborCut68: 15000, laborCutCum: 90000, laborCutRemain: 60000 },
     anc: { summary: ancSum, months: anc },

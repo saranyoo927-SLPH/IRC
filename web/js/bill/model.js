@@ -62,8 +62,8 @@ const rows = (section, valueOf, skipTotal) => {
 
 // Monthly series for one fund code; null when there is none (never estimated).
 // source: 'fund' = the fund's own section, 'smt' = smt.byMonth[].byFund (SMT transfers).
-// OP reads OP เหมาจ่ายรายหัว (opFixed items summed by month; undated rows in a last "ไม่ระบุเดือน" bar), the table whose net is
-// the OP card's figure and that its "เปิดตาราง" opens (owner, 2026-12-21). OP รายเดือน has its own card.
+// OP reads OP เหมาจ่ายรายหัว (opFixed items summed by month; undated rows in a last "ไม่ระบุเดือน" bar), the OP part of the
+// OP/PP เหมาจ่ายรายหัว table its "เปิดตาราง" opens (owner, 2026-12-21). The table's PP rows (ppFixed) stay out: the PP card has them. OP รายเดือน has its own card.
 // IP falls back to compBeforeCut per month (a real figure, as legacy). LGO reads `total` on purpose: the legacy chart read
 // fields LGO rows never carry. The hub sends no `amount` for HD/RH, so `comp` is the only field. TTM (แพทย์แผนไทย) has no
 // table of its own (Telemedicine is a different fund), so it reads SMT.

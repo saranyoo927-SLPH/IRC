@@ -9,7 +9,8 @@ const billBody = plain(G.billClean_(JSON.parse(JSON.stringify(rawBody))));
 globalThis.sessionStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
 globalThis.location ??= { hash: '#/bill/detail', hostname: 'example.org' };
 
-const { billTables, billSelectTable, billHasData } = await import('../../web/js/bill/tables.js');
+const { billTables, billTableCards, billSelectTable, billHasData } = await import('../../web/js/bill/tables.js');
+const { billFundMonthly } = await import('../../web/js/bill/model.js');
 const V = await import('../../web/js/views/bill-detail.js');
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -231,10 +232,29 @@ test('opFixed: Thai title, in/out figures, empty cells show a dash', () => {
   const d = clone(billBody);
   d.opFixed.items[0].note = '';
   const f = byId(billTables(d), 'opFixed');
-  assert.equal(f.title, 'OP เหมาจ่ายรายหัว');
+  assert.equal(f.title, 'OP/PP เหมาจ่ายรายหัว');
   assert.deepEqual(f.figures.map((x) => x.value), [500, 100]);
   assert.equal(f.rows[0].note, '—');
   assert.match(V.billTableHtml(f).toString(), /รวมรับโอน/);
+});
+
+test('opFixed: PP capitation rows join by month; totals cover both, the OP card and chart stay OP only', () => {
+  const d = clone(billBody);
+  d.opFixed = { totalIn: 900, totalOut: -100, net: 800, items: [
+    { month: 'ต.ค. 69', item: 'OP 1', amount: 900, note: 'รับโอน' }, { month: 'พ.ย. 69', item: 'OP REFER', amount: -100, note: 'หักคืน' }] };
+  d.ppFixed = { totalIn: 70, totalOut: 0, net: 70, items: [
+    { month: 'ต.ค. 69', item: 'PP 1', amount: 50, note: 'รับโอน' }, { month: 'ม.ค. 70', item: 'PP 2', amount: 20, note: 'รับโอน' }] };
+  const ts = billTables(d);
+  const f = byId(ts, 'opFixed');
+  assert.deepEqual(f.rows.map((r) => r.item), ['OP 1', 'PP 1', 'OP REFER', 'PP 2']);
+  assert.equal(f.total.amount, 870);
+  assert.deepEqual(f.figures.map((x) => [x.label, x.value]), [['รวมรับโอน', 970], ['รวมหักคืน', -100], ['สุทธิ OP', 800], ['สุทธิ PP', 70]]);
+  const card = billTableCards(ts).find((c) => c.id === 'opFixed');
+  assert.deepEqual([card.group, card.amount, card.months], ['OP เหมาจ่ายรายหัว', 800, 2]);
+  assert.deepEqual(billFundMonthly(d, 'OP').values, [900, -100]);
+  d.opFixed = null; // PP alone: the table stays, no OP card
+  assert.equal(byId(billTables(d), 'opFixed').total.amount, 70);
+  assert.ok(!billTableCards(billTables(d)).some((c) => c.id === 'opFixed'));
 });
 
 test('RH with only zero months and ipSum with only zeros are omitted', () => {
