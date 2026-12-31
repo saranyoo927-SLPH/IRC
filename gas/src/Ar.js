@@ -101,16 +101,19 @@ function arNormalize_(body) {
   return { asOf: asOf, rows: rows };
 }
 
-// Loads and reduces the register. A failure body is purged from the upstream cache so recovery is seen at once.
+// Loads and reduces the legacy register. Only the reduced rows (no person data) are cached, never the body, a failure or
+// an empty answer.
 function arLoad_(svc) {
-  const up = fetchUpstream_(svc, 'AR');
+  const hit = cacheGetJson_(svc, 'up:AR');
+  if (hit && Array.isArray(hit.rows) && hit.fetchedAt) return hit;
+  const up = fetchUpstreamLive_(svc, 'AR');
   const body = up.body;
-  if (body && typeof body === 'object' && !Array.isArray(body) && body.ok === false) {
-    clearUpstreamCache_(svc, 'AR');
-    throw apiError_('UPSTREAM_FAILED');
-  }
+  if (body && typeof body === 'object' && !Array.isArray(body) && body.ok === false) throw apiError_('UPSTREAM_FAILED');
   const out = arNormalize_(body);
   out.fetchedAt = up.fetchedAt;
+  if (out.rows.length) {
+    try { cachePutJson_(svc, 'up:AR', out, CONFIG.UPSTREAM_TTL_SEC); } catch (e) { /* caching is best effort */ }
+  }
   return out;
 }
 

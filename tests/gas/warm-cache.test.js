@@ -65,7 +65,7 @@ test('raw rows with person data, and what visitors write, are not kept longer', 
   assert.equal(left('up:TLM:0'), 300);
   assert.equal(left('up:TLM:sum:' + FY + ':n'), 2700);
   assert.equal(left('up:CHART:n'), 2700);
-  for (const k of ['up:CHART:patients:n', 'up:AR:n', 'up:AR:0', 'chart:tok', 'sess:x', 'sessidx:x', 'unmask:x', 'up:TLM:3', 'pp:SVC:2570:r:n']) assert.equal(G.warmTtl_(k, 300), 300, k);
+  for (const k of ['up:CHART:patients:n', 'up:AR:body:n', 'chart:tok', 'sess:x', 'sessidx:x', 'unmask:x', 'up:TLM:3', 'pp:SVC:2570:r:n']) assert.equal(G.warmTtl_(k, 300), 300, k);
   const v = world();
   call(v, 'chart.summary', { fy: FY });
   assert.equal((v.cacheMap.get('up:CHART:n').exp - now) / 1000, 300);
@@ -142,4 +142,48 @@ test('installing twice leaves one trigger; removing leaves the others alone', ()
   assert.deepEqual(list, [{ h: 'ppNightlySync' }, { h: 'warmCaches', min: 30 }]);
   ctx.removeWarmCache();
   assert.deepEqual(list, [{ h: 'ppNightlySync' }]);
+});
+
+test('IPD still on the legacy sheet: warmed as reduced rows, fetched once a run, the body never cached', () => {
+  const w = world();
+  w.sheets.core.SETTINGS.length = 0; // the source setting is missing: legacy
+  const out = plain(G.warmRun_(w.svc));
+  assert.ok('AR IPD' in out.ok);
+  const n = () => w.fetchCalls.filter((u) => u === urlOf('AR')).length;
+  assert.equal(n(), 1); // HOME reused it
+  assert.equal((w.cacheMap.get('up:AR:n').exp - Date.parse(T0)) / 1000, 2700);
+  w.setNow('2026-12-15T10:40:00+07:00');
+  const r = call(w, 'ar.data');
+  assert.ok(r.data.rows.length > 0);
+  assert.equal(r.meta.cachedAt, T0);
+  assert.equal(n(), 1);
+  const kept = G.cacheGetJson_(w.svc, 'up:AR');
+  assert.deepEqual(Object.keys(kept).sort(), ['asOf', 'fetchedAt', 'rows']);
+  for (const row of kept.rows) assert.deepEqual(Object.keys(row).sort(), ['ag', 'cl', 'cp', 'db', 'fn', 'md', 'ou', 'pd', 'st']);
+});
+
+test('an empty or failed legacy IPD answer is not cached and does not replace the last good rows', () => {
+  let answer = null;
+  const f = legacy();
+  const w = world({ fetch: (url, init) => (answer && url === urlOf('AR') ? answer : f(url, init)) });
+  w.sheets.core.SETTINGS.length = 0;
+  G.warmRun_(w.svc);
+  const good = call(w, 'ar.data').data.rows.length;
+  for (const body of ['[]', '{"ok":false}']) {
+    answer = { status: 200, text: body };
+    w.setNow('2026-12-15T10:20:00+07:00');
+    G.warmRun_(w.svc);
+    assert.equal(call(w, 'ar.data').data.rows.length, good, body);
+  }
+});
+
+test('an OPD edit leaves the home page cached; the next run brings its card up to date', () => {
+  const w = world();
+  G.warmRun_(w.svc);
+  const seen = countReads(w);
+  G.arBumpVersion_(w.svc, 'OPD_UC');
+  assert.equal(call(w, 'home.summary', { fy: FY }).ok, true);
+  assert.deepEqual(seen.filter((s) => s.startsWith('ar:')), []);
+  assert.equal(call(w, 'ar.opd.data', { reg: 'OPD_UC' }).ok, true); // the dashboard is read again at once
+  assert.ok(seen.includes('ar:OPD_UC/CASES'));
 });

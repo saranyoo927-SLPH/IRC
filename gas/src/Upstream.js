@@ -54,10 +54,8 @@ function upstreamParse_(res, allowArray) {
   return body;
 }
 
-function fetchUpstream_(svc, key) {
-  const cacheKey = 'up:' + key;
-  const hit = cacheGetJson_(svc, cacheKey);
-  if (hit && hit.body && hit.fetchedAt) return hit;
+// One GET of a legacy system -> { body, fetchedAt }, never cached here.
+function fetchUpstreamLive_(svc, key) {
   let res;
   try {
     res = svc.http.fetchText(upstreamUrl_(svc, key));
@@ -66,7 +64,14 @@ function fetchUpstream_(svc, key) {
   }
   const body = upstreamParse_(res, true);
   if (body.error && !body.data) throw apiError_('UPSTREAM_FAILED', UPSTREAM_DENIED);
-  const out = { body: body, fetchedAt: svc.clock.nowIso() };
+  return { body: body, fetchedAt: svc.clock.nowIso() };
+}
+
+function fetchUpstream_(svc, key) {
+  const cacheKey = 'up:' + key;
+  const hit = cacheGetJson_(svc, cacheKey);
+  if (hit && hit.body && hit.fetchedAt) return hit;
+  const out = fetchUpstreamLive_(svc, key);
   try { cachePutJson_(svc, cacheKey, out, CONFIG.UPSTREAM_TTL_SEC); } catch (e) { /* caching is best effort */ }
   return out;
 }
