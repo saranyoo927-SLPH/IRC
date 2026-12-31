@@ -149,6 +149,12 @@ test('checkFiles learns the configured hcode from one precheck', async () => {
   assert.equal(failing.rows[0].importable, false);
 });
 
+test('checkRows shows the totals of Summary, not the sums of the rows', () => {
+  const rep = { ...REPS.A.rep, normal_claim: 700, normal_pay: 160, normal_deny: 540 };
+  const [row] = checkRows([{ name: 'f', size: 1, result: { ok: true, rep, items: REPS.A.items, denyCodes: [], checks: {}, warnings: [] } }], { [rep.rep_no]: 'new' });
+  assert.deepEqual([row.claim, row.pay, row.deny], [700, 160, 540]);
+});
+
 test('checkRows: only a sum mismatch needs confirmation', () => {
   const mk = (checks, warnings) => ({ name: 'f', size: 1, result: { ok: true, rep: REPS.A.rep, items: REPS.A.items, denyCodes: [], checks, warnings } });
   const pre = { [REPS.A.rep.rep_no]: 'new' };
