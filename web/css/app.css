@@ -285,6 +285,7 @@ body:has(.iris-fab) .data-note { bottom:84px; }
 .home-desc { margin:0; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .home-card .home-card-head .badge { font-size:11px; padding:3px 8px; letter-spacing:.3px; }
 .fund-hero { background:var(--surface-2); border:1px solid var(--line); border-radius:14px; padding:12px 14px; min-height:120px; box-sizing:border-box; display:flex; flex-direction:column; justify-content:center; gap:8px; }
+.fund-scope { margin:0; font-size:12.5px; font-weight:600; color:var(--brand-ink); }
 .fund-pair { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
 .fund-fig { display:flex; flex-direction:column; min-width:0; container-type:inline-size; }
 .fund-fig span, .fund-pct span, .fund-rows dt { font-size:12.5px; color:var(--muted); }
