@@ -135,10 +135,10 @@ test('dashboard draws the summary, not the two old sections', () => {
 });
 
 test('modal actions: table link only when the fund has a table, naming that table', () => {
-  const a = V.billModalActionsHtml({ id: 'opFixed', title: 'OP เหมาจ่ายรายหัว' }).toString();
-  assert.match(a, /<a class="btn" data-table href="#\/bill\/detail\?t=opFixed">เปิดตาราง OP เหมาจ่ายรายหัว<\/a>/);
+  const a = V.billModalActionsHtml({ id: 'opFixed', title: 'OP/PP เหมาจ่ายรายหัว' }).toString();
+  assert.match(a, /<a class="btn" data-table href="#\/bill\/detail\?t=opFixed">เปิดตาราง OP\/PP เหมาจ่ายรายหัว<\/a>/);
   noRaw(V.billModalActionsHtml({ id: 'x', title: XSS }).toString());
-  assert.deepEqual(billFundTable(billBody, 'OP'), { id: 'opFixed', title: 'OP เหมาจ่ายรายหัว' });
+  assert.deepEqual(billFundTable(billBody, 'OP'), { id: 'opFixed', title: 'OP/PP เหมาจ่ายรายหัว' });
   assert.equal(billFundTable(billBody, 'TTM'), null);
   assert.match(readFileSync(new URL('../../web/js/views/bill-dashboard.js', import.meta.url), 'utf8'), /billModalActionsHtml\(billFundTable\(d, code\)\)/);
   assert.match(a, /data-close>ปิด</);

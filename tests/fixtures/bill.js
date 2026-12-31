@@ -28,6 +28,7 @@ export const billBody = {
     months: MONTHS.map((m, i) => month(m, { totalCases: 10 + i, passed: 9, notPassed: 1, opaeComp: 1, erComp: 2, ucepTotal: 3, ucepOpComp: 1, ucepIpComp: 2, ambulComp: 4, walkinTotal: 5, ttmComp: 6, pcTotal: 7, prosTotal: 8, thalassemia: 9, rh: 1, hn: '990001' })),
   },
   opFixed: { totalIn: 500, totalOut: 100, net: 400, items: [{ month: 'ต.ค. 69', item: 'เหมาจ่ายทดสอบ', amount: -100, note: 'หมายเหตุ', hn: '990001' }] },
+  ppFixed: null,
   ip: {
     summary: { totalCases: 50, totalPassed: 45, totalNotPassed: 5, totalAdjRW: 60.5, totalCompBefore: 1000, totalLaborCut: 100, totalCompAfter: 900 },
     months: MONTHS.map((m, i) => month(m, { totalCases: 5 + i, passed: 4, notPassed: 1, pctNotPassed: 20, sumAdjRW: 7.5, compBeforeCut: 100, laborCut: 10, compAfterCut: 90, baseRate: 8350 })),

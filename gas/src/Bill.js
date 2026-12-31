@@ -113,6 +113,13 @@ function billOp_(src) {
 
 const BILL_ANC_CNT = ['familyCnt', 'prtCnt', 'ironCnt', 'dentalCnt', 'scanCnt', 'ancCnt', 'labCnt', 'labPreCnt', 'postnatalCnt'];
 
+// Capitation transfers: OP (from SMT) and PP (from the sheet เหมาจ่ายOP) share one shape.
+function billFixed_(src) {
+  return billIsObj_(src) ? Object.assign(billPick_(src, ['totalIn', 'totalOut', 'net']), {
+    items: billRows_(src.items, BILL_ROWS_MAX, function (r) { return billPick_(r, ['amount'], ['month', 'item', 'note']); }),
+  }) : null;
+}
+
 function billClean_(body) {
   const b = body;
   const out = { timestamp: billStr_(b.timestamp) };
@@ -125,9 +132,8 @@ function billClean_(body) {
   } : null;
   out.smt = billSmt_(b.smt);
   out.op = billOp_(b.op);
-  out.opFixed = billIsObj_(b.opFixed) ? Object.assign(billPick_(b.opFixed, ['totalIn', 'totalOut', 'net']), {
-    items: billRows_(b.opFixed.items, BILL_ROWS_MAX, function (r) { return billPick_(r, ['amount'], ['month', 'item', 'note']); }),
-  }) : null;
+  out.opFixed = billFixed_(b.opFixed);
+  out.ppFixed = billFixed_(b.ppFixed);
   out.ip = billSection_(b.ip, ['totalCases', 'totalPassed', 'totalNotPassed', 'totalAdjRW', 'totalCompBefore', 'totalLaborCut', 'totalCompAfter'], {
     months: { nums: ['totalCases', 'passed', 'notPassed', 'pctNotPassed', 'sumAdjRW', 'compBeforeCut', 'laborCut', 'compAfterCut', 'baseRate'], strs: BILL_MONTH_STR },
   });

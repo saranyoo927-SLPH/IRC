@@ -41,7 +41,7 @@ const pairOf = (tables, code) => {
 };
 
 // The fund table paired with an SMT code, when that table is in the data; else null. billFundTable adds its tab title,
-// so a link can name the table it opens (OP's pair is OP เหมาจ่ายรายหัว, not the OP รายเดือน its chart is drawn from).
+// so a link can name the table it opens (OP's pair is OP/PP เหมาจ่ายรายหัว, not the OP รายเดือน its chart is drawn from).
 export const billFundTableId = (d, code) => pairOf(billTables(d), code);
 export function billFundTable(d, code) {
   const tables = billTables(d);

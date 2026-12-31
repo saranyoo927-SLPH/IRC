@@ -99,16 +99,34 @@ function kidney(d) {
   return { id: 'kidney', title: 'ไตวาย', columns: cols, rows: items, total: { ...totalOf(items, cols, { summary: k.summary, sumMap: map }), name: '' } };
 }
 
+// Calendar order of a 'ต.ค. 69' label; anything else sorts last.
+const TH_MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+const monthOrder = (label) => {
+  const [m, y] = String(label).split(' ');
+  const i = TH_MONTHS.indexOf(m);
+  return i >= 0 && /^\d+$/.test(y || '') ? Number(y) * 12 + i : Number.MAX_SAFE_INTEGER;
+};
+
+// OP and PP capitation in one table. `op` carries the OP-only amount: the PP money is already inside the SMT PP card, so
+// the OP fund card (CARD_RULES) and the OP chart (billFundMonthly) must not count the PP rows again.
 function opFixed(d) {
-  const f = d && d.opFixed;
-  const items = arr(f && f.items).filter((r) => r && typeof r === 'object');
-  if (!items.length) return null;
-  const rows = items.map((r) => ({ ...r, month: r.month || '—', item: r.item || '—', note: r.note || '—' }));
+  const f = (d && d.opFixed) || {};
+  const p = (d && d.ppFixed) || {};
+  const rowsOf = (s, isOp) => arr(s.items).filter((r) => r && typeof r === 'object')
+    .map((r) => ({ ...r, month: r.month || '—', item: r.item || '—', note: r.note || '—', op: isOp ? r.amount : null }));
+  const op = rowsOf(f, true);
+  const pp = rowsOf(p, false);
+  if (!op.length && !pp.length) return null;
+  const rows = pp.length ? [...op, ...pp].sort((a, b) => monthOrder(a.month) - monthOrder(b.month)) : op;
   const cols = [MONTH, W('item', 'รายการ'), B('amount', 'ยอดเงิน (บาท)'), W('note', 'หมายเหตุ')];
+  const both = (k) => sum([op.length ? f : {}, pp.length ? p : {}], k);
+  const own = (s, list) => (list.length && isNum(s.net) ? s.net : null);
+  const figures = [{ label: 'รวมรับโอน', value: both('totalIn') }, { label: 'รวมหักคืน', value: both('totalOut') }];
+  if (pp.length) figures.push({ label: 'สุทธิ OP', value: own(f, op) }, { label: 'สุทธิ PP', value: own(p, pp) });
   return {
-    id: 'opFixed', title: 'OP เหมาจ่ายรายหัว', columns: cols, rows,
-    total: { month: 'ยอดสุทธิ', item: '', amount: isNum(f.net) ? f.net : null, note: '' },
-    figures: [{ label: 'รวมรับโอน', value: isNum(f.totalIn) ? f.totalIn : null }, { label: 'รวมหักคืน', value: isNum(f.totalOut) ? f.totalOut : null }],
+    id: 'opFixed', title: 'OP/PP เหมาจ่ายรายหัว', cardTitle: 'OP เหมาจ่ายรายหัว', columns: cols, rows,
+    total: { month: 'ยอดสุทธิ', item: '', amount: both('net'), note: '', op: own(f, op) },
+    figures,
   };
 }
 
@@ -185,7 +203,7 @@ function opMoney(t) {
 }
 const CARD_RULES = {
   op: opMoney,
-  opFixed: col('amount'),
+  opFixed: col('op'), // OP rows only
   // IP picks one column for the whole card (after-cut when its total has a figure) so the card equals a total-row cell;
   // the monthly chart (billFundMonthly) mixes the two month by month instead.
   ip: (t) => (isNum(t.total.compAfterCut) && t.total.compAfterCut > 0 ? (r) => r.compAfterCut : (r) => r.compBeforeCut),
@@ -214,7 +232,7 @@ export function billTableCards(tables) {
         out.push(cardOf(t, t.title, c.label, (r) => r[c.key]));
       }
     } else if (CARD_RULES[t.id]) {
-      out.push(cardOf(t, t.title, null, CARD_RULES[t.id](t)));
+      out.push(cardOf(t, t.cardTitle || t.title, null, CARD_RULES[t.id](t)));
     }
   }
   const cards = out.filter(Boolean);

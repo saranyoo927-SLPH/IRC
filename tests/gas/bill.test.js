@@ -23,7 +23,7 @@ test('erp.billing: GET with action=all and fy, public, whitelisted reply', () =>
   assert.ok(!/[?&]k=/.test(fetchCalls[0]));
   assert.equal(r.data.fyReturned, 2570);
   const d = r.data.data;
-  assert.deepEqual(Object.keys(plain(d)).sort(), ['anc', 'hcDrug', 'ip', 'ipSum', 'kidney', 'lgo', 'mophClaim', 'ktpClaim', 'ofc', 'op', 'opFixed', 'otherFunds', 'pivot', 'pivotMap', 'rh', 'smt', 'telemed', 'timestamp'].sort());
+  assert.deepEqual(Object.keys(plain(d)).sort(), ['anc', 'hcDrug', 'ip', 'ipSum', 'kidney', 'lgo', 'mophClaim', 'ktpClaim', 'ofc', 'op', 'opFixed', 'ppFixed', 'otherFunds', 'pivot', 'pivotMap', 'rh', 'smt', 'telemed', 'timestamp'].sort());
   assert.equal(d.smt.summary.totalNet, 3000); assert.equal(d.smt.summary.heldReleased, 70);
   assert.equal(d.smt.byFund[0].remain, 700);
   assert.equal(d.op.summary.totalTlm, 9); assert.equal(d.op.months.length, 3);
@@ -31,6 +31,12 @@ test('erp.billing: GET with action=all and fy, public, whitelisted reply', () =>
   assert.equal(d.rh.source, 'SMT');
   assert.equal(d.kidney.items[0].comp, 300);
   assert.equal(d.mophClaim.items[0].code, 'MORPROM_DM');
+});
+
+test('erp.billing: ppFixed passes with the opFixed whitelist; an old source without it gives null', () => {
+  assert.equal(G.billClean_({}).ppFixed, null);
+  const p = G.billClean_({ ppFixed: { totalIn: 5, totalOut: 0, net: 5, extra: 1, items: [{ month: 'ต.ค. 69', item: 'PP', amount: 5, note: 'รับโอน', hn: '990001' }] } }).ppFixed;
+  assert.deepEqual(plain(p), { totalIn: 5, totalOut: 0, net: 5, items: [{ month: 'ต.ค. 69', item: 'PP', amount: 5, note: 'รับโอน' }] });
 });
 
 test('erp.billing: sends k= when UPSTREAM_KEY_BILL is set, as the first query parameter, before action', () => {
