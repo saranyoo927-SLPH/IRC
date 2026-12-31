@@ -60,8 +60,6 @@ export async function runImport(apiFn, parsed, { fileName, onProgress = () => {}
   }
 }
 
-const sum = (items, k) => Math.round(items.reduce((s, it) => s + (Number(it[k]) || 0), 0) * 100) / 100;
-
 // files: [{ name, size, result }]; precheck: { [repNo]: 'new'|'duplicate'|'stale' }.
 export function checkRows(files, precheck) {
   const seen = new Set();
@@ -73,7 +71,8 @@ export function checkRows(files, precheck) {
     if (!r || !r.ok) return bad((r && r.error) || 'อ่านไฟล์ไม่ได้');
     const row = {
       ...base, fund: r.rep.fund, repNo: r.rep.rep_no, repDate: r.rep.rep_date, rows: r.items.length,
-      claim: sum(r.items, 'claim'), pay: sum(r.items, 'pay'), deny: sum(r.items, 'deny'), warnings: r.warnings || [],
+      // Summary's totals, as on the cards and the dashboard: the rows can hold money in จ่ายเพิ่ม / เรียกคืน instead of ชดเชย
+      claim: r.rep.normal_claim, pay: r.rep.normal_pay, deny: r.rep.normal_deny, warnings: r.warnings || [],
       // only a sum mismatch blocks until the user confirms; other warnings are shown but do not block
       needsConfirm: !!r.checks && (r.checks.sumPayOk === false || r.checks.sumDenyOk === false),
     };
