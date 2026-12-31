@@ -78,6 +78,32 @@ test('sum mismatch is a warning, never a block; KT099 claim excess is not checke
   assert.equal(parseRep(makeRepModel(REPS.B)).warnings.length, 0);   // B มี KT099 claim 160 ที่ไม่อยู่ใน normal_claim
 });
 
+// REPS.C: ชดเชย 320, ไม่ชดเชย 100.
+const paidAt = REPS.C.items.findIndex((i) => i.status === 'ชดเชย' && i.pay > 0);
+const deniedAt = REPS.C.items.findIndex((i) => i.status === 'ไม่ชดเชย' && i.deny > 0);
+const sums = (r) => [r.checks.sumPayOk, r.checks.sumDenyOk, r.warnings.length];
+
+test('จ่ายเพิ่ม counts by row status and เรียกคืน lowers ชดเชย', () => {
+  const paid = REPS.C.items[paidAt].pay, denied = REPS.C.items[deniedAt].deny;
+  // the money of a paid row, and of a refused row, sits in จ่ายเพิ่ม
+  assert.deepEqual(sums(parseRep(makeRepModel(REPS.C, { rowPatch: { [paidAt]: { pay: 0, add: paid } } }))), [true, true, 0]);
+  assert.deepEqual(sums(parseRep(makeRepModel(REPS.C, { rowPatch: { [deniedAt]: { deny: 0, add: denied } } }))), [true, true, 0]);
+  // a recall lowers Summary's ชดเชย
+  assert.deepEqual(sums(parseRep(makeRepModel(REPS.C, { rowPatch: { [paidAt]: { pay: 0, recall: 50 } }, summaryPatch: { K: 320 - paid - 50 } }))), [true, true, 0]);
+  // the same on a row that says ไม่ชดเชย, as in the real recall files
+  assert.deepEqual(sums(parseRep(makeRepModel(REPS.C, { rowPatch: { [deniedAt]: { deny: 0, recall: denied } }, summaryPatch: { K: 320 - denied, M: 0 } }))), [true, true, 0]);
+  // an appeal REP: Summary's normal part leaves จ่ายเพิ่ม out
+  assert.deepEqual(sums(parseRep(makeRepModel(REPS.C, { rowPatch: { [paidAt]: { add: 30 } } }))), [true, true, 0]);
+});
+
+test('a real mismatch still warns when there is จ่ายเพิ่ม, and names the sum it compared', () => {
+  const r = parseRep(makeRepModel(REPS.C, { rowPatch: { [paidAt]: { add: 30 } }, summaryPatch: { K: 999 } }));
+  assert.deepEqual(sums(r), [false, true, 1]);
+  assert.equal(r.warnings[0], 'ยอดชดเชยในรายการ (350 รวมช่องจ่ายเพิ่มและเรียกคืนแล้ว) ไม่ตรงกับ Summary (999)');
+  // money on the wrong side of the status is a mismatch
+  assert.equal(parseRep(makeRepModel(REPS.C, { rowPatch: { [paidAt]: { pay: 0 }, [deniedAt]: { add: REPS.C.items[paidAt].pay } } })).checks.sumPayOk, false);
+});
+
 test('errors never contain patient data', () => {
   const r = parseRep(makeRepModel(REPS.C, { rowPatch: { 1: { status: 'อื่น ๆ' } } }));
   assert.equal(r.ok, false); assert.match(r.error, /^แถวที่ 10/); assert.ok(!r.error.includes('900000000'));

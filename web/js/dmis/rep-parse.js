@@ -206,6 +206,7 @@ export function parseRep(model, { hcode = '11069' } = {}) {
   for (let r = ind.rows.length - 1; r >= 8; r--) if (isIntCell((ind.rows[r] || [])[0])) { last = r; break; }
   const items = [];
   let sumPay = 0; let sumDeny = 0; let noItem = 0;
+  let netPay = 0; let netDeny = 0; // จ่ายเพิ่ม by row status; เรียกคืน always lowers ชดเชย
   for (let r = 8; r <= last; r++) {
     const row = ind.rows[r] || [];
     const n = r + 1;
@@ -225,15 +226,25 @@ export function parseRep(model, { hcode = '11069' } = {}) {
     if (it.status !== 'ชดเชย' && it.status !== 'ไม่ชดเชย') return fail(`แถวที่ ${n}: สถานะต้องเป็น ชดเชย หรือ ไม่ชดเชย`);
     items.push(ITEM_FIELDS.reduce((o, e) => { o[e.field] = it[e.field]; return o; }, {}));
     sumPay += it.pay; sumDeny += it.deny;
+    if (it.status === 'ชดเชย') netPay += it.add; else netDeny += it.add;
+    netPay -= it.recall;
   }
 
   if (noItem) warnings.push(`ไฟล์ไม่มีชื่อรายการ ${noItem} แถว บันทึกเป็น "${NO_ITEM}"`);
 
   const checks = { sumPay: round2(sumPay), sumDeny: round2(sumDeny) };
-  checks.sumPayOk = Math.round(sumPay * 100) === Math.round(nums.normal_pay * 100);
-  checks.sumDenyOk = Math.round(sumDeny * 100) === Math.round(nums.normal_deny * 100);
-  if (!checks.sumPayOk) warnings.push(`ยอดชดเชยในรายการ (${checks.sumPay}) ไม่ตรงกับ Summary (${nums.normal_pay})`);
-  if (!checks.sumDenyOk) warnings.push(`ยอดไม่ชดเชยในรายการ (${checks.sumDeny}) ไม่ตรงกับ Summary (${nums.normal_deny})`);
+  // Some REPs hold the money of a row in จ่ายเพิ่ม, which Summary counts as ชดเชย (or as ไม่ชดเชย on a refused row), or in
+  // เรียกคืน, which Summary takes off ชดเชย even though those rows say ไม่ชดเชย. Summary also has a separate appeal part,
+  // so a file whose plain sum already matches is fine as it is.
+  const same = (a, b) => Math.round(a * 100) === Math.round(b * 100);
+  const check = (label, sum, net, want) => {
+    if (same(sum, want) || same(sum + net, want)) return true;
+    const got = same(net, 0) ? round2(sum) : `${round2(sum + net)} รวมช่องจ่ายเพิ่มและเรียกคืนแล้ว`;
+    warnings.push(`ยอด${label}ในรายการ (${got}) ไม่ตรงกับ Summary (${want})`);
+    return false;
+  };
+  checks.sumPayOk = check('ชดเชย', sumPay, netPay, nums.normal_pay);
+  checks.sumDenyOk = check('ไม่ชดเชย', sumDeny, netDeny, nums.normal_deny);
 
   const rep = {
     rep_no: repNo, fund: m[1], period: text(sv('period')), rep_date: repDate,
